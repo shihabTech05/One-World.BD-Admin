@@ -20,6 +20,7 @@ import { OwDialog } from '../../shared/overlays/OwDialog';
 import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
+import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel, toLocaleDigits } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
 import { canPerformAction } from '../authentication/permissions';
@@ -166,7 +167,7 @@ export const SerbiaDashboardPage: React.FC = () => {
       notify(`Transfer receipt acknowledged for ${res.data?.clientReference ?? ''}.`, 'success');
     },
     onError: (err) => {
-      notify(err instanceof Error ? err.message : 'Unable to receive transfer.', 'error');
+      notify(resolveLocalizedErrorMessage(err, t), 'error');
     },
   });
 
@@ -194,7 +195,7 @@ export const SerbiaDashboardPage: React.FC = () => {
       notify('Case linked to verified Serbian employer identity.', 'success');
     },
     onError: (err) => {
-      notify(err instanceof Error ? err.message : 'Employer linkage failed.', 'error');
+      notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error');
     },
   });
 
@@ -495,7 +496,7 @@ export const SerbiaDashboardPage: React.FC = () => {
         searchLabel={t('searchLabel')}
         searchPlaceholder={t('searchPlaceholder')}
         loading={isLoading}
-        error={error instanceof Error ? error.message : null}
+        error={error ? resolveLocalizedErrorMessage(error, t) : null}
         onRetry={() => refetch()}
         retryLabel={t('retry')}
         emptyTitle={t('noRecords')}

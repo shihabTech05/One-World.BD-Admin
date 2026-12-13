@@ -19,6 +19,7 @@ import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
+import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
 
@@ -78,7 +79,7 @@ export const CorrectionsPage: React.FC = () => {
     },
     onError: (err) => {
       setPreview(null);
-      setErrorText(err instanceof Error ? err.message : 'Unable to preview correction.');
+      setErrorText(resolveLocalizedErrorMessage(err, t));
     },
   });
 
@@ -110,7 +111,7 @@ export const CorrectionsPage: React.FC = () => {
       setErrorText(null);
     },
     onError: (err) => {
-      setErrorText(err instanceof Error ? err.message : 'Unable to commit correction.');
+      setErrorText(resolveLocalizedErrorMessage(err, t));
     },
   });
 
@@ -348,7 +349,7 @@ export const CorrectionsPage: React.FC = () => {
           rowsPerPage={10}
           onPageChange={() => undefined}
           loading={isLoading}
-          error={error instanceof Error ? error.message : null}
+          error={error ? resolveLocalizedErrorMessage(error, t) : null}
           onRetry={() => refetch()}
         />
       </Box>

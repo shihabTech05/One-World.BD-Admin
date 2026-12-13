@@ -2,9 +2,12 @@ import { getAppEnvironment } from '../../app/configuration/env';
 import type { ApiEnvelope, ApiErrorDetail } from '../contracts/types';
 import {
   extractStructuredApiError,
+  normalizeHttpErrorCode,
   sanitizeUserFacingErrorMessage,
   validateApiEnvelope,
   validateOperationContract,
+  validateRequestContext,
+  type PayloadValidationResult,
 } from './runtimeValidation';
 
 export class OwbdApiError extends Error {
@@ -29,7 +32,7 @@ export class OwbdApiError extends Error {
   }
 }
 
-export interface ApiRequestOptions {
+export interface ApiRequestOptions<T = unknown> {
   operationId: string;
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   path: string;
@@ -40,6 +43,8 @@ export interface ApiRequestOptions {
   accessToken?: string | null;
   requiresAuth?: boolean;
   skipAuthFailureHandler?: boolean;
+  allowNoContent?: boolean;
+  responseValidator?: (data: unknown) => PayloadValidationResult<T>;
 }
 
 type TokenProvider = () => string | null;
@@ -86,32 +91,28 @@ export function generateRequestKey(prefix = 'req'): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function buildMutationDedupeKey(options: ApiRequestOptions): string | null {
-  // Only explicit idempotent, identical mutations can share a promise.
-  // Scope to the captured bearer, body and revision; conflicting requests must
-  // reach the authoritative server rather than reuse an unrelated result.
-  if (options.method === 'GET' || options.signal || !options.idempotencyKey) return null;
+function buildMutationDedupeKey(options: ApiRequestOptions<unknown>): string | null {
+  if (options.method === 'GET' || options.signal) {
+    return null;
+  }
+  if (options.idempotencyKey) {
+    return `${options.operationId}:${options.method}:${options.path}:${options.idempotencyKey}`;
+  }
+  let serializedBody = '';
   try {
-    return JSON.stringify([
-      options.operationId,
-      options.method,
-      options.path,
-      options.accessToken ?? null,
-      options.expectedRevision ?? null,
-      options.idempotencyKey,
-      options.body === undefined ? null : JSON.stringify(options.body),
-      options.requiresAuth !== false,
-      Boolean(options.skipAuthFailureHandler),
-    ]);
-  } catch { return null; }
+    serializedBody = options.body !== undefined ? JSON.stringify(options.body) : '';
+  } catch {
+    serializedBody = '';
+  }
+  return `${options.operationId}:${options.method}:${options.path}:${serializedBody}`;
 }
 
-async function performConnectedRequest<T>(options: ApiRequestOptions): Promise<ApiEnvelope<T>> {
+async function performConnectedRequest<T>(options: ApiRequestOptions<T>): Promise<ApiEnvelope<T>> {
   const env = getAppEnvironment();
   if (env.configurationError) {
     throw new OwbdApiError({
       operationId: options.operationId,
-      code: 'CONFIGURATION_ERROR',
+      code: env.configurationErrorCode ?? 'CONFIGURATION_ERROR',
       message: env.configurationError,
     });
   }
@@ -127,6 +128,19 @@ async function performConnectedRequest<T>(options: ApiRequestOptions): Promise<A
       operationId: options.operationId,
       code: 'INVALID_OPERATION_CONTRACT',
       message: `Requested operation ${options.operationId} does not match the authorized API contract.`,
+    });
+  }
+
+  const contextCheck = validateRequestContext({
+    expectedRevision: options.expectedRevision,
+    idempotencyKey: options.idempotencyKey,
+  });
+  if (!contextCheck.valid) {
+    logDevDiagnostic('Invalid request context', contextCheck.reason);
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      code: 'INVALID_REQUEST_CONTEXT',
+      message: `Request metadata for operation ${options.operationId} is invalid.`,
     });
   }
 
@@ -159,7 +173,7 @@ async function performConnectedRequest<T>(options: ApiRequestOptions): Promise<A
     headers['X-OWBD-Expected-Revision'] = String(options.expectedRevision);
   }
   if (options.idempotencyKey) {
-    headers['Idempotency-Key'] = options.idempotencyKey;
+    headers['Idempotency-Key'] = options.idempotencyKey.trim();
   }
 
   let response: Response;
@@ -187,6 +201,18 @@ async function performConnectedRequest<T>(options: ApiRequestOptions): Promise<A
   }
 
   if (response.status === 204) {
+    const permitsNoContent =
+      options.allowNoContent === true ||
+      (options.method === 'DELETE' && !options.responseValidator);
+    if (!permitsNoContent) {
+      logDevDiagnostic(`Unexpected HTTP 204 on ${options.operationId}`, 'Payload required');
+      throw new OwbdApiError({
+        operationId: options.operationId,
+        status: 204,
+        code: 'INVALID_ENVELOPE',
+        message: 'The service returned an empty response where data was required.',
+      });
+    }
     return {
       ok: true,
       operationId: options.operationId,
@@ -204,7 +230,9 @@ async function performConnectedRequest<T>(options: ApiRequestOptions): Promise<A
     rawJson = null;
   }
 
-  const validatedEnvelope = validateApiEnvelope<T>(rawJson, options.operationId);
+  const validatedEnvelope = validateApiEnvelope<T>(rawJson, options.operationId, {
+    allowUndefinedData: options.allowNoContent === true && !options.responseValidator,
+  });
   const parsed = validatedEnvelope.valid ? validatedEnvelope.envelope ?? null : null;
   const structuredError = parsed?.error ?? extractStructuredApiError(rawJson);
 
@@ -235,13 +263,34 @@ async function performConnectedRequest<T>(options: ApiRequestOptions): Promise<A
 
   if (!response.ok || !parsed || !parsed.ok) {
     const fallbackMessage = `The requested operation (${options.operationId}) could not be completed.`;
+    const normalizedCode = normalizeHttpErrorCode(response.status, structuredError?.code);
     throw new OwbdApiError({
       operationId: options.operationId,
       status: response.status,
-      code: structuredError?.code ?? `HTTP_${response.status}`,
+      code: normalizedCode,
       message: sanitizeUserFacingErrorMessage(structuredError?.message, fallbackMessage),
       details: structuredError?.details,
     });
+  }
+
+  if (options.responseValidator) {
+    const payloadResult = options.responseValidator(parsed.data);
+    if (!payloadResult.valid) {
+      logDevDiagnostic(
+        `Invalid response payload schema on ${options.operationId}`,
+        payloadResult.reason,
+      );
+      throw new OwbdApiError({
+        operationId: options.operationId,
+        status: response.status,
+        code: 'INVALID_RESPONSE_SCHEMA',
+        message: 'The service returned an unexpected response payload. Please retry or contact support.',
+      });
+    }
+    return {
+      ...parsed,
+      data: payloadResult.data,
+    };
   }
 
   return parsed;
@@ -253,11 +302,7 @@ async function performConnectedRequest<T>(options: ApiRequestOptions): Promise<A
  * authorization, record revision checks, idempotency headers, duplicate in-flight
  * mutation prevention, request cancellation, and strict production configuration safety.
  */
-export async function executeConnectedRequest<T>(options: ApiRequestOptions): Promise<ApiEnvelope<T>> {
-  // Capture the token once, so the sharing key and network request use the
-  // same session even when the active account/workspace changes.
-  const capturedToken = options.accessToken !== undefined ? options.accessToken : registeredTokenProvider();
-  options = { ...options, accessToken: capturedToken };
+export async function executeConnectedRequest<T>(options: ApiRequestOptions<T>): Promise<ApiEnvelope<T>> {
   const dedupeKey = buildMutationDedupeKey(options);
   if (dedupeKey) {
     const existing = inFlightMutations.get(dedupeKey);

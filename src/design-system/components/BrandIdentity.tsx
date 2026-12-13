@@ -46,9 +46,10 @@ export const BrandIdentity: React.FC<BrandIdentityProps> = ({
       sx={{
         display: 'inline-flex',
         alignItems: 'center',
-        gap: cfg.gap,
-        minWidth: 0,
-        flexShrink: 0,
+        gap: { xs: Math.min(cfg.gap, 1), sm: cfg.gap },
+        minWidth: cfg.showTitle ? 0 : 'auto',
+        maxWidth: '100%',
+        flexShrink: cfg.showTitle ? 1 : 0,
       }}
     >
       <Box
@@ -57,9 +58,9 @@ export const BrandIdentity: React.FC<BrandIdentityProps> = ({
         alt={t('brandEmblemBangladeshAlt')}
         referrerPolicy="no-referrer"
         sx={{
-          height: cfg.emblemHeight,
+          height: { xs: Math.min(cfg.emblemHeight, 24), sm: cfg.emblemHeight },
           width: 'auto',
-          maxWidth: cfg.emblemHeight,
+          maxWidth: { xs: Math.min(cfg.emblemHeight, 24), sm: cfg.emblemHeight },
           objectFit: 'contain',
           display: 'block',
           flexShrink: 0,
@@ -70,7 +71,7 @@ export const BrandIdentity: React.FC<BrandIdentityProps> = ({
         aria-hidden="true"
         sx={{
           width: '1px',
-          height: cfg.dividerHeight,
+          height: { xs: Math.min(cfg.dividerHeight, 18), sm: cfg.dividerHeight },
           backgroundColor: OW09_COLORS.border,
           flexShrink: 0,
         }}
@@ -82,9 +83,9 @@ export const BrandIdentity: React.FC<BrandIdentityProps> = ({
         alt={t('brandEmblemSerbiaAlt')}
         referrerPolicy="no-referrer"
         sx={{
-          height: cfg.emblemHeight,
+          height: { xs: Math.min(cfg.emblemHeight, 24), sm: cfg.emblemHeight },
           width: 'auto',
-          maxWidth: cfg.emblemHeight,
+          maxWidth: { xs: Math.min(cfg.emblemHeight, 24), sm: cfg.emblemHeight },
           objectFit: 'contain',
           display: 'block',
           flexShrink: 0,
@@ -97,18 +98,19 @@ export const BrandIdentity: React.FC<BrandIdentityProps> = ({
             aria-hidden="true"
             sx={{
               width: '1px',
-              height: cfg.dividerHeight,
+              height: { xs: Math.min(cfg.dividerHeight, 18), sm: cfg.dividerHeight },
               backgroundColor: OW09_COLORS.border,
               flexShrink: 0,
             }}
           />
-          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }}>
+          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0, overflow: 'hidden' }}>
             <Typography
               variant={variant === 'sidebar' ? 'subtitle1' : 'h3'}
               component="span"
               noWrap
               sx={{
                 fontWeight: 700,
+                fontSize: variant === 'login' ? { xs: '0.95rem', sm: undefined } : undefined,
                 color: OW09_COLORS.primary,
                 letterSpacing: '-0.01em',
                 lineHeight: 1.2,
@@ -122,6 +124,7 @@ export const BrandIdentity: React.FC<BrandIdentityProps> = ({
                 component="span"
                 noWrap
                 sx={{
+                  display: { xs: 'none', sm: 'inline' },
                   fontWeight: 600,
                   color: OW09_COLORS.secondaryText,
                   lineHeight: 1.2,

@@ -34,6 +34,7 @@ import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDialog } from '../../shared/overlays/OwDialog';
 import { useLocalization } from '../../localization/LocalizationContext';
+import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
 import { canPerformAction } from '../authentication/permissions';
@@ -165,7 +166,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       invalidateCase();
       notify('Transfer receipt acknowledged.', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Receive failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const startProcessingMutation = useMutation({
@@ -181,7 +182,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       invalidateCase();
       notify('Serbia case processing started.', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Start processing failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const assignDutyMutation = useMutation({
@@ -204,7 +205,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       invalidateCase();
       notify('Serbia officer duty assigned.', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Assignment failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const saveInspectionMutation = useMutation({
@@ -224,7 +225,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       invalidateCase();
       notify('Inspection header, 30 criteria, and evidence draft saved.', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Save failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const recordAccessMutation = useMutation({
@@ -250,7 +251,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       invalidateCase();
       notify('Site access event recorded.', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Access update failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const lockInspectionMutation = useMutation({
@@ -267,7 +268,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       invalidateCase();
       notify('Inspection locked. Ready for individual decision.', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Lock failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const saveSiteMutation = useMutation({
@@ -312,7 +313,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
         'success',
       );
     },
-    onError: (err) => setSiteError(err instanceof Error ? err.message : 'Unable to save site.'),
+    onError: (err) => setSiteError(resolveLocalizedErrorMessage(err, t)),
   });
 
   const issueRequestMutation = useMutation({
@@ -333,7 +334,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       invalidateCase();
       notify('Evidence request issued.', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Request failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const resolveRequestMutation = useMutation({
@@ -354,7 +355,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       invalidateCase();
       notify('Evidence response resolution committed.', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Resolution failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const reinspectMutation = useMutation({
@@ -373,7 +374,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       invalidateCase();
       notify('Authorized reinspection attempt opened preserving locked history.', 'info');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Reinspection failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const decisionMutation = useMutation({
@@ -394,7 +395,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       invalidateCase();
       notify('Individual case decision committed.', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Decision failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const vetoMutation = useMutation({
@@ -412,7 +413,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       invalidateCase();
       notify('Automated positive-only evaluation vetoed.', 'info');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Veto failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const renderReportMutation = useMutation({
@@ -428,7 +429,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       invalidateCase();
       notify('Canonical EN/BN verification report rendered.', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Render failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const reportReleaseMutation = useMutation({
@@ -453,7 +454,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
         'success',
       );
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Report action failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const retryDeliveryMutation = useMutation({
@@ -469,7 +470,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       invalidateCase();
       notify('Eligible failed delivery queued for retry.', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Retry failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   if (isLoading) {
@@ -485,7 +486,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       <OwSurfaceCard>
         <OwEmptyState
           variant="error"
-          title={error instanceof Error ? error.message : 'Serbia case could not be loaded.'}
+          title={error ? resolveLocalizedErrorMessage(error, t) : t('errorNotFound')}
           actionLabel={t('retry')}
           onAction={() => refetch()}
         />

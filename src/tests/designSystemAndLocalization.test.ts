@@ -11,6 +11,8 @@ import {
 import { EN_TRANSLATIONS } from '../localization/locales/en';
 import { BN_BD_TRANSLATIONS } from '../localization/locales/bn-BD';
 import { SR_CYRL_RS_TRANSLATIONS } from '../localization/locales/sr-Cyrl-RS';
+import { resolveConfigErrorTranslationKey } from '../localization/errorMessages';
+import type { ConfigurationErrorCode } from '../app/configuration/env';
 import {
   formatBdtAmount,
   formatCount,
@@ -137,3 +139,40 @@ test('Task 03: locale-aware formatting supports EN, BN (bn-BD), and Serbian Cyri
   const srDate = formatDateTime12h('2026-12-10T14:30:00Z', 'sr-Cyrl-RS', 'Europe/Belgrade');
   assert.ok(srDate.length > 5);
 });
+
+test('V1.4 Task 05: zero raw err.message UI leaks, single OwErrorBoundary, and localized config error codes across EN/BN/SR', () => {
+  const filesToScan = collectSourceFiles('src').filter(
+    (f) => f.endsWith('.ts') || f.endsWith('.tsx'),
+  );
+
+  for (const file of filesToScan) {
+    const content = fs.readFileSync(file, 'utf8');
+    assert.equal(
+      /instanceof Error \? [a-zA-Z0-9_]+\.message/.test(content),
+      false,
+      `Raw error.message UI display found in ${file}`,
+    );
+    assert.equal(
+      /class AppErrorBoundary/.test(content),
+      false,
+      `Duplicate AppErrorBoundary found in ${file}`,
+    );
+  }
+
+  const configCodes: ConfigurationErrorCode[] = [
+    'MISSING_PROD_API_URL',
+    'INVALID_API_URL',
+    'EMBEDDED_CREDENTIALS',
+    'URL_HAS_QUERY_OR_HASH',
+    'INSECURE_API_PROTOCOL',
+    'CANDIDATE_ENDPOINT_FORBIDDEN',
+  ];
+
+  for (const code of configCodes) {
+    const key = resolveConfigErrorTranslationKey(code);
+    assert.ok(EN_TRANSLATIONS[key].trim().length > 0);
+    assert.match(BN_BD_TRANSLATIONS[key], /[\u0980-\u09FF]/);
+    assert.match(SR_CYRL_RS_TRANSLATIONS[key], /[\u0400-\u04FF]/);
+  }
+});
+

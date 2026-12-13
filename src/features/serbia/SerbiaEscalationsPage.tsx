@@ -14,6 +14,7 @@ import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
+import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
 import { canPerformAction } from '../authentication/permissions';
@@ -63,7 +64,7 @@ export const SerbiaEscalationsPage: React.FC = () => {
       notify(`Escalation ${res.data?.taskId ?? ''} acknowledged.`, 'success');
     },
     onError: (err) => {
-      notify(err instanceof Error ? err.message : 'Unable to acknowledge escalation.', 'error');
+      notify(resolveLocalizedErrorMessage(err, t), 'error');
     },
   });
 
@@ -211,7 +212,7 @@ export const SerbiaEscalationsPage: React.FC = () => {
         rowsPerPage={10}
         onPageChange={setPage}
         loading={isLoading}
-        error={error instanceof Error ? error.message : null}
+        error={error ? resolveLocalizedErrorMessage(error, t) : null}
         onRetry={() => refetch()}
         hasActiveFilters={agingBand !== 'ALL' || ackFilter !== 'ALL'}
         onResetFilters={() => {

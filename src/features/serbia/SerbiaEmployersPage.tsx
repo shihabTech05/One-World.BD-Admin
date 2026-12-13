@@ -14,6 +14,7 @@ import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens'
 import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
+import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
 
 /**
@@ -154,7 +155,7 @@ export const SerbiaEmployersPage: React.FC = () => {
         searchLabel={t('searchLabel')}
         searchPlaceholder="Search verified Serbian employer or registry code"
         loading={isLoading}
-        error={error instanceof Error ? error.message : null}
+        error={error ? resolveLocalizedErrorMessage(error, t) : null}
         onRetry={() => refetch()}
         onRowClick={(row) => setSelectedEmployer(row)}
       />

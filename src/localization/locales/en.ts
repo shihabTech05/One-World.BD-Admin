@@ -105,6 +105,40 @@ export const EN_TRANSLATIONS = {
   errorBoundaryReturn: 'Return to workspace',
   errorGenericRequestFailed:
     'The requested operation could not be completed. Please try again or contact support if the issue persists.',
+  errorForbidden:
+    'Your active staff role and office scope do not permit this action.',
+  errorNotFound:
+    'The requested record or resource could not be found.',
+  errorRevisionConflict:
+    'This record was updated elsewhere. Refresh to load the latest version and try again.',
+  errorValidationFailed:
+    'Some required fields or values are invalid. Review the highlighted inputs and try again.',
+  errorRateLimited:
+    'Too many requests were sent in a short period. Wait a moment and try again.',
+  errorServerUnavailable:
+    'The One World.BD service is temporarily unavailable. Please try again shortly.',
+  errorNetworkUnavailable:
+    'Unable to reach the One World.BD service. Check your network connection and try again.',
+  errorMalformedResponse:
+    'The service returned an unexpected response format. Please retry or contact support.',
+  errorRequestCancelled:
+    'The request was cancelled before completion.',
+  errorOperationContract:
+    'This request could not be verified against the authorized API contract.',
+  errorConfigMissingProdApi:
+    'Production API endpoint is not configured. Contact your system administrator.',
+  errorConfigInvalidApiUrl:
+    'The configured API address is invalid. Contact your system administrator.',
+  errorConfigCandidateForbidden:
+    'Production sign-in cannot target a candidate endpoint. Contact your system administrator.',
+  errorConfigInsecureProtocol:
+    'A secure HTTPS API endpoint is required. Contact your system administrator.',
+  errorConfigGeneric:
+    'Application API configuration is incomplete. Contact your system administrator.',
+  errorCaseLoadFailed:
+    'Unable to load case details. Please try again.',
+  errorOperationSaveFailed:
+    'Unable to save changes. Please verify your inputs and try again.',
   loadingWorkspaceAria: 'Loading workspace view',
 
   // Shared Documents & Previews

@@ -18,6 +18,7 @@ import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
+import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
 import { canAccessWorkspace, canPerformAction } from '../authentication/permissions';
@@ -79,7 +80,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['serbia-escalations'] });
       notify('Escalation task acknowledged (A54).', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Acknowledgement failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const retryDeliveryMutation = useMutation({
@@ -97,7 +98,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['serbia-case', row.caseId] });
       notify(`Re-queued failed delivery ${row.deliveryId} (A52).`, 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Delivery retry failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const escalationColumns = useMemo<OwTableColumn<EscalationTaskRecord>[]>(
@@ -296,7 +297,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
           rowsPerPage={10}
           onPageChange={() => undefined}
           loading={isLoading}
-          error={error instanceof Error ? error.message : null}
+          error={error ? resolveLocalizedErrorMessage(error, t) : null}
           onRetry={() => refetch()}
         />
       </Box>

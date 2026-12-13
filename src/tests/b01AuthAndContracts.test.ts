@@ -8,11 +8,21 @@ import {
   setAuthTokenProvider,
 } from '../api/client/apiClient';
 import {
+  normalizeHttpErrorCode,
   sanitizeUserFacingErrorMessage,
   validateApiEnvelope,
+  validateLogoutPayload,
   validateOperationContract,
+  validatePaginatedPayload,
+  validateRequestContext,
+  validateStaffSessionPayload,
 } from '../api/client/runtimeValidation';
 import { ADMIN_OPERATIONS_REGISTRY } from '../api/contracts/operationsRegistry';
+import { resolveLocalizedErrorMessage } from '../localization/errorMessages';
+import { EN_TRANSLATIONS } from '../localization/locales/en';
+import { BN_BD_TRANSLATIONS } from '../localization/locales/bn-BD';
+import { SR_CYRL_RS_TRANSLATIONS } from '../localization/locales/sr-Cyrl-RS';
+import type { TranslationKey } from '../localization/translations';
 import type { StaffSession } from '../api/contracts/types';
 import {
   canAccessWorkspace,
@@ -571,3 +581,268 @@ test('Task 05/06: runtime envelope validation, contract alignment, error sanitiz
     setAuthTokenProvider(() => null);
   }
 });
+
+test('V1.4 Task 01 (ADM-05): strict A77 logout never fabricates signedOut and requires authoritative server confirmation', async () => {
+  // Payload validator rejects empty, non-boolean, and false/missing signedOut shapes
+  assert.equal(validateLogoutPayload(null).valid, false);
+  assert.equal(validateLogoutPayload({}).valid, false);
+  assert.equal(validateLogoutPayload({ signedOut: 'true' }).valid, false);
+  assert.deepEqual(validateLogoutPayload({ signedOut: false }), {
+    valid: true,
+    data: { signedOut: false },
+  });
+  assert.deepEqual(validateLogoutPayload({ signedOut: true }), {
+    valid: true,
+    data: { signedOut: true },
+  });
+
+  // Verify A77 source contract: never fabricates { signedOut: true } when token missing,
+  // and AuthContext defaults serverRevoked to false rather than true
+  const apiSrc = fs.readFileSync('src/api/endpoints/adminApi.ts', 'utf8');
+  const logoutSection = apiSrc.slice(apiSrc.indexOf('async logoutStaff'), apiSrc.indexOf('async logoutStaff') + 1600);
+  assert.match(logoutSection, /validateLogoutPayload/);
+  assert.match(logoutSection, /LOGOUT_REVOCATION_UNCONFIRMED/);
+  assert.equal(/if\s*\(\s*!token\s*\)\s*\{\s*return\s*\{[\s\S]{0,160}signedOut:\s*true/.test(logoutSection), false);
+
+  const authSrc = fs.readFileSync('src/features/authentication/AuthContext.tsx', 'utf8');
+  assert.match(authSrc, /let serverRevoked = false;/);
+  assert.match(authSrc, /localCleared: true/);
+
+  // Connected A77 execution rejects missing token locally, rejects malformed {}, and accepts { signedOut: true }
+  const originalFetch = globalThis.fetch;
+  setAuthTokenProvider(() => null);
+  try {
+    await assert.rejects(
+      () =>
+        executeConnectedRequest({
+          operationId: 'A77',
+          method: 'POST',
+          path: '/auth/sign-out',
+          responseValidator: validateLogoutPayload,
+        }),
+      (err: unknown) => err instanceof OwbdApiError && err.code === 'UNAUTHENTICATED' && err.status === 401,
+    );
+
+    setAuthTokenProvider(() => 'valid-logout-token');
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          ok: true,
+          operationId: 'A77',
+          requestId: 'req-a77-bad',
+          timestamp: '2026-12-13T10:00:00Z',
+          data: {},
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )) as typeof fetch;
+
+    await assert.rejects(
+      () =>
+        executeConnectedRequest({
+          operationId: 'A77',
+          method: 'POST',
+          path: '/auth/sign-out',
+          responseValidator: validateLogoutPayload,
+        }),
+      (err: unknown) => err instanceof OwbdApiError && err.code === 'INVALID_RESPONSE_SCHEMA',
+    );
+
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          ok: true,
+          operationId: 'A77',
+          requestId: 'req-a77-ok',
+          timestamp: '2026-12-13T10:00:00Z',
+          data: { signedOut: true },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )) as typeof fetch;
+
+    const confirmed = await executeConnectedRequest({
+      operationId: 'A77',
+      method: 'POST',
+      path: '/auth/sign-out',
+      responseValidator: validateLogoutPayload,
+    });
+    assert.equal(confirmed.ok, true);
+    assert.equal(confirmed.data?.signedOut, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+    setAuthTokenProvider(() => null);
+  }
+});
+
+test('V1.4 Task 03 (ADM-09): strict runtime envelope, payload, and request context validators reject all malformed cases', async () => {
+  // Case 1: Mismatched operationId, bad requestId, or unparseable timestamp
+  assert.equal(
+    validateApiEnvelope(
+      { ok: true, operationId: 'A99', requestId: 'r1', timestamp: '2026-12-13T10:00:00Z', data: {} },
+      'A74',
+    ).valid,
+    false,
+  );
+  assert.equal(
+    validateApiEnvelope(
+      { ok: true, operationId: 'A74', requestId: 12345, timestamp: '2026-12-13T10:00:00Z', data: {} },
+      'A74',
+    ).valid,
+    false,
+  );
+  assert.equal(
+    validateApiEnvelope(
+      { ok: true, operationId: 'A74', requestId: 'r1', timestamp: 'not-a-timestamp', data: {} },
+      'A74',
+    ).valid,
+    false,
+  );
+
+  // Case 2: ok: true with missing data or contradictory error object
+  assert.equal(
+    validateApiEnvelope(
+      { ok: true, operationId: 'A74', requestId: 'r1', timestamp: '2026-12-13T10:00:00Z' },
+      'A74',
+    ).valid,
+    false,
+  );
+  assert.equal(
+    validateApiEnvelope(
+      {
+        ok: true,
+        operationId: 'A74',
+        requestId: 'r1',
+        timestamp: '2026-12-13T10:00:00Z',
+        data: { ready: true },
+        error: { code: 'CONFLICT', message: 'Contradictory' },
+      },
+      'A74',
+    ).valid,
+    false,
+  );
+
+  // Case 3: ok: false without structured error object or non-empty error.code or valid details
+  assert.equal(
+    validateApiEnvelope({ ok: false, operationId: 'A74' }, 'A74').valid,
+    false,
+  );
+  assert.equal(
+    validateApiEnvelope({ ok: false, operationId: 'A74', error: { message: 'missing code' } }, 'A74').valid,
+    false,
+  );
+  assert.equal(
+    validateApiEnvelope(
+      { ok: false, operationId: 'A74', error: { code: 'VALIDATION_ERROR', details: [{ field: 123 }] } },
+      'A74',
+    ).valid,
+    false,
+  );
+
+  // Reusable payload validators: StaffSession & PaginatedResult
+  assert.equal(validateStaffSessionPayload(baseValidSession).valid, true);
+  assert.equal(
+    validateStaffSessionPayload({ ...baseValidSession, accessToken: undefined }).valid,
+    false,
+  );
+  assert.equal(
+    validateStaffSessionPayload(
+      { ...baseValidSession, accessToken: undefined },
+      { allowFallbackToken: true },
+    ).valid,
+    true,
+  );
+  assert.equal(
+    validateStaffSessionPayload({ ...baseValidSession, office: 'INVALID_OFFICE' }).valid,
+    false,
+  );
+
+  assert.equal(
+    validatePaginatedPayload({ items: [{ id: 1 }], page: 0, pageSize: 10, total: 1 }).valid,
+    true,
+  );
+  assert.equal(
+    validatePaginatedPayload({ items: 'not-array', page: 0, pageSize: 10, total: 1 }).valid,
+    false,
+  );
+  assert.equal(
+    validatePaginatedPayload({ items: [], page: -1, pageSize: 10, total: 0 }).valid,
+    false,
+  );
+  assert.equal(
+    validatePaginatedPayload({ items: [{ id: 1 }, { id: 2 }], page: 0, pageSize: 10, total: 1 }).valid,
+    false,
+  );
+
+  // Request context validation rejects negative/float revision and empty idempotency key
+  assert.equal(validateRequestContext({ expectedRevision: -1 }).valid, false);
+  assert.equal(validateRequestContext({ expectedRevision: 1.5 }).valid, false);
+  assert.equal(validateRequestContext({ idempotencyKey: '   ' }).valid, false);
+  assert.equal(validateRequestContext({ expectedRevision: 3, idempotencyKey: 'idem-ok' }).valid, true);
+
+  // Unexpected HTTP 204 rejected on payload-returning GET endpoints
+  const originalFetch = globalThis.fetch;
+  setAuthTokenProvider(() => 'bearer-strict-token');
+  try {
+    globalThis.fetch = (async () => new Response(null, { status: 204 })) as typeof fetch;
+    await assert.rejects(
+      () =>
+        executeConnectedRequest({
+          operationId: 'A78',
+          method: 'GET',
+          path: '/session/access',
+        }),
+      (err: unknown) => err instanceof OwbdApiError && err.code === 'INVALID_ENVELOPE',
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    setAuthTokenProvider(() => null);
+  }
+});
+
+test('V1.4 Task 03 & Task 05: canonical HTTP 401/403/404/409/422/429/5xx codes localize cleanly in EN, BN, and SR without raw leaks', () => {
+  assert.equal(normalizeHttpErrorCode(401), 'UNAUTHENTICATED');
+  assert.equal(normalizeHttpErrorCode(403), 'FORBIDDEN');
+  assert.equal(normalizeHttpErrorCode(404), 'NOT_FOUND');
+  assert.equal(normalizeHttpErrorCode(409), 'REVISION_CONFLICT');
+  assert.equal(normalizeHttpErrorCode(422), 'VALIDATION_ERROR');
+  assert.equal(normalizeHttpErrorCode(429), 'RATE_LIMITED');
+  assert.equal(normalizeHttpErrorCode(503), 'SERVER_ERROR');
+
+  const dicts = {
+    en: (k: TranslationKey) => EN_TRANSLATIONS[k],
+    'bn-BD': (k: TranslationKey) => BN_BD_TRANSLATIONS[k],
+    'sr-Cyrl-RS': (k: TranslationKey) => SR_CYRL_RS_TRANSLATIONS[k],
+  };
+
+  const statuses = [401, 403, 404, 409, 422, 429, 500] as const;
+  for (const status of statuses) {
+    const apiErr = new OwbdApiError({
+      operationId: 'A21',
+      status,
+      code: normalizeHttpErrorCode(status),
+      message: 'TypeError: internal stack trace',
+    });
+    for (const [locale, t] of Object.entries(dicts)) {
+      const resolved = resolveLocalizedErrorMessage(apiErr, t);
+      assert.ok(resolved.trim().length > 8, `Empty localized error for ${status} in ${locale}`);
+      assert.equal(
+        /TypeError|stack trace|HTTP_500/i.test(resolved),
+        false,
+        `Raw technical error leaked for ${status} in ${locale}: ${resolved}`,
+      );
+      if (locale === 'bn-BD') {
+        assert.match(resolved, /[\u0980-\u09FF]/, `Expected Bengali script for ${status}`);
+      }
+      if (locale === 'sr-Cyrl-RS') {
+        assert.match(resolved, /[\u0400-\u04FF]/, `Expected Serbian Cyrillic script for ${status}`);
+      }
+    }
+  }
+
+  // Raw JS Error fallback must never leak error.message directly
+  const rawJsErr = new TypeError("Cannot read properties of undefined (reading 'foo')");
+  for (const t of Object.values(dicts)) {
+    const resolved = resolveLocalizedErrorMessage(rawJsErr, t);
+    assert.equal(resolved.includes('Cannot read properties'), false);
+  }
+});
+

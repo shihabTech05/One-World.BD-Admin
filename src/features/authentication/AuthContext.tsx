@@ -32,6 +32,7 @@ import {
 } from './sessionSecurity';
 
 export interface SignOutResult {
+  localCleared: true;
   serverRevoked: boolean;
   errorCode?: string;
 }
@@ -509,7 +510,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     startAuthGeneration();
     await queryClient.cancelQueries();
 
-    let serverRevoked = true;
+    let serverRevoked = false;
+    let remoteAttempted = false;
     let errorCode: string | undefined;
 
     try {
@@ -519,26 +521,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ? ({ accessToken: pendingToken } as StaffSession)
           : null);
       if (actorOrToken?.accessToken?.trim()) {
+        remoteAttempted = true;
         const res = await adminApi.logoutStaff(actorOrToken);
-        if (!res.ok || res.data?.signedOut !== true) {
-          serverRevoked = false;
+        if (res.ok && res.data?.signedOut === true) {
+          serverRevoked = true;
+        } else {
           errorCode = 'LOGOUT_REVOCATION_UNCONFIRMED';
         }
+      } else {
+        errorCode = 'NO_ACTIVE_SESSION_TOKEN';
       }
     } catch (err) {
       serverRevoked = false;
       errorCode = err instanceof OwbdApiError ? err.code : 'LOGOUT_REVOCATION_FAILED';
     } finally {
       clearLocalSession(
-        serverRevoked ? undefined : 'authLogoutServerRevocationFailed',
+        remoteAttempted && !serverRevoked
+          ? 'authLogoutServerRevocationFailed'
+          : undefined,
       );
     }
 
-    if (!serverRevoked) {
+    if (remoteAttempted && !serverRevoked) {
       notify(t('authLogoutServerRevocationFailed'), 'warning');
     }
 
-    return { serverRevoked, errorCode };
+    return { localCleared: true, serverRevoked, errorCode };
   }, [clearLocalSession, notify, queryClient, restorePendingDescriptor, startAuthGeneration, t]);
 
   const clearSessionNotice = useCallback(() => {

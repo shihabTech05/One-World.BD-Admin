@@ -32,6 +32,7 @@ import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDialog } from '../../shared/overlays/OwDialog';
 import { useLocalization } from '../../localization/LocalizationContext';
+import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
 import { canPerformAction } from '../authentication/permissions';
@@ -149,7 +150,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       notify('Bangladesh evidence review checks saved.', 'success');
     },
     onError: (err) => {
-      notify(err instanceof Error ? err.message : 'Unable to save review.', 'error');
+      notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error');
     },
   });
 
@@ -177,7 +178,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       );
     },
     onError: (err) => {
-      notify(err instanceof Error ? err.message : 'Review state update failed.', 'error');
+      notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error');
     },
   });
 
@@ -204,7 +205,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       notify('Structured evidence request issued to applicant.', 'success');
     },
     onError: (err) => {
-      setRequestError(err instanceof Error ? err.message : 'Unable to issue evidence request.');
+      setRequestError(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'));
     },
   });
 
@@ -228,7 +229,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       notify('Evidence response resolution committed.', 'success');
     },
     onError: (err) => {
-      notify(err instanceof Error ? err.message : 'Unable to resolve evidence response.', 'error');
+      notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error');
     },
   });
 
@@ -249,7 +250,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       notify('Transfer committed to Serbia Office.', 'success');
     },
     onError: (err) => {
-      notify(err instanceof Error ? err.message : 'Transfer failed.', 'error');
+      notify(resolveLocalizedErrorMessage(err, t), 'error');
     },
   });
 
@@ -281,7 +282,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       notify('Review officer assigned.', 'success');
     },
     onError: (err) => {
-      notify(err instanceof Error ? err.message : 'Assignment failed.', 'error');
+      notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error');
     },
   });
 
@@ -305,7 +306,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
         ],
       });
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Unable to request document preview grant.', 'error');
+      notify(resolveLocalizedErrorMessage(err, t), 'error');
     }
   };
 
@@ -322,7 +323,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       <OwSurfaceCard>
         <OwEmptyState
           variant="error"
-          title={error instanceof Error ? error.message : 'Case could not be loaded.'}
+          title={resolveLocalizedErrorMessage(error, t, 'errorCaseLoadFailed')}
           actionLabel={t('retry')}
           onAction={() => refetch()}
         />

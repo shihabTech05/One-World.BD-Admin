@@ -6,6 +6,10 @@ import {
   OwbdApiError,
 } from '../client/apiClient';
 import {
+  validateLogoutPayload,
+  validateStaffSessionPayload,
+} from '../client/runtimeValidation';
+import {
   createInitialAuditActivities,
   createInitialBangladeshFixtures,
   createInitialCalendars,
@@ -205,6 +209,7 @@ export const adminApi = {
         signal,
         requiresAuth: false,
         skipAuthFailureHandler: true,
+        responseValidator: validateStaffSessionPayload,
       });
       const validated = validateAuthenticatedStaffSession(response.data);
       if (!validated.valid || !validated.session) {
@@ -349,6 +354,8 @@ export const adminApi = {
           office: getRoleOffice(params.role),
         },
         signal: params.signal,
+        responseValidator: (raw) =>
+          validateStaffSessionPayload(raw, { allowFallbackToken: true }),
       });
       const merged: StaffSession | undefined = response.data
         ? {
@@ -444,6 +451,8 @@ export const adminApi = {
         accessToken,
         signal,
         skipAuthFailureHandler: true,
+        responseValidator: (raw) =>
+          validateStaffSessionPayload(raw, { allowFallbackToken: true }),
       });
       const merged: StaffSession | undefined = response.data
         ? {
@@ -495,31 +504,31 @@ export const adminApi = {
     return createFixtureEnvelope('A78', validated.session);
   },
 
-  /** A77 — Authoritative managed sign-out */
+  /** A77 — Authoritative managed sign-out (never fabricates server confirmation) */
   async logoutStaff(actor?: StaffSession | null): Promise<ApiEnvelope<{ signedOut: boolean }>> {
     if (!isFixtureMode()) {
       const token = actor?.accessToken?.trim() ?? '';
       if (!token) {
-        return {
-          ok: true,
+        throw new OwbdApiError({
           operationId: 'A77',
-          requestId: generateRequestKey('signout-local'),
-          timestamp: new Date().toISOString(),
-          data: { signedOut: true },
-        };
+          status: 401,
+          code: 'UNAUTHENTICATED',
+          message: 'Active managed bearer token is required to confirm server-side logout.',
+        });
       }
-      const response = await executeConnectedRequest<{ signedOut?: boolean }>({
+      const response = await executeConnectedRequest<{ signedOut: boolean }>({
         operationId: 'A77',
         method: 'POST',
         path: '/auth/sign-out',
         accessToken: token,
         skipAuthFailureHandler: true,
+        responseValidator: validateLogoutPayload,
       });
-      if (response.data && response.data.signedOut === false) {
+      if (!response.ok || response.data?.signedOut !== true) {
         throw new OwbdApiError({
           operationId: 'A77',
           status: 500,
-          code: 'LOGOUT_REVOCATION_FAILED',
+          code: 'LOGOUT_REVOCATION_UNCONFIRMED',
           message: 'Server-side session revocation was not confirmed.',
         });
       }

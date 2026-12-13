@@ -21,6 +21,7 @@ import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwDialog } from '../../shared/overlays/OwDialog';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
+import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
 import { isSelfEscalationAttempt } from '../authentication/permissions';
@@ -131,7 +132,7 @@ export const StaffAccessPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['admin-staff-access'] });
       notify('Staff assignment created in PENDING status (FM26 / A58).', 'success');
     },
-    onError: (err) => setCreateError(err instanceof Error ? err.message : 'Unable to create staff account.'),
+    onError: (err) => setCreateError(resolveLocalizedErrorMessage(err, t)),
   });
 
   const staffMutation = useMutation({
@@ -154,7 +155,7 @@ export const StaffAccessPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['admin-staff-access'] });
       notify('Staff office, role, and lifecycle updated (A58 / FM26).', 'success');
     },
-    onError: (err) => setManageError(err instanceof Error ? err.message : 'Update failed.'),
+    onError: (err) => setManageError(resolveLocalizedErrorMessage(err, t)),
   });
 
   const recoveryMutation = useMutation({
@@ -188,7 +189,7 @@ export const StaffAccessPage: React.FC = () => {
       );
     },
     onError: (err) => {
-      setRecoveryError(err instanceof Error ? err.message : 'Action failed.');
+      setRecoveryError(resolveLocalizedErrorMessage(err, t));
     },
   });
 
@@ -383,7 +384,7 @@ export const StaffAccessPage: React.FC = () => {
           searchLabel={t('searchLabel')}
           searchPlaceholder="Search employee ID, name, email, or role"
           loading={isLoading}
-          error={error instanceof Error ? error.message : null}
+          error={error ? resolveLocalizedErrorMessage(error, t) : null}
           onRetry={() => refetch()}
         />
       </Box>

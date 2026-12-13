@@ -29,6 +29,7 @@ import { OwDialog } from '../../shared/overlays/OwDialog';
 import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
+import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
 
@@ -141,7 +142,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['admin-governance-configuration'] });
       notify('New typed policy version staged (A59).', 'success');
     },
-    onError: (err) => setPolError(err instanceof Error ? err.message : 'Unable to stage policy.'),
+    onError: (err) => setPolError(resolveLocalizedErrorMessage(err, t)),
   });
 
   const policyMutation = useMutation({
@@ -159,7 +160,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['admin-governance-configuration'] });
       notify('Policy version lifecycle updated (A59).', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Policy update failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const calendarMutation = useMutation({
@@ -195,7 +196,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       );
     },
     onError: (err) => {
-      const msg = err instanceof Error ? err.message : 'Calendar update failed.';
+      const msg = resolveLocalizedErrorMessage(err, t);
       setHolError(msg);
       notify(msg, 'error');
     },
@@ -225,7 +226,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['admin-governance-configuration'] });
       notify('Verified reference dataset updated (FM28 / A64).', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Dataset update failed.', 'error'),
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const contentMutation = useMutation({
@@ -251,7 +252,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       notify('Bilingual Citizen wellbeing content synchronized (FM29 / A63).', 'success');
     },
     onError: (err) => {
-      const msg = err instanceof Error ? err.message : 'Content update failed.';
+      const msg = resolveLocalizedErrorMessage(err, t);
       setCmsError(msg);
       notify(msg, 'error');
     },
@@ -655,7 +656,7 @@ export const PoliciesCalendarPage: React.FC = () => {
             rowsPerPage={10}
             onPageChange={() => undefined}
             loading={isLoading}
-            error={error instanceof Error ? error.message : null}
+            error={error ? resolveLocalizedErrorMessage(error, t) : null}
             onRetry={() => refetch()}
           />
         </Box>

@@ -14,6 +14,10 @@ import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens'
 import { OwTextField } from '../../shared/forms/OwTextField';
 import { useLocalization } from '../../localization/LocalizationContext';
 import type { TranslationKey } from '../../localization/translations';
+import {
+  resolveConfigErrorTranslationKey,
+  resolveErrorTranslationKey,
+} from '../../localization/errorMessages';
 import { useAuth } from './AuthContext';
 import { getDefaultWorkspaceRoute } from './permissions';
 import { resolveSafeLoginReturnPath } from './sessionSecurity';
@@ -22,8 +26,7 @@ import { getAppEnvironment } from '../../app/configuration/env';
 import type { StaffSession } from '../../api/contracts/types';
 
 interface LocalizedAuthErrorState {
-  key?: TranslationKey;
-  message?: string;
+  key: TranslationKey;
 }
 
 /**
@@ -56,10 +59,9 @@ export const LoginPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [errorState, setErrorState] = useState<LocalizedAuthErrorState | null>(null);
 
-  const error = errorState
-    ? errorState.key
-      ? t(errorState.key)
-      : errorState.message ?? null
+  const error = errorState ? t(errorState.key) : null;
+  const localizedConfigError = env.configurationError
+    ? t(resolveConfigErrorTranslationKey(env.configurationErrorCode))
     : null;
 
   const locationFrom = (location.state as { from?: string } | null)?.from;
@@ -84,38 +86,19 @@ export const LoginPage: React.FC = () => {
 
   const resolveLocalizedAuthError = (err: unknown): LocalizedAuthErrorState => {
     if (err instanceof OwbdApiError) {
-      switch (err.code) {
-        case 'INVALID_CREDENTIALS':
-        case 'UNAUTHENTICATED':
-          return { key: 'authInvalidCredentials' };
-        case 'SESSION_REVOKED':
-        case 'STAFF_REVOKED':
-          return { key: 'authSessionRevoked' };
-        case 'SESSION_EXPIRED':
-          return { key: 'authSessionExpired' };
-        case 'SESSION_INACTIVE':
-          return { key: 'authSessionInactive' };
-        case 'SESSION_MALFORMED':
-        case 'INCONSISTENT_OFFICE_SCOPE':
-        case 'WORKSPACE_NOT_AUTHORIZED':
-        case 'INVALID_ENVELOPE':
-          return { key: 'authSessionMalformed' };
-        case 'ACCOUNT_SUSPENDED':
-        case 'STAFF_SUSPENDED':
-          return { key: 'authAccountSuspended' };
-        case 'ACCOUNT_INACTIVE':
-        case 'ACCOUNT_PENDING':
-        case 'FORBIDDEN':
-          return { key: 'authAccountInactive' };
-        case 'UNAUTHORIZED_STAFF':
-          return { key: 'authUnauthorizedStaff' };
-        case 'INVALID_TOKEN_RESPONSE':
-          return { key: 'authInvalidTokenResponse' };
-        case 'NETWORK_UNAVAILABLE':
-          return { key: 'authNetworkUnavailable' };
-        default:
-          return { key: 'authSignInFailed' };
+      if (err.code === 'UNAUTHENTICATED' || err.code === 'INVALID_CREDENTIALS') {
+        return { key: 'authInvalidCredentials' };
       }
+      if (err.code === 'FORBIDDEN') {
+        return { key: 'authAccountInactive' };
+      }
+      if (err.code === 'NETWORK_UNAVAILABLE') {
+        return { key: 'authNetworkUnavailable' };
+      }
+      if (err.code === 'INVALID_ENVELOPE' || err.code === 'INVALID_RESPONSE_SCHEMA') {
+        return { key: 'authSessionMalformed' };
+      }
+      return { key: resolveErrorTranslationKey(err, 'authSignInFailed') };
     }
     return { key: 'authSignInFailed' };
   };
@@ -126,7 +109,7 @@ export const LoginPage: React.FC = () => {
     setErrorState(null);
     clearSessionNotice();
     if (env.configurationError) {
-      setErrorState({ message: env.configurationError });
+      setErrorState({ key: resolveConfigErrorTranslationKey(env.configurationErrorCode) });
       return;
     }
     if (!email.trim() || password.trim().length < 6) {
@@ -232,8 +215,8 @@ export const LoginPage: React.FC = () => {
               </Typography>
             </Box>
 
-            {env.configurationError && (
-              <Alert severity="error">{env.configurationError}</Alert>
+            {localizedConfigError && (
+              <Alert severity="error">{localizedConfigError}</Alert>
             )}
 
             {restoreError && hasPendingRestore && (

@@ -31,6 +31,7 @@ import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { useLocalization } from '../../localization/LocalizationContext';
+import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
 import { OwEmptyState } from '../../design-system/components/OwEmptyState';
 import { useAuth } from '../authentication/AuthContext';
@@ -188,7 +189,7 @@ export const AssistedIntakePage: React.FC = () => {
       );
     },
     onError: (err) => {
-      notify(err instanceof Error ? err.message : 'Unable to save draft.', 'error');
+      notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error');
     },
   });
 
@@ -209,7 +210,7 @@ export const AssistedIntakePage: React.FC = () => {
       navigate('/bangladesh');
     },
     onError: (err) => {
-      notify(err instanceof Error ? err.message : 'Unable to cancel draft.', 'error');
+      notify(resolveLocalizedErrorMessage(err, t), 'error');
     },
   });
 
@@ -235,7 +236,7 @@ export const AssistedIntakePage: React.FC = () => {
       setActiveStep(5);
     },
     onError: (err) => {
-      notify(err instanceof Error ? err.message : 'Unable to finalize application.', 'error');
+      notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error');
     },
   });
 
@@ -262,7 +263,7 @@ export const AssistedIntakePage: React.FC = () => {
       );
     },
     onError: (err) => {
-      notify(err instanceof Error ? err.message : 'Payment simulation failed.', 'error');
+      notify(resolveLocalizedErrorMessage(err, t), 'error');
     },
   });
 

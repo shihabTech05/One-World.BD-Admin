@@ -1,11 +1,20 @@
 export type ApiDataMode = 'connected' | 'fixtures';
 
+export type ConfigurationErrorCode =
+  | 'MISSING_PROD_API_URL'
+  | 'INVALID_API_URL'
+  | 'EMBEDDED_CREDENTIALS'
+  | 'URL_HAS_QUERY_OR_HASH'
+  | 'INSECURE_API_PROTOCOL'
+  | 'CANDIDATE_ENDPOINT_FORBIDDEN';
+
 export interface AppEnvironmentConfig {
   apiBaseUrl: string;
   supabaseProjectRef: string;
   dataMode: ApiDataMode;
   isProductionBuild: boolean;
   configurationError: string | null;
+  configurationErrorCode: ConfigurationErrorCode | null;
 }
 
 const DEV_CANDIDATE_API =
@@ -19,7 +28,10 @@ export interface RawEnvInput {
   VITE_OWBD_DATA_MODE?: string;
 }
 
-function validateApiBaseUrl(rawUrl: string, isProductionBuild: boolean): { url: string; error: string | null } {
+function validateApiBaseUrl(
+  rawUrl: string,
+  isProductionBuild: boolean,
+): { url: string; error: string | null; code: ConfigurationErrorCode | null } {
   const trimmed = rawUrl.trim().replace(/\/+$/, '');
   if (!trimmed) {
     return {
@@ -27,6 +39,7 @@ function validateApiBaseUrl(rawUrl: string, isProductionBuild: boolean): { url: 
       error: isProductionBuild
         ? 'Production API endpoint is not configured. Set VITE_OWBD_API_BASE_URL to the authorized production API URL.'
         : null,
+      code: isProductionBuild ? 'MISSING_PROD_API_URL' : null,
     };
   }
 
@@ -37,6 +50,7 @@ function validateApiBaseUrl(rawUrl: string, isProductionBuild: boolean): { url: 
     return {
       url: '',
       error: 'Configured VITE_OWBD_API_BASE_URL is not a valid absolute URL.',
+      code: 'INVALID_API_URL',
     };
   }
 
@@ -44,6 +58,7 @@ function validateApiBaseUrl(rawUrl: string, isProductionBuild: boolean): { url: 
     return {
       url: '',
       error: 'VITE_OWBD_API_BASE_URL must not contain embedded credentials.',
+      code: 'EMBEDDED_CREDENTIALS',
     };
   }
 
@@ -51,6 +66,7 @@ function validateApiBaseUrl(rawUrl: string, isProductionBuild: boolean): { url: 
     return {
       url: '',
       error: 'VITE_OWBD_API_BASE_URL must not contain query strings or hash fragments.',
+      code: 'URL_HAS_QUERY_OR_HASH',
     };
   }
 
@@ -65,6 +81,7 @@ function validateApiBaseUrl(rawUrl: string, isProductionBuild: boolean): { url: 
       error: isProductionBuild
         ? 'Production VITE_OWBD_API_BASE_URL must use HTTPS.'
         : 'Configured VITE_OWBD_API_BASE_URL must use HTTPS (or http://localhost in development).',
+      code: 'INSECURE_API_PROTOCOL',
     };
   }
 
@@ -73,12 +90,14 @@ function validateApiBaseUrl(rawUrl: string, isProductionBuild: boolean): { url: 
       url: '',
       error:
         'Production build cannot target the candidate endpoint. Configure the authorized production API URL.',
+      code: 'CANDIDATE_ENDPOINT_FORBIDDEN',
     };
   }
 
   return {
     url: trimmed,
     error: null,
+    code: null,
   };
 }
 
@@ -101,13 +120,14 @@ export function resolveAppEnvironment(raw: RawEnvInput): AppEnvironmentConfig {
       dataMode: 'connected',
       isProductionBuild: true,
       configurationError: validated.error,
+      configurationErrorCode: validated.code,
     };
   }
 
   const dataMode: ApiDataMode = rawMode === 'connected' ? 'connected' : 'fixtures';
   const validatedDev = configuredBaseUrl
     ? validateApiBaseUrl(configuredBaseUrl, false)
-    : { url: DEV_CANDIDATE_API, error: null };
+    : { url: DEV_CANDIDATE_API, error: null, code: null };
 
   return {
     apiBaseUrl: validatedDev.url,
@@ -115,6 +135,7 @@ export function resolveAppEnvironment(raw: RawEnvInput): AppEnvironmentConfig {
     dataMode,
     isProductionBuild: false,
     configurationError: dataMode === 'connected' ? validatedDev.error : null,
+    configurationErrorCode: dataMode === 'connected' ? validatedDev.code : null,
   };
 }
 

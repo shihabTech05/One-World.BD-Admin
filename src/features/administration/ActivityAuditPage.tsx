@@ -14,6 +14,7 @@ import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
+import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
 
 /**
@@ -142,7 +143,7 @@ export const ActivityAuditPage: React.FC = () => {
         searchLabel={t('searchLabel')}
         searchPlaceholder="Search actor, target reference, or operation"
         loading={isLoading}
-        error={error instanceof Error ? error.message : null}
+        error={error ? resolveLocalizedErrorMessage(error, t) : null}
         onRetry={() => refetch()}
         hasActiveFilters={category !== 'ALL' || purpose !== 'ALL'}
         onResetFilters={() => {
