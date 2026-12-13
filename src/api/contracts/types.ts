@@ -120,6 +120,7 @@ export type ServerActionCode =
 export interface StaffSession {
   sessionId: string;
   staffId: string;
+  authSubjectId?: string;
   employeeId?: string;
   fullName: string;
   email: string;
@@ -130,6 +131,7 @@ export interface StaffSession {
   expiresAt: string;
   status: StaffLifecycleStatus;
   accessToken?: string;
+  refreshToken?: string;
 }
 
 export interface ApiErrorDetail {

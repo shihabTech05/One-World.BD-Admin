@@ -42,6 +42,7 @@ import { useLocalization } from '../../localization/LocalizationContext';
 import { useAuth } from '../../features/authentication/AuthContext';
 import { canPerformAction } from '../../features/authentication/permissions';
 import type { AdminWorkspaceId } from '../../api/contracts/types';
+import { formatStatusLabel } from '../../utilities/formatters';
 import { getAppEnvironment } from '../configuration/env';
 
 interface NavEntry {
@@ -62,7 +63,7 @@ interface NavEntry {
 export const AdminShell: React.FC = () => {
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up('lg'));
-  const { t } = useLocalization();
+  const { t, locale } = useLocalization();
   const { session, activeWorkspace, workspaceTransitioning, switchWorkspace, signOut } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -486,7 +487,7 @@ export const AdminShell: React.FC = () => {
                         {session.fullName}
                       </Typography>
                       <Typography variant="body2" sx={{ fontSize: '0.875rem', lineHeight: 1.2 }}>
-                        {session.activeRole}
+                        {formatStatusLabel(session.activeRole, locale)}
                       </Typography>
                     </Box>
                   </IconButton>
@@ -501,7 +502,8 @@ export const AdminShell: React.FC = () => {
                       <Typography variant="subtitle2">{session.fullName}</Typography>
                       <Typography variant="body2">{session.email}</Typography>
                       <Typography variant="body2" sx={{ color: OW09_COLORS.primary, mt: 0.5 }}>
-                        {session.activeRole} · {session.office}
+                        {formatStatusLabel(session.activeRole, locale)} ·{' '}
+                        {formatStatusLabel(session.office, locale)}
                       </Typography>
                     </Box>
                     <Divider />

@@ -484,6 +484,66 @@ const ENUM_LABELS: Record<string, Record<AppLocale, string>> = {
     'bn-BD': 'অযাচাইকৃত',
     'sr-Cyrl-RS': 'Неверификовано',
   },
+  BD_INTAKE: {
+    en: 'Bangladesh intake officer',
+    'bn-BD': 'বাংলাদেশ ইনটেক কর্মকর্তা',
+    'sr-Cyrl-RS': 'Службеник за пријем (Бангладеш)',
+  },
+  BD_REVIEWER: {
+    en: 'Bangladesh reviewer',
+    'bn-BD': 'বাংলাদেশ পর্যালোচক',
+    'sr-Cyrl-RS': 'Прегледач (Бангладеш)',
+  },
+  BD_LEAD: {
+    en: 'Bangladesh office lead',
+    'bn-BD': 'বাংলাদেশ অফিস প্রধান',
+    'sr-Cyrl-RS': 'Руководилац канцеларије (Бангладеш)',
+  },
+  RS_INTAKE: {
+    en: 'Serbia intake officer',
+    'bn-BD': 'সার্বিয়া ইনটেক কর্মকর্তা',
+    'sr-Cyrl-RS': 'Службеник за пријем (Србија)',
+  },
+  RS_LEAD: {
+    en: 'Serbia office lead',
+    'bn-BD': 'সার্বিয়া অফিস প্রধান',
+    'sr-Cyrl-RS': 'Руководилац канцеларије (Србија)',
+  },
+  RS_INSPECTOR: {
+    en: 'Serbia field inspector',
+    'bn-BD': 'সার্বিয়া ক্ষেত্র পরিদর্শক',
+    'sr-Cyrl-RS': 'Теренски инспектор (Србија)',
+  },
+  RS_DECIDER: {
+    en: 'Serbia decision officer',
+    'bn-BD': 'সার্বিয়া সিদ্ধান্ত কর্মকর্তা',
+    'sr-Cyrl-RS': 'Службеник за одлуке (Србија)',
+  },
+  RS_RELEASER: {
+    en: 'Serbia report releaser',
+    'bn-BD': 'সার্বিয়া প্রতিবেদন প্রকাশক',
+    'sr-Cyrl-RS': 'Службеник за објаву извештаја (Србија)',
+  },
+  SUPER_ADMIN: {
+    en: 'Super Admin',
+    'bn-BD': 'সুপার অ্যাডমিন',
+    'sr-Cyrl-RS': 'Супер администратор',
+  },
+  BD: {
+    en: 'Bangladesh Office',
+    'bn-BD': 'বাংলাদেশ অফিস',
+    'sr-Cyrl-RS': 'Канцеларија у Бангладешу',
+  },
+  RS: {
+    en: 'Serbia Office',
+    'bn-BD': 'সার্বিয়া অফিস',
+    'sr-Cyrl-RS': 'Канцеларија у Србији',
+  },
+  GLOBAL: {
+    en: 'Global Administration',
+    'bn-BD': 'বৈশ্বিক প্রশাসন',
+    'sr-Cyrl-RS': 'Глобална администрација',
+  },
 };
 
 /**

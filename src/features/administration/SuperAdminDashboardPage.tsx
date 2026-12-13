@@ -113,7 +113,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
               {row.clientReference}
             </Typography>
             <Typography variant="body2" className="tabular-nums">
-              {row.taskId} · {row.office}
+              {row.taskId} · {formatStatusLabel(row.office, locale)}
             </Typography>
           </Box>
         ),

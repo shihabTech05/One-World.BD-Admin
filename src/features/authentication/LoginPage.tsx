@@ -24,6 +24,7 @@ import { resolveSafeLoginReturnPath } from './sessionSecurity';
 import { DEV_STAFF_PROFILES } from '../../api/client/fixtures';
 import { getAppEnvironment } from '../../app/configuration/env';
 import type { StaffSession } from '../../api/contracts/types';
+import { formatStatusLabel } from '../../utilities/formatters';
 
 interface LocalizedAuthErrorState {
   key: TranslationKey;
@@ -35,7 +36,7 @@ interface LocalizedAuthErrorState {
  * Production builds NEVER prefill credentials and NEVER render development fixture profiles.
  */
 export const LoginPage: React.FC = () => {
-  const { t } = useLocalization();
+  const { t, locale } = useLocalization();
   const {
     session,
     initializing,
@@ -346,7 +347,11 @@ export const LoginPage: React.FC = () => {
                       }}
                     >
                       <Typography variant="subtitle1">{profile.fullName}</Typography>
-                      <OwStatusChip label={profile.activeRole} tone="neutral" size="compact" />
+                      <OwStatusChip
+                        label={formatStatusLabel(profile.activeRole, locale)}
+                        tone="neutral"
+                        size="compact"
+                      />
                     </Box>
                     <Typography variant="body2">{profile.email}</Typography>
                     <Typography variant="body2" sx={{ color: OW09_COLORS.primary, fontWeight: 500 }}>

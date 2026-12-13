@@ -340,8 +340,15 @@ export function extractStructuredApiError(
   return null;
 }
 
+const FORBIDDEN_NON_STAFF_TYPES = new Set(['CITIZEN', 'APPLICANT', 'COMPANY', 'PUBLIC']);
+
+function isOptionalNullableString(value: unknown): boolean {
+  return value === undefined || value === null || typeof value === 'string';
+}
+
 /**
  * Reusable schema validator for StaffSession payloads returned by A74, A76, and A78.
+ * Explicitly rejects Citizen/non-staff identities and validates nullable/optional fields.
  */
 export function validateStaffSessionPayload(
   raw: unknown,
@@ -350,11 +357,36 @@ export function validateStaffSessionPayload(
   if (!isPlainRecord(raw)) {
     return { valid: false, reason: 'Staff session payload must be an object.' };
   }
+  if (raw.isStaff === false || raw.isCitizen === true) {
+    return { valid: false, reason: 'Citizen or non-staff identities cannot access Admin workspaces.' };
+  }
+  for (const field of [
+    'accountType',
+    'actorType',
+    'subjectType',
+    'principalType',
+    'userType',
+    'portalScope',
+  ]) {
+    const val = raw[field];
+    if (typeof val === 'string' && FORBIDDEN_NON_STAFF_TYPES.has(val.trim().toUpperCase())) {
+      return { valid: false, reason: 'Citizen or non-staff identities cannot access Admin workspaces.' };
+    }
+  }
   if (!isNonEmptyString(raw.sessionId)) {
     return { valid: false, reason: 'Staff session is missing non-empty "sessionId".' };
   }
   if (!isNonEmptyString(raw.staffId)) {
     return { valid: false, reason: 'Staff session is missing non-empty "staffId".' };
+  }
+  if (!isOptionalNullableString(raw.employeeId)) {
+    return { valid: false, reason: 'Staff session "employeeId" must be a string when present.' };
+  }
+  if (!isOptionalNullableString(raw.authSubjectId)) {
+    return { valid: false, reason: 'Staff session "authSubjectId" must be a string when present.' };
+  }
+  if (!isOptionalNullableString(raw.refreshToken)) {
+    return { valid: false, reason: 'Staff session "refreshToken" must be a string when present.' };
   }
   if (!isNonEmptyString(raw.fullName)) {
     return { valid: false, reason: 'Staff session is missing non-empty "fullName".' };
@@ -408,13 +440,28 @@ export function validateStaffSessionPayload(
     if (raw.accessToken.trim() === raw.sessionId.trim()) {
       return { valid: false, reason: 'Staff session "accessToken" must not equal "sessionId".' };
     }
-  } else if (raw.accessToken !== undefined && !isNonEmptyString(raw.accessToken)) {
+  } else if (raw.accessToken !== undefined && raw.accessToken !== null && !isNonEmptyString(raw.accessToken)) {
     return { valid: false, reason: 'Staff session "accessToken" must be a non-empty string when present.' };
   }
 
   return {
     valid: true,
-    data: raw as unknown as StaffSession,
+    data: {
+      sessionId: raw.sessionId.trim(),
+      staffId: raw.staffId.trim(),
+      authSubjectId: isNonEmptyString(raw.authSubjectId) ? raw.authSubjectId.trim() : undefined,
+      employeeId: isNonEmptyString(raw.employeeId) ? raw.employeeId.trim() : undefined,
+      fullName: raw.fullName.trim(),
+      email: raw.email.trim(),
+      activeRole: raw.activeRole as StaffRole,
+      authorizedRoles: raw.authorizedRoles as StaffRole[],
+      office: raw.office as OfficeCode,
+      authorizedWorkspaces: raw.authorizedWorkspaces as AdminWorkspaceId[],
+      expiresAt: (raw.expiresAt as string).trim(),
+      status: raw.status as StaffSession['status'],
+      accessToken: isNonEmptyString(raw.accessToken) ? raw.accessToken.trim() : undefined,
+      refreshToken: isNonEmptyString(raw.refreshToken) ? raw.refreshToken.trim() : undefined,
+    },
   };
 }
 
@@ -435,6 +482,88 @@ export function validateLogoutPayload(
     valid: true,
     data: { signedOut: raw.signedOut },
   };
+}
+
+/**
+ * Operation-specific runtime validator for A04 upload staging payloads.
+ */
+export function validateUploadStagePayload(
+  raw: unknown,
+): PayloadValidationResult<{ stageId: string }> {
+  if (!isPlainRecord(raw) || !isNonEmptyString(raw.stageId)) {
+    return { valid: false, reason: 'Upload stage response must contain non-empty "stageId".' };
+  }
+  return {
+    valid: true,
+    data: { stageId: raw.stageId.trim() },
+  };
+}
+
+/**
+ * Operation-specific runtime validator for A50 session-bound opaque file grant payloads.
+ */
+export function validateFileGrantPayload(
+  raw: unknown,
+): PayloadValidationResult<{ opaqueToken: string; expiresAt: string }> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'File grant response must be a JSON object.' };
+  }
+  if (!isNonEmptyString(raw.opaqueToken)) {
+    return { valid: false, reason: 'File grant response must include non-empty "opaqueToken".' };
+  }
+  if (!isValidIsoTimestamp(raw.expiresAt)) {
+    return { valid: false, reason: 'File grant response must include valid ISO "expiresAt".' };
+  }
+  return {
+    valid: true,
+    data: {
+      opaqueToken: raw.opaqueToken.trim(),
+      expiresAt: (raw.expiresAt as string).trim(),
+    },
+  };
+}
+
+/**
+ * Nested item validator for A21/A31 case queue rows.
+ */
+export function isValidQueueCaseItem(raw: unknown): boolean {
+  if (!isPlainRecord(raw)) return false;
+  return (
+    isNonEmptyString(raw.caseId) &&
+    isNonEmptyString(raw.referenceNumber) &&
+    typeof raw.revision === 'number' &&
+    Number.isInteger(raw.revision) &&
+    raw.revision >= 0
+  );
+}
+
+/**
+ * Nested item validator for A60 redacted audit activity entries.
+ */
+export function isValidAuditActivityItem(raw: unknown): boolean {
+  if (!isPlainRecord(raw)) return false;
+  return (
+    isNonEmptyString(raw.activityId) &&
+    isNonEmptyString(raw.category) &&
+    isNonEmptyString(raw.action) &&
+    isValidIsoTimestamp(raw.timestamp)
+  );
+}
+
+/**
+ * Nested item validator for A53 escalation register items.
+ */
+export function isValidEscalationTaskItem(raw: unknown): boolean {
+  if (!isPlainRecord(raw)) return false;
+  return (
+    isNonEmptyString(raw.taskId) &&
+    isNonEmptyString(raw.caseId) &&
+    typeof raw.ageDays === 'number' &&
+    Number.isFinite(raw.ageDays) &&
+    raw.ageDays >= 0 &&
+    typeof raw.revision === 'number' &&
+    Number.isInteger(raw.revision)
+  );
 }
 
 /**

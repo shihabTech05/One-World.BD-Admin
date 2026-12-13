@@ -28,6 +28,7 @@ export const ALL_VALID_WORKSPACES: readonly AdminWorkspaceId[] = [
 
 export interface StoredSessionDescriptor {
   accessToken: string;
+  refreshToken?: string;
   activeWorkspace?: AdminWorkspaceId;
   expiresAt: string;
 }
@@ -37,6 +38,7 @@ export type SessionValidationFailureCode =
   | 'TOKEN_IS_SESSION_ID'
   | 'MISSING_SESSION_ID'
   | 'INVALID_IDENTITY'
+  | 'CITIZEN_IDENTITY_FORBIDDEN'
   | 'INACTIVE_STATUS'
   | 'MISSING_EXPIRES_AT'
   | 'SESSION_EXPIRED'
@@ -51,6 +53,28 @@ export interface SessionValidationResult {
   valid: boolean;
   failureCode?: SessionValidationFailureCode;
   session?: StaffSession;
+}
+
+const FORBIDDEN_NON_STAFF_TYPES = new Set(['CITIZEN', 'APPLICANT', 'COMPANY', 'PUBLIC']);
+
+export function isNonStaffIdentityRecord(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const rec = raw as Record<string, unknown>;
+  if (rec.isStaff === false || rec.isCitizen === true) return true;
+  for (const field of [
+    'accountType',
+    'actorType',
+    'subjectType',
+    'principalType',
+    'userType',
+    'portalScope',
+  ]) {
+    const val = rec[field];
+    if (typeof val === 'string' && FORBIDDEN_NON_STAFF_TYPES.has(val.trim().toUpperCase())) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function isKnownStaffRole(role: unknown): role is StaffRole {
@@ -106,6 +130,7 @@ export function deriveExpectedOffice(role: StaffRole): OfficeCode {
 
 /**
  * Strictly validates an authenticated StaffSession returned from A74, A76, or A78.
+ * - Rejects Citizen / non-staff identities explicitly (Task 02).
  * - Never fabricates an access token from sessionId.
  * - Never treats missing or malformed expiresAt as valid (fail-closed).
  * - Never locally reconstructs or overwrites activeRole or office; strictly verifies
@@ -116,6 +141,10 @@ export function validateAuthenticatedStaffSession(
   expectedWorkspace?: AdminWorkspaceId,
   nowMs = Date.now(),
 ): SessionValidationResult {
+  if (isNonStaffIdentityRecord(raw)) {
+    return { valid: false, failureCode: 'CITIZEN_IDENTITY_FORBIDDEN' };
+  }
+
   if (
     !raw ||
     typeof raw.staffId !== 'string' ||
@@ -167,6 +196,12 @@ export function validateAuthenticatedStaffSession(
     return { valid: false, failureCode: 'NO_AUTHORIZED_WORKSPACES' };
   }
 
+  // Every authorized workspace must be backed by at least one authorized staff role
+  const roleBackedWorkspaces = new Set(authorizedRoles.map((role) => getRoleWorkspace(role)));
+  if (!authorizedWorkspaces.every((ws) => roleBackedWorkspaces.has(ws))) {
+    return { valid: false, failureCode: 'WORKSPACE_NOT_AUTHORIZED' };
+  }
+
   if (!isKnownStaffRole(raw.activeRole) || !authorizedRoles.includes(raw.activeRole)) {
     return { valid: false, failureCode: 'ROLE_NOT_AUTHORIZED' };
   }
@@ -195,9 +230,15 @@ export function validateAuthenticatedStaffSession(
       ...raw,
       sessionId: raw.sessionId.trim(),
       staffId: raw.staffId.trim(),
+      authSubjectId: typeof raw.authSubjectId === 'string' && raw.authSubjectId.trim()
+        ? raw.authSubjectId.trim()
+        : undefined,
       fullName: raw.fullName.trim(),
       email: raw.email.trim(),
       accessToken: raw.accessToken.trim(),
+      refreshToken: typeof raw.refreshToken === 'string' && raw.refreshToken.trim()
+        ? raw.refreshToken.trim()
+        : undefined,
       expiresAt: raw.expiresAt.trim(),
     },
   };

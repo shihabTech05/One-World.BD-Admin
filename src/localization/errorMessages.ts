@@ -28,6 +28,7 @@ export function resolveConfigErrorTranslationKey(
       return 'errorConfigCandidateForbidden';
     case 'INSECURE_API_PROTOCOL':
       return 'errorConfigInsecureProtocol';
+    case 'FORBIDDEN_PRIVATE_KEY':
     default:
       return 'errorConfigGeneric';
   }
@@ -63,6 +64,7 @@ export function resolveErrorTranslationKey(
       case 'SESSION_MALFORMED':
       case 'INCONSISTENT_OFFICE_SCOPE':
       case 'WORKSPACE_NOT_AUTHORIZED':
+      case 'IDENTITY_MISMATCH':
         return 'authSessionMalformed';
       case 'ACCOUNT_SUSPENDED':
       case 'STAFF_SUSPENDED':
@@ -72,6 +74,7 @@ export function resolveErrorTranslationKey(
         return 'authAccountInactive';
       case 'UNAUTHORIZED_STAFF':
       case 'FORBIDDEN_STAFF':
+      case 'CITIZEN_IDENTITY_FORBIDDEN':
         return 'authUnauthorizedStaff';
       case 'INVALID_TOKEN_RESPONSE':
         return 'authInvalidTokenResponse';
@@ -121,6 +124,7 @@ export function resolveErrorTranslationKey(
         return 'errorConfigCandidateForbidden';
       case 'INSECURE_API_PROTOCOL':
         return 'errorConfigInsecureProtocol';
+      case 'FORBIDDEN_PRIVATE_KEY':
       case 'CONFIGURATION_ERROR':
         return 'errorConfigGeneric';
       case 'SERVER_ERROR':

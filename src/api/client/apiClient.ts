@@ -32,6 +32,13 @@ export class OwbdApiError extends Error {
   }
 }
 
+export interface ActiveWorkspaceContext {
+  workspace?: string | null;
+  role?: string | null;
+  office?: string | null;
+  sessionId?: string | null;
+}
+
 export interface ApiRequestOptions<T = unknown> {
   operationId: string;
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
@@ -41,6 +48,7 @@ export interface ApiRequestOptions<T = unknown> {
   idempotencyKey?: string;
   signal?: AbortSignal;
   accessToken?: string | null;
+  workspaceContext?: ActiveWorkspaceContext | null;
   requiresAuth?: boolean;
   skipAuthFailureHandler?: boolean;
   allowNoContent?: boolean;
@@ -48,14 +56,21 @@ export interface ApiRequestOptions<T = unknown> {
 }
 
 type TokenProvider = () => string | null;
+type WorkspaceContextProvider = () => ActiveWorkspaceContext | null;
 type AuthFailureHandler = (reason: 'EXPIRED' | 'REVOKED') => void;
 
 let registeredTokenProvider: TokenProvider = () => null;
+let registeredWorkspaceContextProvider: WorkspaceContextProvider = () => null;
 let registeredAuthFailureHandler: AuthFailureHandler | null = null;
 const inFlightMutations = new Map<string, Promise<ApiEnvelope<unknown>>>();
 let nextActorSeq = 0;
 let actorTokenSlots: Record<string, string> = Object.create(null);
 let actorSlotCount = 0;
+let nextSessionSeq = 0;
+let sessionIdSlots: Record<string, string> = Object.create(null);
+let sessionSlotCount = 0;
+let nextValidatorSeq = 0;
+const validatorSlots = new WeakMap<Function, string>();
 
 function isDevEnvironment(): boolean {
   try {
@@ -65,8 +80,10 @@ function isDevEnvironment(): boolean {
   }
 }
 
-function redactDiagnosticText(text: string): string {
-  return text.replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]');
+export function redactDiagnosticText(text: string): string {
+  return text
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+    .replace(/(apikey|refresh_token|access_token)["':=\s]+[A-Za-z0-9._-]+/gi, '$1=[REDACTED]');
 }
 
 function logDevDiagnostic(context: string, detail: unknown): void {
@@ -86,6 +103,24 @@ function logDevDiagnostic(context: string, detail: unknown): void {
  */
 export function setAuthTokenProvider(provider: TokenProvider): void {
   registeredTokenProvider = provider;
+}
+
+/**
+ * Registers the active workspace/role/session context provider so protected requests
+ * carry backend-defined X-OWBD-Context metadata and isolate cross-workspace/session mutations.
+ */
+export function setWorkspaceContextProvider(provider: WorkspaceContextProvider): void {
+  registeredWorkspaceContextProvider = provider;
+}
+
+/**
+ * Resets module-level providers and in-flight dedupe state between unit tests.
+ */
+export function resetApiClientRuntimeStateForTests(): void {
+  registeredTokenProvider = () => null;
+  registeredWorkspaceContextProvider = () => null;
+  registeredAuthFailureHandler = null;
+  inFlightMutations.clear();
 }
 
 /**
@@ -114,6 +149,30 @@ function resolveEffectiveBearerToken(options: ApiRequestOptions<unknown>): strin
   return typeof rawToken === 'string' ? rawToken.trim() : '';
 }
 
+function resolveEffectiveWorkspaceContext(
+  options: ApiRequestOptions<unknown>,
+): ActiveWorkspaceContext | null {
+  const requiresAuth = options.requiresAuth !== false;
+  if (!requiresAuth && options.workspaceContext === undefined) {
+    return null;
+  }
+  return options.workspaceContext !== undefined
+    ? options.workspaceContext
+    : registeredWorkspaceContextProvider();
+}
+
+function formatWorkspaceContextHeader(ctx: ActiveWorkspaceContext | null): string | null {
+  if (!ctx?.workspace) return null;
+  const workspace = ctx.workspace.trim();
+  if (!workspace) return null;
+  const office = ctx.office?.trim();
+  const role = ctx.role?.trim();
+  if (office && role) {
+    return `admin:${workspace}:${office}:${role}`;
+  }
+  return `admin:${workspace}`;
+}
+
 function getOpaqueActorScope(token: string): string {
   if (!token) return 'anon';
   const existing = actorTokenSlots[token];
@@ -126,6 +185,32 @@ function getOpaqueActorScope(token: string): string {
   const opaqueId = `actor-${nextActorSeq}`;
   actorTokenSlots[token] = opaqueId;
   actorSlotCount += 1;
+  return opaqueId;
+}
+
+function getOpaqueSessionScope(sessionId: string | null | undefined): string {
+  const trimmed = typeof sessionId === 'string' ? sessionId.trim() : '';
+  if (!trimmed) return 'sess:none';
+  const existing = sessionIdSlots[trimmed];
+  if (existing) return existing;
+  if (sessionSlotCount >= 512) {
+    sessionIdSlots = Object.create(null);
+    sessionSlotCount = 0;
+  }
+  nextSessionSeq += 1;
+  const opaqueId = `sess-${nextSessionSeq}`;
+  sessionIdSlots[trimmed] = opaqueId;
+  sessionSlotCount += 1;
+  return opaqueId;
+}
+
+function getOpaqueValidatorScope(validator: Function | undefined): string {
+  if (!validator) return 'val:none';
+  const existing = validatorSlots.get(validator);
+  if (existing) return existing;
+  nextValidatorSeq += 1;
+  const opaqueId = `val-${nextValidatorSeq}`;
+  validatorSlots.set(validator, opaqueId);
   return opaqueId;
 }
 
@@ -159,6 +244,10 @@ function buildMutationDedupeKey(options: ApiRequestOptions<unknown>): string | n
   }
   const authContext = options.requiresAuth === false ? 'public' : 'auth';
   const actorScope = getOpaqueActorScope(resolveEffectiveBearerToken(options));
+  const wsCtx = resolveEffectiveWorkspaceContext(options);
+  const sessionScope = getOpaqueSessionScope(wsCtx?.sessionId);
+  const workspaceScope = formatWorkspaceContextHeader(wsCtx) ?? 'ws:none';
+  const validationScope = `${getOpaqueValidatorScope(options.responseValidator)}:${options.allowNoContent ? '204' : 'body'}`;
   let serializedBody = 'body:undefined';
   if (options.body !== undefined) {
     try {
@@ -171,7 +260,7 @@ function buildMutationDedupeKey(options: ApiRequestOptions<unknown>): string | n
   const revision =
     options.expectedRevision !== undefined ? `rev:${String(options.expectedRevision)}` : 'rev:none';
   const idem = options.idempotencyKey ? `idem:${options.idempotencyKey.trim()}` : 'idem:none';
-  return `${authContext}:${actorScope}:${options.operationId}:${options.method}:${options.path}:${revision}:${idem}:${serializedBody}`;
+  return `${authContext}:${actorScope}:${sessionScope}:${workspaceScope}:${validationScope}:${options.operationId}:${options.method}:${options.path}:${revision}:${idem}:${serializedBody}`;
 }
 
 async function performConnectedRequest<T>(options: ApiRequestOptions<T>): Promise<ApiEnvelope<T>> {
@@ -214,6 +303,7 @@ async function performConnectedRequest<T>(options: ApiRequestOptions<T>): Promis
   const requiresAuth = options.requiresAuth !== false;
   const url = `${env.apiBaseUrl.replace(/\/$/, '')}${options.path}`;
   const token = resolveEffectiveBearerToken(options);
+  const wsHeader = formatWorkspaceContextHeader(resolveEffectiveWorkspaceContext(options));
 
   if (requiresAuth && !token) {
     throw new OwbdApiError({
@@ -229,6 +319,12 @@ async function performConnectedRequest<T>(options: ApiRequestOptions<T>): Promis
     'X-OWBD-Operation-Id': options.operationId,
   };
 
+  if (env.supabaseAnonKey) {
+    headers.apikey = env.supabaseAnonKey;
+  }
+  if (wsHeader) {
+    headers['X-OWBD-Context'] = wsHeader;
+  }
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }

@@ -13,6 +13,7 @@ import {
   OwbdApiError,
   setAuthFailureHandler,
   setAuthTokenProvider,
+  setWorkspaceContextProvider,
 } from '../../api/client/apiClient';
 import type { AdminWorkspaceId, StaffSession } from '../../api/contracts/types';
 import { useLocalization } from '../../localization/LocalizationContext';
@@ -30,6 +31,10 @@ import {
   type StoredSessionDescriptor,
   validateAuthenticatedStaffSession,
 } from './sessionSecurity';
+import {
+  createCrossTabAuthSync,
+  type CrossTabAuthBroadcaster,
+} from './crossTabSync';
 
 export interface SignOutResult {
   localCleared: true;
@@ -47,6 +52,7 @@ export interface AuthContextValue {
   hasPendingRestore: boolean;
   clearSessionNotice: () => void;
   retrySessionRestore: () => Promise<void>;
+  refreshSession: () => Promise<boolean>;
   signIn: (email: string, password: string) => Promise<StaffSession>;
   signInWithFixtureProfile: (profile: StaffSession) => StaffSession;
   switchWorkspace: (workspace: AdminWorkspaceId) => Promise<boolean>;
@@ -54,6 +60,8 @@ export interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const PRE_EXPIRY_REFRESH_WINDOW_MS = 60_000;
+const VISIBILITY_REVERIFY_COOLDOWN_MS = 5 * 60_000;
 
 function saveSessionDescriptor(descriptor: StoredSessionDescriptor | null): void {
   try {
@@ -69,6 +77,7 @@ function saveSessionDescriptor(descriptor: StoredSessionDescriptor | null): void
       SESSION_STORAGE_KEY,
       JSON.stringify({
         accessToken: descriptor.accessToken,
+        ...(descriptor.refreshToken ? { refreshToken: descriptor.refreshToken } : {}),
         activeWorkspace: descriptor.activeWorkspace,
         expiresAt: descriptor.expiresAt,
       }),
@@ -93,6 +102,10 @@ function readSessionDescriptor(): StoredSessionDescriptor | null {
     }
     return {
       accessToken: parsed.accessToken!.trim(),
+      refreshToken:
+        typeof parsed.refreshToken === 'string' && parsed.refreshToken.trim()
+          ? parsed.refreshToken.trim()
+          : undefined,
       activeWorkspace: parsed.activeWorkspace,
       expiresAt: parsed.expiresAt.trim(),
     };
@@ -106,6 +119,7 @@ function readSessionDescriptor(): StoredSessionDescriptor | null {
  * - Validates managed bearer accessToken (never substitutes sessionId).
  * - Restores & verifies active session on reload via A78 GET /session/access.
  * - Reconciles workspace transitions authoritatively via A76 POST /auth/staff/session.
+ * - Supports proactive token refresh, visibility re-verification, and cross-tab auth sync.
  * - Preserves pending restore token on transient network outage while keeping UI locked.
  * - Cancels in-flight requests and clears private caches across transitions/revocation/logout.
  */
@@ -125,6 +139,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const sessionRef = useRef<StaffSession | null>(null);
   sessionRef.current = session;
+  const activeWorkspaceRef = useRef<AdminWorkspaceId | null>(null);
+  activeWorkspaceRef.current = activeWorkspace;
+  const lastVerifiedAtRef = useRef<number>(Date.now());
+  const crossTabRef = useRef<CrossTabAuthBroadcaster | null>(null);
 
   const authGenerationRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -163,45 +181,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [queryClient],
   );
 
-  // Wire Bearer token provider & 401/revocation handler into apiClient (ADM-02, ADM-04)
+  // Wire Bearer token provider, workspace context provider, and 401/revocation handler into apiClient
   useEffect(() => {
     setAuthTokenProvider(() => sessionRef.current?.accessToken ?? null);
+    setWorkspaceContextProvider(() => {
+      const current = sessionRef.current;
+      if (!current) return null;
+      return {
+        workspace: activeWorkspaceRef.current ?? getRoleWorkspace(current.activeRole),
+        role: current.activeRole,
+        office: current.office,
+        sessionId: current.sessionId,
+      };
+    });
     setAuthFailureHandler((reason) => {
       clearLocalSession(
         reason === 'REVOKED' ? 'authSessionRevoked' : 'authSessionExpired',
       );
+      crossTabRef.current?.publish({
+        type: 'SESSION_INVALIDATED',
+        reason: reason === 'REVOKED' ? 'SESSION_REVOKED' : 'SESSION_EXPIRED',
+      });
     });
     return () => {
+      setWorkspaceContextProvider(() => null);
       setAuthFailureHandler(null);
     };
   }, [clearLocalSession]);
-
-  // Enforce runtime token expiry cleanly (ADM-04)
-  useEffect(() => {
-    if (!session?.expiresAt) return undefined;
-    const expiresMs = Date.parse(session.expiresAt);
-    if (Number.isNaN(expiresMs)) {
-      clearLocalSession('authSessionExpired');
-      return undefined;
-    }
-    const remainingMs = expiresMs - Date.now();
-    if (remainingMs <= 0) {
-      clearLocalSession('authSessionExpired');
-      return undefined;
-    }
-    const timeoutMs = Math.min(remainingMs, 2_147_483_000);
-    const timerId = window.setTimeout(() => {
-      if (Date.now() >= expiresMs) {
-        clearLocalSession('authSessionExpired');
-      }
-    }, timeoutMs);
-    return () => window.clearTimeout(timerId);
-  }, [clearLocalSession, session?.expiresAt]);
 
   const applyValidatedSession = useCallback(
     (raw: StaffSession, expectedWorkspace?: AdminWorkspaceId): StaffSession => {
       const validation = validateAuthenticatedStaffSession(raw, expectedWorkspace);
       if (!validation.valid || !validation.session) {
+        const isCitizenFailure = validation.failureCode === 'CITIZEN_IDENTITY_FORBIDDEN';
         const isTokenFailure =
           validation.failureCode === 'MISSING_TOKEN' ||
           validation.failureCode === 'TOKEN_IS_SESSION_ID';
@@ -214,31 +226,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           validation.failureCode === 'INCONSISTENT_OFFICE_SCOPE' ||
           validation.failureCode === 'WORKSPACE_NOT_AUTHORIZED';
 
-        const failureKey: TranslationKey = isTokenFailure
-          ? 'authInvalidTokenResponse'
-          : isExpiredFailure
-            ? 'authSessionExpired'
-            : isMalformedFailure
-              ? 'authSessionMalformed'
-              : 'authSessionInactive';
+        const failureKey: TranslationKey = isCitizenFailure
+          ? 'authUnauthorizedStaff'
+          : isTokenFailure
+            ? 'authInvalidTokenResponse'
+            : isExpiredFailure
+              ? 'authSessionExpired'
+              : isMalformedFailure
+                ? 'authSessionMalformed'
+                : 'authSessionInactive';
 
         clearLocalSession(failureKey);
         throw new OwbdApiError({
           operationId: 'A76',
-          status: 401,
-          code: isTokenFailure
-            ? 'INVALID_TOKEN_RESPONSE'
-            : isExpiredFailure
-              ? 'SESSION_EXPIRED'
-              : isMalformedFailure
-                ? 'SESSION_MALFORMED'
-                : 'SESSION_REVOKED',
+          status: isCitizenFailure ? 403 : 401,
+          code: isCitizenFailure
+            ? 'CITIZEN_IDENTITY_FORBIDDEN'
+            : isTokenFailure
+              ? 'INVALID_TOKEN_RESPONSE'
+              : isExpiredFailure
+                ? 'SESSION_EXPIRED'
+                : isMalformedFailure
+                  ? 'SESSION_MALFORMED'
+                  : 'SESSION_REVOKED',
           message: t(failureKey),
         });
       }
 
       const validated = validation.session;
       const nextWorkspace = getRoleWorkspace(validated.activeRole);
+      lastVerifiedAtRef.current = Date.now();
       queryClient.clear();
       setSessionNoticeKey(null);
       setRestoreErrorKey(null);
@@ -247,6 +264,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setActiveWorkspace(nextWorkspace);
       saveSessionDescriptor({
         accessToken: validated.accessToken!,
+        refreshToken: validated.refreshToken,
         activeWorkspace: nextWorkspace,
         expiresAt: validated.expiresAt,
       });
@@ -275,17 +293,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
 
-        const initial = validateAuthenticatedStaffSession(res.data);
+        const restoredWithRefresh: StaffSession = {
+          ...res.data,
+          ...(descriptor.refreshToken && !res.data.refreshToken
+            ? { refreshToken: descriptor.refreshToken }
+            : {}),
+        };
+
+        const initial = validateAuthenticatedStaffSession(restoredWithRefresh);
         if (!initial.valid || !initial.session) {
           clearLocalSession(
-            initial.failureCode === 'SESSION_EXPIRED' ||
-              initial.failureCode === 'MISSING_EXPIRES_AT'
-              ? 'authSessionExpired'
-              : initial.failureCode === 'INCONSISTENT_OFFICE_SCOPE' ||
-                  initial.failureCode === 'WORKSPACE_NOT_AUTHORIZED' ||
-                  initial.failureCode === 'MISSING_SESSION_ID'
-                ? 'authSessionMalformed'
-                : 'authSessionInactive',
+            initial.failureCode === 'CITIZEN_IDENTITY_FORBIDDEN'
+              ? 'authUnauthorizedStaff'
+              : initial.failureCode === 'SESSION_EXPIRED' ||
+                  initial.failureCode === 'MISSING_EXPIRES_AT'
+                ? 'authSessionExpired'
+                : initial.failureCode === 'INCONSISTENT_OFFICE_SCOPE' ||
+                    initial.failureCode === 'WORKSPACE_NOT_AUTHORIZED' ||
+                    initial.failureCode === 'MISSING_SESSION_ID'
+                  ? 'authSessionMalformed'
+                  : 'authSessionInactive',
           );
           return;
         }
@@ -312,7 +339,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               return;
             }
             if (scopedRes.data) {
-              applyValidatedSession(scopedRes.data, descriptor.activeWorkspace);
+              applyValidatedSession(
+                {
+                  ...scopedRes.data,
+                  ...(initial.session.refreshToken && !scopedRes.data.refreshToken
+                    ? { refreshToken: initial.session.refreshToken }
+                    : {}),
+                },
+                descriptor.activeWorkspace,
+              );
               return;
             }
           }
@@ -367,6 +402,236 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [verifySavedSession]);
 
+  const refreshSession = useCallback(async (): Promise<boolean> => {
+    const current = sessionRef.current;
+    if (!current?.refreshToken?.trim()) {
+      return false;
+    }
+
+    const { generation, controller } = startAuthGeneration();
+    try {
+      const response = await adminApi.refreshStaffSession({
+        accessToken: current.accessToken,
+        refreshToken: current.refreshToken,
+        signal: controller.signal,
+      });
+      if (generation !== authGenerationRef.current || controller.signal.aborted) {
+        return false;
+      }
+      if (!response.data) {
+        clearLocalSession('authSessionExpired');
+        crossTabRef.current?.publish({
+          type: 'SESSION_INVALIDATED',
+          reason: 'SESSION_EXPIRED',
+        });
+        return false;
+      }
+
+      const desiredWorkspace =
+        activeWorkspaceRef.current ?? getRoleWorkspace(current.activeRole);
+      let nextSession = response.data;
+      if (
+        nextSession.authorizedWorkspaces.includes(desiredWorkspace) &&
+        getRoleWorkspace(nextSession.activeRole) !== desiredWorkspace
+      ) {
+        const scopedRole = pickAuthorizedRoleForWorkspace(nextSession, desiredWorkspace);
+        if (scopedRole && nextSession.accessToken) {
+          const scopedRes = await adminApi.validateStaffSessionScope({
+            accessToken: nextSession.accessToken,
+            workspace: desiredWorkspace,
+            role: scopedRole,
+            actor: nextSession,
+            signal: controller.signal,
+          });
+          if (generation !== authGenerationRef.current || controller.signal.aborted) {
+            return false;
+          }
+          if (scopedRes.data) {
+            nextSession = {
+              ...scopedRes.data,
+              ...(nextSession.refreshToken && !scopedRes.data.refreshToken
+                ? { refreshToken: nextSession.refreshToken }
+                : {}),
+            };
+          }
+        }
+      }
+
+      const applied = applyValidatedSession(nextSession);
+      crossTabRef.current?.publish({
+        type: 'SESSION_UPDATED',
+        staffId: applied.staffId,
+      });
+      return true;
+    } catch (err) {
+      if (generation !== authGenerationRef.current || controller.signal.aborted) {
+        return false;
+      }
+      if (err instanceof OwbdApiError && err.code === 'ABORTED') {
+        return false;
+      }
+      if (isTransientNetworkError(err)) {
+        return false;
+      }
+      if (isAuthInvalidationError(err)) {
+        const code = (err as { code?: string }).code;
+        clearLocalSession(
+          code === 'SESSION_REVOKED'
+            ? 'authSessionRevoked'
+            : 'authSessionExpired',
+        );
+        crossTabRef.current?.publish({
+          type: 'SESSION_INVALIDATED',
+          reason: code === 'SESSION_REVOKED' ? 'SESSION_REVOKED' : 'SESSION_EXPIRED',
+        });
+        return false;
+      }
+      return false;
+    }
+  }, [applyValidatedSession, clearLocalSession, startAuthGeneration]);
+
+  // Proactive pre-expiry token refresh and hard runtime expiry enforcement (ADM-03, ADM-06)
+  useEffect(() => {
+    if (!session?.expiresAt) return undefined;
+    const expiresMs = Date.parse(session.expiresAt);
+    if (!Number.isFinite(expiresMs)) {
+      clearLocalSession('authSessionExpired');
+      crossTabRef.current?.publish({
+        type: 'SESSION_INVALIDATED',
+        reason: 'SESSION_EXPIRED',
+      });
+      return undefined;
+    }
+
+    const remainingMs = expiresMs - Date.now();
+    if (remainingMs <= 0) {
+      if (session.refreshToken?.trim()) {
+        void refreshSession();
+      } else {
+        clearLocalSession('authSessionExpired');
+        crossTabRef.current?.publish({
+          type: 'SESSION_INVALIDATED',
+          reason: 'SESSION_EXPIRED',
+        });
+      }
+      return undefined;
+    }
+
+    const timers: number[] = [];
+
+    if (session.refreshToken?.trim()) {
+      const refreshDelayMs = Math.max(remainingMs - PRE_EXPIRY_REFRESH_WINDOW_MS, 1_000);
+      timers.push(
+        window.setTimeout(() => {
+          void refreshSession();
+        }, Math.min(refreshDelayMs, 2_147_483_647)),
+      );
+    }
+
+    timers.push(
+      window.setTimeout(() => {
+        clearLocalSession('authSessionExpired');
+        crossTabRef.current?.publish({
+          type: 'SESSION_INVALIDATED',
+          reason: 'SESSION_EXPIRED',
+        });
+      }, Math.min(remainingMs, 2_147_483_647)),
+    );
+
+    return () => {
+      for (const timer of timers) {
+        window.clearTimeout(timer);
+      }
+    };
+  }, [session?.expiresAt, session?.refreshToken, clearLocalSession, refreshSession]);
+
+  // Cross-tab auth synchronization via BroadcastChannel + non-secret storage signals (never transmits tokens)
+  useEffect(() => {
+    const sync = createCrossTabAuthSync();
+    crossTabRef.current = sync;
+    const unsubscribe = sync.subscribe((event) => {
+      if (event.type === 'SIGNED_OUT') {
+        clearLocalSession();
+        return;
+      }
+      if (event.type === 'SESSION_INVALIDATED') {
+        clearLocalSession(
+          event.reason === 'SESSION_REVOKED'
+            ? 'authSessionRevoked'
+            : 'authSessionExpired',
+        );
+        return;
+      }
+      if (event.type === 'WORKSPACE_CHANGED' || event.type === 'SESSION_UPDATED') {
+        const current = sessionRef.current;
+        if (!current?.accessToken) {
+          return;
+        }
+        const saved = readSessionDescriptor();
+        const nextWorkspace =
+          event.type === 'WORKSPACE_CHANGED'
+            ? event.workspace
+            : saved?.activeWorkspace ??
+              activeWorkspaceRef.current ??
+              getRoleWorkspace(current.activeRole);
+        const descriptor: StoredSessionDescriptor = {
+          accessToken: saved?.accessToken ?? current.accessToken,
+          refreshToken: saved?.refreshToken ?? current.refreshToken,
+          activeWorkspace: nextWorkspace,
+          expiresAt: saved?.expiresAt ?? current.expiresAt,
+        };
+        void verifySavedSession(descriptor);
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      sync.close();
+      if (crossTabRef.current === sync) {
+        crossTabRef.current = null;
+      }
+    };
+  }, [clearLocalSession, verifySavedSession]);
+
+  // Event-driven visibility re-verification without noisy background polling
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      const current = sessionRef.current;
+      if (!current?.accessToken) return;
+      if (isTimestampExpired(current.expiresAt)) {
+        if (current.refreshToken?.trim()) {
+          void refreshSession();
+        } else {
+          clearLocalSession('authSessionExpired');
+          crossTabRef.current?.publish({
+            type: 'SESSION_INVALIDATED',
+            reason: 'SESSION_EXPIRED',
+          });
+        }
+        return;
+      }
+      if (Date.now() - lastVerifiedAtRef.current < VISIBILITY_REVERIFY_COOLDOWN_MS) {
+        return;
+      }
+      lastVerifiedAtRef.current = Date.now();
+      const env = getAppEnvironment();
+      if (env.dataMode !== 'connected') return;
+      void verifySavedSession({
+        accessToken: current.accessToken,
+        refreshToken: current.refreshToken,
+        activeWorkspace: activeWorkspaceRef.current ?? getRoleWorkspace(current.activeRole),
+        expiresAt: current.expiresAt,
+      });
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [clearLocalSession, refreshSession, verifySavedSession]);
+
   const retrySessionRestore = useCallback(async () => {
     const descriptor = restorePendingDescriptor ?? readSessionDescriptor();
     if (!descriptor) {
@@ -398,7 +663,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           message: t('authInvalidTokenResponse'),
         });
       }
-      return applyValidatedSession(response.data);
+      const applied = applyValidatedSession(response.data);
+      crossTabRef.current?.publish({
+        type: 'SESSION_UPDATED',
+        staffId: applied.staffId,
+      });
+      return applied;
     },
     [applyValidatedSession, queryClient, startAuthGeneration, t],
   );
@@ -417,7 +687,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       startAuthGeneration();
       void queryClient.cancelQueries();
       queryClient.clear();
-      return applyValidatedSession({ ...profile });
+      const applied = applyValidatedSession({ ...profile });
+      crossTabRef.current?.publish({
+        type: 'SESSION_UPDATED',
+        staffId: applied.staffId,
+      });
+      return applied;
     },
     [applyValidatedSession, queryClient, startAuthGeneration],
   );
@@ -462,7 +737,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           notify(t('authWorkspaceDenied'), 'error');
           return false;
         }
-        applyValidatedSession(res.data, workspace);
+        const applied = applyValidatedSession(
+          {
+            ...res.data,
+            ...(current.refreshToken && !res.data.refreshToken
+              ? { refreshToken: current.refreshToken }
+              : {}),
+          },
+          workspace,
+        );
+        crossTabRef.current?.publish({
+          type: 'WORKSPACE_CHANGED',
+          staffId: applied.staffId,
+          workspace,
+        });
         return true;
       } catch (err) {
         if (generation !== authGenerationRef.current || controller.signal.aborted) {
@@ -483,6 +771,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               ? 'authSessionRevoked'
               : 'authSessionExpired',
           );
+          crossTabRef.current?.publish({
+            type: 'SESSION_INVALIDATED',
+            reason: apiErr.code === 'SESSION_REVOKED' ? 'SESSION_REVOKED' : 'SESSION_EXPIRED',
+          });
           return false;
         }
         notify(t('authWorkspaceDenied'), 'error');
@@ -518,7 +810,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const actorOrToken =
         current ??
         (pendingToken
-          ? ({ accessToken: pendingToken } as StaffSession)
+          ? ({
+              accessToken: pendingToken,
+              refreshToken: restorePendingDescriptor?.refreshToken,
+            } as StaffSession)
           : null);
       if (actorOrToken?.accessToken?.trim()) {
         remoteAttempted = true;
@@ -540,6 +835,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ? 'authLogoutServerRevocationFailed'
           : undefined,
       );
+      crossTabRef.current?.publish({ type: 'SIGNED_OUT' });
     }
 
     if (remoteAttempted && !serverRevoked) {
@@ -568,6 +864,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       hasPendingRestore: Boolean(restorePendingDescriptor),
       clearSessionNotice,
       retrySessionRestore,
+      refreshSession,
       signIn,
       signInWithFixtureProfile,
       switchWorkspace,
@@ -583,6 +880,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       restorePendingDescriptor,
       clearSessionNotice,
       retrySessionRestore,
+      refreshSession,
       signIn,
       signInWithFixtureProfile,
       switchWorkspace,

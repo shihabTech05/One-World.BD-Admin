@@ -214,7 +214,7 @@ export const StaffAccessPage: React.FC = () => {
         minWidth: 170,
         render: (row) => (
           <Typography variant="body1">
-            {row.office} · {row.role}
+            {formatStatusLabel(row.office, locale)} · {formatStatusLabel(row.role, locale)}
           </Typography>
         ),
       },

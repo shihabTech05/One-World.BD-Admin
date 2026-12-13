@@ -4,8 +4,9 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(({command, isPreview, mode}) => {
-  const usePagesBase = command === 'build' || Boolean(isPreview) || mode === 'production';
+export default defineConfig(() => {
+  const usePagesBase =
+    process.env.GITHUB_ACTIONS === 'true' || process.env.OWBD_PAGES_BASE === 'true';
   return {
     base: usePagesBase ? '/One-World.BD-Admin/' : '/',
     plugins: [
@@ -36,6 +37,9 @@ export default defineConfig(({command, isPreview, mode}) => {
       },
     },
     server: {
+      host: '0.0.0.0',
+      port: 3000,
+      allowedHosts: true as const,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

@@ -6,9 +6,19 @@ import {
   OwbdApiError,
 } from '../client/apiClient';
 import {
+  isValidAuditActivityItem,
+  isValidEscalationTaskItem,
+  validateFileGrantPayload,
   validateLogoutPayload,
   validateStaffSessionPayload,
+  validateUploadStagePayload,
 } from '../client/runtimeValidation';
+import {
+  refreshSupabaseSession,
+  revokeSupabaseProviderSession,
+  signInWithSupabasePassword,
+  verifyProviderIdentityBinding,
+} from '../../features/authentication/managedAuthAdapter';
 import {
   createInitialAuditActivities,
   createInitialBangladeshFixtures,
@@ -194,49 +204,130 @@ export const adminApi = {
   // B01 — Authentication & Managed Session (A74, A76, A77, A78)
   // =========================================================================
 
-  /** A74 — Staff managed verified sign-in (with strict token & status validation) */
+  /** A74 — Staff managed verified sign-in (with Supabase managed auth adapter + strict token & status validation) */
   async loginStaff(
     email: string,
     password: string,
     signal?: AbortSignal,
   ): Promise<ApiEnvelope<StaffSession>> {
     if (!isFixtureMode()) {
-      const response = await executeConnectedRequest<StaffSession>({
-        operationId: 'A74',
-        method: 'POST',
-        path: '/auth/staff/sign-in',
-        body: { email: email.trim(), password },
-        signal,
-        requiresAuth: false,
-        skipAuthFailureHandler: true,
-        responseValidator: validateStaffSessionPayload,
-      });
+      const env = getAppEnvironment();
+      let response: ApiEnvelope<StaffSession>;
+      let providerRefreshToken: string | undefined;
+      let providerAccessToken: string | undefined;
+
+      if (env.supabaseUrl && env.supabaseAnonKey) {
+        const providerAuth = await signInWithSupabasePassword({
+          supabaseUrl: env.supabaseUrl,
+          supabaseAnonKey: env.supabaseAnonKey,
+          email,
+          password,
+          signal,
+        });
+        providerAccessToken = providerAuth.accessToken;
+        providerRefreshToken = providerAuth.refreshToken;
+        try {
+          const projection = await executeConnectedRequest<StaffSession>({
+            operationId: 'A78',
+            method: 'GET',
+            path: '/session/access',
+            accessToken: providerAuth.accessToken,
+            signal,
+            skipAuthFailureHandler: true,
+            responseValidator: (raw) =>
+              validateStaffSessionPayload(raw, { allowFallbackToken: true }),
+          });
+          if (!projection.data) {
+            throw new OwbdApiError({
+              operationId: 'A74',
+              status: 403,
+              code: 'UNAUTHORIZED_STAFF',
+              message: 'No authoritative staff access projection was returned for this identity.',
+            });
+          }
+          const binding = verifyProviderIdentityBinding(providerAuth, projection.data);
+          if (!binding.valid) {
+            throw new OwbdApiError({
+              operationId: 'A74',
+              status: 401,
+              code: 'IDENTITY_MISMATCH',
+              message: 'Provider identity did not match the authoritative staff session.',
+            });
+          }
+          const earlierExpiry =
+            Date.parse(providerAuth.expiresAt) < Date.parse(projection.data.expiresAt)
+              ? providerAuth.expiresAt
+              : projection.data.expiresAt;
+          response = {
+            ...projection,
+            operationId: 'A74',
+            data: {
+              ...projection.data,
+              authSubjectId: projection.data.authSubjectId ?? providerAuth.providerUserId,
+              accessToken: projection.data.accessToken ?? providerAuth.accessToken,
+              refreshToken: providerAuth.refreshToken,
+              expiresAt: earlierExpiry,
+            },
+          };
+        } catch (err) {
+          // Ensure unauthorized/citizen/mismatched provider sessions are revoked immediately
+          await revokeSupabaseProviderSession({
+            supabaseUrl: env.supabaseUrl,
+            supabaseAnonKey: env.supabaseAnonKey,
+            accessToken: providerAuth.accessToken,
+          });
+          throw err;
+        }
+      } else {
+        response = await executeConnectedRequest<StaffSession>({
+          operationId: 'A74',
+          method: 'POST',
+          path: '/auth/staff/sign-in',
+          body: { email: email.trim(), password },
+          signal,
+          requiresAuth: false,
+          skipAuthFailureHandler: true,
+          responseValidator: validateStaffSessionPayload,
+        });
+      }
+
       const validated = validateAuthenticatedStaffSession(response.data);
       if (!validated.valid || !validated.session) {
+        if (providerAccessToken && env.supabaseUrl && env.supabaseAnonKey) {
+          await revokeSupabaseProviderSession({
+            supabaseUrl: env.supabaseUrl,
+            supabaseAnonKey: env.supabaseAnonKey,
+            accessToken: providerAccessToken,
+          });
+        }
         const status = response.data?.status;
         const code =
-          validated.failureCode === 'MISSING_TOKEN' || validated.failureCode === 'TOKEN_IS_SESSION_ID'
-            ? 'INVALID_TOKEN_RESPONSE'
-            : validated.failureCode === 'SESSION_EXPIRED' ||
-                validated.failureCode === 'MISSING_EXPIRES_AT'
-              ? 'SESSION_EXPIRED'
-              : validated.failureCode === 'MISSING_SESSION_ID' ||
-                  validated.failureCode === 'INVALID_ROLE' ||
-                  validated.failureCode === 'INCONSISTENT_OFFICE_SCOPE' ||
-                  validated.failureCode === 'WORKSPACE_NOT_AUTHORIZED'
-                ? 'SESSION_MALFORMED'
-                : status === 'SUSPENDED'
-                  ? 'ACCOUNT_SUSPENDED'
-                  : status === 'INACTIVE' || status === 'PENDING'
-                    ? 'ACCOUNT_INACTIVE'
-                    : validated.failureCode === 'NO_AUTHORIZED_ROLES' ||
-                        validated.failureCode === 'NO_AUTHORIZED_WORKSPACES' ||
-                        validated.failureCode === 'ROLE_NOT_AUTHORIZED'
-                      ? 'UNAUTHORIZED_STAFF'
-                      : 'SESSION_REVOKED';
+          validated.failureCode === 'CITIZEN_IDENTITY_FORBIDDEN'
+            ? 'CITIZEN_IDENTITY_FORBIDDEN'
+            : validated.failureCode === 'MISSING_TOKEN' ||
+                validated.failureCode === 'TOKEN_IS_SESSION_ID'
+              ? 'INVALID_TOKEN_RESPONSE'
+              : validated.failureCode === 'SESSION_EXPIRED' ||
+                  validated.failureCode === 'MISSING_EXPIRES_AT'
+                ? 'SESSION_EXPIRED'
+                : validated.failureCode === 'MISSING_SESSION_ID' ||
+                    validated.failureCode === 'INVALID_ROLE' ||
+                    validated.failureCode === 'INCONSISTENT_OFFICE_SCOPE' ||
+                    validated.failureCode === 'WORKSPACE_NOT_AUTHORIZED'
+                  ? 'SESSION_MALFORMED'
+                  : status === 'SUSPENDED'
+                    ? 'ACCOUNT_SUSPENDED'
+                    : status === 'INACTIVE' || status === 'PENDING'
+                      ? 'ACCOUNT_INACTIVE'
+                      : validated.failureCode === 'NO_AUTHORIZED_ROLES' ||
+                          validated.failureCode === 'NO_AUTHORIZED_WORKSPACES' ||
+                          validated.failureCode === 'ROLE_NOT_AUTHORIZED'
+                        ? 'UNAUTHORIZED_STAFF'
+                        : 'SESSION_REVOKED';
         throw new OwbdApiError({
           operationId: 'A74',
           status:
+            code === 'CITIZEN_IDENTITY_FORBIDDEN' ||
             code === 'ACCOUNT_SUSPENDED' ||
             code === 'ACCOUNT_INACTIVE' ||
             code === 'UNAUTHORIZED_STAFF'
@@ -244,20 +335,28 @@ export const adminApi = {
               : 401,
           code,
           message:
-            code === 'INVALID_TOKEN_RESPONSE'
-              ? 'Authentication response did not include a valid managed access token.'
-              : code === 'SESSION_MALFORMED'
-                ? 'Session authorization data was missing or inconsistent.'
-                : code === 'ACCOUNT_SUSPENDED'
-                  ? 'Staff account is suspended. Contact your Super Admin or Office Lead.'
-                  : code === 'ACCOUNT_INACTIVE'
-                    ? 'Staff account is inactive or pending activation.'
-                    : code === 'UNAUTHORIZED_STAFF'
-                      ? 'Staff account has no active authorized workspace or role.'
-                      : 'Staff session is inactive, expired, or has been revoked.',
+            code === 'CITIZEN_IDENTITY_FORBIDDEN'
+              ? 'Citizen accounts are not permitted to access Admin staff workspaces.'
+              : code === 'INVALID_TOKEN_RESPONSE'
+                ? 'Authentication response did not include a valid managed access token.'
+                : code === 'SESSION_MALFORMED'
+                  ? 'Session authorization data was missing or inconsistent.'
+                  : code === 'ACCOUNT_SUSPENDED'
+                    ? 'Staff account is suspended. Contact your Super Admin or Office Lead.'
+                    : code === 'ACCOUNT_INACTIVE'
+                      ? 'Staff account is inactive or pending activation.'
+                      : code === 'UNAUTHORIZED_STAFF'
+                        ? 'Staff account has no active authorized workspace or role.'
+                        : 'Staff session is inactive, expired, or has been revoked.',
         });
       }
-      return { ...response, data: validated.session };
+      return {
+        ...response,
+        data: {
+          ...validated.session,
+          refreshToken: validated.session.refreshToken ?? providerRefreshToken,
+        },
+      };
     }
 
     if (!email.trim() || password.trim().length < 6) {
@@ -504,7 +603,74 @@ export const adminApi = {
     return createFixtureEnvelope('A78', validated.session);
   },
 
-  /** A77 — Authoritative managed sign-out (never fabricates server confirmation) */
+  /** A78 + Provider Refresh — Refresh managed token and re-verify authoritative staff access projection */
+  async refreshStaffSession(params: {
+    accessToken?: string;
+    refreshToken?: string;
+    signal?: AbortSignal;
+  }): Promise<ApiEnvelope<StaffSession>> {
+    if (!isFixtureMode()) {
+      const env = getAppEnvironment();
+      if (params.refreshToken?.trim() && env.supabaseUrl && env.supabaseAnonKey) {
+        const refreshed = await refreshSupabaseSession({
+          supabaseUrl: env.supabaseUrl,
+          supabaseAnonKey: env.supabaseAnonKey,
+          refreshToken: params.refreshToken.trim(),
+          signal: params.signal,
+        });
+        const projection = await this.restoreStaffSession(refreshed.accessToken, params.signal);
+        if (!projection.data) {
+          throw new OwbdApiError({
+            operationId: 'A78',
+            status: 401,
+            code: 'SESSION_REVOKED',
+            message: 'Refreshed session no longer holds an authorized staff projection.',
+          });
+        }
+        const binding = verifyProviderIdentityBinding(refreshed, projection.data);
+        if (!binding.valid) {
+          await revokeSupabaseProviderSession({
+            supabaseUrl: env.supabaseUrl,
+            supabaseAnonKey: env.supabaseAnonKey,
+            accessToken: refreshed.accessToken,
+          });
+          throw new OwbdApiError({
+            operationId: 'A78',
+            status: 401,
+            code: 'IDENTITY_MISMATCH',
+            message: 'Refreshed provider identity did not match authoritative staff record.',
+          });
+        }
+        const earlierExpiry =
+          Date.parse(refreshed.expiresAt) < Date.parse(projection.data.expiresAt)
+            ? refreshed.expiresAt
+            : projection.data.expiresAt;
+        return {
+          ...projection,
+          data: {
+            ...projection.data,
+            authSubjectId: projection.data.authSubjectId ?? refreshed.providerUserId,
+            accessToken: refreshed.accessToken,
+            refreshToken: refreshed.refreshToken ?? params.refreshToken.trim(),
+            expiresAt: earlierExpiry,
+          },
+        };
+      }
+      if (!params.accessToken?.trim()) {
+        throw new OwbdApiError({
+          operationId: 'A78',
+          status: 401,
+          code: 'UNAUTHENTICATED',
+          message: 'Active session token is required to refresh staff access.',
+        });
+      }
+      return this.restoreStaffSession(params.accessToken.trim(), params.signal);
+    }
+
+    return this.restoreStaffSession(params.accessToken?.trim() ?? '', params.signal);
+  },
+
+  /** A77 — Authoritative managed sign-out (revokes file grants + always attempts provider logout, never fabricates confirmation) */
   async logoutStaff(actor?: StaffSession | null): Promise<ApiEnvelope<{ signedOut: boolean }>> {
     if (!isFixtureMode()) {
       const token = actor?.accessToken?.trim() ?? '';
@@ -516,15 +682,35 @@ export const adminApi = {
           message: 'Active managed bearer token is required to confirm server-side logout.',
         });
       }
-      const response = await executeConnectedRequest<{ signedOut: boolean }>({
-        operationId: 'A77',
-        method: 'POST',
-        path: '/auth/sign-out',
-        accessToken: token,
-        skipAuthFailureHandler: true,
-        responseValidator: validateLogoutPayload,
-      });
-      if (!response.ok || response.data?.signedOut !== true) {
+      const env = getAppEnvironment();
+      let res: ApiEnvelope<{ signedOut: boolean }> | null = null;
+      let a77Error: unknown = null;
+      try {
+        res = await executeConnectedRequest<{ signedOut: boolean }>({
+          operationId: 'A77',
+          method: 'POST',
+          path: '/auth/sign-out',
+          accessToken: token,
+          skipAuthFailureHandler: true,
+          responseValidator: validateLogoutPayload,
+        });
+      } catch (err) {
+        a77Error = err;
+      }
+
+      const providerRevoked =
+        env.supabaseUrl && env.supabaseAnonKey
+          ? (
+              await revokeSupabaseProviderSession({
+                supabaseUrl: env.supabaseUrl,
+                supabaseAnonKey: env.supabaseAnonKey,
+                accessToken: token,
+              })
+            ).revoked
+          : true;
+
+      if (a77Error) throw a77Error;
+      if (!res || !res.ok || res.data?.signedOut !== true || !providerRevoked) {
         throw new OwbdApiError({
           operationId: 'A77',
           status: 500,
@@ -532,10 +718,7 @@ export const adminApi = {
           message: 'Server-side session revocation was not confirmed.',
         });
       }
-      return {
-        ...response,
-        data: { signedOut: true },
-      };
+      return { ...res, data: { signedOut: true } };
     }
     if (actor) {
       appendAudit({
@@ -582,8 +765,16 @@ export const adminApi = {
           sizeBytes: params.sizeBytes,
           sha256: params.sha256,
         },
+        responseValidator: validateUploadStagePayload,
       });
-      const stageId = staged.data?.stageId ?? 'stage';
+      const stageId = staged.data?.stageId;
+      if (!stageId) {
+        throw new OwbdApiError({
+          operationId: 'A04',
+          code: 'INVALID_RESPONSE_SCHEMA',
+          message: 'Upload staging did not return a verified stage identifier.',
+        });
+      }
       return executeConnectedRequest<UploadedFileSlotRecord>({
         operationId: 'A05',
         method: 'POST',
@@ -635,11 +826,39 @@ export const adminApi = {
     }>
   > {
     if (!isFixtureMode()) {
-      return executeConnectedRequest({
+      const response = await executeConnectedRequest<{
+        opaqueToken: string;
+        expiresAt: string;
+        redeemPath?: string;
+      }>({
         operationId: 'A50',
         method: 'POST',
         path: `/files/${fileId}/grant`,
+        responseValidator: (raw) => {
+          const base = validateFileGrantPayload(raw);
+          if (!base.valid || !base.data) return base;
+          const rec = raw as Record<string, unknown>;
+          const redeemPath =
+            typeof rec.redeemPath === 'string' && rec.redeemPath.trim().startsWith('/')
+              ? rec.redeemPath.trim()
+              : `/files/grants/${base.data.opaqueToken}`;
+          return {
+            valid: true,
+            data: { ...base.data, redeemPath },
+          };
+        },
       });
+      return {
+        ...response,
+        data: response.data
+          ? {
+              opaqueToken: response.data.opaqueToken,
+              expiresAt: response.data.expiresAt,
+              redeemPath:
+                response.data.redeemPath ?? `/files/grants/${response.data.opaqueToken}`,
+            }
+          : undefined,
+      };
     }
     const token = `grant-${fileId}-${Date.now().toString(36)}`;
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
@@ -2775,10 +2994,14 @@ export const adminApi = {
       const qs = new URLSearchParams();
       if (params?.agingBand && params.agingBand !== 'ALL') qs.set('agingBand', params.agingBand);
       if (params?.acknowledged && params.acknowledged !== 'ALL') qs.set('acknowledged', params.acknowledged);
-      return executeConnectedRequest({
+      return executeConnectedRequest<EscalationTaskRecord[]>({
         operationId: 'A53',
         method: 'GET',
         path: `/escalations${qs.toString() ? `?${qs.toString()}` : ''}`,
+        responseValidator: (raw) =>
+          Array.isArray(raw) && raw.every(isValidEscalationTaskItem)
+            ? { valid: true, data: raw as EscalationTaskRecord[] }
+            : { valid: false, reason: 'Escalations payload must be an array of valid tasks.' },
       });
     }
     let items = [...devStore.escalations];
@@ -3650,10 +3873,14 @@ export const adminApi = {
       if (params.category && params.category !== 'ALL') qs.set('category', params.category);
       if (params.search) qs.set('search', params.search);
       if (params.purpose && params.purpose !== 'ALL') qs.set('purpose', params.purpose);
-      return executeConnectedRequest({
+      return executeConnectedRequest<AuditActivityRecord[]>({
         operationId: 'A60',
         method: 'GET',
         path: `/admin/activity?${qs.toString()}`,
+        responseValidator: (raw) =>
+          Array.isArray(raw) && raw.every(isValidAuditActivityItem)
+            ? { valid: true, data: raw as AuditActivityRecord[] }
+            : { valid: false, reason: 'Audit activity payload must be an array of valid entries.' },
       });
     }
     let items = [...devStore.auditActivities];
