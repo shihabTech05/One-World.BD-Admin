@@ -176,6 +176,7 @@ export const LoginPage: React.FC = () => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          flexWrap: { xs: 'wrap', sm: 'nowrap' },
           gap: 2,
         }}
       >
@@ -200,7 +201,8 @@ export const LoginPage: React.FC = () => {
             width: '100%',
             maxWidth: showDevFixtures ? 920 : 480,
             display: 'grid',
-            gridTemplateColumns: showDevFixtures ? { xs: '1fr', md: '1fr 1fr' } : '1fr',
+            minWidth: 0,
+            gridTemplateColumns: showDevFixtures ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1fr)' } : 'minmax(0, 1fr)',
             gap: 6,
             alignItems: 'start',
           }}
@@ -211,6 +213,8 @@ export const LoginPage: React.FC = () => {
             noValidate
             sx={{
               p: { xs: 5, md: 7 },
+              minWidth: 0,
+              overflowWrap: 'anywhere',
               backgroundColor: OW09_COLORS.surface,
               border: `1px solid ${OW09_COLORS.border}`,
               borderRadius: `${OW09_RADIUS.card}px`,
