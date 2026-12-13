@@ -61,7 +61,7 @@ jobs:
           if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" != workflow ]; then
             echo "::warning::Repository owner must select GitHub Actions in Pages settings to disable legacy branch publishing."
             for i in {1..30}; do
-              status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA" --jq '[.workflow_runs[] | select(.name=="pages-build-deployment")][0].status')
+              status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA" --jq '[.workflow_runs[] | select(.path=="dynamic/pages/pages-build-deployment")][0].status')
               if [ "$status" = completed ]; then break; fi
               sleep 5
             done
