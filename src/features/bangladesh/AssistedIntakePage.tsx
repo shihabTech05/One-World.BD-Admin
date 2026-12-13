@@ -32,7 +32,9 @@ import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { formatStatusLabel } from '../../utilities/formatters';
+import { OwEmptyState } from '../../design-system/components/OwEmptyState';
 import { useAuth } from '../authentication/AuthContext';
+import { canPerformAction } from '../authentication/permissions';
 import { validateFullApplicationIntake } from '../../utilities/validation';
 
 const DEFAULT_SNAPSHOT: ApplicationIntakeSnapshot = {
@@ -98,6 +100,12 @@ export const AssistedIntakePage: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
+  const canCreateAssisted = canPerformAction({
+    session,
+    action: 'BD_ASSISTED_CREATE',
+    requiredOffice: 'BD',
+  });
+
   const [activeStep, setActiveStep] = useState(0);
   const [draftCaseId, setDraftCaseId] = useState<string | undefined>(routeCaseId);
   const [draftRecord, setDraftRecord] = useState<BangladeshApplicationRecord | null>(null);
@@ -118,7 +126,7 @@ export const AssistedIntakePage: React.FC = () => {
   const { data: loadedDraft } = useQuery({
     queryKey: ['bangladesh-assisted-draft', routeCaseId],
     queryFn: () => adminApi.getBangladeshCase(routeCaseId!),
-    enabled: Boolean(routeCaseId),
+    enabled: Boolean(routeCaseId) && canCreateAssisted,
   });
 
   useEffect(() => {
@@ -311,6 +319,22 @@ export const AssistedIntakePage: React.FC = () => {
   };
 
   const isLocked = Boolean(draftRecord?.locked);
+
+  if (!canCreateAssisted) {
+    return (
+      <OwEmptyState
+        variant="error"
+        title={locale === 'bn' ? 'সহায়তাপ্রাপ্ত আবেদন সীমাবদ্ধ' : 'Assisted intake restricted'}
+        description={
+          locale === 'bn'
+            ? 'নতুন সহায়তাপ্রাপ্ত আবেদন তৈরি বা খসড়া সম্পাদনার জন্য বাংলাদেশ ইনটেক (BD_INTAKE) বা লিড (BD_LEAD) ভূমিকা প্রয়োজন।'
+            : 'Creating or editing Bangladesh-assisted applications requires BD_INTAKE or BD_LEAD permissions.'
+        }
+        actionLabel={t('back')}
+        onAction={() => navigate('/bangladesh')}
+      />
+    );
+  }
 
   return (
     <Box>

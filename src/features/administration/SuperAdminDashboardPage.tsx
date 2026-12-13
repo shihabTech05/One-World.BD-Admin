@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -14,10 +15,12 @@ import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
 import { OwAuditTimeline } from '../../shared/case-components/OwAuditTimeline';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
+import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
+import { canAccessWorkspace, canPerformAction } from '../authentication/permissions';
 import { getAgingLabel, getAgingTone } from '../serbia/SerbiaDashboardPage';
 
 interface FailedDeliveryRow {
@@ -40,6 +43,14 @@ export const SuperAdminDashboardPage: React.FC = () => {
   const queryClient = useQueryClient();
 
   const [ackTarget, setAckTarget] = useState<EscalationTaskRecord | null>(null);
+  const [selectedDelivery, setSelectedDelivery] = useState<FailedDeliveryRow | null>(null);
+
+  const canOpenSerbiaCase = canAccessWorkspace(session, 'serbia');
+  const canRetryDelivery = canPerformAction({
+    session,
+    action: 'RS_RETRY_DISTRIBUTION',
+    requiredOffice: 'GLOBAL',
+  });
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['super-admin-overview'],
@@ -69,6 +80,24 @@ export const SuperAdminDashboardPage: React.FC = () => {
       notify('Escalation task acknowledged (A54).', 'success');
     },
     onError: (err) => notify(err instanceof Error ? err.message : 'Acknowledgement failed.', 'error'),
+  });
+
+  const retryDeliveryMutation = useMutation({
+    mutationFn: (row: FailedDeliveryRow) => {
+      if (!session) throw new Error('Authorized staff session required.');
+      return adminApi.retryReportDistribution({
+        caseId: row.caseId,
+        deliveryId: row.deliveryId,
+        actor: session,
+      });
+    },
+    onSuccess: (_res, row) => {
+      setSelectedDelivery(null);
+      queryClient.invalidateQueries({ queryKey: ['super-admin-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['serbia-case', row.caseId] });
+      notify(`Re-queued failed delivery ${row.deliveryId} (A52).`, 'success');
+    },
+    onError: (err) => notify(err instanceof Error ? err.message : 'Delivery retry failed.', 'error'),
   });
 
   const escalationColumns = useMemo<OwTableColumn<EscalationTaskRecord>[]>(
@@ -179,15 +208,19 @@ export const SuperAdminDashboardPage: React.FC = () => {
         id: 'action',
         label: t('bdColAction'),
         align: 'right',
-        minWidth: 150,
+        minWidth: 165,
         render: (row) => (
-          <OwButton intent="secondary" onClick={() => navigate(`/serbia/cases/${row.caseId}`)}>
-            Open report tab
+          <OwButton
+            intent="secondary"
+            data-testid={`inspect-delivery-${row.deliveryId}`}
+            onClick={() => setSelectedDelivery(row)}
+          >
+            Inspect & retry
           </OwButton>
         ),
       },
     ],
-    [locale, navigate, t],
+    [locale, t],
   );
 
   return (
@@ -327,6 +360,80 @@ export const SuperAdminDashboardPage: React.FC = () => {
         revisionLabel={ackTarget ? `Expected revision: ${ackTarget.revision}` : undefined}
         loading={ackMutation.isPending}
       />
+
+      <OwDrawer
+        open={Boolean(selectedDelivery)}
+        onClose={() => setSelectedDelivery(null)}
+        title={
+          selectedDelivery
+            ? `Failed delivery ${selectedDelivery.deliveryId}`
+            : 'Failed delivery'
+        }
+        subtitle={selectedDelivery?.clientReference}
+        footer={
+          selectedDelivery ? (
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 2 }}>
+              <Box>
+                {canOpenSerbiaCase && (
+                  <OwButton
+                    intent="text"
+                    onClick={() => {
+                      const cid = selectedDelivery.caseId;
+                      setSelectedDelivery(null);
+                      navigate(`/serbia/cases/${cid}`);
+                    }}
+                  >
+                    Open Serbia case
+                  </OwButton>
+                )}
+              </Box>
+              <Box sx={{ display: 'flex', gap: 2 }}>
+                <OwButton intent="text" onClick={() => setSelectedDelivery(null)}>
+                  {t('close')}
+                </OwButton>
+                {canRetryDelivery && (
+                  <OwButton
+                    intent="primary"
+                    loading={retryDeliveryMutation.isPending}
+                    onClick={() => retryDeliveryMutation.mutate(selectedDelivery)}
+                  >
+                    Retry failed delivery (A52)
+                  </OwButton>
+                )}
+              </Box>
+            </Box>
+          ) : undefined
+        }
+      >
+        {selectedDelivery && (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Typography variant="body2">Case reference</Typography>
+              <Typography variant="subtitle1" className="tabular-nums">
+                {selectedDelivery.clientReference}
+              </Typography>
+            </Box>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Typography variant="body2">Recipient category</Typography>
+              <OwStatusChip
+                label={formatStatusLabel(selectedDelivery.recipientCategory, locale)}
+                tone="warning"
+                size="compact"
+              />
+            </Box>
+            <Divider />
+            <Box>
+              <Typography variant="caption" color="text.secondary">
+                Delivery failure reason
+              </Typography>
+              <Typography variant="body1" sx={{ mt: 0.5 }}>
+                {selectedDelivery.failureReason ??
+                  'Transient recipient channel error — eligible for non-destructive retry via A52.'}
+              </Typography>
+            </Box>
+          </Box>
+        )}
+      </OwDrawer>
     </Box>
   );
 };

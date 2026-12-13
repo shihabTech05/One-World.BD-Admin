@@ -20,6 +20,7 @@ import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable
 import { useLocalization } from '../../localization/LocalizationContext';
 import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
+import { canPerformAction } from '../authentication/permissions';
 
 function getPaidTone(status: BangladeshApplicationRecord['paidStatus']): OwStatusTone {
   if (status === 'PAID') return 'success';
@@ -98,10 +99,11 @@ export const BangladeshDashboardPage: React.FC = () => {
   const companies = payload?.companies ?? [];
   const companyCases = companyCasesData?.data?.queue.items ?? [];
 
-  const canCreateAssisted =
-    session?.authorizedRoles.includes('BD_INTAKE') ||
-    session?.activeRole === 'BD_INTAKE' ||
-    session?.activeRole === 'BD_LEAD';
+  const canCreateAssisted = canPerformAction({
+    session,
+    action: 'BD_ASSISTED_CREATE',
+    requiredOffice: 'BD',
+  });
 
   const formatSourceLabel = (source: BangladeshApplicationRecord['source']) => {
     if (source === 'SELF_SERVICE') return t('sourceSelfService');

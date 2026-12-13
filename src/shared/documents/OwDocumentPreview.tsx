@@ -48,6 +48,31 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
 }) => {
   if (!doc) return null;
 
+  const handleDownloadCopy = () => {
+    const content = [
+      `${doc.title}`,
+      `Document Reference: ${doc.documentId}`,
+      `Document Type: ${doc.documentType} (${doc.versionLabel})`,
+      doc.issuedAt ? `Recorded Timestamp: ${doc.issuedAt}` : '',
+      doc.contentHash ? `Content Digest: ${doc.contentHash}` : '',
+      `Verification State: ${doc.verificationLabel}`,
+      '',
+      ...doc.sections.map((s) => `${s.heading}\n${s.body}\n`),
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${doc.documentId.replace(/[^a-zA-Z0-9._-]/g, '_')}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    onDownload?.(doc.documentId);
+  };
+
   return (
     <OwDialog
       open={open}
@@ -68,11 +93,11 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
           >
             {printLabel}
           </OwButton>
-          {doc.canDownload && onDownload && (
+          {doc.canDownload && (
             <OwButton
               intent="primary"
               startIcon={<DownloadIcon fontSize="small" />}
-              onClick={() => onDownload(doc.documentId)}
+              onClick={handleDownloadCopy}
             >
               {downloadLabel}
             </OwButton>

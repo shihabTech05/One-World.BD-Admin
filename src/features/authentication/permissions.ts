@@ -138,6 +138,7 @@ export function canPerformAction(ctx: PermissionCheckContext): boolean {
     ],
     BD_LEAD: [
       'CASE_VIEW',
+      'BD_ASSISTED_CREATE',
       'BD_ASSIGN_REVIEWER',
       'BD_SAVE_REVIEW',
       'BD_COMPLETE_REVIEW',

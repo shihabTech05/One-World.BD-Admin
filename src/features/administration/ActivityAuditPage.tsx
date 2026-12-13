@@ -186,15 +186,29 @@ export const ActivityAuditPage: React.FC = () => {
               minWidth={200}
               options={[
                 { value: 'ALL', label: 'All purposes' },
+                { value: 'OPERATIONAL_OVERSIGHT', label: 'Operational oversight' },
+                { value: 'CASE_INTAKE', label: 'Assisted intake' },
                 { value: 'CASE_REVIEW', label: 'Case review' },
+                { value: 'CASE_QUALITY_REVIEW', label: 'Case quality review' },
+                { value: 'PAYMENT_SIMULATION', label: 'Payment simulation' },
                 { value: 'EVIDENCE_REQUEST', label: 'Evidence request' },
                 { value: 'HANDOFF_AUDIT', label: 'Transfer & handoff' },
+                { value: 'EMPLOYER_VERIFICATION', label: 'Employer verification' },
+                { value: 'QUEUE_ASSIGNMENT', label: 'Queue assignment' },
+                { value: 'CASE_PROCESSING', label: 'Case processing' },
+                { value: 'SITE_VERSIONING', label: 'Site versioning' },
                 { value: 'FIELD_INSPECTION', label: 'Field inspection' },
                 { value: 'CASE_DECISION', label: 'Case decision' },
+                { value: 'REPORT_RELEASE', label: 'Report release' },
+                { value: 'DELIVERY_MONITORING', label: 'Delivery monitoring' },
+                { value: 'ESCALATION_OVERSIGHT', label: 'Escalation oversight' },
                 { value: 'ACCESS_GOVERNANCE', label: 'Access governance' },
+                { value: 'COMPANY_MEMBERSHIP', label: 'Company membership' },
                 { value: 'LOCKED_CORRECTION', label: 'Locked correction' },
                 { value: 'POLICY_GOVERNANCE', label: 'Policy governance' },
-                { value: 'ESCALATION_OVERSIGHT', label: 'Escalation oversight' },
+                { value: 'CALENDAR_GOVERNANCE', label: 'Calendar governance' },
+                { value: 'REFERENCE_DATA', label: 'Reference data' },
+                { value: 'CMS_PUBLISHING', label: 'CMS publishing' },
               ]}
             />
           </Box>

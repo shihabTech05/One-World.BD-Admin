@@ -39,6 +39,7 @@ import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/token
 import { OwButton } from '../../design-system/components/OwButton';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { useAuth } from '../../features/authentication/AuthContext';
+import { canPerformAction } from '../../features/authentication/permissions';
 import type { AdminWorkspaceId } from '../../api/contracts/types';
 import { getAppEnvironment } from '../configuration/env';
 
@@ -91,9 +92,11 @@ export const AdminShell: React.FC = () => {
         },
       ];
       if (
-        session.authorizedRoles.includes('BD_INTAKE') ||
-        session.activeRole === 'BD_INTAKE' ||
-        session.activeRole === 'BD_LEAD'
+        canPerformAction({
+          session,
+          action: 'BD_ASSISTED_CREATE',
+          requiredOffice: 'BD',
+        })
       ) {
         items.push({
           id: 'bd-assisted',

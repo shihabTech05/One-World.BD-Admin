@@ -228,3 +228,37 @@ test('all newly added BD, RS, and Escalation ServerActionCodes work within their
   );
 });
 
+test('BD_LEAD permits BD_ASSISTED_CREATE while BD_REVIEWER does not, and SUPER_ADMIN permits RS_RETRY_DISTRIBUTION globally', () => {
+  const bdLeadSession: StaffSession = {
+    ...bdReviewerSession,
+    staffId: 'stf-bd-lead-1',
+    activeRole: 'BD_LEAD',
+    authorizedRoles: ['BD_LEAD', 'BD_REVIEWER', 'BD_INTAKE'],
+  };
+
+  assert.equal(
+    canPerformAction({
+      session: bdLeadSession,
+      action: 'BD_ASSISTED_CREATE',
+      requiredOffice: 'BD',
+    }),
+    true,
+  );
+  assert.equal(
+    canPerformAction({
+      session: bdReviewerSession,
+      action: 'BD_ASSISTED_CREATE',
+      requiredOffice: 'BD',
+    }),
+    false,
+  );
+  assert.equal(
+    canPerformAction({
+      session: superAdminSession,
+      action: 'RS_RETRY_DISTRIBUTION',
+      requiredOffice: 'GLOBAL',
+    }),
+    true,
+  );
+});
+
