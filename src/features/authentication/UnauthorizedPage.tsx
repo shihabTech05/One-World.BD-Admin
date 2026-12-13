@@ -1,0 +1,72 @@
+import React from 'react';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined';
+import { useNavigate } from 'react-router-dom';
+import { OwButton } from '../../design-system/components/OwButton';
+import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { useLocalization } from '../../localization/LocalizationContext';
+import { useAuth } from './AuthContext';
+import { getDefaultWorkspaceRoute } from './permissions';
+
+export const UnauthorizedPage: React.FC = () => {
+  const { t } = useLocalization();
+  const { session, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  return (
+    <Box
+      sx={{
+        minHeight: '100vh',
+        backgroundColor: OW09_COLORS.pageBackground,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        p: 6,
+      }}
+    >
+      <Box
+        sx={{
+          maxWidth: 520,
+          width: '100%',
+          p: 7,
+          backgroundColor: OW09_COLORS.surface,
+          border: `1px solid ${OW09_COLORS.border}`,
+          borderRadius: `${OW09_RADIUS.card}px`,
+          textAlign: 'center',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 3,
+        }}
+      >
+        <BlockOutlinedIcon sx={{ fontSize: 44, color: OW09_COLORS.danger }} aria-hidden="true" />
+        <Typography variant="h1" component="h1">
+          {t('unauthorizedTitle')}
+        </Typography>
+        <Typography variant="body1" sx={{ color: OW09_COLORS.secondaryText }}>
+          {t('unauthorizedDescription')}
+        </Typography>
+        <Box sx={{ display: 'flex', gap: 2, mt: 2, flexWrap: 'wrap', justifyContent: 'center' }}>
+          {session && (
+            <OwButton
+              intent="primary"
+              onClick={() => navigate(getDefaultWorkspaceRoute(session), { replace: true })}
+            >
+              {t('returnToWorkspace')}
+            </OwButton>
+          )}
+          <OwButton
+            intent="secondary"
+            onClick={() => {
+              signOut();
+              navigate('/login', { replace: true });
+            }}
+          >
+            {t('signOut')}
+          </OwButton>
+        </Box>
+      </Box>
+    </Box>
+  );
+};

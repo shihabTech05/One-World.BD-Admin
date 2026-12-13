@@ -1,0 +1,6 @@
+{
+  "name": "One World.BD Admin",
+  "description": "Unified One World.BD Admin platform for Bangladesh Office, Serbia Office, and Super Admin workspaces built with React, strict TypeScript, and Material UI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
