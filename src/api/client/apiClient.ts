@@ -87,19 +87,23 @@ export function generateRequestKey(prefix = 'req'): string {
 }
 
 function buildMutationDedupeKey(options: ApiRequestOptions): string | null {
-  if (options.method === 'GET' || options.signal) {
-    return null;
-  }
-  if (options.idempotencyKey) {
-    return `${options.operationId}:${options.method}:${options.path}:${options.idempotencyKey}`;
-  }
-  let serializedBody = '';
+  // Only explicit idempotent, identical mutations can share a promise.
+  // Scope to the captured bearer, body and revision; conflicting requests must
+  // reach the authoritative server rather than reuse an unrelated result.
+  if (options.method === 'GET' || options.signal || !options.idempotencyKey) return null;
   try {
-    serializedBody = options.body !== undefined ? JSON.stringify(options.body) : '';
-  } catch {
-    serializedBody = '';
-  }
-  return `${options.operationId}:${options.method}:${options.path}:${serializedBody}`;
+    return JSON.stringify([
+      options.operationId,
+      options.method,
+      options.path,
+      options.accessToken ?? null,
+      options.expectedRevision ?? null,
+      options.idempotencyKey,
+      options.body === undefined ? null : JSON.stringify(options.body),
+      options.requiresAuth !== false,
+      Boolean(options.skipAuthFailureHandler),
+    ]);
+  } catch { return null; }
 }
 
 async function performConnectedRequest<T>(options: ApiRequestOptions): Promise<ApiEnvelope<T>> {
@@ -250,6 +254,10 @@ async function performConnectedRequest<T>(options: ApiRequestOptions): Promise<A
  * mutation prevention, request cancellation, and strict production configuration safety.
  */
 export async function executeConnectedRequest<T>(options: ApiRequestOptions): Promise<ApiEnvelope<T>> {
+  // Capture the token once, so the sharing key and network request use the
+  // same session even when the active account/workspace changes.
+  const capturedToken = options.accessToken !== undefined ? options.accessToken : registeredTokenProvider();
+  options = { ...options, accessToken: capturedToken };
   const dedupeKey = buildMutationDedupeKey(options);
   if (dedupeKey) {
     const existing = inFlightMutations.get(dedupeKey);
