@@ -113,7 +113,7 @@ const WorkspaceGuard: React.FC<{
   }
 
   if (!session) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+    return <Navigate to="/login" state={{ from: location.pathname + location.search + location.hash }} replace />;
   }
 
   if (!canAccessWorkspace(session, workspace)) {
@@ -153,7 +153,7 @@ const RootRedirect: React.FC = () => {
 
 export const AppRouter: React.FC = () => {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <OwErrorBoundary>
         <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>

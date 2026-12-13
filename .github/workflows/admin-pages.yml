@@ -1,0 +1,71 @@
+name: Admin Pages
+on:
+  push:
+    branches: [main, admin-pages-recovery]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: admin-pages-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: node --import tsx --test src/tests/*.test.ts
+      - run: bun run build && node scripts/pages.mjs
+        env:
+          VITE_OWBD_DATA_MODE: connected
+          VITE_OWBD_SUPABASE_PROJECT_REF: kxnwyeqyutuedowmrjll
+          VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL }}
+      - name: Check compiled routes in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/check" playwright@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/check/node_modules"
+          export CHROME="$(which google-chrome)"
+          node_modules/.bin/vite preview --host 127.0.0.1 --strictPort &
+          trap 'kill $!' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4173/One-World.BD-Admin/ >/dev/null
+          node scripts/smoke.cjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.release.outputs.page_url }}
+    steps:
+      - name: Select Actions as Pages source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" != workflow ]; then
+            gh api --method PUT "repos/$GITHUB_REPOSITORY/pages" -f build_type=workflow
+          fi
+      - uses: actions/deploy-pages@v4
+        id: release
+      - name: Verify published version
+        run: |
+          for i in {1..15}; do
+            if curl -fsSL "https://shihabtech05.github.io/One-World.BD-Admin/version.json?run=$GITHUB_RUN_ID" | jq -e '.sha == env.GITHUB_SHA and .build == env.GITHUB_RUN_ID'; then exit 0; fi
+            sleep 5
+          done
+          exit 1

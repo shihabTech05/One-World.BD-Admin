@@ -59,7 +59,7 @@ export class OwErrorBoundary extends React.Component<
             <OwButton intent="primary" onClick={this.handleReset}>
               Try again
             </OwButton>
-            <OwButton intent="secondary" onClick={() => window.location.assign('/')}>
+            <OwButton intent="secondary" onClick={() => window.location.assign(import.meta.env.BASE_URL)}>
               Return to workspace
             </OwButton>
           </Box>
