@@ -53,6 +53,9 @@ type AuthFailureHandler = (reason: 'EXPIRED' | 'REVOKED') => void;
 let registeredTokenProvider: TokenProvider = () => null;
 let registeredAuthFailureHandler: AuthFailureHandler | null = null;
 const inFlightMutations = new Map<string, Promise<ApiEnvelope<unknown>>>();
+let nextActorSeq = 0;
+let actorTokenSlots: Record<string, string> = Object.create(null);
+let actorSlotCount = 0;
 
 function isDevEnvironment(): boolean {
   try {
@@ -62,10 +65,19 @@ function isDevEnvironment(): boolean {
   }
 }
 
+function redactDiagnosticText(text: string): string {
+  return text.replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]');
+}
+
 function logDevDiagnostic(context: string, detail: unknown): void {
-  if (isDevEnvironment()) {
-    console.warn(`[OWBD API Diagnostic] ${context}`, detail);
-  }
+  if (!isDevEnvironment()) return;
+  const safeDetail =
+    typeof detail === 'string'
+      ? redactDiagnosticText(detail)
+      : detail instanceof Error
+        ? redactDiagnosticText(`${detail.name}: ${detail.message}`)
+        : detail;
+  console.warn(`[OWBD API Diagnostic] ${redactDiagnosticText(context)}`, safeDetail);
 }
 
 /**
@@ -91,20 +103,75 @@ export function generateRequestKey(prefix = 'req'): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function resolveEffectiveBearerToken(options: ApiRequestOptions<unknown>): string {
+  const requiresAuth = options.requiresAuth !== false;
+  const rawToken =
+    !requiresAuth && options.accessToken === undefined
+      ? null
+      : options.accessToken !== undefined
+        ? options.accessToken
+        : registeredTokenProvider();
+  return typeof rawToken === 'string' ? rawToken.trim() : '';
+}
+
+function getOpaqueActorScope(token: string): string {
+  if (!token) return 'anon';
+  const existing = actorTokenSlots[token];
+  if (existing) return existing;
+  if (actorSlotCount >= 512) {
+    actorTokenSlots = Object.create(null);
+    actorSlotCount = 0;
+  }
+  nextActorSeq += 1;
+  const opaqueId = `actor-${nextActorSeq}`;
+  actorTokenSlots[token] = opaqueId;
+  actorSlotCount += 1;
+  return opaqueId;
+}
+
+function canonicalizeForSerialization(value: unknown, seen: WeakSet<object>): unknown {
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+  if (seen.has(value)) {
+    throw new TypeError('Circular payload reference');
+  }
+  seen.add(value);
+  if (Array.isArray(value)) {
+    return value.map((item) => canonicalizeForSerialization(item, seen));
+  }
+  const sorted: Record<string, unknown> = {};
+  for (const key of Object.keys(value).sort()) {
+    const prop = (value as Record<string, unknown>)[key];
+    if (prop !== undefined) {
+      sorted[key] = canonicalizeForSerialization(prop, seen);
+    }
+  }
+  return sorted;
+}
+
 function buildMutationDedupeKey(options: ApiRequestOptions<unknown>): string | null {
   if (options.method === 'GET' || options.signal) {
     return null;
   }
-  if (options.idempotencyKey) {
-    return `${options.operationId}:${options.method}:${options.path}:${options.idempotencyKey}`;
+  const authContext = options.requiresAuth === false ? 'public' : 'auth';
+  const actorScope = getOpaqueActorScope(resolveEffectiveBearerToken(options));
+  let serializedBody = 'body:undefined';
+  if (options.body !== undefined) {
+    try {
+      const normalized = canonicalizeForSerialization(options.body, new WeakSet<object>());
+      serializedBody = `body:${JSON.stringify(normalized)}`;
+    } catch {
+      return null;
+    }
   }
-  let serializedBody = '';
-  try {
-    serializedBody = options.body !== undefined ? JSON.stringify(options.body) : '';
-  } catch {
-    serializedBody = '';
-  }
-  return `${options.operationId}:${options.method}:${options.path}:${serializedBody}`;
+  const revision =
+    options.expectedRevision !== undefined ? `rev:${String(options.expectedRevision)}` : 'rev:none';
+  const idem = options.idempotencyKey ? `idem:${options.idempotencyKey.trim()}` : 'idem:none';
+  return `${authContext}:${actorScope}:${options.operationId}:${options.method}:${options.path}:${revision}:${idem}:${serializedBody}`;
 }
 
 async function performConnectedRequest<T>(options: ApiRequestOptions<T>): Promise<ApiEnvelope<T>> {
@@ -146,8 +213,7 @@ async function performConnectedRequest<T>(options: ApiRequestOptions<T>): Promis
 
   const requiresAuth = options.requiresAuth !== false;
   const url = `${env.apiBaseUrl.replace(/\/$/, '')}${options.path}`;
-  const rawToken = options.accessToken !== undefined ? options.accessToken : registeredTokenProvider();
-  const token = typeof rawToken === 'string' ? rawToken.trim() : '';
+  const token = resolveEffectiveBearerToken(options);
 
   if (requiresAuth && !token) {
     throw new OwbdApiError({

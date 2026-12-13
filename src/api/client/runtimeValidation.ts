@@ -1,9 +1,23 @@
 import { ADMIN_OPERATIONS_REGISTRY } from '../contracts/operationsRegistry';
-import type { ApiEnvelope, ApiErrorDetail } from '../contracts/types';
+import type {
+  AdminWorkspaceId,
+  ApiEnvelope,
+  ApiErrorDetail,
+  OfficeCode,
+  PaginatedResult,
+  StaffRole,
+  StaffSession,
+} from '../contracts/types';
 
 export interface EnvelopeValidationResult<T> {
   valid: boolean;
   envelope?: ApiEnvelope<T>;
+  reason?: string;
+}
+
+export interface PayloadValidationResult<T> {
+  valid: boolean;
+  data?: T;
   reason?: string;
 }
 
@@ -12,32 +26,79 @@ export interface ContractAlignmentResult {
   reason?: string;
 }
 
+export interface EnvelopeValidationOptions {
+  allowUndefinedData?: boolean;
+}
+
+const VALID_OFFICES: readonly OfficeCode[] = ['BD', 'RS', 'GLOBAL'];
+const VALID_WORKSPACES: readonly AdminWorkspaceId[] = ['bangladesh', 'serbia', 'administration'];
+const VALID_ACCOUNT_STATUSES: readonly StaffSession['status'][] = [
+  'PENDING',
+  'ACTIVE',
+  'INACTIVE',
+  'SUSPENDED',
+  'REVOKED',
+];
+const VALID_STAFF_ROLES: readonly StaffRole[] = [
+  'BD_INTAKE',
+  'BD_REVIEWER',
+  'BD_LEAD',
+  'RS_INTAKE',
+  'RS_INSPECTOR',
+  'RS_DECIDER',
+  'RS_RELEASER',
+  'RS_LEAD',
+  'SUPER_ADMIN',
+];
+
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function parseErrorDetails(raw: unknown): ApiErrorDetail[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isValidIsoTimestamp(value: unknown): boolean {
+  if (!isNonEmptyString(value)) return false;
+  return Number.isFinite(Date.parse(value));
+}
+
+function parseErrorDetails(
+  raw: unknown,
+): { valid: boolean; details?: ApiErrorDetail[] } {
+  if (raw === undefined) return { valid: true, details: undefined };
+  if (!Array.isArray(raw)) return { valid: false };
   const parsed: ApiErrorDetail[] = [];
   for (const item of raw) {
-    if (isPlainRecord(item) && typeof item.message === 'string' && item.message.trim()) {
-      parsed.push({
-        field: typeof item.field === 'string' ? item.field : undefined,
-        code: typeof item.code === 'string' && item.code.trim() ? item.code.trim() : 'VALIDATION_ERROR',
-        message: item.message,
-      });
+    if (!isPlainRecord(item) || !isNonEmptyString(item.message)) {
+      return { valid: false };
     }
+    if (item.field !== undefined && typeof item.field !== 'string') {
+      return { valid: false };
+    }
+    if (item.code !== undefined && !isNonEmptyString(item.code)) {
+      return { valid: false };
+    }
+    parsed.push({
+      field: typeof item.field === 'string' ? item.field : undefined,
+      code: isNonEmptyString(item.code) ? item.code.trim() : 'VALIDATION_ERROR',
+      message: item.message.trim(),
+    });
   }
-  return parsed.length > 0 ? parsed : undefined;
+  return { valid: true, details: parsed.length > 0 ? parsed : undefined };
 }
 
 /**
- * Runtime contract validator for all authoritative API envelopes (Task 05 / ADM-100).
- * Rejects malformed, non-object, or schema-breaking payloads instead of blindly casting.
+ * Runtime contract validator for all authoritative API envelopes (ADM-09 / ADM-100).
+ * Supports both FINAL R3 canonical { data | error, meta } envelopes and strict legacy
+ * { ok, operationId, requestId, timestamp, data | error } envelopes.
+ * Rejects malformed, inconsistent, or schema-breaking payloads instead of blindly casting.
  */
 export function validateApiEnvelope<T>(
   raw: unknown,
   expectedOperationId: string,
+  options: EnvelopeValidationOptions = {},
 ): EnvelopeValidationResult<T> {
   if (!isPlainRecord(raw)) {
     return {
@@ -55,35 +116,60 @@ export function validateApiEnvelope<T>(
     const hasData = Object.hasOwn(raw, 'data');
     const hasError = Object.hasOwn(raw, 'error');
     if (
-      !isPlainRecord(meta) || meta.contractVersion !== '1.1' ||
+      !isPlainRecord(meta) ||
+      meta.contractVersion !== '1.1' ||
       typeof meta.requestId !== 'string' ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(meta.requestId) ||
-      typeof meta.serverTime !== 'string' || !Number.isFinite(Date.parse(meta.serverTime)) ||
-      hasData === hasError || Object.keys(raw).length !== 2
+      !isValidIsoTimestamp(meta.serverTime) ||
+      hasData === hasError ||
+      Object.keys(raw).length !== 2
     ) {
       return { valid: false, reason: 'Invalid FINAL R3 response envelope.' };
     }
-    const common = { operationId: expectedOperationId, requestId: meta.requestId, timestamp: meta.serverTime };
+    const common = {
+      operationId: expectedOperationId,
+      requestId: meta.requestId,
+      timestamp: meta.serverTime as string,
+    };
     if (hasData) {
-      if (raw.data === undefined) return { valid: false, reason: 'Missing response data.' };
+      if (!options.allowUndefinedData && (raw.data === undefined || raw.data === null)) {
+        return { valid: false, reason: 'Missing response data.' };
+      }
       return { valid: true, envelope: { ...common, ok: true, data: raw.data as T } };
     }
     const err = raw.error;
     if (
-      !isPlainRecord(err) || typeof err.code !== 'string' || !err.code.trim() ||
-      typeof err.messageKey !== 'string' || !err.messageKey.trim() ||
-      typeof err.retryable !== 'boolean' || !Array.isArray(err.fieldErrors) ||
-      !err.fieldErrors.every(item => isPlainRecord(item) && typeof item.key === 'string' && item.key.trim() &&
-        (item.fieldId === undefined || typeof item.fieldId === 'string'))
+      !isPlainRecord(err) ||
+      !isNonEmptyString(err.code) ||
+      !isNonEmptyString(err.messageKey) ||
+      typeof err.retryable !== 'boolean' ||
+      !Array.isArray(err.fieldErrors) ||
+      !err.fieldErrors.every(
+        (item) =>
+          isPlainRecord(item) &&
+          isNonEmptyString(item.key) &&
+          (item.fieldId === undefined || typeof item.fieldId === 'string'),
+      )
     ) {
       return { valid: false, reason: 'Invalid FINAL R3 error envelope.' };
     }
-    const details: ApiErrorDetail[] = err.fieldErrors.map(item => ({
+    const details: ApiErrorDetail[] = err.fieldErrors.map((item) => ({
       field: typeof item.fieldId === 'string' ? item.fieldId : undefined,
-      code: item.key,
-      message: item.key,
+      code: (item.key as string).trim(),
+      message: (item.key as string).trim(),
     }));
-    return { valid: true, envelope: { ...common, ok: false, error: { code: err.code, message: err.messageKey, details } } };
+    return {
+      valid: true,
+      envelope: {
+        ...common,
+        ok: false,
+        error: {
+          code: err.code.trim(),
+          message: err.messageKey.trim(),
+          details: details.length > 0 ? details : undefined,
+        },
+      },
+    };
   }
 
   if (typeof raw.ok !== 'boolean') {
@@ -93,36 +179,71 @@ export function validateApiEnvelope<T>(
     };
   }
 
-  // Retain the existing legacy gateway/fixture shape only when its
-  // operation identity and server-provided metadata are present.
   if (
-    raw.operationId !== expectedOperationId ||
-    typeof raw.requestId !== 'string' || !raw.requestId.trim() ||
-    typeof raw.timestamp !== 'string' || !Number.isFinite(Date.parse(raw.timestamp)) ||
-    (raw.ok ? (!Object.hasOwn(raw, 'data') || Object.hasOwn(raw, 'error')) : Object.hasOwn(raw, 'data'))
+    !isNonEmptyString(raw.operationId) ||
+    raw.operationId.trim() !== expectedOperationId
   ) {
-    return { valid: false, reason: 'Invalid legacy response identity or metadata.' };
+    return {
+      valid: false,
+      reason: `Envelope operationId mismatch: expected "${expectedOperationId}".`,
+    };
   }
-  const operationId = raw.operationId;
-  const requestId = raw.requestId;
-  const timestamp = raw.timestamp;
+
+  if (raw.requestId !== undefined && !isNonEmptyString(raw.requestId)) {
+    return {
+      valid: false,
+      reason: 'Envelope "requestId" must be a non-empty string when present.',
+    };
+  }
+
+  if (raw.timestamp !== undefined && !isValidIsoTimestamp(raw.timestamp)) {
+    return {
+      valid: false,
+      reason: 'Envelope "timestamp" must be a valid ISO timestamp when present.',
+    };
+  }
+
+  const operationId = raw.operationId.trim();
+  const requestId = isNonEmptyString(raw.requestId) ? raw.requestId.trim() : '';
+  const timestamp = isValidIsoTimestamp(raw.timestamp) ? (raw.timestamp as string).trim() : '';
 
   if (raw.ok === false) {
-    if (raw.error !== undefined && !isPlainRecord(raw.error)) {
+    if (Object.hasOwn(raw, 'data') && raw.data !== undefined && raw.data !== null) {
       return {
         valid: false,
-        reason: 'Error envelope contains malformed "error" payload.',
+        reason: 'Error envelope (ok: false) must not carry success "data".',
       };
     }
-    const errObj = isPlainRecord(raw.error) ? raw.error : {};
-    const code =
-      typeof errObj.code === 'string' && errObj.code.trim()
-        ? errObj.code.trim()
-        : 'API_ERROR';
-    const message =
-      typeof errObj.message === 'string' && errObj.message.trim()
-        ? errObj.message.trim()
-        : `Operation ${operationId} failed.`;
+    if (!isPlainRecord(raw.error)) {
+      return {
+        valid: false,
+        reason: 'Error envelope (ok: false) must include a structured "error" object.',
+      };
+    }
+    if (!isNonEmptyString(raw.error.code)) {
+      return {
+        valid: false,
+        reason: 'Error envelope "error.code" must be a non-empty string.',
+      };
+    }
+    if (raw.error.message !== undefined && typeof raw.error.message !== 'string') {
+      return {
+        valid: false,
+        reason: 'Error envelope "error.message" must be a string when present.',
+      };
+    }
+    const parsedDetails = parseErrorDetails(raw.error.details);
+    if (!parsedDetails.valid) {
+      return {
+        valid: false,
+        reason: 'Error envelope "error.details" entries must be well-formed objects.',
+      };
+    }
+
+    const code = raw.error.code.trim();
+    const message = isNonEmptyString(raw.error.message)
+      ? raw.error.message.trim()
+      : `Operation ${operationId} failed.`;
 
     return {
       valid: true,
@@ -134,9 +255,33 @@ export function validateApiEnvelope<T>(
         error: {
           code,
           message,
-          details: parseErrorDetails(errObj.details),
+          details: parsedDetails.details,
         },
       },
+    };
+  }
+
+  if (!isNonEmptyString(requestId) || !isValidIsoTimestamp(timestamp)) {
+    return {
+      valid: false,
+      reason: 'Success envelope must include valid "requestId" and "timestamp".',
+    };
+  }
+
+  if (raw.error !== undefined && raw.error !== null) {
+    return {
+      valid: false,
+      reason: 'Success envelope (ok: true) must not carry an "error" payload.',
+    };
+  }
+
+  if (
+    !options.allowUndefinedData &&
+    (!Object.hasOwn(raw, 'data') || raw.data === undefined || raw.data === null)
+  ) {
+    return {
+      valid: false,
+      reason: 'Success envelope (ok: true) is missing required "data" payload.',
     };
   }
 
@@ -154,18 +299,236 @@ export function validateApiEnvelope<T>(
 
 /**
  * Extracts structured error details from non-2xx responses including observed live
- * Supabase Edge responses such as {"error":{"code":"UNAUTHENTICATED"}} where "ok" is omitted.
+ * Supabase Edge responses such as {"error":{"code":"UNAUTHENTICATED"}} or FINAL R3
+ * canonical errors {"error":{"code":"...","messageKey":"...","fieldErrors":[...]}}.
  */
 export function extractStructuredApiError(
   raw: unknown,
 ): { code?: string; message?: string; details?: ApiErrorDetail[] } | null {
-  if (!isPlainRecord(raw) || !isPlainRecord(raw.error)) return null;
-  const err = raw.error;
+  if (!isPlainRecord(raw)) return null;
+  if (isPlainRecord(raw.error)) {
+    const err = raw.error;
+    const parsedDetails = parseErrorDetails(err.details);
+    let finalR3Details: ApiErrorDetail[] | undefined;
+    if (Array.isArray(err.fieldErrors)) {
+      const mapped = err.fieldErrors
+        .filter((item) => isPlainRecord(item) && isNonEmptyString(item.key))
+        .map((item) => ({
+          field: typeof item.fieldId === 'string' ? item.fieldId : undefined,
+          code: (item.key as string).trim(),
+          message: (item.key as string).trim(),
+        }));
+      if (mapped.length > 0) finalR3Details = mapped;
+    }
+    const rawMsg = isNonEmptyString(err.message)
+      ? err.message.trim()
+      : isNonEmptyString(err.messageKey)
+        ? err.messageKey.trim()
+        : undefined;
+    return {
+      code: isNonEmptyString(err.code) ? err.code.trim() : undefined,
+      message: rawMsg,
+      details: parsedDetails.valid ? parsedDetails.details ?? finalR3Details : finalR3Details,
+    };
+  }
+  if (isNonEmptyString(raw.code)) {
+    return {
+      code: raw.code.trim(),
+      message: isNonEmptyString(raw.message) ? raw.message.trim() : undefined,
+    };
+  }
+  return null;
+}
+
+/**
+ * Reusable schema validator for StaffSession payloads returned by A74, A76, and A78.
+ */
+export function validateStaffSessionPayload(
+  raw: unknown,
+  options?: { allowFallbackToken?: boolean },
+): PayloadValidationResult<StaffSession> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Staff session payload must be an object.' };
+  }
+  if (!isNonEmptyString(raw.sessionId)) {
+    return { valid: false, reason: 'Staff session is missing non-empty "sessionId".' };
+  }
+  if (!isNonEmptyString(raw.staffId)) {
+    return { valid: false, reason: 'Staff session is missing non-empty "staffId".' };
+  }
+  if (!isNonEmptyString(raw.fullName)) {
+    return { valid: false, reason: 'Staff session is missing non-empty "fullName".' };
+  }
+  if (!isNonEmptyString(raw.email)) {
+    return { valid: false, reason: 'Staff session is missing non-empty "email".' };
+  }
+  if (
+    typeof raw.activeRole !== 'string' ||
+    !(VALID_STAFF_ROLES as readonly string[]).includes(raw.activeRole)
+  ) {
+    return { valid: false, reason: 'Staff session "activeRole" is not a valid StaffRole enum.' };
+  }
+  if (
+    !Array.isArray(raw.authorizedRoles) ||
+    raw.authorizedRoles.length === 0 ||
+    !raw.authorizedRoles.every(
+      (role) => typeof role === 'string' && (VALID_STAFF_ROLES as readonly string[]).includes(role),
+    )
+  ) {
+    return { valid: false, reason: 'Staff session "authorizedRoles" must be a non-empty array of valid roles.' };
+  }
+  if (typeof raw.office !== 'string' || !(VALID_OFFICES as readonly string[]).includes(raw.office)) {
+    return { valid: false, reason: 'Staff session "office" is not a valid OfficeCode enum.' };
+  }
+  if (
+    !Array.isArray(raw.authorizedWorkspaces) ||
+    raw.authorizedWorkspaces.length === 0 ||
+    !raw.authorizedWorkspaces.every(
+      (ws) => typeof ws === 'string' && (VALID_WORKSPACES as readonly string[]).includes(ws),
+    )
+  ) {
+    return {
+      valid: false,
+      reason: 'Staff session "authorizedWorkspaces" must be a non-empty array of valid workspaces.',
+    };
+  }
+  if (
+    typeof raw.status !== 'string' ||
+    !(VALID_ACCOUNT_STATUSES as readonly string[]).includes(raw.status)
+  ) {
+    return { valid: false, reason: 'Staff session "status" is not a valid StaffAccountStatus enum.' };
+  }
+  if (!isValidIsoTimestamp(raw.expiresAt)) {
+    return { valid: false, reason: 'Staff session "expiresAt" must be a valid timestamp.' };
+  }
+  if (!options?.allowFallbackToken) {
+    if (!isNonEmptyString(raw.accessToken)) {
+      return { valid: false, reason: 'Staff session is missing non-empty managed "accessToken".' };
+    }
+    if (raw.accessToken.trim() === raw.sessionId.trim()) {
+      return { valid: false, reason: 'Staff session "accessToken" must not equal "sessionId".' };
+    }
+  } else if (raw.accessToken !== undefined && !isNonEmptyString(raw.accessToken)) {
+    return { valid: false, reason: 'Staff session "accessToken" must be a non-empty string when present.' };
+  }
+
   return {
-    code: typeof err.code === 'string' && err.code.trim() ? err.code.trim() : undefined,
-    message: typeof err.message === 'string' && err.message.trim() ? err.message.trim() : undefined,
-    details: parseErrorDetails(err.details),
+    valid: true,
+    data: raw as unknown as StaffSession,
   };
+}
+
+/**
+ * Reusable schema validator for authoritative A77 logout revocation responses.
+ * Requires an explicit boolean "signedOut" field — never fabricates confirmation.
+ */
+export function validateLogoutPayload(
+  raw: unknown,
+): PayloadValidationResult<{ signedOut: boolean }> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Logout response payload must be a JSON object.' };
+  }
+  if (typeof raw.signedOut !== 'boolean') {
+    return { valid: false, reason: 'Logout response payload must contain boolean "signedOut".' };
+  }
+  return {
+    valid: true,
+    data: { signedOut: raw.signedOut },
+  };
+}
+
+/**
+ * Reusable schema validator for paginated list payloads returned by queue/audit/register APIs.
+ */
+export function validatePaginatedPayload<T>(
+  raw: unknown,
+  itemValidator?: (item: unknown) => boolean,
+): PayloadValidationResult<PaginatedResult<T>> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Paginated payload must be a JSON object.' };
+  }
+  if (!Array.isArray(raw.items)) {
+    return { valid: false, reason: 'Paginated payload "items" must be an array.' };
+  }
+  if (typeof raw.total !== 'number' || !Number.isInteger(raw.total) || raw.total < 0) {
+    return { valid: false, reason: 'Paginated payload "total" must be a non-negative integer.' };
+  }
+  if (raw.total < raw.items.length) {
+    return { valid: false, reason: 'Paginated payload "total" cannot be smaller than "items.length".' };
+  }
+  if (typeof raw.page !== 'number' || !Number.isInteger(raw.page) || raw.page < 0) {
+    return { valid: false, reason: 'Paginated payload "page" must be a non-negative integer.' };
+  }
+  if (typeof raw.pageSize !== 'number' || !Number.isInteger(raw.pageSize) || raw.pageSize < 1) {
+    return { valid: false, reason: 'Paginated payload "pageSize" must be a positive integer.' };
+  }
+  if (itemValidator && !raw.items.every(itemValidator)) {
+    return { valid: false, reason: 'Paginated payload contains invalid item entries.' };
+  }
+  return {
+    valid: true,
+    data: {
+      items: raw.items as T[],
+      total: raw.total,
+      page: raw.page,
+      pageSize: raw.pageSize,
+    },
+  };
+}
+
+/**
+ * Validates revision locking headers and idempotency keys prior to executing requests.
+ */
+export function validateRequestContext(params: {
+  expectedRevision?: number;
+  idempotencyKey?: string;
+}): ContractAlignmentResult {
+  if (
+    params.expectedRevision !== undefined &&
+    (typeof params.expectedRevision !== 'number' ||
+      !Number.isInteger(params.expectedRevision) ||
+      params.expectedRevision < 0)
+  ) {
+    return {
+      valid: false,
+      reason: 'expectedRevision must be a non-negative integer.',
+    };
+  }
+  if (params.idempotencyKey !== undefined && !isNonEmptyString(params.idempotencyKey)) {
+    return {
+      valid: false,
+      reason: 'idempotencyKey must be a non-empty string when supplied.',
+    };
+  }
+  return { valid: true };
+}
+
+/**
+ * Maps HTTP error status codes onto canonical error codes when backend omits or sends generic codes.
+ */
+export function normalizeHttpErrorCode(status: number, rawCode?: string): string {
+  const cleaned = isNonEmptyString(rawCode) ? rawCode.trim().toUpperCase() : undefined;
+  if (cleaned && cleaned !== 'API_ERROR' && !cleaned.startsWith('HTTP_')) {
+    return cleaned;
+  }
+  switch (status) {
+    case 401:
+      return 'UNAUTHENTICATED';
+    case 403:
+      return 'FORBIDDEN';
+    case 404:
+      return 'NOT_FOUND';
+    case 409:
+      return 'REVISION_CONFLICT';
+    case 400:
+    case 422:
+      return 'VALIDATION_ERROR';
+    case 429:
+      return 'RATE_LIMITED';
+    default:
+      if (status >= 500) return 'SERVER_ERROR';
+      return cleaned ?? `HTTP_${status}`;
+  }
 }
 
 /**
@@ -210,7 +573,7 @@ export function validateOperationContract(
 }
 
 const RAW_TECHNICAL_ERROR_PATTERN =
-  /(TypeError|ReferenceError|SyntaxError|RangeError|Failed to fetch|Unexpected token|JSON\.parse|ECONNREFUSED|stack\s*trace|at\s+\w+\s*\()/i;
+  /(TypeError|ReferenceError|SyntaxError|RangeError|URIError|Failed to fetch|Unexpected token|JSON\.parse|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|Cannot read propert|stack\s*trace|\bat\s+[\w.$<>]+\s*\()/i;
 
 /**
  * Prevents leaking raw technical exceptions, stack traces, or internal parser messages to end users.

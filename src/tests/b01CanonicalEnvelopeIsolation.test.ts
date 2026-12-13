@@ -61,5 +61,87 @@ test('ADM-02/04: changed payloads and separate actors do not share a mutation re
       executeConnectedRequest({ ...common, body: { reason: 'one' } }),
     ]);
     assert.equal(calls, 5, 'identical same-session mutations may still share one request');
+
+    // Different expectedRevision or operationId must never coalesce
+    await Promise.all([
+      executeConnectedRequest({ ...common, expectedRevision: 1, body: { reason: 'same' } }),
+      executeConnectedRequest({ ...common, expectedRevision: 2, body: { reason: 'same' } }),
+      executeConnectedRequest({
+        operationId: 'A48',
+        method: 'POST',
+        path: '/reports/rep-1/withdraw',
+        expectedRevision: 1,
+        idempotencyKey: 'synthetic-key',
+        body: { reason: 'same' },
+      }),
+    ]);
+    assert.equal(calls, 8);
   } finally { globalThis.fetch = originalFetch; setAuthTokenProvider(() => null); }
 });
+
+test('Fix 03: in-flight mutation keys never expose raw bearer tokens and isolate auth context & public requests', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalMapSet = Map.prototype.set;
+  const recordedKeys: string[] = [];
+  const authHeadersSeen: Array<string | null> = [];
+  let calls = 0;
+
+  setAuthTokenProvider(() => 'secret-bearer-token-alpha-991');
+
+  Map.prototype.set = function <K, V>(this: Map<K, V>, key: K, value: V) {
+    if (typeof key === 'string' && key.includes(':A74:')) {
+      recordedKeys.push(key);
+    }
+    return originalMapSet.call(this, key, value) as Map<K, V>;
+  };
+
+  try {
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      calls += 1;
+      authHeadersSeen.push(new Headers(init?.headers).get('Authorization'));
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      return new Response(
+        JSON.stringify({ meta, data: { ok: true, calls } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    await Promise.all([
+      executeConnectedRequest({
+        operationId: 'A74',
+        method: 'POST',
+        path: '/auth/staff/sign-in',
+        requiresAuth: false,
+        body: { email: 'staff@oneworldbd.test', password: 'password123' },
+      }),
+      executeConnectedRequest({
+        operationId: 'A74',
+        method: 'POST',
+        path: '/auth/staff/sign-in',
+        requiresAuth: true,
+        accessToken: 'secret-bearer-token-alpha-991',
+        body: { email: 'staff@oneworldbd.test', password: 'password123' },
+      }),
+    ]);
+
+    assert.equal(calls, 2, 'requiresAuth: false and requiresAuth: true must never coalesce');
+    assert.deepEqual(
+      authHeadersSeen.slice().sort(),
+      ['Bearer secret-bearer-token-alpha-991', null].sort(),
+      'public requiresAuth: false request must not inherit registered session bearer token',
+    );
+    assert.ok(recordedKeys.length >= 2);
+    for (const key of recordedKeys) {
+      assert.equal(
+        key.includes('secret-bearer-token-alpha-991'),
+        false,
+        `Raw bearer token leaked into inFlightMutations key: ${key}`,
+      );
+    }
+  } finally {
+    Map.prototype.set = originalMapSet;
+    globalThis.fetch = originalFetch;
+    setAuthTokenProvider(() => null);
+  }
+});
+

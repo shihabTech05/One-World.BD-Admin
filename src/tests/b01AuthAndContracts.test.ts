@@ -18,7 +18,10 @@ import {
   validateStaffSessionPayload,
 } from '../api/client/runtimeValidation';
 import { ADMIN_OPERATIONS_REGISTRY } from '../api/contracts/operationsRegistry';
-import { resolveLocalizedErrorMessage } from '../localization/errorMessages';
+import {
+  resolveLocalizedErrorMessage,
+  resolveLocalizedFieldErrors,
+} from '../localization/errorMessages';
 import { EN_TRANSLATIONS } from '../localization/locales/en';
 import { BN_BD_TRANSLATIONS } from '../localization/locales/bn-BD';
 import { SR_CYRL_RS_TRANSLATIONS } from '../localization/locales/sr-Cyrl-RS';
@@ -845,4 +848,87 @@ test('V1.4 Task 03 & Task 05: canonical HTTP 401/403/404/409/422/429/5xx codes l
     assert.equal(resolved.includes('Cannot read properties'), false);
   }
 });
+
+test('V1.5 Fixes 04 & 05: null payload rejection and zero arbitrary backend detail appending on localized errors', () => {
+  // Reject explicit null data payloads when data is required
+  assert.equal(
+    validateApiEnvelope(
+      {
+        meta: {
+          contractVersion: '1.1',
+          requestId: '12345678-1234-4234-8234-123456789abc',
+          serverTime: '2026-12-13T10:00:00Z',
+        },
+        data: null,
+      },
+      'A74',
+    ).valid,
+    false,
+  );
+  assert.equal(
+    validateApiEnvelope(
+      {
+        ok: true,
+        operationId: 'A78',
+        requestId: 'req-null',
+        timestamp: '2026-12-13T10:00:00Z',
+        data: null,
+      },
+      'A78',
+    ).valid,
+    false,
+  );
+  assert.equal(
+    validateStaffSessionPayload({ ...baseValidSession, authorizedRoles: ['UNKNOWN_ROLE' as never] }).valid,
+    false,
+  );
+  assert.equal(
+    validateStaffSessionPayload({ ...baseValidSession, authorizedWorkspaces: [] }).valid,
+    false,
+  );
+
+  const dicts = {
+    en: (k: TranslationKey) => EN_TRANSLATIONS[k],
+    'bn-BD': (k: TranslationKey) => BN_BD_TRANSLATIONS[k],
+    'sr-Cyrl-RS': (k: TranslationKey) => SR_CYRL_RS_TRANSLATIONS[k],
+  };
+
+  const apiErrWithRawDetails = new OwbdApiError({
+    operationId: 'A02',
+    status: 422,
+    code: 'VALIDATION_FAILED',
+    message: 'Arbitrary server English message',
+    details: [
+      {
+        field: 'F-0017',
+        code: 'REQUIRED',
+        message: 'Arbitrary unlocalized backend detail string XYZ',
+      },
+      {
+        field: 'F-0260',
+        code: 'INVALID_FILE_TYPE',
+        message: 'Raw server MIME rejection detail',
+      },
+    ],
+  });
+
+  for (const [locale, t] of Object.entries(dicts)) {
+    const resolved = resolveLocalizedErrorMessage(apiErrWithRawDetails, t);
+    assert.equal(resolved, t('errorValidationFailed'));
+    assert.equal(
+      resolved.includes('Arbitrary unlocalized backend detail string XYZ'),
+      false,
+      `resolveLocalizedErrorMessage must not append raw backend detail in ${locale}`,
+    );
+
+    const fieldErrors = resolveLocalizedFieldErrors(apiErrWithRawDetails, t);
+    assert.equal(fieldErrors.length, 2);
+    assert.equal(fieldErrors[0].field, 'F-0017');
+    assert.equal(fieldErrors[0].message, t('docMissingRequired'));
+    assert.equal(fieldErrors[1].field, 'F-0260');
+    assert.equal(fieldErrors[1].message, t('docInvalidTypeError'));
+    assert.equal(fieldErrors[0].message.includes('Arbitrary unlocalized'), false);
+  }
+});
+
 

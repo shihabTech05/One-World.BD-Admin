@@ -1,9 +1,14 @@
 import { OwbdApiError } from '../api/client/apiClient';
-import { sanitizeUserFacingErrorMessage } from '../api/client/runtimeValidation';
 import type { ConfigurationErrorCode } from '../app/configuration/env';
 import type { TranslationKey } from './translations';
 
 type TranslateFn = (key: TranslationKey) => string;
+
+export interface LocalizedFieldError {
+  field?: string;
+  code: string;
+  message: string;
+}
 
 /**
  * Maps environment configuration error codes to localized translation keys
@@ -29,25 +34,31 @@ export function resolveConfigErrorTranslationKey(
 }
 
 /**
- * Maps API error codes and HTTP status codes to centralized localized translation keys
- * covering 401, 403, 404, 409, 422, 429, 5xx, network failures, malformed responses,
- * and expired/revoked sessions (V1.4 Task 03 & Task 05).
+ * Maps authoritative API error codes and HTTP status codes to centralized localized
+ * translation keys covering 401, 403, 404, 409, 422, 429, 5xx, network failures,
+ * malformed responses, and expired/revoked sessions (V1.4/V1.5).
  */
 export function resolveErrorTranslationKey(
   err: unknown,
   fallbackKey: TranslationKey = 'errorGenericRequestFailed',
 ): TranslationKey {
   if (err instanceof OwbdApiError) {
-    switch (err.code) {
+    const normalizedCode = err.code.trim().toUpperCase();
+    switch (normalizedCode) {
       case 'INVALID_CREDENTIALS':
+      case 'AUTH_INVALID_CREDENTIALS':
         return 'authInvalidCredentials';
       case 'UNAUTHENTICATED':
+      case 'AUTH_REQUIRED':
+      case 'TOKEN_EXPIRED':
       case 'SESSION_EXPIRED':
         return 'authSessionExpired';
       case 'SESSION_REVOKED':
       case 'STAFF_REVOKED':
+      case 'TOKEN_REVOKED':
         return 'authSessionRevoked';
       case 'SESSION_INACTIVE':
+      case 'AUTH_SESSION_INACTIVE':
         return 'authSessionInactive';
       case 'SESSION_MALFORMED':
       case 'INCONSISTENT_OFFICE_SCOPE':
@@ -60,6 +71,7 @@ export function resolveErrorTranslationKey(
       case 'ACCOUNT_PENDING':
         return 'authAccountInactive';
       case 'UNAUTHORIZED_STAFF':
+      case 'FORBIDDEN_STAFF':
         return 'authUnauthorizedStaff';
       case 'INVALID_TOKEN_RESPONSE':
         return 'authInvalidTokenResponse';
@@ -68,13 +80,18 @@ export function resolveErrorTranslationKey(
         return 'authLogoutServerRevocationFailed';
       case 'FORBIDDEN':
       case 'FIXTURE_AUTH_DISABLED':
+      case 'INSUFFICIENT_ROLE':
+      case 'OFFICE_SCOPE_FORBIDDEN':
         return 'errorForbidden';
       case 'NOT_FOUND':
+      case 'RECORD_NOT_FOUND':
         return 'errorNotFound';
       case 'REVISION_CONFLICT':
       case 'CONFLICT':
       case 'STALE_REVISION':
+      case 'IDEMPOTENCY_CONFLICT':
         return 'errorRevisionConflict';
+      case 'VALIDATION_FAILED':
       case 'VALIDATION_ERROR':
       case 'INVALID_INPUT':
       case 'BAD_REQUEST':
@@ -83,8 +100,10 @@ export function resolveErrorTranslationKey(
       case 'TOO_MANY_REQUESTS':
         return 'errorRateLimited';
       case 'NETWORK_UNAVAILABLE':
+      case 'NETWORK_ERROR':
         return 'errorNetworkUnavailable';
       case 'ABORTED':
+      case 'REQUEST_CANCELLED':
         return 'errorRequestCancelled';
       case 'INVALID_ENVELOPE':
       case 'INVALID_RESPONSE_SCHEMA':
@@ -105,6 +124,8 @@ export function resolveErrorTranslationKey(
       case 'CONFIGURATION_ERROR':
         return 'errorConfigGeneric';
       case 'SERVER_ERROR':
+      case 'INTERNAL_ERROR':
+      case 'SERVICE_UNAVAILABLE':
         return 'errorServerUnavailable';
       default:
         break;
@@ -124,9 +145,37 @@ export function resolveErrorTranslationKey(
   return fallbackKey;
 }
 
+function resolveFieldDetailTranslationKey(detailCode: string | undefined): TranslationKey {
+  const normalized = typeof detailCode === 'string' ? detailCode.trim().toUpperCase() : '';
+  switch (normalized) {
+    case 'REQUIRED':
+    case 'MISSING_REQUIRED':
+    case 'DOC_MISSING_REQUIRED':
+      return 'docMissingRequired';
+    case 'INVALID_FILE_TYPE':
+    case 'UNSUPPORTED_MEDIA_TYPE':
+      return 'docInvalidTypeError';
+    case 'MAX_SIZE_EXCEEDED':
+    case 'FILE_TOO_LARGE':
+      return 'docMaxSizeError';
+    case 'REVISION_CONFLICT':
+    case 'STALE_REVISION':
+    case 'CONFLICT':
+      return 'errorRevisionConflict';
+    case 'FORBIDDEN':
+    case 'OFFICE_SCOPE_FORBIDDEN':
+      return 'errorForbidden';
+    case 'NOT_FOUND':
+      return 'errorNotFound';
+    default:
+      return 'errorValidationFailed';
+  }
+}
+
 /**
  * Centralized user-facing localized error resolver.
- * Never exposes raw technical exceptions, JavaScript error types, or stack traces.
+ * Maps authoritative error codes strictly to translated messages without appending
+ * arbitrary backend detail strings or leaking raw JavaScript errors/stack traces.
  */
 export function resolveLocalizedErrorMessage(
   err: unknown,
@@ -134,14 +183,29 @@ export function resolveLocalizedErrorMessage(
   fallbackKey: TranslationKey = 'errorGenericRequestFailed',
 ): string {
   const key = resolveErrorTranslationKey(err, fallbackKey);
-  const localized = t(key);
+  return t(key);
+}
 
-  if (err instanceof OwbdApiError && err.details && err.details.length > 0) {
-    const firstSafeDetail = sanitizeUserFacingErrorMessage(err.details[0]?.message, '');
-    if (firstSafeDetail) {
-      return `${localized} ${firstSafeDetail}`;
-    }
+/**
+ * Resolves safe, localized field-specific validation feedback from structured API
+ * fieldErrors/details without exposing arbitrary unlocalized backend detail strings.
+ */
+export function resolveLocalizedFieldErrors(
+  err: unknown,
+  t: TranslateFn,
+): LocalizedFieldError[] {
+  if (!(err instanceof OwbdApiError) || !Array.isArray(err.details) || err.details.length === 0) {
+    return [];
   }
 
-  return localized;
+  return err.details.map((detail) => {
+    const code = (detail.code || 'VALIDATION_ERROR').trim();
+    const translationKey = resolveFieldDetailTranslationKey(code);
+    return {
+      field: detail.field?.trim() || undefined,
+      code,
+      message: t(translationKey),
+    };
+  });
 }
+
