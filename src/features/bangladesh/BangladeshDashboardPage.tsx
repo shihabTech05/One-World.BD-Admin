@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
+import ButtonBase from '@mui/material/ButtonBase';
+import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
+import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi, type BangladeshQueueQuery } from '../../api/endpoints/adminApi';
@@ -10,7 +13,9 @@ import { OwButton } from '../../design-system/components/OwButton';
 import { OwMetricCard } from '../../design-system/components/OwMetricCard';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
+import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
+import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { formatStatusLabel } from '../../utilities/formatters';
@@ -30,16 +35,15 @@ function getReviewTone(status: BangladeshApplicationRecord['reviewStatus']): OwS
       return 'success';
     case 'EVIDENCE_REQUESTED':
       return 'warning';
-    case 'IN_REVIEW':
-    case 'PENDING_REVIEW':
-      return 'neutral';
+    case 'CANCELLED_DRAFT':
+      return 'danger';
     default:
       return 'neutral';
   }
 }
 
 /**
- * SC21 / OW13-S10 — Bangladesh Office Dashboard and Queue (A21).
+ * SC21 / OW13-S10 — Bangladesh Office Dashboard, Queue, and Submitting Company Drill-Down (ADM-11–ADM-13).
  */
 export const BangladeshDashboardPage: React.FC = () => {
   const { t, locale, formatDate, formatNumber } = useLocalization();
@@ -54,6 +58,12 @@ export const BangladeshDashboardPage: React.FC = () => {
     useState<BangladeshQueueQuery['metricFilter']>('ALL');
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
+
+  // Submitting company drill-down drawer (ADM-12)
+  const [drilldownCompany, setDrilldownCompany] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
 
   const queryParams: BangladeshQueueQuery = {
     search,
@@ -70,11 +80,23 @@ export const BangladeshDashboardPage: React.FC = () => {
     queryFn: () => adminApi.getBangladeshQueue(queryParams),
   });
 
+  const { data: companyCasesData, isLoading: companyCasesLoading } = useQuery({
+    queryKey: ['bangladesh-company-drilldown', drilldownCompany?.id],
+    queryFn: () =>
+      adminApi.getBangladeshQueue({
+        submittingCompanyId: drilldownCompany?.id,
+        page: 0,
+        pageSize: 50,
+      }),
+    enabled: Boolean(drilldownCompany?.id),
+  });
+
   const payload = data?.data;
   const metrics = payload?.metrics;
   const rows = payload?.queue.items ?? [];
   const totalCount = payload?.queue.total ?? 0;
   const companies = payload?.companies ?? [];
+  const companyCases = companyCasesData?.data?.queue.items ?? [];
 
   const canCreateAssisted =
     session?.authorizedRoles.includes('BD_INTAKE') ||
@@ -169,15 +191,31 @@ export const BangladeshDashboardPage: React.FC = () => {
       {
         id: 'source',
         label: t('bdColSource'),
-        minWidth: 136,
+        minWidth: 148,
         hideOnMobile: true,
         render: (row) => (
           <Box>
             <Typography variant="body2">{formatSourceLabel(row.source)}</Typography>
-            {row.submittingCompanyName && (
-              <Typography variant="body2" sx={{ fontWeight: 500 }}>
+            {row.submittingCompanyId && row.submittingCompanyName && (
+              <ButtonBase
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDrilldownCompany({
+                    id: row.submittingCompanyId!,
+                    name: row.submittingCompanyName!,
+                  });
+                }}
+                sx={{
+                  textAlign: 'left',
+                  color: OW09_COLORS.primary,
+                  fontWeight: 500,
+                  fontSize: '0.875rem',
+                  textDecoration: 'underline',
+                  mt: 0.25,
+                }}
+              >
                 {row.submittingCompanyName}
-              </Typography>
+              </ButtonBase>
             )}
           </Box>
         ),
@@ -193,22 +231,37 @@ export const BangladeshDashboardPage: React.FC = () => {
         id: 'action',
         label: t('bdColAction'),
         align: 'right',
-        minWidth: 102,
+        minWidth: 118,
         render: (row) => (
-          <OwButton
-            intent="secondary"
-            sx={{ px: 2.5 }}
-            onClick={(e) => {
-              e.stopPropagation();
-              navigate(`/bangladesh/cases/${row.caseId}`);
-            }}
-          >
-            {t('viewDetails')}
-          </OwButton>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
+            {row.reviewStatus === 'DRAFT' && !row.locked && canCreateAssisted ? (
+              <OwButton
+                intent="primary"
+                sx={{ px: 2.5 }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate(`/bangladesh/assisted-intake/${row.caseId}`);
+                }}
+              >
+                {t('resumeDraft')}
+              </OwButton>
+            ) : (
+              <OwButton
+                intent="secondary"
+                sx={{ px: 2.5 }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate(`/bangladesh/cases/${row.caseId}`);
+                }}
+              >
+                {t('viewDetails')}
+              </OwButton>
+            )}
+          </Box>
         ),
       },
     ],
-    [formatDate, locale, navigate, t],
+    [canCreateAssisted, formatDate, locale, navigate, t],
   );
 
   const hasActiveFilters =
@@ -295,6 +348,39 @@ export const BangladeshDashboardPage: React.FC = () => {
         />
       </Box>
 
+      {/* Submitting Company quick-access strip (OW13-S10 / ADM-12) */}
+      {companies.length > 0 && (
+        <Box
+          sx={{
+            mb: 5,
+            p: 4,
+            backgroundColor: OW09_COLORS.surface,
+            border: `1px solid ${OW09_COLORS.border}`,
+            borderRadius: `${OW09_RADIUS.card}px`,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 2.5,
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mr: 2 }}>
+            <BusinessOutlinedIcon sx={{ color: OW09_COLORS.primary }} />
+            <Typography variant="subtitle2" sx={{ color: OW09_COLORS.mainText }}>
+              {t('labelSubmittingCompany')}:
+            </Typography>
+          </Box>
+          {companies.map((c) => (
+            <OwButton
+              key={c.id}
+              intent={companyFilter === c.id ? 'primary' : 'secondary'}
+              onClick={() => setDrilldownCompany({ id: c.id, name: c.name })}
+            >
+              {c.name} ({c.count})
+            </OwButton>
+          ))}
+        </Box>
+      )}
+
       <OwDataTable
         data-testid="bangladesh-applications-table"
         rows={rows}
@@ -372,16 +458,102 @@ export const BangladeshDashboardPage: React.FC = () => {
               minWidth={190}
               options={[
                 { value: 'ALL', label: t('bdFilterAllStatuses') },
+                { value: 'DRAFT', label: 'Draft' },
                 { value: 'AWAITING_PAYMENT', label: 'Awaiting payment' },
                 { value: 'IN_REVIEW', label: 'In review' },
                 { value: 'EVIDENCE_REQUESTED', label: 'Evidence requested' },
                 { value: 'READY_FOR_TRANSFER', label: 'Ready for transfer' },
                 { value: 'TRANSFERRED', label: 'Transferred' },
+                { value: 'CANCELLED_DRAFT', label: 'Cancelled draft' },
               ]}
             />
           </Box>
         }
       />
+
+      {/* Submitting Company Drill-Down Drawer (OW13-S10 / ADM-12) */}
+      <OwDrawer
+        open={Boolean(drilldownCompany)}
+        onClose={() => setDrilldownCompany(null)}
+        title={drilldownCompany?.name ?? t('bdCompanyDrilldown')}
+        subtitle={
+          locale === 'bn'
+            ? 'জমাদানকারী কোম্পানির অধীন আবেদনসমূহ (সার্বিয়ান নিয়োগকর্তা থেকে সম্পূর্ণ পৃথক)'
+            : 'Submitting company group (applicant side — strictly separate from destination Serbian employers)'
+        }
+        footer={
+          <>
+            <OwButton
+              intent="secondary"
+              onClick={() => {
+                if (drilldownCompany) {
+                  setCompanyFilter(drilldownCompany.id);
+                  setPage(0);
+                }
+                setDrilldownCompany(null);
+              }}
+            >
+              {locale === 'bn' ? 'তালিকায় ফিল্টার করুন' : 'Filter queue by company'}
+            </OwButton>
+            <OwButton intent="primary" onClick={() => setDrilldownCompany(null)}>
+              {t('close')}
+            </OwButton>
+          </>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+            {companyCasesLoading
+              ? 'Loading company applications...'
+              : `${companyCases.length} submitted application(s) associated with this submitting company.`}
+          </Typography>
+          <Divider />
+          {companyCases.map((item) => (
+            <Box
+              key={item.caseId}
+              sx={{
+                p: 4,
+                borderRadius: `${OW09_RADIUS.control}px`,
+                border: `1px solid ${OW09_COLORS.border}`,
+                backgroundColor: OW09_COLORS.surfaceSubtle,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 1.5,
+              }}
+            >
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
+                <Typography variant="subtitle1" className="tabular-nums">
+                  {item.reference}
+                </Typography>
+                <OwStatusChip
+                  label={formatStatusLabel(item.reviewStatus, locale)}
+                  tone={getReviewTone(item.reviewStatus)}
+                  size="compact"
+                />
+              </Box>
+              <Typography variant="body2">
+                {item.applicantName} · {item.employerDeclaredName}
+              </Typography>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 1 }}>
+                <OwStatusChip
+                  label={formatPaidLabel(item.paidStatus)}
+                  tone={getPaidTone(item.paidStatus)}
+                  size="compact"
+                />
+                <OwButton
+                  intent="secondary"
+                  onClick={() => {
+                    setDrilldownCompany(null);
+                    navigate(`/bangladesh/cases/${item.caseId}`);
+                  }}
+                >
+                  {t('viewDetails')}
+                </OwButton>
+              </Box>
+            </Box>
+          ))}
+        </Box>
+      </OwDrawer>
     </Box>
   );
 };

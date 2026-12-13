@@ -2,6 +2,7 @@ import { getAppEnvironment } from '../../app/configuration/env';
 import {
   createFixtureEnvelope,
   executeConnectedRequest,
+  generateRequestKey,
   OwbdApiError,
 } from '../client/apiClient';
 import {
@@ -10,40 +11,61 @@ import {
   createInitialCalendars,
   createInitialCompanyReps,
   createInitialContentArticles,
+  createInitialCorrectionHistory,
+  createInitialEscalations,
   createInitialPolicies,
   createInitialReferenceDatasets,
   createInitialSerbiaFixtures,
   createInitialStaffAccounts,
   createInitialVerifiedEmployers,
   DEV_STAFF_PROFILES,
+  FM05_DOCUMENT_SLOTS,
 } from '../client/fixtures';
 import type {
   ApiEnvelope,
+  ApplicationIntakeSnapshot,
   AuditActivityRecord,
   BangladeshApplicationRecord,
   BangladeshDashboardMetrics,
+  CalendarHolidayItem,
   CompanyRepresentativeRecord,
   ContentArticleRecord,
+  ContentLifecycleStatus,
+  CorrectionHistoryRecord,
   CorrectionPreviewResult,
   DecisionOutcome,
+  DocumentReviewItem,
+  EmployerCheckRecord,
+  EscalationTaskRecord,
+  IdentityCheckRecord,
+  InspectionAccessEventRecord,
+  InspectionAreaId,
   InspectionCriterionRecord,
+  InspectionEvidenceBundle,
+  InspectionHeaderRecord,
+  OfficeCode,
   PaginatedResult,
   PolicyLifecycleStatus,
   PolicyRecord,
   ReferenceDatasetRecord,
+  ReleasedReportProjection,
   SerbiaCaseRecord,
   SerbiaDashboardMetrics,
+  SerbiaDutyCode,
+  SiteAccessResult,
   SiteRecord,
   StaffAccountRecord,
   StaffRole,
   StaffSession,
   SuperAdminMetrics,
+  UploadedFileSlotRecord,
   VerifiedEmployerGroup,
   WorkingCalendarRecord,
 } from '../contracts/types';
 import {
   evaluateInspectionLockReadiness,
   validateAssistedIntake,
+  validateFullApplicationIntake,
   validateMandatoryReason,
   validateTransferPrerequisites,
   type AssistedIntakeDraft,
@@ -52,18 +74,20 @@ import { isSelfEscalationAttempt } from '../../features/authentication/permissio
 
 /**
  * In-memory synthetic fixture store used ONLY when VITE_OWBD_DATA_MODE !== 'connected' in dev mode.
- * No localStorage database substitute is created.
+ * Never used in production builds. No localStorage database substitute is created.
  */
 interface DevFixtureStore {
   bangladeshApps: BangladeshApplicationRecord[];
   serbiaCases: SerbiaCaseRecord[];
   verifiedEmployers: VerifiedEmployerGroup[];
+  escalations: EscalationTaskRecord[];
   staffAccounts: StaffAccountRecord[];
   companyReps: CompanyRepresentativeRecord[];
   policies: PolicyRecord[];
   calendars: WorkingCalendarRecord[];
   referenceDatasets: ReferenceDatasetRecord[];
   contentArticles: ContentArticleRecord[];
+  correctionHistory: CorrectionHistoryRecord[];
   auditActivities: AuditActivityRecord[];
 }
 
@@ -71,12 +95,14 @@ const devStore: DevFixtureStore = {
   bangladeshApps: createInitialBangladeshFixtures(),
   serbiaCases: createInitialSerbiaFixtures(),
   verifiedEmployers: createInitialVerifiedEmployers(),
+  escalations: createInitialEscalations(),
   staffAccounts: createInitialStaffAccounts(),
   companyReps: createInitialCompanyReps(),
   policies: createInitialPolicies(),
   calendars: createInitialCalendars(),
   referenceDatasets: createInitialReferenceDatasets(),
   contentArticles: createInitialContentArticles(),
+  correctionHistory: createInitialCorrectionHistory(),
   auditActivities: createInitialAuditActivities(),
 };
 
@@ -91,6 +117,44 @@ function appendAudit(entry: Omit<AuditActivityRecord, 'activityId' | 'timestamp'
     activityId: `aud-${Date.now().toString(36)}`,
     timestamp: new Date().toISOString(),
   });
+}
+
+function cloneBangladeshCase(item: BangladeshApplicationRecord): BangladeshApplicationRecord {
+  return {
+    ...item,
+    intakeSnapshot: item.intakeSnapshot ? { ...item.intakeSnapshot } : undefined,
+    documents: item.documents.map((d) => ({ ...d })),
+    documentReviews: item.documentReviews.map((d) => ({ ...d })),
+    identityCheck: { ...item.identityCheck },
+    employerCheck: { ...item.employerCheck },
+    paymentHistory: item.paymentHistory.map((p) => ({ ...p })),
+    evidenceRequests: item.evidenceRequests.map((r) => ({ ...r })),
+    releasedReport: item.releasedReport ? { ...item.releasedReport } : null,
+    allowedActions: [...item.allowedActions],
+  };
+}
+
+function cloneSerbiaCase(found: SerbiaCaseRecord): SerbiaCaseRecord {
+  return {
+    ...found,
+    dutyAssignments: { ...found.dutyAssignments },
+    sites: found.sites.map((s) => ({ ...s })),
+    evidenceRequests: found.evidenceRequests.map((r) => ({ ...r })),
+    inspectionHeader: { ...found.inspectionHeader },
+    inspectionAccessEvents: found.inspectionAccessEvents.map((a) => ({ ...a })),
+    inspectionCriteria: found.inspectionCriteria.map((item) => ({ ...item })),
+    inspectionEvidence: {
+      ...found.inspectionEvidence,
+      workplacePhotos: found.inspectionEvidence.workplacePhotos.map((p) => ({ ...p })),
+      accommodationPhotos: found.inspectionEvidence.accommodationPhotos.map((p) => ({ ...p })),
+      reportFile: found.inspectionEvidence.reportFile ? { ...found.inspectionEvidence.reportFile } : null,
+      attachment1: found.inspectionEvidence.attachment1 ? { ...found.inspectionEvidence.attachment1 } : null,
+      attachment2: found.inspectionEvidence.attachment2 ? { ...found.inspectionEvidence.attachment2 } : null,
+    },
+    inspectionHistory: found.inspectionHistory.map((h) => ({ ...h })),
+    distributions: found.distributions.map((d) => ({ ...d })),
+    allowedActions: [...found.allowedActions],
+  };
 }
 
 export interface BangladeshQueueQuery {
@@ -108,19 +172,26 @@ export interface SerbiaQueueQuery {
   status?: string;
   agingBand?: string;
   employerFilter?: 'ALL' | 'LINKED' | 'UNLINKED';
+  verifiedEmployerId?: string;
+  submittingCompanyId?: string;
   page: number;
   pageSize: number;
 }
 
 export const adminApi = {
-  /** A74 — Staff managed verified login */
+  // =========================================================================
+  // B01 — Authentication & Managed Session (A74, A76, A77, A78)
+  // =========================================================================
+
+  /** A74 — Staff managed verified sign-in */
   async loginStaff(email: string, password: string): Promise<ApiEnvelope<StaffSession>> {
     if (!isFixtureMode()) {
       return executeConnectedRequest<StaffSession>({
         operationId: 'A74',
         method: 'POST',
-        path: '/auth/staff/login',
+        path: '/auth/staff/sign-in',
         body: { email, password },
+        skipAuthFailureHandler: true,
       });
     }
 
@@ -140,13 +211,166 @@ export const adminApi = {
       category: 'AUTH',
       actorName: matched.fullName,
       actorRole: matched.activeRole,
-      action: 'Staff managed login verified (A74)',
+      action: 'Staff managed sign-in verified',
       targetReference: matched.staffId,
       summary: `Authorized workspaces: ${matched.authorizedWorkspaces.join(', ')}.`,
+      purposeScope: 'SESSION_ACCESS',
     });
 
     return createFixtureEnvelope('A74', { ...matched });
   },
+
+  /** A78 — Restore and verify active staff session on app boot / reload */
+  async restoreStaffSession(accessToken: string): Promise<ApiEnvelope<StaffSession>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest<StaffSession>({
+        operationId: 'A78',
+        method: 'GET',
+        path: '/session/access',
+        accessToken,
+        skipAuthFailureHandler: true,
+      });
+    }
+
+    const matched = DEV_STAFF_PROFILES.find((p) => p.accessToken === accessToken);
+    if (!matched) {
+      throw new OwbdApiError({
+        operationId: 'A78',
+        status: 401,
+        code: 'UNAUTHENTICATED',
+        message: 'Session expired or invalid. Sign in again.',
+      });
+    }
+    return createFixtureEnvelope('A78', { ...matched });
+  },
+
+  /** A77 — Authoritative managed sign-out */
+  async logoutStaff(actor?: StaffSession | null): Promise<ApiEnvelope<{ signedOut: boolean }>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A77',
+        method: 'POST',
+        path: '/auth/sign-out',
+        skipAuthFailureHandler: true,
+      });
+    }
+    if (actor) {
+      appendAudit({
+        category: 'AUTH',
+        actorName: actor.fullName,
+        actorRole: actor.activeRole,
+        action: 'Signed out of Admin session',
+        targetReference: actor.staffId,
+        summary: 'Session and active file grants revoked.',
+        purposeScope: 'SESSION_ACCESS',
+      });
+    }
+    return createFixtureEnvelope('A77', { signedOut: true });
+  },
+
+  // =========================================================================
+  // Shared File Upload Staging, Attachment, Removal & Session-Bound Grants
+  // (A04, A05, A06, A50, A71)
+  // =========================================================================
+
+  /** A04 + A05 — Stage real file and attach to exact slot */
+  async stageAndAttachFile(params: {
+    caseId?: string;
+    attemptId?: string;
+    fieldId: string;
+    labelEn: string;
+    labelBn: string;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    sha256: string;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<UploadedFileSlotRecord>> {
+    if (!isFixtureMode()) {
+      const staged = await executeConnectedRequest<{ stageId: string }>({
+        operationId: 'A04',
+        method: 'POST',
+        path: '/uploads/stage',
+        idempotencyKey: generateRequestKey('stage'),
+        body: {
+          fieldId: params.fieldId,
+          fileName: params.fileName,
+          mimeType: params.mimeType,
+          sizeBytes: params.sizeBytes,
+          sha256: params.sha256,
+        },
+      });
+      const stageId = staged.data?.stageId ?? 'stage';
+      return executeConnectedRequest<UploadedFileSlotRecord>({
+        operationId: 'A05',
+        method: 'POST',
+        path: `/uploads/${stageId}/attach`,
+        idempotencyKey: generateRequestKey('attach'),
+        body: {
+          caseId: params.caseId,
+          attemptId: params.attemptId,
+          fieldId: params.fieldId,
+        },
+      });
+    }
+
+    const record: UploadedFileSlotRecord = {
+      fileId: `file-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      linkId: `lnk-${Date.now().toString(36)}`,
+      fieldId: params.fieldId,
+      labelEn: params.labelEn,
+      labelBn: params.labelBn,
+      fileName: params.fileName,
+      mimeType: params.mimeType,
+      sizeBytes: params.sizeBytes,
+      sha256: params.sha256,
+      uploadedAt: new Date().toISOString(),
+      uploadedBy: params.actor.fullName,
+      status: 'ATTACHED',
+    };
+    return createFixtureEnvelope('A05', record);
+  },
+
+  /** A06 — Remove editable file link */
+  async removeFileLink(linkId: string): Promise<ApiEnvelope<{ removed: boolean }>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A06',
+        method: 'DELETE',
+        path: `/uploads/${linkId}`,
+      });
+    }
+    return createFixtureEnvelope('A06', { removed: true });
+  },
+
+  /** A50 + A71 — Request short-lived session-bound file grant for preview/download */
+  async requestFileGrant(fileId: string): Promise<
+    ApiEnvelope<{
+      opaqueToken: string;
+      expiresAt: string;
+      redeemPath: string;
+    }>
+  > {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A50',
+        method: 'POST',
+        path: `/files/${fileId}/grant`,
+      });
+    }
+    const token = `grant-${fileId}-${Date.now().toString(36)}`;
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+    return createFixtureEnvelope('A50', {
+      opaqueToken: token,
+      expiresAt,
+      redeemPath: `/files/grants/${token}`,
+    });
+  },
+
+  // =========================================================================
+  // B02 — Bangladesh Office & Citizen-Parity Assisted Intake
+  // (A01–A12, A14, A17, A21–A29, A68, A70, A80, A83)
+  // =========================================================================
 
   /** A21 — Bangladesh Office queue & server-derived metrics */
   async getBangladeshQueue(
@@ -155,7 +379,7 @@ export const adminApi = {
     ApiEnvelope<{
       metrics: BangladeshDashboardMetrics;
       queue: PaginatedResult<BangladeshApplicationRecord>;
-      companies: Array<{ id: string; name: string }>;
+      companies: Array<{ id: string; name: string; count: number }>;
     }>
   > {
     if (!isFixtureMode()) {
@@ -163,21 +387,27 @@ export const adminApi = {
         page: String(query.page),
         pageSize: String(query.pageSize),
         ...(query.search ? { search: query.search } : {}),
-        ...(query.source ? { source: query.source } : {}),
-        ...(query.reviewStatus ? { reviewStatus: query.reviewStatus } : {}),
-        ...(query.submittingCompanyId ? { submittingCompanyId: query.submittingCompanyId } : {}),
+        ...(query.source && query.source !== 'ALL' ? { source: query.source } : {}),
+        ...(query.reviewStatus && query.reviewStatus !== 'ALL' ? { status: query.reviewStatus } : {}),
+        ...(query.submittingCompanyId && query.submittingCompanyId !== 'ALL'
+          ? { companyId: query.submittingCompanyId }
+          : {}),
       });
       return executeConnectedRequest({
         operationId: 'A21',
         method: 'GET',
-        path: `/bangladesh/applications?${qs.toString()}`,
+        path: `/bd/queue?${qs.toString()}`,
       });
     }
 
     const all = devStore.bangladeshApps;
     const metrics: BangladeshDashboardMetrics = {
       draftUnpaid: all.filter(
-        (a) => a.paidStatus !== 'PAID' || a.reviewStatus === 'DRAFT' || a.reviewStatus === 'AWAITING_PAYMENT',
+        (a) =>
+          a.reviewStatus !== 'CANCELLED_DRAFT' &&
+          (a.paidStatus !== 'PAID' ||
+            a.reviewStatus === 'DRAFT' ||
+            a.reviewStatus === 'AWAITING_PAYMENT'),
       ).length,
       paidReview: all.filter(
         (a) =>
@@ -191,17 +421,25 @@ export const adminApi = {
       ).length,
     };
 
-    const companyMap = new Map<string, string>();
+    const companyMap = new Map<string, { name: string; count: number }>();
     all.forEach((a) => {
       if (a.submittingCompanyId && a.submittingCompanyName) {
-        companyMap.set(a.submittingCompanyId, a.submittingCompanyName);
+        const prev = companyMap.get(a.submittingCompanyId);
+        companyMap.set(a.submittingCompanyId, {
+          name: a.submittingCompanyName,
+          count: (prev?.count ?? 0) + 1,
+        });
       }
     });
 
     let filtered = [...all];
     if (query.metricFilter === 'DRAFT_UNPAID') {
       filtered = filtered.filter(
-        (a) => a.paidStatus !== 'PAID' || a.reviewStatus === 'DRAFT' || a.reviewStatus === 'AWAITING_PAYMENT',
+        (a) =>
+          a.reviewStatus !== 'CANCELLED_DRAFT' &&
+          (a.paidStatus !== 'PAID' ||
+            a.reviewStatus === 'DRAFT' ||
+            a.reviewStatus === 'AWAITING_PAYMENT'),
       );
     } else if (query.metricFilter === 'PAID_REVIEW') {
       filtered = filtered.filter(
@@ -223,6 +461,7 @@ export const adminApi = {
         (a) =>
           a.reference.toLowerCase().includes(needle) ||
           a.applicantName.toLowerCase().includes(needle) ||
+          a.passportNumber.toLowerCase().includes(needle) ||
           (a.submittingCompanyName ?? '').toLowerCase().includes(needle) ||
           a.employerDeclaredName.toLowerCase().includes(needle),
       );
@@ -238,7 +477,7 @@ export const adminApi = {
     }
 
     const start = query.page * query.pageSize;
-    const items = filtered.slice(start, start + query.pageSize);
+    const items = filtered.slice(start, start + query.pageSize).map(cloneBangladeshCase);
 
     return createFixtureEnvelope('A21', {
       metrics,
@@ -248,45 +487,394 @@ export const adminApi = {
         page: query.page,
         pageSize: query.pageSize,
       },
-      companies: Array.from(companyMap.entries()).map(([id, name]) => ({ id, name })),
+      companies: Array.from(companyMap.entries()).map(([id, info]) => ({
+        id,
+        name: info.name,
+        count: info.count,
+      })),
     });
   },
 
-  /** SC22 — Fetch single Bangladesh case */
+  /** A17 / A68 — Fetch single Bangladesh case */
   async getBangladeshCase(caseId: string): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
     if (!isFixtureMode()) {
       return executeConnectedRequest({
-        operationId: 'A68',
+        operationId: 'A17',
         method: 'GET',
-        path: `/bangladesh/applications/${caseId}`,
+        path: `/cases/${caseId}`,
       });
     }
     const found = devStore.bangladeshApps.find((item) => item.caseId === caseId);
     if (!found) {
       throw new OwbdApiError({
-        operationId: 'A68',
+        operationId: 'A17',
         code: 'NOT_FOUND',
         message: 'Authorized Bangladesh application record was not found.',
       });
     }
-    return createFixtureEnvelope('A68', { ...found });
+    return createFixtureEnvelope('A17', cloneBangladeshCase(found));
   },
 
-  /** A01-A12 — Create Bangladesh-assisted intake (identical Citizen schema FM02-FM06) */
+  /** A01 / A02 — Save Bangladesh-assisted draft (create or patch) */
+  async saveAssistedDraft(params: {
+    caseId?: string;
+    expectedRevision?: number;
+    snapshot: ApplicationIntakeSnapshot;
+    documents: UploadedFileSlotRecord[];
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    if (!isFixtureMode()) {
+      if (!params.caseId) {
+        return executeConnectedRequest({
+          operationId: 'A01',
+          method: 'POST',
+          path: '/cases',
+          idempotencyKey: generateRequestKey('draft-create'),
+          body: { snapshot: params.snapshot, documents: params.documents, source: 'BD_ASSISTED' },
+        });
+      }
+      return executeConnectedRequest({
+        operationId: 'A02',
+        method: 'PATCH',
+        path: `/cases/${params.caseId}/draft`,
+        expectedRevision: params.expectedRevision,
+        body: { snapshot: params.snapshot, documents: params.documents },
+      });
+    }
+
+    const fullName = `${params.snapshot.givenNames} ${params.snapshot.surname}`.trim() || 'Draft Applicant';
+
+    if (params.caseId) {
+      const target = devStore.bangladeshApps.find((a) => a.caseId === params.caseId);
+      if (!target) {
+        throw new OwbdApiError({ operationId: 'A02', code: 'NOT_FOUND', message: 'Draft case not found.' });
+      }
+      if (target.locked) {
+        throw new OwbdApiError({
+          operationId: 'A02',
+          code: 'LOCKED_APPLICATION',
+          message: 'Locked applications cannot be edited as drafts.',
+        });
+      }
+      target.applicantName = fullName;
+      target.passportNumber = params.snapshot.passportNumber.trim().toUpperCase();
+      target.serviceType = params.snapshot.serviceType || target.serviceType;
+      target.employerDeclaredName = params.snapshot.employerLegalName.trim();
+      target.intakeSnapshot = { ...params.snapshot };
+      target.documents = params.documents.map((d) => ({ ...d }));
+      target.revision += 1;
+      return createFixtureEnvelope('A02', cloneBangladeshCase(target));
+    }
+
+    const nextSeq = 425 + devStore.bangladeshApps.length;
+    const created: BangladeshApplicationRecord = {
+      caseId: `case-bd-${nextSeq}`,
+      reviewId: `rev-bd-${nextSeq}`,
+      reference: `OWBD-2026-00${nextSeq}`,
+      applicantName: fullName,
+      passportNumber: params.snapshot.passportNumber.trim().toUpperCase() || 'PENDING',
+      serviceType: params.snapshot.serviceType || 'Serbia Employment Verification',
+      accountType: 'INDIVIDUAL',
+      source: 'BD_ASSISTED',
+      submittingCompanyId: null,
+      submittingCompanyName: null,
+      employerDeclaredName: params.snapshot.employerLegalName.trim() || 'Pending Employer',
+      submittedAt: new Date().toISOString(),
+      paidStatus: 'UNPAID',
+      amountBdt: 5500,
+      routing: 'DIRECT_DEFAULT',
+      reviewStatus: 'DRAFT',
+      assigneeId: params.actor.staffId,
+      assigneeName: params.actor.fullName,
+      applicationVersion: 1,
+      revision: 1,
+      locked: false,
+      transferId: null,
+      transferReference: null,
+      transferCommittedAt: null,
+      serbiaAcknowledged: false,
+      identityCheckPassed: false,
+      employerDocCheckPassed: false,
+      reviewSummaryNote: 'Bangladesh-assisted draft saved.',
+      intakeSnapshot: { ...params.snapshot },
+      documents: params.documents.map((d) => ({ ...d })),
+      documentReviews: [],
+      identityCheck: {
+        kind: 'Passport MRZ & Bio-page Check',
+        source: 'Assisted Intake Desk',
+        result: 'UNVERIFIED',
+        reason: '',
+      },
+      employerCheck: {
+        checkId: `ec-bd-${nextSeq}`,
+        registryName: 'Serbian Business Registers Agency (APR)',
+        registryUrl: 'https://www.apr.gov.rs',
+        registryReference: params.snapshot.employerRegistrationNumber,
+        result: 'UNVERIFIED',
+        findings: '',
+      },
+      paymentHistory: [],
+      evidenceRequests: [],
+      releasedReport: null,
+      allowedActions: ['CASE_VIEW', 'BD_ASSIGN_REVIEWER'],
+    };
+    devStore.bangladeshApps.unshift(created);
+    appendAudit({
+      category: 'REVIEW',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Created assisted application draft',
+      targetReference: created.reference,
+      summary: `Draft created for ${created.applicantName}.`,
+      revisionLabel: 'Rev 1',
+      purposeScope: 'ASSISTED_INTAKE',
+    });
+    return createFixtureEnvelope('A01', cloneBangladeshCase(created));
+  },
+
+  /** A03 — Cancel eligible assisted draft (FM32) */
+  async cancelAssistedDraft(params: {
+    caseId: string;
+    reason?: string;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A03',
+        method: 'POST',
+        path: `/cases/${params.caseId}/cancel`,
+        body: { reason: params.reason },
+      });
+    }
+    const target = devStore.bangladeshApps.find((a) => a.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A03', code: 'NOT_FOUND', message: 'Draft not found.' });
+    }
+    if (target.paidStatus === 'PAID' || target.transferReference) {
+      throw new OwbdApiError({
+        operationId: 'A03',
+        code: 'CANCEL_NOT_ELIGIBLE',
+        message: 'Paid or transferred applications cannot be cancelled as drafts.',
+      });
+    }
+    target.reviewStatus = 'CANCELLED_DRAFT';
+    target.locked = true;
+    target.revision += 1;
+    appendAudit({
+      category: 'REVIEW',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Cancelled assisted draft application',
+      targetReference: target.reference,
+      summary: params.reason?.trim() || 'Draft cancelled prior to payment.',
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'ASSISTED_INTAKE',
+    });
+    return createFixtureEnvelope('A03', cloneBangladeshCase(target));
+  },
+
+  /** A08 — Finalize and lock assisted application version (FM06 + K01 consent) */
+  async finalizeAssistedApplication(params: {
+    caseId?: string;
+    snapshot: ApplicationIntakeSnapshot;
+    documents: UploadedFileSlotRecord[];
+    consentAccepted: boolean;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    if (!isFixtureMode()) {
+      let targetCaseId = params.caseId;
+      if (!targetCaseId) {
+        const created = await adminApi.saveAssistedDraft({
+          snapshot: params.snapshot,
+          documents: params.documents,
+          actor: params.actor,
+        });
+        targetCaseId = created.data?.caseId;
+      }
+      return executeConnectedRequest({
+        operationId: 'A08',
+        method: 'POST',
+        path: `/cases/${targetCaseId}/finalize`,
+        idempotencyKey: generateRequestKey('finalize'),
+        body: { consentAccepted: params.consentAccepted, snapshot: params.snapshot },
+      });
+    }
+
+    const validation = validateFullApplicationIntake(
+      params.snapshot,
+      params.documents,
+      params.consentAccepted,
+    );
+    if (!validation.valid) {
+      const firstError = Object.values(validation.errors)[0] ?? 'Complete all required fields before locking.';
+      throw new OwbdApiError({
+        operationId: 'A08',
+        code: 'VALIDATION_ERROR',
+        message: firstError,
+      });
+    }
+
+    const saved = await adminApi.saveAssistedDraft({
+      caseId: params.caseId,
+      snapshot: params.snapshot,
+      documents: params.documents,
+      actor: params.actor,
+    });
+    const target = devStore.bangladeshApps.find((a) => a.caseId === saved.data?.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A08', code: 'NOT_FOUND', message: 'Application not found.' });
+    }
+    target.locked = true;
+    target.reviewStatus = 'AWAITING_PAYMENT';
+    target.documentReviews = target.documents.map((doc) => ({
+      documentId: doc.fileId,
+      fieldId: doc.fieldId,
+      documentLabel: `${doc.labelEn} (${doc.fieldId})`,
+      status: 'UNVERIFIED',
+      reason: '',
+    }));
+    target.revision += 1;
+
+    appendAudit({
+      category: 'REVIEW',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Finalized and locked assisted application',
+      targetReference: target.reference,
+      summary: `Locked version v${target.applicationVersion} with consent acknowledgement (K01).`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'ASSISTED_INTAKE',
+    });
+
+    return createFixtureEnvelope('A08', cloneBangladeshCase(target));
+  },
+
+  /** A09 + A10 — Create payment order and execute approved simulated payment (FM07) */
+  async createAndSimulatePayment(params: {
+    caseId: string;
+    channel: 'ONLINE' | 'BRANCH';
+    methodGroup: 'MOBILE_BANKING' | 'CARD' | 'INTERNET_BANKING';
+    selectedMethod: string;
+    outcome: 'PAID' | 'FAILED' | 'PENDING';
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    if (!isFixtureMode()) {
+      const order = await executeConnectedRequest<{ orderId: string }>({
+        operationId: 'A09',
+        method: 'POST',
+        path: `/payments/${params.caseId}/order`,
+        idempotencyKey: generateRequestKey('pay-order'),
+        body: { channel: params.channel },
+      });
+      const orderId = order.data?.orderId ?? params.caseId;
+      return executeConnectedRequest({
+        operationId: 'A10',
+        method: 'POST',
+        path: `/orders/${orderId}/simulate`,
+        idempotencyKey: generateRequestKey('pay-sim'),
+        body: {
+          channel: params.channel,
+          methodGroup: params.methodGroup,
+          selectedMethod: params.selectedMethod,
+          outcome: params.outcome,
+        },
+      });
+    }
+
+    const target = devStore.bangladeshApps.find((a) => a.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A10', code: 'NOT_FOUND', message: 'Case not found.' });
+    }
+    if (!target.locked) {
+      throw new OwbdApiError({
+        operationId: 'A09',
+        code: 'NOT_LOCKED',
+        message: 'Finalize and lock the application before creating a payment order.',
+      });
+    }
+
+    const seq = Math.floor(4500 + Math.random() * 5000);
+    const attemptId = `ATT-${seq}`;
+    const paymentOrderId = `PAY-2026-${seq}`;
+    const receiptReference = params.outcome === 'PAID' ? `RCPT-BD-2026-${seq}` : null;
+
+    target.paymentHistory.unshift({
+      paymentOrderId,
+      attemptId,
+      receiptReference,
+      amountBdt: target.amountBdt,
+      status: params.outcome,
+      recordedAt: new Date().toISOString(),
+      channelLabel: params.channel,
+      methodGroup: params.methodGroup,
+      selectedMethod: params.selectedMethod,
+      feePolicyVersion: 'FEE-v2.1',
+    });
+
+    if (params.outcome === 'PAID') {
+      target.paidStatus = 'PAID';
+      target.reviewStatus =
+        target.routing === 'DIRECT_DEFAULT' ? 'READY_FOR_TRANSFER' : 'PENDING_REVIEW';
+      target.allowedActions = [
+        'CASE_VIEW',
+        'BD_ASSIGN_REVIEWER',
+        'BD_SAVE_REVIEW',
+        'BD_COMPLETE_REVIEW',
+        'BD_ISSUE_EVIDENCE_REQUEST',
+        'BD_TRANSFER_TO_SERBIA',
+      ];
+    } else if (params.outcome === 'PENDING') {
+      target.paidStatus = 'PENDING';
+    } else {
+      target.paidStatus = 'FAILED';
+    }
+    target.revision += 1;
+
+    appendAudit({
+      category: 'REVIEW',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: `Simulated payment ${params.outcome}`,
+      targetReference: target.reference,
+      summary: `${params.channel} / ${params.selectedMethod} — Order ${paymentOrderId}${receiptReference ? ` (Receipt ${receiptReference})` : ''}.`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'PAYMENT_SIMULATION',
+    });
+
+    return createFixtureEnvelope('A10', cloneBangladeshCase(target));
+  },
+
+  /** A11 — Cancel pending simulated payment attempt */
+  async cancelPaymentAttempt(params: {
+    caseId: string;
+    attemptId: string;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A11',
+        method: 'POST',
+        path: `/attempts/${params.attemptId}/cancel`,
+      });
+    }
+    const target = devStore.bangladeshApps.find((a) => a.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A11', code: 'NOT_FOUND', message: 'Case not found.' });
+    }
+    const attempt = target.paymentHistory.find((p) => p.attemptId === params.attemptId);
+    if (attempt && attempt.status === 'PENDING') {
+      attempt.status = 'FAILED';
+      target.paidStatus = 'UNPAID';
+      target.revision += 1;
+    }
+    return createFixtureEnvelope('A11', cloneBangladeshCase(target));
+  },
+
+  /** Legacy-compatible quick assisted create kept for tests */
   async createAssistedApplication(
     draft: AssistedIntakeDraft,
     actor: StaffSession,
   ): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
-    if (!isFixtureMode()) {
-      return executeConnectedRequest({
-        operationId: 'A01',
-        method: 'POST',
-        path: '/bangladesh/assisted-applications',
-        body: draft,
-        idempotencyKey: `assisted-${Date.now()}`,
-      });
-    }
-
     const validation = validateAssistedIntake(draft);
     if (!validation.valid) {
       throw new OwbdApiError({
@@ -295,81 +883,111 @@ export const adminApi = {
         message: 'Please correct highlighted fields in the assisted intake form.',
       });
     }
-
-    const nextSeq = 421 + devStore.bangladeshApps.length;
-    const created: BangladeshApplicationRecord = {
-      caseId: `case-bd-${nextSeq}`,
-      reference: `OWBD-2026-00${nextSeq}`,
-      applicantName: draft.applicantFullName.trim(),
-      passportNumber: draft.passportNumber.trim().toUpperCase(),
+    const [givenNames, ...rest] = draft.applicantFullName.trim().split(' ');
+    const snapshot: ApplicationIntakeSnapshot = {
+      destinationCountry: 'Serbia',
       serviceType: draft.serviceType,
-      accountType: 'INDIVIDUAL',
-      source: 'BD_ASSISTED',
-      submittingCompanyId: null,
-      submittingCompanyName: null,
-      employerDeclaredName: draft.employerName.trim(),
-      submittedAt: new Date().toISOString(),
-      paidStatus: 'UNPAID',
-      amountBdt: 5500,
-      routing: 'DIRECT_DEFAULT',
-      reviewStatus: 'AWAITING_PAYMENT',
-      assigneeId: actor.staffId,
-      assigneeName: actor.fullName,
-      applicationVersion: 1,
-      revision: 1,
-      locked: true,
-      transferReference: null,
-      transferCommittedAt: null,
-      identityCheckPassed: false,
-      employerDocCheckPassed: false,
-      reviewSummaryNote: 'Created through Bangladesh-assisted intake desk (FM02-FM06).',
-      paymentHistory: [
-        {
-          paymentOrderId: `PAY-2026-${nextSeq}`,
-          receiptReference: null,
-          amountBdt: 5500,
-          status: 'UNPAID',
-          recordedAt: new Date().toISOString(),
-          channelLabel: 'Simulated payment gateway',
-          feePolicyVersion: 'FEE-v2.1',
-        },
-      ],
-      evidenceRequests: [],
-      allowedActions: ['CASE_VIEW', 'BD_ASSIGN_REVIEWER'],
+      employmentBasis: 'Direct Employer Contract',
+      givenNames: givenNames || draft.applicantFullName.trim(),
+      surname: rest.join(' ') || 'Applicant',
+      surnameAtBirth: '',
+      nameInBangla: '',
+      dateOfBirth: draft.dateOfBirth,
+      placeOfBirth: 'Dhaka',
+      countryOfBirth: 'Bangladesh',
+      currentNationalities: 'Bangladeshi',
+      nationalityAtBirth: 'Bangladeshi',
+      passportType: 'ORDINARY',
+      otherPassportType: '',
+      passportNumber: draft.passportNumber,
+      passportIssuingCountry: 'Bangladesh',
+      passportIssuingAuthority: 'DIP Dhaka',
+      placeOfPassportIssue: 'Dhaka',
+      passportIssueDate: '2023-01-01',
+      passportExpiryDate: '2033-01-01',
+      contactRoute: 'PHONE',
+      applicantMobile: draft.phoneNumber,
+      applicantEmail: '',
+      addressType: 'PERMANENT',
+      addressCountry: 'Bangladesh',
+      division: 'Dhaka',
+      district: 'Dhaka',
+      postalCode: '1205',
+      addressLine: 'Dhaka Assisted Desk',
+      employerLegalName: draft.employerName,
+      employerRegistrationNumber: '',
+      employerTaxIdentifier: '',
+      employerRegisteredAddress: 'Belgrade, Serbia',
+      employerContactPerson: '',
+      employerContactPhone: '',
+      employerContactEmail: '',
+      jobTitle: draft.jobRole,
+      monthlySalary: draft.monthlySalaryEur,
+      salaryCurrency: 'EUR',
+      representativeActing: false,
+      applicationComments: '',
     };
-
-    devStore.bangladeshApps.unshift(created);
-    appendAudit({
-      category: 'REVIEW',
-      actorName: actor.fullName,
-      actorRole: actor.activeRole,
-      action: 'Created Bangladesh-assisted application (A01-A12)',
-      targetReference: created.reference,
-      summary: `Assisted intake submitted for ${created.applicantName} (${created.serviceType}).`,
-      revisionLabel: 'Rev 1',
+    const docs: UploadedFileSlotRecord[] = [];
+    if (draft.passportScanAttached) {
+      docs.push({
+        fileId: `file-p-${Date.now()}`,
+        linkId: `lnk-p-${Date.now()}`,
+        fieldId: 'F-0260',
+        labelEn: FM05_DOCUMENT_SLOTS[0].labelEn,
+        labelBn: FM05_DOCUMENT_SLOTS[0].labelBn,
+        fileName: 'passport-scan.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 120000,
+        sha256: 'sha256:quickpassport',
+        uploadedAt: new Date().toISOString(),
+        uploadedBy: actor.fullName,
+        status: 'ATTACHED',
+      });
+    }
+    if (draft.offerLetterAttached) {
+      docs.push({
+        fileId: `file-c-${Date.now()}`,
+        linkId: `lnk-c-${Date.now()}`,
+        fieldId: 'F-0263',
+        labelEn: FM05_DOCUMENT_SLOTS[3].labelEn,
+        labelBn: FM05_DOCUMENT_SLOTS[3].labelBn,
+        fileName: 'employment-offer.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 140000,
+        sha256: 'sha256:quickoffer',
+        uploadedAt: new Date().toISOString(),
+        uploadedBy: actor.fullName,
+        status: 'ATTACHED',
+      });
+    }
+    return adminApi.finalizeAssistedApplication({
+      snapshot,
+      documents: docs,
+      consentAccepted: true,
+      actor,
     });
-
-    return createFixtureEnvelope('A01', { ...created });
   },
 
   /** A22 — Assign Bangladesh review officer (FM14) */
   async assignBangladeshReviewer(params: {
     caseId: string;
+    reviewId?: string;
     assigneeId: string;
     assigneeName: string;
     expectedRevision: number;
     note?: string;
     actor: StaffSession;
   }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    const reviewId = params.reviewId ?? params.caseId;
     if (!isFixtureMode()) {
       return executeConnectedRequest({
         operationId: 'A22',
         method: 'POST',
-        path: `/bangladesh/applications/${params.caseId}/assign`,
+        path: `/bd/reviews/${reviewId}/assign`,
         expectedRevision: params.expectedRevision,
         body: {
           assigneeId: params.assigneeId,
-          note: params.note,
+          reason: params.note,
         },
       });
     }
@@ -397,29 +1015,36 @@ export const adminApi = {
       category: 'REVIEW',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: 'Assigned Bangladesh review officer (A22 / FM14)',
+      action: 'Assigned Bangladesh review officer',
       targetReference: target.reference,
-      summary: `Assigned to ${params.assigneeName}.${params.note?.trim() ? ` Note: ${params.note.trim()}` : ''}`,
+      summary: `Assigned to ${params.assigneeName}.${params.note?.trim() ? ` Reason: ${params.note.trim()}` : ''}`,
       revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'QUEUE_ASSIGNMENT',
     });
 
-    return createFixtureEnvelope('A22', { ...target });
+    return createFixtureEnvelope('A22', cloneBangladeshCase(target));
   },
 
-  /** A24 — Save Bangladesh review checks (FM09-FM12) */
+  /** A24 — Save Bangladesh structured review checks (FM09–FM12) */
   async saveBangladeshReview(params: {
     caseId: string;
+    reviewId?: string;
     expectedRevision: number;
     identityCheckPassed: boolean;
     employerDocCheckPassed: boolean;
     reviewSummaryNote: string;
+    internalReviewNote?: string;
+    documentReviews?: DocumentReviewItem[];
+    identityCheck?: IdentityCheckRecord;
+    employerCheck?: EmployerCheckRecord;
     actor: StaffSession;
   }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    const reviewId = params.reviewId ?? params.caseId;
     if (!isFixtureMode()) {
       return executeConnectedRequest({
         operationId: 'A24',
-        method: 'PATCH',
-        path: `/bangladesh/applications/${params.caseId}/review`,
+        method: 'POST',
+        path: `/reviews/${reviewId}/checks`,
         expectedRevision: params.expectedRevision,
         body: params,
       });
@@ -427,11 +1052,7 @@ export const adminApi = {
 
     const target = devStore.bangladeshApps.find((item) => item.caseId === params.caseId);
     if (!target) {
-      throw new OwbdApiError({
-        operationId: 'A24',
-        code: 'NOT_FOUND',
-        message: 'Case not found.',
-      });
+      throw new OwbdApiError({ operationId: 'A24', code: 'NOT_FOUND', message: 'Case not found.' });
     }
     if (target.revision !== params.expectedRevision) {
       throw new OwbdApiError({
@@ -444,7 +1065,24 @@ export const adminApi = {
     target.identityCheckPassed = params.identityCheckPassed;
     target.employerDocCheckPassed = params.employerDocCheckPassed;
     target.reviewSummaryNote = params.reviewSummaryNote.trim();
-    if (target.paidStatus === 'PAID' && target.identityCheckPassed && target.employerDocCheckPassed) {
+    if (params.internalReviewNote !== undefined) {
+      target.internalReviewNote = params.internalReviewNote.trim();
+    }
+    if (params.documentReviews) {
+      target.documentReviews = params.documentReviews.map((d) => ({ ...d }));
+    }
+    if (params.identityCheck) {
+      target.identityCheck = { ...params.identityCheck };
+    }
+    if (params.employerCheck) {
+      target.employerCheck = { ...params.employerCheck };
+    }
+    if (
+      target.paidStatus === 'PAID' &&
+      target.identityCheckPassed &&
+      target.employerDocCheckPassed &&
+      target.reviewStatus === 'IN_REVIEW'
+    ) {
       target.reviewStatus = 'READY_FOR_TRANSFER';
     }
     target.revision += 1;
@@ -453,54 +1091,149 @@ export const adminApi = {
       category: 'REVIEW',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: 'Saved Bangladesh evidence review checks (A24)',
+      action: 'Saved Bangladesh evidence review checks',
       targetReference: target.reference,
-      summary: target.reviewSummaryNote || 'Updated identity and employer document review flags.',
+      summary: target.reviewSummaryNote || 'Updated document, identity, and employer checks.',
       revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'CASE_REVIEW',
     });
 
-    return createFixtureEnvelope('A24', { ...target });
+    return createFixtureEnvelope('A24', cloneBangladeshCase(target));
   },
 
-  /** A26 — Issue Evidence Request (FM15) */
-  async issueEvidenceRequest(params: {
+  /** A25 — Complete Bangladesh review or reopen before Serbia acknowledgement */
+  async transitionBangladeshReviewState(params: {
     caseId: string;
-    category: string;
-    note: string;
+    reviewId?: string;
+    action: 'COMPLETE' | 'REOPEN';
+    reason: string;
+    expectedRevision: number;
     actor: StaffSession;
   }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    const reviewId = params.reviewId ?? params.caseId;
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A25',
+        method: 'POST',
+        path: `/bd/reviews/${reviewId}/state`,
+        expectedRevision: params.expectedRevision,
+        body: { action: params.action, reason: params.reason },
+      });
+    }
+    const target = devStore.bangladeshApps.find((item) => item.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A25', code: 'NOT_FOUND', message: 'Case not found.' });
+    }
+    if (params.action === 'REOPEN') {
+      const reasonErr = validateMandatoryReason(params.reason, 10);
+      if (reasonErr) {
+        throw new OwbdApiError({ operationId: 'A25', code: 'VALIDATION_ERROR', message: reasonErr });
+      }
+      if (target.serbiaAcknowledged) {
+        throw new OwbdApiError({
+          operationId: 'A25',
+          code: 'SERBIA_ALREADY_RECEIVED',
+          message: 'Review cannot be reopened after Serbia Office has acknowledged transfer receipt.',
+        });
+      }
+      target.reviewStatus = 'IN_REVIEW';
+      if (!target.allowedActions.includes('BD_COMPLETE_REVIEW')) {
+        target.allowedActions.push('BD_COMPLETE_REVIEW');
+      }
+    } else {
+      target.reviewStatus = 'READY_FOR_TRANSFER';
+      if (!target.allowedActions.includes('BD_REOPEN_REVIEW')) {
+        target.allowedActions.push('BD_REOPEN_REVIEW');
+      }
+    }
+    target.revision += 1;
+
+    appendAudit({
+      category: 'REVIEW',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: params.action === 'COMPLETE' ? 'Completed Bangladesh review' : 'Reopened Bangladesh review',
+      targetReference: target.reference,
+      summary: params.reason.trim() || `Review state set to ${target.reviewStatus}.`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'CASE_REVIEW',
+    });
+
+    return createFixtureEnvelope('A25', cloneBangladeshCase(target));
+  },
+
+  /** A26 — Issue structured FM15 evidence request (BD or RS) */
+  async issueEvidenceRequest(params: {
+    caseId: string;
+    reviewId?: string;
+    requestType?: string;
+    category: string;
+    dueAt?: string;
+    note: string;
+    office?: 'BD' | 'RS';
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<BangladeshApplicationRecord | SerbiaCaseRecord>> {
+    const reviewId = params.reviewId ?? params.caseId;
     if (!isFixtureMode()) {
       return executeConnectedRequest({
         operationId: 'A26',
         method: 'POST',
-        path: `/cases/${params.caseId}/evidence-requests`,
-        body: params,
+        path: `/reviews/${reviewId}/requests`,
+        body: {
+          requestType: params.requestType ?? 'DOCUMENT_CLARIFICATION',
+          category: params.category,
+          dueAt: params.dueAt,
+          note: params.note,
+        },
       });
     }
 
     const reasonError = validateMandatoryReason(params.note, 10);
     if (reasonError) {
-      throw new OwbdApiError({
-        operationId: 'A26',
-        code: 'VALIDATION_ERROR',
-        message: reasonError,
+      throw new OwbdApiError({ operationId: 'A26', code: 'VALIDATION_ERROR', message: reasonError });
+    }
+
+    if (params.office === 'RS') {
+      const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+      if (!target) {
+        throw new OwbdApiError({ operationId: 'A26', code: 'NOT_FOUND', message: 'Serbia case not found.' });
+      }
+      target.evidenceRequests.unshift({
+        requestId: `RS-EVR-${Date.now().toString(36).toUpperCase()}`,
+        requestType: params.requestType ?? 'DOCUMENT_CLARIFICATION',
+        category: params.category,
+        requestedBy: params.actor.fullName,
+        requestedAt: new Date().toISOString(),
+        dueAt: params.dueAt,
+        note: params.note.trim(),
+        status: 'OPEN',
       });
+      target.revision += 1;
+      appendAudit({
+        category: 'REVIEW',
+        actorName: params.actor.fullName,
+        actorRole: params.actor.activeRole,
+        action: 'Issued Serbia evidence request',
+        targetReference: target.clientReference,
+        summary: `${params.category}: ${params.note.trim()}`,
+        revisionLabel: `Rev ${target.revision}`,
+        purposeScope: 'EVIDENCE_REQUEST',
+      });
+      return createFixtureEnvelope('A26', cloneSerbiaCase(target));
     }
 
     const target = devStore.bangladeshApps.find((item) => item.caseId === params.caseId);
     if (!target) {
-      throw new OwbdApiError({
-        operationId: 'A26',
-        code: 'NOT_FOUND',
-        message: 'Case not found.',
-      });
+      throw new OwbdApiError({ operationId: 'A26', code: 'NOT_FOUND', message: 'Case not found.' });
     }
 
     target.evidenceRequests.unshift({
       requestId: `EVR-${Date.now().toString(36).toUpperCase()}`,
+      requestType: params.requestType ?? 'DOCUMENT_CLARIFICATION',
       category: params.category,
       requestedBy: params.actor.fullName,
       requestedAt: new Date().toISOString(),
+      dueAt: params.dueAt,
       note: params.note.trim(),
       status: 'OPEN',
     });
@@ -511,13 +1244,88 @@ export const adminApi = {
       category: 'REVIEW',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: 'Issued evidence request (A26 / FM15)',
+      action: 'Issued structured evidence request',
       targetReference: target.reference,
       summary: `${params.category}: ${params.note.trim()}`,
       revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'EVIDENCE_REQUEST',
     });
 
-    return createFixtureEnvelope('A26', { ...target });
+    return createFixtureEnvelope('A26', cloneBangladeshCase(target));
+  },
+
+  /** A28 — Resolve applicant response to evidence request (BD or RS) */
+  async resolveEvidenceRequest(params: {
+    caseId: string;
+    requestId: string;
+    disposition: 'ACCEPTED' | 'FOLLOW_UP_REQUIRED';
+    reason: string;
+    office?: 'BD' | 'RS';
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<BangladeshApplicationRecord | SerbiaCaseRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A28',
+        method: 'POST',
+        path: `/requests/${params.requestId}/resolve`,
+        body: { disposition: params.disposition, reason: params.reason },
+      });
+    }
+
+    const reasonErr = validateMandatoryReason(params.reason, 8);
+    if (reasonErr) {
+      throw new OwbdApiError({ operationId: 'A28', code: 'VALIDATION_ERROR', message: reasonErr });
+    }
+
+    if (params.office === 'RS') {
+      const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+      const req = target?.evidenceRequests.find((r) => r.requestId === params.requestId);
+      if (!target || !req) {
+        throw new OwbdApiError({ operationId: 'A28', code: 'NOT_FOUND', message: 'Request not found.' });
+      }
+      req.status = params.disposition === 'ACCEPTED' ? 'RESOLVED' : 'OPEN';
+      req.resolutionDisposition = params.disposition;
+      req.resolutionReason = params.reason.trim();
+      target.revision += 1;
+      appendAudit({
+        category: 'REVIEW',
+        actorName: params.actor.fullName,
+        actorRole: params.actor.activeRole,
+        action: `Resolved Serbia evidence request (${params.disposition})`,
+        targetReference: target.clientReference,
+        summary: `${req.requestId}: ${params.reason.trim()}`,
+        revisionLabel: `Rev ${target.revision}`,
+        purposeScope: 'EVIDENCE_REQUEST',
+      });
+      return createFixtureEnvelope('A28', cloneSerbiaCase(target));
+    }
+
+    const target = devStore.bangladeshApps.find((a) => a.caseId === params.caseId);
+    const req = target?.evidenceRequests.find((r) => r.requestId === params.requestId);
+    if (!target || !req) {
+      throw new OwbdApiError({ operationId: 'A28', code: 'NOT_FOUND', message: 'Request not found.' });
+    }
+    req.status = params.disposition === 'ACCEPTED' ? 'RESOLVED' : 'OPEN';
+    req.resolutionDisposition = params.disposition;
+    req.resolutionReason = params.reason.trim();
+    const stillOpen = target.evidenceRequests.some((r) => r.status !== 'RESOLVED');
+    if (!stillOpen && target.reviewStatus === 'EVIDENCE_REQUESTED') {
+      target.reviewStatus = 'IN_REVIEW';
+    }
+    target.revision += 1;
+
+    appendAudit({
+      category: 'REVIEW',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: `Resolved evidence request (${params.disposition})`,
+      targetReference: target.reference,
+      summary: `${req.requestId}: ${params.reason.trim()}`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'EVIDENCE_REQUEST',
+    });
+
+    return createFixtureEnvelope('A28', cloneBangladeshCase(target));
   },
 
   /** A29 — Transfer eligible paid locked case to Serbia Office (SC23 / FM13) */
@@ -531,7 +1339,7 @@ export const adminApi = {
       return executeConnectedRequest({
         operationId: 'A29',
         method: 'POST',
-        path: `/bangladesh/applications/${params.caseId}/transfer`,
+        path: `/handoff/${params.caseId}`,
         expectedRevision: params.expectedRevision,
         idempotencyKey: `transfer-${params.caseId}-rev-${params.expectedRevision}`,
         body: { reason: params.reason },
@@ -540,11 +1348,7 @@ export const adminApi = {
 
     const target = devStore.bangladeshApps.find((item) => item.caseId === params.caseId);
     if (!target) {
-      throw new OwbdApiError({
-        operationId: 'A29',
-        code: 'NOT_FOUND',
-        message: 'Case not found.',
-      });
+      throw new OwbdApiError({ operationId: 'A29', code: 'NOT_FOUND', message: 'Case not found.' });
     }
     if (target.revision !== params.expectedRevision) {
       throw new OwbdApiError({
@@ -564,7 +1368,9 @@ export const adminApi = {
       });
     }
 
-    target.transferReference = `TRF-BD-RS-2026-${Math.floor(200 + Math.random() * 700)}`;
+    const trfNum = Math.floor(210 + Math.random() * 700);
+    target.transferId = `trf-${trfNum}`;
+    target.transferReference = `TRF-BD-RS-2026-${trfNum}`;
     target.transferCommittedAt = new Date().toISOString();
     target.reviewStatus = 'TRANSFERRED';
     target.revision += 1;
@@ -574,16 +1380,90 @@ export const adminApi = {
       category: 'TRANSFER',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: 'Committed case transfer to Serbia Office (A29)',
+      action: 'Committed case transfer to Serbia Office',
       targetReference: target.reference,
       summary: `Transfer ${target.transferReference} committed. ${params.reason ? `Reason: ${params.reason}` : 'Direct paid route.'}`,
       revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'HANDOFF_AUDIT',
     });
 
-    return createFixtureEnvelope('A29', { ...target });
+    return createFixtureEnvelope('A29', cloneBangladeshCase(target));
   },
 
-  /** A31 — Serbia Office queue & metrics */
+  /** A80 — Read released verification report projection */
+  async getReleasedReport(caseId: string): Promise<ApiEnvelope<ReleasedReportProjection | null>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A80',
+        method: 'GET',
+        path: `/cases/${caseId}/released-report`,
+      });
+    }
+    const bd = devStore.bangladeshApps.find((a) => a.caseId === caseId);
+    if (bd) {
+      return createFixtureEnvelope('A80', bd.releasedReport ? { ...bd.releasedReport } : null);
+    }
+    const rs = devStore.serbiaCases.find((c) => c.caseId === caseId);
+    if (rs && rs.reportReleased && rs.reportReference) {
+      return createFixtureEnvelope('A80', {
+        reportId: rs.reportId ?? `rpt-${rs.caseId}`,
+        reportReference: rs.reportReference,
+        version: rs.reportVersion,
+        releasedAt: rs.decisionCommittedAt ?? new Date().toISOString(),
+        outcome: rs.decisionOutcome ?? 'APPROVED',
+        withdrawn: rs.reportWithdrawn,
+        withdrawalReason: rs.reportWithdrawalReason,
+        contentHash: rs.reportContentHash ?? '',
+        explanationEn: rs.reportPublishableExplanationEn,
+        explanationBn: rs.reportPublishableExplanationBn,
+      });
+    }
+    return createFixtureEnvelope('A80', null);
+  },
+
+  // =========================================================================
+  // B03 — Serbia Office (A30–A54, A69, A79, A80, A84, A86)
+  // =========================================================================
+
+  /** A30 — Acknowledge receipt of transferred Bangladesh case into Serbia queue */
+  async receiveSerbiaTransfer(params: {
+    caseId: string;
+    transferId?: string;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
+    const transferId = params.transferId ?? params.caseId;
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A30',
+        method: 'POST',
+        path: `/handoff/${transferId}/receive`,
+        idempotencyKey: generateRequestKey('receive'),
+      });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A30', code: 'NOT_FOUND', message: 'Transfer record not found.' });
+    }
+    target.transferReceived = true;
+    target.status = target.verifiedEmployerId ? 'IN_PROCESSING' : 'UNLINKED_EMPLOYER';
+    target.allowedActions = ['CASE_VIEW', 'RS_LINK_EMPLOYER', 'RS_ASSIGN_OFFICER', 'RS_START_PROCESSING'];
+    target.revision += 1;
+
+    appendAudit({
+      category: 'TRANSFER',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Acknowledged transfer receipt in Serbia Office',
+      targetReference: target.clientReference,
+      summary: `Transfer ${transferId} received into Serbia Office queue.`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'HANDOFF_AUDIT',
+    });
+
+    return createFixtureEnvelope('A30', cloneSerbiaCase(target));
+  },
+
+  /** A31 — Serbia Office queue, verified employers, and separate submitting company list */
   async getSerbiaQueue(
     query: SerbiaQueueQuery,
   ): Promise<
@@ -591,6 +1471,7 @@ export const adminApi = {
       metrics: SerbiaDashboardMetrics;
       queue: PaginatedResult<SerbiaCaseRecord>;
       employers: VerifiedEmployerGroup[];
+      companies: Array<{ id: string; name: string; count: number }>;
     }>
   > {
     if (!isFixtureMode()) {
@@ -598,19 +1479,25 @@ export const adminApi = {
         page: String(query.page),
         pageSize: String(query.pageSize),
         ...(query.search ? { search: query.search } : {}),
-        ...(query.status ? { status: query.status } : {}),
+        ...(query.status && query.status !== 'ALL' ? { status: query.status } : {}),
+        ...(query.agingBand && query.agingBand !== 'ALL' ? { agingBand: query.agingBand } : {}),
+        ...(query.verifiedEmployerId && query.verifiedEmployerId !== 'ALL'
+          ? { employerId: query.verifiedEmployerId }
+          : {}),
+        ...(query.submittingCompanyId && query.submittingCompanyId !== 'ALL'
+          ? { companyId: query.submittingCompanyId }
+          : {}),
       });
       return executeConnectedRequest({
         operationId: 'A31',
         method: 'GET',
-        path: `/serbia/cases?${qs.toString()}`,
+        path: `/rs/queue?${qs.toString()}`,
       });
     }
 
     const all = devStore.serbiaCases;
     const metrics: SerbiaDashboardMetrics = {
-      pending: all.filter((c) => c.status === 'PENDING_RECEIPT' || c.status === 'UNLINKED_EMPLOYER')
-        .length,
+      pending: all.filter((c) => c.status === 'PENDING_RECEIPT' || c.status === 'UNLINKED_EMPLOYER').length,
       processing: all.filter(
         (c) =>
           c.status === 'IN_PROCESSING' ||
@@ -618,11 +1505,20 @@ export const adminApi = {
           c.status === 'INSPECTION_LOCKED' ||
           c.status === 'DECISION_PENDING',
       ).length,
-      escalations: all.filter(
-        (c) => c.agingBand === 'RED_15_30' || c.agingBand === 'ESCALATED_31_PLUS',
-      ).length,
+      escalations: devStore.escalations.filter((e) => !e.acknowledged).length,
       unlinkedEmployers: all.filter((c) => !c.verifiedEmployerId).length,
     };
+
+    const companyMap = new Map<string, { name: string; count: number }>();
+    all.forEach((c) => {
+      if (c.submittingCompanyId && c.submittingCompanyName) {
+        const prev = companyMap.get(c.submittingCompanyId);
+        companyMap.set(c.submittingCompanyId, {
+          name: c.submittingCompanyName,
+          count: (prev?.count ?? 0) + 1,
+        });
+      }
+    });
 
     let filtered = [...all];
     if (query.search?.trim()) {
@@ -646,57 +1542,74 @@ export const adminApi = {
     } else if (query.employerFilter === 'LINKED') {
       filtered = filtered.filter((c) => Boolean(c.verifiedEmployerId));
     }
+    if (query.verifiedEmployerId && query.verifiedEmployerId !== 'ALL') {
+      filtered = filtered.filter((c) => c.verifiedEmployerId === query.verifiedEmployerId);
+    }
+    if (query.submittingCompanyId && query.submittingCompanyId !== 'ALL') {
+      filtered = filtered.filter((c) => c.submittingCompanyId === query.submittingCompanyId);
+    }
 
     const start = query.page * query.pageSize;
     return createFixtureEnvelope('A31', {
       metrics,
       queue: {
-        items: filtered.slice(start, start + query.pageSize),
+        items: filtered.slice(start, start + query.pageSize).map(cloneSerbiaCase),
         total: filtered.length,
         page: query.page,
         pageSize: query.pageSize,
       },
-      employers: [...devStore.verifiedEmployers],
+      employers: devStore.verifiedEmployers.map((e) => ({
+        ...e,
+        linkedCaseCount: devStore.serbiaCases.filter((c) => c.verifiedEmployerId === e.employerId).length,
+      })),
+      companies: Array.from(companyMap.entries()).map(([id, info]) => ({
+        id,
+        name: info.name,
+        count: info.count,
+      })),
     });
   },
 
-  /** SC27 — Get Serbia Case Detail */
+  /** A17 / A79 — Get Serbia Case Detail */
   async getSerbiaCase(caseId: string): Promise<ApiEnvelope<SerbiaCaseRecord>> {
     if (!isFixtureMode()) {
       return executeConnectedRequest({
-        operationId: 'A39',
+        operationId: 'A79',
         method: 'GET',
-        path: `/serbia/cases/${caseId}`,
+        path: `/cases/${caseId}/inspection`,
       });
     }
     const found = devStore.serbiaCases.find((c) => c.caseId === caseId);
     if (!found) {
       throw new OwbdApiError({
-        operationId: 'A39',
+        operationId: 'A79',
         code: 'NOT_FOUND',
         message: 'Authorized Serbia case was not found.',
       });
     }
-    return createFixtureEnvelope('A39', {
-      ...found,
-      inspectionCriteria: found.inspectionCriteria.map((item) => ({ ...item })),
-      sites: found.sites.map((s) => ({ ...s })),
-      distributions: found.distributions.map((d) => ({ ...d })),
-    });
+    return createFixtureEnvelope('A79', cloneSerbiaCase(found));
   },
 
-  /** A32 — Link verified Serbian employer */
+  /** A32 — Link verified Serbian employer backed by registry evidence */
   async linkVerifiedEmployer(params: {
     caseId: string;
     employerId: string;
+    employerCheckId?: string;
+    registryAuthority?: string;
+    registryCode?: string;
     actor: StaffSession;
   }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
     if (!isFixtureMode()) {
       return executeConnectedRequest({
         operationId: 'A32',
         method: 'POST',
-        path: `/serbia/cases/${params.caseId}/link-employer`,
-        body: { employerId: params.employerId },
+        path: `/rs/cases/${params.caseId}/link-employer`,
+        body: {
+          employerId: params.employerId,
+          employerCheckId: params.employerCheckId,
+          registryAuthority: params.registryAuthority,
+          registryCode: params.registryCode,
+        },
       });
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
@@ -710,28 +1623,136 @@ export const adminApi = {
     }
     target.verifiedEmployerId = employer.employerId;
     target.verifiedEmployerName = employer.legalName;
-    target.verifiedEmployerRegistryCode = employer.registryCode;
-    target.verifiedEmployerRegistryAuthority = employer.registryAuthority;
+    target.verifiedEmployerRegistryCode = params.registryCode?.trim() || employer.registryCode;
+    target.verifiedEmployerRegistryAuthority =
+      params.registryAuthority?.trim() || employer.registryAuthority;
+    target.employerCheckId = params.employerCheckId?.trim() || `ec-${Date.now().toString(36)}`;
+    target.inspectionHeader.employerCheckId = target.employerCheckId;
     if (target.status === 'UNLINKED_EMPLOYER') {
       target.status = 'IN_PROCESSING';
     }
     target.revision += 1;
-    employer.linkedCaseCount += 1;
 
     appendAudit({
       category: 'REVIEW',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: 'Linked verified Serbian employer identity (A32)',
+      action: 'Linked verified Serbian employer identity',
       targetReference: target.clientReference,
-      summary: `Linked to ${employer.legalName} (${employer.registryCode}).`,
+      summary: `Linked to ${employer.legalName} (${target.verifiedEmployerRegistryCode}) via check ${target.employerCheckId}.`,
       revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'EMPLOYER_VERIFICATION',
     });
 
-    return createFixtureEnvelope('A32', { ...target });
+    return createFixtureEnvelope('A32', cloneSerbiaCase(target));
   },
 
-  /** A35 — Create separate versioned workplace or accommodation site record (SC28) */
+  /** A33 — Assign Serbia officer by duty (FM14 / K04) */
+  async assignSerbiaDuty(params: {
+    caseId: string;
+    duty: SerbiaDutyCode;
+    staffId: string;
+    staffName: string;
+    reason: string;
+    expectedRevision: number;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A33',
+        method: 'POST',
+        path: `/rs/cases/${params.caseId}/assign`,
+        expectedRevision: params.expectedRevision,
+        body: { duty: params.duty, staffId: params.staffId, reason: params.reason },
+      });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A33', code: 'NOT_FOUND', message: 'Case not found.' });
+    }
+    const reasonErr = validateMandatoryReason(params.reason, 8);
+    if (reasonErr) {
+      throw new OwbdApiError({ operationId: 'A33', code: 'VALIDATION_ERROR', message: reasonErr });
+    }
+    target.dutyAssignments[params.duty] = { staffId: params.staffId, staffName: params.staffName };
+    if (params.duty === 'RS_INSPECTOR') {
+      target.assigneeId = params.staffId;
+      target.assigneeName = params.staffName;
+    }
+    target.revision += 1;
+
+    appendAudit({
+      category: 'REVIEW',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: `Assigned Serbia ${params.duty}`,
+      targetReference: target.clientReference,
+      summary: `Assigned ${params.staffName} (${params.duty}): ${params.reason.trim()}`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'QUEUE_ASSIGNMENT',
+    });
+
+    return createFixtureEnvelope('A33', cloneSerbiaCase(target));
+  },
+
+  /** A34 — Start Serbia case processing & initialize inspection attempt */
+  async startSerbiaProcessing(params: {
+    caseId: string;
+    expectedRevision: number;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A34',
+        method: 'POST',
+        path: `/rs/cases/${params.caseId}/start`,
+        expectedRevision: params.expectedRevision,
+      });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A34', code: 'NOT_FOUND', message: 'Case not found.' });
+    }
+    if (!target.verifiedEmployerId) {
+      throw new OwbdApiError({
+        operationId: 'A34',
+        code: 'EMPLOYER_UNLINKED',
+        message: 'Link a verified Serbian employer before starting inspection processing.',
+      });
+    }
+    target.status = 'INSPECTION_IN_PROGRESS';
+    if (target.inspectionAttempt === 0) {
+      target.inspectionAttempt = 1;
+      target.inspectionAttemptId = `att-${target.caseId}-1`;
+    }
+    target.allowedActions = [
+      'CASE_VIEW',
+      'RS_ASSIGN_OFFICER',
+      'RS_MANAGE_SITE',
+      'RS_REVISE_SITE',
+      'BD_ISSUE_EVIDENCE_REQUEST',
+      'RS_RESOLVE_REQUEST',
+      'RS_EDIT_INSPECTION',
+      'RS_LOCK_INSPECTION',
+      'RS_SUBMIT_DECISION',
+    ];
+    target.revision += 1;
+
+    appendAudit({
+      category: 'INSPECTION',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Started Serbia case processing',
+      targetReference: target.clientReference,
+      summary: `Initialized inspection attempt #${target.inspectionAttempt}.`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'CASE_PROCESSING',
+    });
+
+    return createFixtureEnvelope('A34', cloneSerbiaCase(target));
+  },
+
+  /** A35 — Create separate versioned workplace or accommodation site record */
   async addSerbiaSiteRecord(params: {
     caseId: string;
     expectedRevision: number;
@@ -739,6 +1760,7 @@ export const adminApi = {
     address: string;
     municipality: string;
     capacityCount: number;
+    provenance?: string;
     accessStatus: SiteRecord['accessStatus'];
     actor: StaffSession;
   }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
@@ -746,7 +1768,7 @@ export const adminApi = {
       return executeConnectedRequest({
         operationId: 'A35',
         method: 'POST',
-        path: `/serbia/cases/${params.caseId}/sites`,
+        path: `/rs/cases/${params.caseId}/sites`,
         expectedRevision: params.expectedRevision,
         body: params,
       });
@@ -760,7 +1782,7 @@ export const adminApi = {
       throw new OwbdApiError({
         operationId: 'A35',
         code: 'LOCKED_INSPECTION',
-        message: 'Site records cannot be modified after inspection lock. Initiate reinspection (A41) first.',
+        message: 'Site records cannot be modified after inspection lock. Initiate reinspection first.',
       });
     }
     if (!params.address.trim() || !params.municipality.trim() || params.capacityCount <= 0) {
@@ -781,39 +1803,178 @@ export const adminApi = {
       address: params.address.trim(),
       municipality: params.municipality.trim(),
       capacityCount: params.capacityCount,
+      provenance: params.provenance?.trim() || 'Field Officer Site Declaration',
       accessStatus: params.accessStatus,
       updatedAt: new Date().toISOString(),
     };
     target.sites.push(newSite);
+    if (params.siteType === 'WORKPLACE' && !target.inspectionHeader.workplaceSiteId) {
+      target.inspectionHeader.workplaceSiteId = newSite.siteId;
+    }
+    if (params.siteType === 'ACCOMMODATION' && !target.inspectionHeader.accommodationSiteId) {
+      target.inspectionHeader.accommodationSiteId = newSite.siteId;
+    }
     target.revision += 1;
 
     appendAudit({
       category: 'INSPECTION',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: `Added separate ${params.siteType.toLowerCase()} site record (A35)`,
+      action: `Added ${params.siteType.toLowerCase()} site version`,
       targetReference: target.clientReference,
       summary: `${params.siteType} v${nextVersion} at ${newSite.address}, ${newSite.municipality}.`,
       revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'SITE_MANAGEMENT',
     });
 
-    return createFixtureEnvelope('A35', { ...target });
+    return createFixtureEnvelope('A35', cloneSerbiaCase(target));
   },
 
-  /** A38 — Save 30-criterion inspection draft */
-  async saveInspectionCriteria(params: {
+  /** A84 — Create successor site version without overwriting prior versions */
+  async reviseSerbiaSiteRecord(params: {
     caseId: string;
+    siteId: string;
+    address: string;
+    municipality: string;
+    capacityCount: number;
+    provenance: string;
+    accessStatus: SiteRecord['accessStatus'];
     expectedRevision: number;
-    criteria: InspectionCriterionRecord[];
     actor: StaffSession;
   }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
     if (!isFixtureMode()) {
       return executeConnectedRequest({
-        operationId: 'A38',
-        method: 'PATCH',
-        path: `/serbia/cases/${params.caseId}/inspection`,
+        operationId: 'A84',
+        method: 'POST',
+        path: `/rs/cases/${params.caseId}/sites/${params.siteId}/revise`,
         expectedRevision: params.expectedRevision,
-        body: { criteria: params.criteria },
+        body: params,
+      });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    const source = target?.sites.find((s) => s.siteId === params.siteId);
+    if (!target || !source) {
+      throw new OwbdApiError({ operationId: 'A84', code: 'NOT_FOUND', message: 'Site record not found.' });
+    }
+    const maxVersion = Math.max(
+      ...target.sites.filter((s) => s.siteType === source.siteType).map((s) => s.version),
+    );
+    const successor: SiteRecord = {
+      siteId: `site-rev-${Date.now().toString(36)}`,
+      siteType: source.siteType,
+      version: maxVersion + 1,
+      lockedByInspection: false,
+      address: params.address.trim(),
+      municipality: params.municipality.trim(),
+      capacityCount: params.capacityCount,
+      provenance: params.provenance.trim() || 'Authorized Site Revision',
+      accessStatus: params.accessStatus,
+      updatedAt: new Date().toISOString(),
+    };
+    target.sites.push(successor);
+    target.revision += 1;
+
+    appendAudit({
+      category: 'INSPECTION',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: `Created successor ${source.siteType.toLowerCase()} site version`,
+      targetReference: target.clientReference,
+      summary: `Revised ${source.siteId} (v${source.version}) → ${successor.siteId} (v${successor.version}) preserving prior snapshot.`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'SITE_MANAGEMENT',
+    });
+
+    return createFixtureEnvelope('A84', cloneSerbiaCase(target));
+  },
+
+  /** A37 — Save inspection header (FM16), 30 criteria (FM17), and evidence bundle (FM18) */
+  async saveInspectionCriteria(params: {
+    caseId: string;
+    attemptId?: string;
+    expectedRevision: number;
+    criteria: InspectionCriterionRecord[];
+    header?: InspectionHeaderRecord;
+    evidence?: InspectionEvidenceBundle;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
+    const attemptId = params.attemptId ?? params.caseId;
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A37',
+        method: 'PATCH',
+        path: `/inspections/${attemptId}`,
+        expectedRevision: params.expectedRevision,
+        body: {
+          header: params.header,
+          criteria: params.criteria,
+          evidence: params.evidence,
+        },
+      });
+    }
+
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A37', code: 'NOT_FOUND', message: 'Case not found.' });
+    }
+    if (target.inspectionLocked) {
+      throw new OwbdApiError({
+        operationId: 'A37',
+        code: 'LOCKED_INSPECTION',
+        message: 'Locked inspections cannot be edited directly. Initiate an authorized reinspection.',
+      });
+    }
+    target.inspectionCriteria = params.criteria.map((c) => ({ ...c }));
+    if (params.header) {
+      target.inspectionHeader = { ...params.header };
+    }
+    if (params.evidence) {
+      target.inspectionEvidence = {
+        ...params.evidence,
+        workplacePhotos: params.evidence.workplacePhotos.map((p) => ({ ...p })),
+        accommodationPhotos: params.evidence.accommodationPhotos.map((p) => ({ ...p })),
+      };
+    }
+    target.revision += 1;
+
+    appendAudit({
+      category: 'INSPECTION',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Saved inspection draft (header, 30 criteria & evidence)',
+      targetReference: target.clientReference,
+      summary: `Updated inspection attempt #${target.inspectionAttempt}.`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'FIELD_INSPECTION',
+    });
+
+    return createFixtureEnvelope('A37', cloneSerbiaCase(target));
+  },
+
+  /** A38 — Record separate FM19 area site access event & actual Europe/Belgrade visit time */
+  async recordInspectionAccess(params: {
+    caseId: string;
+    attemptId?: string;
+    area: InspectionAreaId;
+    result: SiteAccessResult;
+    actualVisitAt: string;
+    note: string;
+    expectedRevision: number;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
+    const attemptId = params.attemptId ?? params.caseId;
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A38',
+        method: 'POST',
+        path: `/inspections/${attemptId}/access`,
+        expectedRevision: params.expectedRevision,
+        body: {
+          area: params.area,
+          result: params.result,
+          actualVisitAt: params.actualVisitAt,
+          note: params.note,
+        },
       });
     }
 
@@ -825,36 +1986,67 @@ export const adminApi = {
       throw new OwbdApiError({
         operationId: 'A38',
         code: 'LOCKED_INSPECTION',
-        message: 'Locked inspections cannot be edited directly. Initiate an authorized reinspection (A41).',
+        message: 'Locked inspection access records cannot be modified directly.',
       });
     }
-    target.inspectionCriteria = params.criteria.map((c) => ({ ...c }));
+    if (!params.actualVisitAt.trim()) {
+      throw new OwbdApiError({
+        operationId: 'A38',
+        code: 'VALIDATION_ERROR',
+        message: 'Actual visit date/time (Europe/Belgrade) is required.',
+      });
+    }
+    if (params.result !== 'GRANTED' && params.note.trim().length < 8) {
+      throw new OwbdApiError({
+        operationId: 'A38',
+        code: 'VALIDATION_ERROR',
+        message: 'Document the obstacle when site access is Denied or Unconfirmed.',
+      });
+    }
+
+    const idx = target.inspectionAccessEvents.findIndex((e) => e.area === params.area);
+    const updated: InspectionAccessEventRecord = {
+      area: params.area,
+      result: params.result,
+      actualVisitAt: params.actualVisitAt,
+      note: params.note.trim(),
+      recordedBy: params.actor.fullName,
+      updatedAt: new Date().toISOString(),
+    };
+    if (idx >= 0) {
+      target.inspectionAccessEvents[idx] = updated;
+    } else {
+      target.inspectionAccessEvents.push(updated);
+    }
     target.revision += 1;
 
     appendAudit({
       category: 'INSPECTION',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: 'Saved inspection criteria draft (A38)',
+      action: `Recorded ${params.area.toLowerCase()} site access (${params.result})`,
       targetReference: target.clientReference,
-      summary: `Updated inspection attempt #${target.inspectionAttempt}.`,
+      summary: `Visit time (Europe/Belgrade): ${params.actualVisitAt}. ${params.note.trim()}`,
       revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'FIELD_INSPECTION',
     });
 
-    return createFixtureEnvelope('A38', { ...target });
+    return createFixtureEnvelope('A38', cloneSerbiaCase(target));
   },
 
-  /** A40 — Lock validated inspection attempt */
+  /** A40 — Lock validated 30-criterion inspection attempt */
   async lockInspection(params: {
     caseId: string;
+    attemptId?: string;
     expectedRevision: number;
     actor: StaffSession;
   }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
+    const attemptId = params.attemptId ?? params.caseId;
     if (!isFixtureMode()) {
       return executeConnectedRequest({
         operationId: 'A40',
         method: 'POST',
-        path: `/serbia/cases/${params.caseId}/inspection/lock`,
+        path: `/inspections/${attemptId}/lock`,
         expectedRevision: params.expectedRevision,
       });
     }
@@ -863,12 +2055,19 @@ export const adminApi = {
     if (!target) {
       throw new OwbdApiError({ operationId: 'A40', code: 'NOT_FOUND', message: 'Case not found.' });
     }
-    const readiness = evaluateInspectionLockReadiness(target.inspectionCriteria);
+    const readiness = evaluateInspectionLockReadiness(
+      target.inspectionCriteria,
+      target.inspectionAccessEvents,
+    );
     if (!readiness.canLock) {
+      const msg =
+        readiness.blockingAccessAreas.length > 0
+          ? `Site access must be GRANTED with recorded visit time for: ${readiness.blockingAccessAreas.join(', ')}.`
+          : `Cannot lock inspection: ${readiness.blockingCriteriaIds.length} criteria still require valid outcomes or supporting evidence.`;
       throw new OwbdApiError({
         operationId: 'A40',
         code: 'INCOMPLETE_INSPECTION',
-        message: `Cannot lock inspection: ${readiness.blockingCriteriaIds.length} criteria still require valid outcomes or supporting evidence.`,
+        message: msg,
       });
     }
 
@@ -876,32 +2075,53 @@ export const adminApi = {
     target.status = 'DECISION_PENDING';
     target.revision += 1;
     target.sites = target.sites.map((s) => ({ ...s, lockedByInspection: true }));
+    const sat = target.inspectionCriteria.filter((c) => c.outcome === 'SATISFACTORY').length;
+    const unsat = target.inspectionCriteria.filter((c) => c.outcome === 'UNSATISFACTORY').length;
+    const na = target.inspectionCriteria.filter((c) => c.outcome === 'NOT_APPLICABLE').length;
+    const utv = target.inspectionCriteria.filter((c) => c.outcome === 'UNABLE_TO_VERIFY').length;
+    target.autoApprovalEligible = sat === 30 && target.evidenceRequests.every((r) => r.status === 'RESOLVED');
+    target.inspectionHistory.unshift({
+      attemptId: target.inspectionAttemptId,
+      attemptNumber: target.inspectionAttempt,
+      inspectorName: params.actor.fullName,
+      lockedAt: new Date().toISOString(),
+      satisfactoryCount: sat,
+      unsatisfactoryCount: unsat,
+      notApplicableCount: na,
+      unableToVerifyCount: utv,
+    });
+    if (!target.allowedActions.includes('RS_START_REINSPECTION')) {
+      target.allowedActions.push('RS_START_REINSPECTION');
+    }
 
     appendAudit({
       category: 'INSPECTION',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: 'Locked inspection attempt (A40)',
+      action: 'Locked validated inspection attempt',
       targetReference: target.clientReference,
-      summary: `Locked attempt #${target.inspectionAttempt} (30/30 criteria validated).`,
+      summary: `Locked attempt #${target.inspectionAttempt} (${sat} satisfactory, ${unsat} unsatisfactory, ${na} N/A, ${utv} unable to verify).`,
       revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'FIELD_INSPECTION',
     });
 
-    return createFixtureEnvelope('A40', { ...target });
+    return createFixtureEnvelope('A40', cloneSerbiaCase(target));
   },
 
-  /** A41 — Initiate authorized reinspection attempt (SC34) */
+  /** A41 — Initiate authorized reinspection attempt preserving predecessor locked history */
   async initiateReinspection(params: {
     caseId: string;
+    attemptId?: string;
     expectedRevision: number;
     reason: string;
     actor: StaffSession;
   }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
+    const attemptId = params.attemptId ?? params.caseId;
     if (!isFixtureMode()) {
       return executeConnectedRequest({
         operationId: 'A41',
         method: 'POST',
-        path: `/serbia/cases/${params.caseId}/inspection/reopen`,
+        path: `/inspections/${attemptId}/reinspect`,
         expectedRevision: params.expectedRevision,
         body: { reason: params.reason },
       });
@@ -923,30 +2143,35 @@ export const adminApi = {
       });
     }
 
+    if (target.inspectionHistory[0]) {
+      target.inspectionHistory[0].reopenReason = params.reason.trim();
+    }
     target.inspectionAttempt += 1;
+    target.inspectionAttemptId = `att-${target.caseId}-${target.inspectionAttempt}`;
     target.inspectionLocked = false;
     target.status = 'INSPECTION_IN_PROGRESS';
-    target.sites = target.sites.map((s) => ({ ...s, lockedByInspection: false }));
     target.revision += 1;
 
     appendAudit({
       category: 'INSPECTION',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: 'Initiated authorized reinspection (A41)',
+      action: 'Initiated authorized reinspection',
       targetReference: target.clientReference,
-      summary: `Opened inspection attempt #${target.inspectionAttempt}. Reason: ${params.reason.trim()}`,
+      summary: `Opened inspection attempt #${target.inspectionAttempt} preserving locked history. Reason: ${params.reason.trim()}`,
       revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'FIELD_INSPECTION',
     });
 
-    return createFixtureEnvelope('A41', { ...target });
+    return createFixtureEnvelope('A41', cloneSerbiaCase(target));
   },
 
-  /** A42 — Submit individual case decision */
+  /** A42 — Submit individual case decision (FM20 / FM21) */
   async submitSerbiaDecision(params: {
     caseId: string;
     expectedRevision: number;
     outcome: DecisionOutcome;
+    verificationResultLabel?: string;
     reason: string;
     explanationEn: string;
     explanationBn: string;
@@ -956,7 +2181,7 @@ export const adminApi = {
       return executeConnectedRequest({
         operationId: 'A42',
         method: 'POST',
-        path: `/serbia/cases/${params.caseId}/decision`,
+        path: '/decisions',
         expectedRevision: params.expectedRevision,
         body: params,
       });
@@ -978,40 +2203,50 @@ export const adminApi = {
       throw new OwbdApiError({ operationId: 'A42', code: 'VALIDATION_ERROR', message: reasonErr });
     }
     if (
-      params.outcome === 'NOT_APPROVED' &&
+      params.outcome !== 'APPROVED' &&
       (params.explanationEn.trim().length < 10 || params.explanationBn.trim().length < 10)
     ) {
       throw new OwbdApiError({
         operationId: 'A42',
         code: 'BILINGUAL_EXPLANATION_REQUIRED',
-        message: 'Negative outcomes require publishable explanations in both English and Bengali (FM21).',
+        message: 'Negative or follow-up outcomes require publishable explanations in both English and Bengali.',
       });
     }
 
     target.decisionOutcome = params.outcome;
+    target.verificationResultLabel =
+      params.verificationResultLabel?.trim() ||
+      (params.outcome === 'APPROVED' ? 'Verified Satisfactory' : 'Verification Not Approved');
     target.decisionReason = params.reason.trim();
     target.decisionCommittedAt = new Date().toISOString();
     target.reportPublishableExplanationEn = params.explanationEn.trim();
     target.reportPublishableExplanationBn = params.explanationBn.trim();
+    target.reportId = target.reportId ?? `rpt-${target.caseId}-v${Math.max(1, target.reportVersion)}`;
     target.reportReference = target.reportReference ?? `RPT-RS-${target.clientReference.slice(-4)}-V1`;
-    target.reportContentHash = `sha256:${Math.random().toString(16).slice(2, 18)}`;
+    target.reportRendered = false;
     target.status = 'DECIDED';
+    (['RS_RENDER_REPORT', 'RS_RELEASE_REPORT'] as const).forEach((code) => {
+      if (!target.allowedActions.includes(code)) {
+        target.allowedActions.push(code);
+      }
+    });
     target.revision += 1;
 
     appendAudit({
       category: 'DECISION',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: 'Submitted individual case decision (A42 / FM20)',
+      action: 'Submitted individual case decision',
       targetReference: target.clientReference,
       summary: `Decision ${params.outcome} bound to locked inspection attempt #${target.inspectionAttempt}.`,
       revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'CASE_DECISION',
     });
 
-    return createFixtureEnvelope('A42', { ...target });
+    return createFixtureEnvelope('A42', cloneSerbiaCase(target));
   },
 
-  /** A44 — Veto automated positive-only evaluation (SC37) */
+  /** A44 — Veto positive-only automated approval evaluation */
   async vetoAutoApproval(params: {
     caseId: string;
     reason: string;
@@ -1021,7 +2256,7 @@ export const adminApi = {
       return executeConnectedRequest({
         operationId: 'A44',
         method: 'POST',
-        path: `/serbia/cases/${params.caseId}/evaluation/veto`,
+        path: `/decisions/${params.caseId}/veto`,
         body: { reason: params.reason },
       });
     }
@@ -1042,28 +2277,77 @@ export const adminApi = {
       category: 'DECISION',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: 'Vetoed automated approval evaluation (A44)',
+      action: 'Vetoed automated approval evaluation',
       targetReference: target.clientReference,
       summary: params.reason.trim(),
       revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'CASE_DECISION',
     });
 
-    return createFixtureEnvelope('A44', { ...target });
+    return createFixtureEnvelope('A44', cloneSerbiaCase(target));
+  },
+
+  /** A45 — Trigger backend rendering of canonical EN/BN verification report */
+  async renderSerbiaReport(params: {
+    caseId: string;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A45',
+        method: 'POST',
+        path: '/reports/render',
+        body: { caseId: params.caseId },
+      });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A45', code: 'NOT_FOUND', message: 'Case not found.' });
+    }
+    if (!target.decisionOutcome) {
+      throw new OwbdApiError({
+        operationId: 'A45',
+        code: 'DECISION_REQUIRED',
+        message: 'Commit a case decision before rendering the verification report.',
+      });
+    }
+    target.reportVersion = Math.max(1, target.reportVersion);
+    target.reportId = target.reportId ?? `rpt-${target.caseId}-v${target.reportVersion}`;
+    target.reportReference =
+      target.reportReference ?? `RPT-RS-${target.clientReference.slice(-4)}-V${target.reportVersion}`;
+    target.reportContentHash = `sha256:${Math.random().toString(16).slice(2, 18)}`;
+    target.reportRendered = true;
+    target.revision += 1;
+
+    appendAudit({
+      category: 'REPORT',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Rendered canonical EN/BN verification report',
+      targetReference: target.clientReference,
+      summary: `Rendered ${target.reportReference} (${target.reportContentHash}).`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'REPORT_RELEASE',
+    });
+
+    return createFixtureEnvelope('A45', cloneSerbiaCase(target));
   },
 
   /** A47 / A48 — Release or withdraw canonical verification report */
   async setReportReleaseState(params: {
     caseId: string;
+    reportId?: string;
     release: boolean;
     reason: string;
     actor: StaffSession;
   }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
     const operationId = params.release ? 'A47' : 'A48';
+    const reportId = params.reportId ?? params.caseId;
     if (!isFixtureMode()) {
       return executeConnectedRequest({
         operationId,
         method: 'POST',
-        path: `/serbia/cases/${params.caseId}/report/${params.release ? 'release' : 'withdraw'}`,
+        path: `/reports/${reportId}/${params.release ? 'release' : 'withdraw'}`,
         body: { reason: params.reason },
       });
     }
@@ -1080,27 +2364,59 @@ export const adminApi = {
     }
 
     target.reportReleased = params.release;
+    target.reportWithdrawn = !params.release;
+    target.reportWithdrawalReason = !params.release ? params.reason.trim() : undefined;
     target.status = params.release ? 'REPORT_RELEASED' : 'DECIDED';
-    target.distributions = target.distributions.map((d) => ({
-      ...d,
-      status: params.release ? 'DELIVERED_SIMULATED' : 'WITHDRAWN',
-      updatedAt: new Date().toISOString(),
-    }));
+    if (params.release) {
+      (['RS_WITHDRAW_REPORT', 'RS_RETRY_DISTRIBUTION'] as const).forEach((code) => {
+        if (!target.allowedActions.includes(code)) {
+          target.allowedActions.push(code);
+        }
+      });
+    } else if (!target.allowedActions.includes('RS_RELEASE_REPORT')) {
+      target.allowedActions.push('RS_RELEASE_REPORT');
+    }
+
+    if (params.release && target.distributions.length === 0) {
+      const categories: SerbiaCaseRecord['distributions'][number]['recipientCategory'][] = [
+        'CLIENT',
+        'MINISTRY',
+        'BMET',
+        'EMBASSY_ROME',
+        'BANGLADESH_OFFICE',
+        'SERBIA_OFFICE',
+      ];
+      target.distributions = categories.map((cat, idx) => ({
+        deliveryId: `dlv-${Date.now().toString(36)}-${idx}`,
+        recipientCategory: cat,
+        reportVersion: Math.max(1, target.reportVersion),
+        status: 'DELIVERED_SIMULATED',
+        updatedAt: new Date().toISOString(),
+        simulatedChannel: cat === 'MINISTRY' || cat === 'BMET' || cat === 'EMBASSY_ROME',
+      }));
+    } else {
+      target.distributions = target.distributions.map((d) => ({
+        ...d,
+        status: params.release ? 'DELIVERED_SIMULATED' : 'WITHDRAWN',
+        updatedAt: new Date().toISOString(),
+      }));
+    }
     target.revision += 1;
 
     appendAudit({
       category: 'REPORT',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: params.release ? 'Released canonical report (A47)' : 'Withdrew released report (A48)',
+      action: params.release ? 'Released canonical verification report' : 'Withdrew released verification report',
       targetReference: target.clientReference,
       summary: params.release
         ? `Released ${target.reportReference} (${target.reportContentHash}) to six authorized recipient categories.`
         : `Report withdrawn. Reason: ${params.reason.trim()}`,
       revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'REPORT_RELEASE',
     });
 
-    return createFixtureEnvelope(operationId, { ...target });
+    return createFixtureEnvelope(operationId, cloneSerbiaCase(target));
   },
 
   /** A52 — Retry eligible failed report delivery */
@@ -1113,8 +2429,7 @@ export const adminApi = {
       return executeConnectedRequest({
         operationId: 'A52',
         method: 'POST',
-        path: `/serbia/cases/${params.caseId}/distribution/retry`,
-        body: { deliveryId: params.deliveryId },
+        path: `/distribution/${params.deliveryId}/retry`,
       });
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
@@ -1137,55 +2452,163 @@ export const adminApi = {
       category: 'REPORT',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: 'Queued eligible failed delivery retry (A52)',
+      action: 'Queued eligible failed delivery retry',
       targetReference: target.clientReference,
       summary: `Re-queued simulated delivery for recipient ${delivery.recipientCategory}.`,
+      purposeScope: 'DELIVERY_MONITORING',
     });
 
-    return createFixtureEnvelope('A52', { ...target });
+    return createFixtureEnvelope('A52', cloneSerbiaCase(target));
   },
+
+  /** A53 — Dedicated Escalation & Aging Register */
+  async getEscalations(params?: {
+    agingBand?: string;
+    acknowledged?: 'ALL' | 'OPEN' | 'ACKNOWLEDGED';
+  }): Promise<ApiEnvelope<EscalationTaskRecord[]>> {
+    if (!isFixtureMode()) {
+      const qs = new URLSearchParams();
+      if (params?.agingBand && params.agingBand !== 'ALL') qs.set('agingBand', params.agingBand);
+      if (params?.acknowledged && params.acknowledged !== 'ALL') qs.set('acknowledged', params.acknowledged);
+      return executeConnectedRequest({
+        operationId: 'A53',
+        method: 'GET',
+        path: `/escalations${qs.toString() ? `?${qs.toString()}` : ''}`,
+      });
+    }
+    let items = [...devStore.escalations];
+    if (params?.agingBand && params.agingBand !== 'ALL') {
+      items = items.filter((e) => e.agingBand === params.agingBand);
+    }
+    if (params?.acknowledged === 'OPEN') {
+      items = items.filter((e) => !e.acknowledged);
+    } else if (params?.acknowledged === 'ACKNOWLEDGED') {
+      items = items.filter((e) => e.acknowledged);
+    }
+    return createFixtureEnvelope(
+      'A53',
+      items.map((e) => ({ ...e })),
+    );
+  },
+
+  /** A54 — Acknowledge escalation task with optimistic revision check */
+  async acknowledgeEscalation(params: {
+    taskId: string;
+    expectedRevision: number;
+    note?: string;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<EscalationTaskRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A54',
+        method: 'POST',
+        path: `/escalations/${params.taskId}/ack`,
+        expectedRevision: params.expectedRevision,
+        body: { note: params.note },
+      });
+    }
+    const target = devStore.escalations.find((e) => e.taskId === params.taskId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A54', code: 'NOT_FOUND', message: 'Escalation task not found.' });
+    }
+    if (target.revision !== params.expectedRevision) {
+      throw new OwbdApiError({
+        operationId: 'A54',
+        code: 'STALE_REVISION',
+        message: 'Escalation revision changed on the server. Refresh and try again.',
+      });
+    }
+    target.acknowledged = true;
+    target.acknowledgedBy = params.actor.fullName;
+    target.acknowledgedAt = new Date().toISOString();
+    target.revision += 1;
+
+    appendAudit({
+      category: 'GOVERNANCE',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Acknowledged escalation task',
+      targetReference: target.clientReference,
+      summary: `Acknowledged ${target.taskId} (${target.agingBand}). ${params.note?.trim() ?? ''}`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'ESCALATION_OVERSIGHT',
+    });
+
+    return createFixtureEnvelope('A54', { ...target });
+  },
+
+  // =========================================================================
+  // B04 — Super Admin Governance, Corrections, Policies, Reference, CMS & Audit
+  // (A56, A57, A58, OW13-A10, A59, A60, A62, A63, A64, A67)
+  // =========================================================================
 
   /** SC44 — Super Admin Operations Overview */
   async getSuperAdminOverview(): Promise<
     ApiEnvelope<{
       metrics: SuperAdminMetrics;
-      escalations: SerbiaCaseRecord[];
+      escalations: EscalationTaskRecord[];
       recentAudit: AuditActivityRecord[];
+      failedDeliveries: Array<{
+        caseId: string;
+        clientReference: string;
+        deliveryId: string;
+        recipientCategory: string;
+        failureReason?: string;
+      }>;
     }>
   > {
     if (!isFixtureMode()) {
       return executeConnectedRequest({
         operationId: 'A67',
         method: 'GET',
-        path: '/admin/overview',
+        path: '/admin/config/overview',
       });
     }
 
-    const failedDeliveries = devStore.serbiaCases.reduce(
-      (sum, c) => sum + c.distributions.filter((d) => d.status === 'FAILED').length,
-      0,
-    );
-    const escalations = devStore.serbiaCases.filter(
-      (c) => c.agingBand === 'ESCALATED_31_PLUS' || c.agingBand === 'RED_15_30',
-    );
+    const failedDeliveries: Array<{
+      caseId: string;
+      clientReference: string;
+      deliveryId: string;
+      recipientCategory: string;
+      failureReason?: string;
+    }> = [];
+    devStore.serbiaCases.forEach((c) => {
+      c.distributions
+        .filter((d) => d.status === 'FAILED')
+        .forEach((d) => {
+          failedDeliveries.push({
+            caseId: c.caseId,
+            clientReference: c.clientReference,
+            deliveryId: d.deliveryId,
+            recipientCategory: d.recipientCategory,
+            failureReason: d.failureReason,
+          });
+        });
+    });
+
     const metrics: SuperAdminMetrics = {
       activeCases: devStore.bangladeshApps.length + devStore.serbiaCases.length,
       pendingTasks:
-        devStore.bangladeshApps.filter((a) => a.reviewStatus !== 'TRANSFERRED').length +
-        devStore.serbiaCases.filter((c) => c.status !== 'REPORT_RELEASED').length,
-      escalations: devStore.serbiaCases.filter((c) => c.agingBand === 'ESCALATED_31_PLUS').length,
-      failedDeliveries,
+        devStore.bangladeshApps.filter(
+          (a) => a.reviewStatus !== 'TRANSFERRED' && a.reviewStatus !== 'CANCELLED_DRAFT',
+        ).length + devStore.serbiaCases.filter((c) => c.status !== 'REPORT_RELEASED').length,
+      escalations: devStore.escalations.filter((e) => !e.acknowledged).length,
+      failedDeliveries: failedDeliveries.length,
       activePolicyVersions: devStore.policies.filter((p) => p.status === 'ACTIVE').length,
+      retentionPendingReview: devStore.policies.filter(
+        (p) => p.category === 'RETENTION' && p.status !== 'ACTIVE',
+      ).length,
     };
 
     return createFixtureEnvelope('A67', {
       metrics,
-      escalations,
-      recentAudit: devStore.auditActivities.slice(0, 5),
+      escalations: devStore.escalations.map((e) => ({ ...e })),
+      recentAudit: devStore.auditActivities.slice(0, 6),
+      failedDeliveries,
     });
   },
 
-  /** SC42 — Staff and Company Representatives */
+  /** SC42 / A67 — Staff and Company Representatives */
   async getStaffAndCompanyAccess(): Promise<
     ApiEnvelope<{
       staff: StaffAccountRecord[];
@@ -1196,20 +2619,73 @@ export const adminApi = {
       return executeConnectedRequest({
         operationId: 'A67',
         method: 'GET',
-        path: '/admin/staff',
+        path: '/admin/config/staff',
       });
     }
     return createFixtureEnvelope('A67', {
-      staff: [...devStore.staffAccounts],
-      companyReps: [...devStore.companyReps],
+      staff: devStore.staffAccounts.map((s) => ({ ...s })),
+      companyReps: devStore.companyReps.map((c) => ({ ...c })),
     });
   },
 
-  /** A58 — Update staff status or role with mandatory reason and no self-escalation */
+  /** A58 — Create new staff assignment (FM26) */
+  async createStaffAccount(params: {
+    employeeId: string;
+    fullName: string;
+    email: string;
+    office: OfficeCode;
+    role: StaffRole;
+    reason: string;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<StaffAccountRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A58',
+        method: 'POST',
+        path: '/admin/access/new',
+        body: params,
+      });
+    }
+    const reasonErr = validateMandatoryReason(params.reason, 10);
+    if (reasonErr || !params.employeeId.trim() || !params.fullName.trim() || !params.email.includes('@')) {
+      throw new OwbdApiError({
+        operationId: 'A58',
+        code: 'VALIDATION_ERROR',
+        message: reasonErr ?? 'Employee ID, full name, valid email, office, and role are required.',
+      });
+    }
+    const created: StaffAccountRecord = {
+      staffId: `stf-${Date.now().toString(36)}`,
+      employeeId: params.employeeId.trim().toUpperCase(),
+      fullName: params.fullName.trim(),
+      email: params.email.trim().toLowerCase(),
+      office: params.office,
+      role: params.role,
+      status: 'PENDING',
+      revision: 1,
+      updatedAt: new Date().toISOString(),
+      lastActionReason: params.reason.trim(),
+    };
+    devStore.staffAccounts.unshift(created);
+    appendAudit({
+      category: 'GOVERNANCE',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Created staff assignment',
+      targetReference: created.staffId,
+      summary: `${created.fullName} (${created.employeeId}) assigned ${created.role} in ${created.office}.`,
+      revisionLabel: 'Rev 1',
+      purposeScope: 'ACCESS_GOVERNANCE',
+    });
+    return createFixtureEnvelope('A58', { ...created });
+  },
+
+  /** A58 — Update staff status, office, or role with mandatory reason and no self-escalation */
   async updateStaffAccess(params: {
     staffId: string;
     nextStatus: StaffAccountRecord['status'];
     nextRole?: StaffRole;
+    nextOffice?: OfficeCode;
     expectedRevision: number;
     reason: string;
     actor: StaffSession;
@@ -1218,7 +2694,7 @@ export const adminApi = {
       return executeConnectedRequest({
         operationId: 'A58',
         method: 'POST',
-        path: '/admin/staff/access',
+        path: `/admin/access/${params.staffId}`,
         expectedRevision: params.expectedRevision,
         body: params,
       });
@@ -1241,9 +2717,8 @@ export const adminApi = {
       throw new OwbdApiError({ operationId: 'A58', code: 'NOT_FOUND', message: 'Staff account not found.' });
     }
     target.status = params.nextStatus;
-    if (params.nextRole) {
-      target.role = params.nextRole;
-    }
+    if (params.nextRole) target.role = params.nextRole;
+    if (params.nextOffice) target.office = params.nextOffice;
     target.lastActionReason = params.reason.trim();
     target.revision += 1;
     target.updatedAt = new Date().toISOString();
@@ -1252,18 +2727,21 @@ export const adminApi = {
       category: 'GOVERNANCE',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: `Updated staff access to ${params.nextStatus} (A58 / FM26)`,
+      action: `Updated staff access to ${params.nextStatus}`,
       targetReference: target.staffId,
-      summary: `${target.fullName} (${target.role}): ${params.reason.trim()}`,
+      summary: `${target.fullName} (${target.role} / ${target.office}): ${params.reason.trim()}`,
       revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'ACCESS_GOVERNANCE',
     });
 
     return createFixtureEnvelope('A58', { ...target });
   },
 
-  /** OW13-A10 RECOVER — Authorized company representative recovery */
+  /** OW13-A10 — Authorized company representative recovery or revocation */
   async recoverCompanyRepresentative(params: {
     membershipId: string;
+    companyId?: string;
+    action?: 'RECOVER' | 'REVOKE';
     newRepresentativeName: string;
     newRepresentativeEmail: string;
     authorityEvidenceRef: string;
@@ -1271,11 +2749,12 @@ export const adminApi = {
     expectedRevision: number;
     actor: StaffSession;
   }): Promise<ApiEnvelope<CompanyRepresentativeRecord>> {
+    const companyId = params.companyId ?? params.membershipId;
     if (!isFixtureMode()) {
       return executeConnectedRequest({
         operationId: 'OW13-A10',
         method: 'POST',
-        path: '/admin/companies/representative-recovery',
+        path: `/companies/${companyId}/membership/action`,
         expectedRevision: params.expectedRevision,
         body: params,
       });
@@ -1298,8 +2777,13 @@ export const adminApi = {
         message: 'Company membership not found.',
       });
     }
-    target.activeRepresentativeName = params.newRepresentativeName.trim();
-    target.activeRepresentativeEmail = params.newRepresentativeEmail.trim();
+    if (params.action === 'REVOKE') {
+      target.status = 'REVOKED';
+    } else {
+      target.status = 'ACTIVE';
+      target.activeRepresentativeName = params.newRepresentativeName.trim();
+      target.activeRepresentativeEmail = params.newRepresentativeEmail.trim();
+    }
     target.revision += 1;
     target.updatedAt = new Date().toISOString();
 
@@ -1307,26 +2791,68 @@ export const adminApi = {
       category: 'GOVERNANCE',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: 'Recovered authorized company representative (OW13-A10)',
+      action:
+        params.action === 'REVOKE'
+          ? 'Revoked company representative membership'
+          : 'Recovered authorized company representative',
       targetReference: target.registrationCode,
       summary: `Authority evidence ${params.authorityEvidenceRef.trim()}: ${params.reason.trim()}`,
       revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'COMPANY_MEMBERSHIP',
     });
 
     return createFixtureEnvelope('OW13-A10', { ...target });
   },
 
-  /** A56 — Preview allowlisted correction on locked record */
+  /** Fetch locked cases eligible for allowlisted correction + correction revision history */
+  async getCorrectionsWorkspace(): Promise<
+    ApiEnvelope<{
+      lockedCases: Array<{
+        caseId: string;
+        reference: string;
+        applicantName: string;
+        passportNumber: string;
+        employerDeclaredName: string;
+        revision: number;
+      }>;
+      history: CorrectionHistoryRecord[];
+    }>
+  > {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A67',
+        method: 'GET',
+        path: '/admin/config/corrections',
+      });
+    }
+    return createFixtureEnvelope('A67', {
+      lockedCases: devStore.bangladeshApps
+        .filter((a) => a.locked)
+        .map((a) => ({
+          caseId: a.caseId,
+          reference: a.reference,
+          applicantName: a.applicantName,
+          passportNumber: a.passportNumber,
+          employerDeclaredName: a.employerDeclaredName,
+          revision: a.revision,
+        })),
+      history: devStore.correctionHistory.map((h) => ({ ...h })),
+    });
+  },
+
+  /** A56 — Preview allowlisted correction on locked record (FM22) */
   async previewCorrection(params: {
+    recordId?: string;
     caseReference: string;
     fieldId: string;
     afterValue: string;
   }): Promise<ApiEnvelope<CorrectionPreviewResult>> {
+    const recordId = params.recordId ?? params.caseReference;
     if (!isFixtureMode()) {
       return executeConnectedRequest({
         operationId: 'A56',
         method: 'POST',
-        path: '/admin/corrections/preview',
+        path: `/admin/corrections/${recordId}/preview`,
         body: params,
       });
     }
@@ -1346,70 +2872,135 @@ export const adminApi = {
           ? bdMatch.employerDeclaredName
           : bdMatch.applicantName;
 
+    const fieldLabel =
+      params.fieldId === 'passportNumber'
+        ? 'Passport Number (F-0018)'
+        : params.fieldId === 'employerDeclaredName'
+          ? 'Declared Employer Name (F-0091)'
+          : 'Applicant Full Name (F-0005/F-0003)';
+
+    const impactClass: CorrectionPreviewResult['impactClass'] =
+      params.fieldId === 'passportNumber'
+        ? 'HIGH_REPORT_REISSUE'
+        : params.fieldId === 'employerDeclaredName'
+          ? 'MODERATE_REVIEW_SYNC'
+          : 'LOW_METADATA';
+
+    const previewDigest = `sha256:${Math.abs(
+      Array.from(`${bdMatch.reference}:${params.fieldId}:${params.afterValue}`).reduce(
+        (acc, ch) => acc * 31 + ch.charCodeAt(0),
+        7,
+      ),
+    ).toString(16)}`;
+
     return createFixtureEnvelope('A56', {
+      recordId: bdMatch.caseId,
       caseReference: bdMatch.reference,
+      recordType: 'APPLICATION_SNAPSHOT',
       currentRevision: bdMatch.revision,
-      previewDigest: `dig-${bdMatch.revision}-${Date.now().toString(36)}`,
+      previewDigest,
       fieldId: params.fieldId,
+      fieldLabel,
       beforeValue,
       afterValue: params.afterValue.trim(),
+      impactClass,
       serverDerivedImpacts: [
-        'Preserves immutable historical application version snapshot.',
-        'Increments case revision and logs redacted correction activity.',
-        'Flags downstream verification review if employer or identity field changed.',
+        'Creates new immutable revision without mutating prior snapshot.',
+        `Impact classification: ${impactClass}.`,
+        'Preserves committed payment receipt and fee policy version.',
+        bdMatch.transferReference
+          ? 'Notifies Serbia Office of allowlisted metadata correction.'
+          : 'Remains in Bangladesh Office scope prior to transfer.',
       ],
     });
   },
 
-  /** A57 — Commit authorized revision using preview digest */
+  /** A57 — Commit allowlisted correction bound to preview digest and mandatory reason */
   async commitCorrection(params: {
-    preview: CorrectionPreviewResult;
+    recordId?: string;
+    caseReference: string;
+    fieldId: string;
+    afterValue: string;
+    expectedRevision: number;
+    previewDigest: string;
     reason: string;
     actor: StaffSession;
-  }): Promise<ApiEnvelope<{ committedRevision: number }>> {
+  }): Promise<ApiEnvelope<{ committedRevision: number; caseReference: string }>> {
+    const recordId = params.recordId ?? params.caseReference;
     if (!isFixtureMode()) {
       return executeConnectedRequest({
         operationId: 'A57',
         method: 'POST',
-        path: '/admin/corrections/commit',
-        expectedRevision: params.preview.currentRevision,
+        path: `/admin/corrections/${recordId}/revise`,
+        expectedRevision: params.expectedRevision,
         body: params,
       });
     }
-    const reasonErr = validateMandatoryReason(params.reason, 10);
+
+    const reasonErr = validateMandatoryReason(params.reason, 12);
     if (reasonErr) {
       throw new OwbdApiError({ operationId: 'A57', code: 'VALIDATION_ERROR', message: reasonErr });
     }
-    const bdMatch = devStore.bangladeshApps.find(
-      (a) => a.reference === params.preview.caseReference,
-    );
+    const bdMatch = devStore.bangladeshApps.find((a) => a.reference === params.caseReference);
     if (!bdMatch) {
       throw new OwbdApiError({ operationId: 'A57', code: 'NOT_FOUND', message: 'Case not found.' });
     }
-    if (params.preview.fieldId === 'passportNumber') {
-      bdMatch.passportNumber = params.preview.afterValue;
-    } else if (params.preview.fieldId === 'employerDeclaredName') {
-      bdMatch.employerDeclaredName = params.preview.afterValue;
+    if (bdMatch.revision !== params.expectedRevision) {
+      throw new OwbdApiError({
+        operationId: 'A57',
+        code: 'STALE_REVISION',
+        message: 'Record revision changed since preview. Generate a new preview before committing.',
+      });
+    }
+
+    const beforeValue =
+      params.fieldId === 'passportNumber'
+        ? bdMatch.passportNumber
+        : params.fieldId === 'employerDeclaredName'
+          ? bdMatch.employerDeclaredName
+          : bdMatch.applicantName;
+
+    if (params.fieldId === 'passportNumber') {
+      bdMatch.passportNumber = params.afterValue.trim().toUpperCase();
+    } else if (params.fieldId === 'employerDeclaredName') {
+      bdMatch.employerDeclaredName = params.afterValue.trim();
     } else {
-      bdMatch.applicantName = params.preview.afterValue;
+      bdMatch.applicantName = params.afterValue.trim();
     }
     bdMatch.revision += 1;
+
+    devStore.correctionHistory.unshift({
+      correctionId: `cor-${Date.now().toString(36)}`,
+      caseReference: bdMatch.reference,
+      fieldId: params.fieldId,
+      beforeValue,
+      afterValue: params.afterValue.trim(),
+      committedRevision: bdMatch.revision,
+      previewDigest: params.previewDigest,
+      reason: params.reason.trim(),
+      actorName: params.actor.fullName,
+      committedAt: new Date().toISOString(),
+    });
 
     appendAudit({
       category: 'GOVERNANCE',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: 'Committed allowlisted locked-record correction (A57 / FM22)',
+      action: 'Committed allowlisted locked-record correction',
       targetReference: bdMatch.reference,
-      summary: `Digest ${params.preview.previewDigest}: ${params.preview.fieldId} changed from "${params.preview.beforeValue}" to "${params.preview.afterValue}". Reason: ${params.reason.trim()}`,
+      summary: `Revised ${params.fieldId} (${params.previewDigest}): ${params.reason.trim()}`,
       revisionLabel: `Rev ${bdMatch.revision}`,
+      purposeScope: 'LOCKED_CORRECTION',
     });
 
-    return createFixtureEnvelope('A57', { committedRevision: bdMatch.revision });
+    return createFixtureEnvelope('A57', {
+      committedRevision: bdMatch.revision,
+      caseReference: bdMatch.reference,
+    });
   },
 
-  /** SC46-SC49 — Policies, Working Calendar, Reference Data, Content */
-  async getGovernanceCatalogue(): Promise<
+  /** SC46-SC49 / A67 — Governance Policies, Calendars, Reference Data & Bilingual CMS */
+  async getGovernanceConfiguration(): Promise<
     ApiEnvelope<{
       policies: PolicyRecord[];
       calendars: WorkingCalendarRecord[];
@@ -1421,117 +3012,362 @@ export const adminApi = {
       return executeConnectedRequest({
         operationId: 'A67',
         method: 'GET',
-        path: '/admin/governance',
+        path: '/admin/config/governance',
       });
     }
     return createFixtureEnvelope('A67', {
-      policies: [...devStore.policies],
-      calendars: [...devStore.calendars],
-      referenceDatasets: [...devStore.referenceDatasets],
-      contentArticles: [...devStore.contentArticles],
+      policies: devStore.policies.map((p) => ({ ...p })),
+      calendars: devStore.calendars.map((c) => ({
+        ...c,
+        holidays: c.holidays.map((h) => ({ ...h })),
+      })),
+      referenceDatasets: devStore.referenceDatasets.map((r) => ({ ...r })),
+      contentArticles: devStore.contentArticles.map((a) => ({ ...a })),
     });
   },
 
-  /** A59 — Advance policy lifecycle Stage -> Validate -> Activate -> Retire */
-  async transitionPolicyStatus(params: {
-    policyId: string;
-    nextStatus: PolicyLifecycleStatus;
-    reason: string;
+  /** A59 — Stage new typed policy version (FM23/FM24/FM30/FM31) */
+  async stagePolicyVersion(params: {
+    formId: PolicyRecord['formId'];
+    category: PolicyRecord['category'];
+    nameEn: string;
+    nameBn: string;
+    version: string;
+    effectiveDate: string;
+    summary: string;
+    configFields?: Record<string, string>;
     actor: StaffSession;
   }): Promise<ApiEnvelope<PolicyRecord>> {
     if (!isFixtureMode()) {
       return executeConnectedRequest({
         operationId: 'A59',
         method: 'POST',
-        path: `/admin/policies/${params.policyId}/transition`,
+        path: '/admin/policies/new/version',
         body: params,
       });
     }
+    if (!params.nameEn.trim() || !params.version.trim() || !params.effectiveDate.trim()) {
+      throw new OwbdApiError({
+        operationId: 'A59',
+        code: 'VALIDATION_ERROR',
+        message: 'Policy name, version label, and effective date are required.',
+      });
+    }
+    const created: PolicyRecord = {
+      policyId: `pol-${Date.now().toString(36)}`,
+      formId: params.formId,
+      category: params.category,
+      nameEn: params.nameEn.trim(),
+      nameBn: params.nameBn.trim() || params.nameEn.trim(),
+      version: params.version.trim(),
+      status: 'STAGED',
+      effectiveDate: params.effectiveDate,
+      summary: params.summary.trim(),
+      configFields: params.configFields,
+      revision: 1,
+    };
+    devStore.policies.unshift(created);
+    appendAudit({
+      category: 'GOVERNANCE',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: `Staged ${params.category} policy ${created.version}`,
+      targetReference: created.policyId,
+      summary: created.summary,
+      revisionLabel: 'Rev 1',
+      purposeScope: 'POLICY_GOVERNANCE',
+    });
+    return createFixtureEnvelope('A59', { ...created });
+  },
+
+  /** A59 — Transition typed policy lifecycle */
+  async transitionPolicyStatus(params: {
+    policyId: string;
+    nextStatus: PolicyLifecycleStatus;
+    expectedRevision: number;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<PolicyRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A59',
+        method: 'POST',
+        path: `/admin/policies/${params.policyId}/version`,
+        expectedRevision: params.expectedRevision,
+        body: { nextStatus: params.nextStatus },
+      });
+    }
+
     const target = devStore.policies.find((p) => p.policyId === params.policyId);
     if (!target) {
-      throw new OwbdApiError({ operationId: 'A59', code: 'NOT_FOUND', message: 'Policy not found.' });
+      throw new OwbdApiError({ operationId: 'A59', code: 'NOT_FOUND', message: 'Policy record not found.' });
     }
     target.status = params.nextStatus;
+    target.revision += 1;
+
+    appendAudit({
+      category: 'GOVERNANCE',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: `Transitioned ${target.category} policy to ${params.nextStatus}`,
+      targetReference: target.version,
+      summary: `${target.nameEn} (${target.formId}) updated to ${params.nextStatus}.`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'POLICY_GOVERNANCE',
+    });
+
+    return createFixtureEnvelope('A59', { ...target });
+  },
+
+  /** A59 — Manage Serbia Working Calendar (FM25): add holiday or publish version */
+  async manageWorkingCalendar(params: {
+    calendarId: string;
+    action: 'ADD_HOLIDAY' | 'PUBLISH';
+    holiday?: Omit<CalendarHolidayItem, 'holidayId'>;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<WorkingCalendarRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A59',
+        method: 'POST',
+        path: `/admin/policies/${params.calendarId}/version`,
+        body: params,
+      });
+    }
+    const target = devStore.calendars.find((c) => c.calendarId === params.calendarId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A59', code: 'NOT_FOUND', message: 'Calendar not found.' });
+    }
+    if (params.action === 'ADD_HOLIDAY' && params.holiday) {
+      if (!params.holiday.date || !params.holiday.labelEn.trim()) {
+        throw new OwbdApiError({
+          operationId: 'A59',
+          code: 'VALIDATION_ERROR',
+          message: 'Holiday date and English label are required.',
+        });
+      }
+      target.holidays.push({
+        ...params.holiday,
+        holidayId: `hol-${Date.now().toString(36)}`,
+      });
+      target.publishedHolidayCount = target.holidays.filter((h) => h.active).length;
+    } else if (params.action === 'PUBLISH') {
+      target.status = 'ACTIVE';
+    }
     target.revision += 1;
     appendAudit({
       category: 'GOVERNANCE',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: `Policy transitioned to ${params.nextStatus} (A59 / ${target.formId})`,
+      action:
+        params.action === 'PUBLISH'
+          ? `Published working calendar ${target.version}`
+          : `Updated calendar holiday in ${target.version}`,
       targetReference: target.version,
-      summary: params.reason.trim(),
+      summary: `${target.timezone} — ${target.publishedHolidayCount} active closures.`,
       revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'CALENDAR_GOVERNANCE',
     });
-    return createFixtureEnvelope('A59', { ...target });
+    return createFixtureEnvelope('A59', {
+      ...target,
+      holidays: target.holidays.map((h) => ({ ...h })),
+    });
   },
 
-  /** A63 — Publish or archive Citizen wellbeing content */
-  async transitionContentStatus(params: {
-    contentId: string;
-    nextStatus: ContentArticleRecord['status'];
+  /** A64 — Stage, publish, or retire verified reference dataset (FM28) */
+  async manageReferenceDataset(params: {
+    datasetId?: string;
+    code?: string;
+    nameEn?: string;
+    nameBn?: string;
+    version?: string;
+    entryCount?: number;
+    provenance?: string;
+    effectiveDate?: string;
+    nextStatus: ReferenceDatasetRecord['status'];
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<ReferenceDatasetRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A64',
+        method: 'POST',
+        path: '/admin/reference',
+        body: params,
+      });
+    }
+    if (params.datasetId) {
+      const target = devStore.referenceDatasets.find((r) => r.datasetId === params.datasetId);
+      if (!target) {
+        throw new OwbdApiError({ operationId: 'A64', code: 'NOT_FOUND', message: 'Dataset not found.' });
+      }
+      target.status = params.nextStatus;
+      target.revision += 1;
+      appendAudit({
+        category: 'GOVERNANCE',
+        actorName: params.actor.fullName,
+        actorRole: params.actor.activeRole,
+        action: `Transitioned reference dataset to ${params.nextStatus}`,
+        targetReference: target.code,
+        summary: `${target.nameEn} (${target.version}) marked ${params.nextStatus}.`,
+        revisionLabel: `Rev ${target.revision}`,
+        purposeScope: 'REFERENCE_DATA',
+      });
+      return createFixtureEnvelope('A64', { ...target });
+    }
+    const created: ReferenceDatasetRecord = {
+      datasetId: `ref-${Date.now().toString(36)}`,
+      code: (params.code ?? 'CUSTOM_SET').trim().toUpperCase(),
+      nameEn: (params.nameEn ?? '').trim(),
+      nameBn: (params.nameBn ?? params.nameEn ?? '').trim(),
+      version: (params.version ?? 'v1.0').trim(),
+      entryCount: params.entryCount ?? 1,
+      provenance: (params.provenance ?? 'Verified Official Registry').trim(),
+      effectiveDate: params.effectiveDate ?? new Date().toISOString().slice(0, 10),
+      status: params.nextStatus,
+      verified: true,
+      revision: 1,
+    };
+    devStore.referenceDatasets.unshift(created);
+    appendAudit({
+      category: 'GOVERNANCE',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: `Staged reference dataset ${created.code}`,
+      targetReference: created.code,
+      summary: `${created.nameEn} (${created.version}) — provenance: ${created.provenance}.`,
+      revisionLabel: 'Rev 1',
+      purposeScope: 'REFERENCE_DATA',
+    });
+    return createFixtureEnvelope('A64', { ...created });
+  },
+
+  /** A63 — Create, edit, publish, or archive bilingual CMS content (FM29) */
+  async saveOrTransitionContent(params: {
+    contentId?: string;
+    slug?: string;
+    titleEn?: string;
+    titleBn?: string;
+    bodyEn?: string;
+    bodyBn?: string;
+    category?: string;
+    sourceUrl?: string;
+    nextStatus: ContentLifecycleStatus;
     actor: StaffSession;
   }): Promise<ApiEnvelope<ContentArticleRecord>> {
     if (!isFixtureMode()) {
       return executeConnectedRequest({
         operationId: 'A63',
         method: 'POST',
-        path: `/admin/content/${params.contentId}/status`,
+        path: '/admin/content',
         body: params,
       });
     }
-    const target = devStore.contentArticles.find((c) => c.contentId === params.contentId);
-    if (!target) {
-      throw new OwbdApiError({ operationId: 'A63', code: 'NOT_FOUND', message: 'Article not found.' });
+
+    if (params.contentId) {
+      const target = devStore.contentArticles.find((c) => c.contentId === params.contentId);
+      if (!target) {
+        throw new OwbdApiError({ operationId: 'A63', code: 'NOT_FOUND', message: 'Content record not found.' });
+      }
+      if (params.titleEn !== undefined) target.titleEn = params.titleEn.trim();
+      if (params.titleBn !== undefined) target.titleBn = params.titleBn.trim();
+      if (params.bodyEn !== undefined) target.bodyEn = params.bodyEn.trim();
+      if (params.bodyBn !== undefined) target.bodyBn = params.bodyBn.trim();
+      if (params.category !== undefined) target.category = params.category.trim();
+      if (params.sourceUrl !== undefined) target.sourceUrl = params.sourceUrl.trim();
+      if (
+        params.nextStatus === 'PUBLISHED' &&
+        (!target.titleEn.trim() || !target.titleBn.trim() || !target.bodyEn.trim() || !target.bodyBn.trim())
+      ) {
+        throw new OwbdApiError({
+          operationId: 'A63',
+          code: 'BILINGUAL_REQUIRED',
+          message: 'Both English and Bengali title and body content are required before publishing.',
+        });
+      }
+      target.status = params.nextStatus;
+      target.version += 1;
+      target.updatedAt = new Date().toISOString();
+      appendAudit({
+        category: 'GOVERNANCE',
+        actorName: params.actor.fullName,
+        actorRole: params.actor.activeRole,
+        action: `Updated bilingual CMS content (${params.nextStatus})`,
+        targetReference: target.slug,
+        summary: `${target.titleEn} (v${target.version})`,
+        revisionLabel: `v${target.version}`,
+        purposeScope: 'CMS_PUBLISHING',
+      });
+      return createFixtureEnvelope('A63', { ...target });
     }
-    target.status = params.nextStatus;
-    target.version += 1;
-    target.updatedAt = new Date().toISOString();
+
+    if (!params.slug?.trim() || !params.titleEn?.trim() || !params.titleBn?.trim()) {
+      throw new OwbdApiError({
+        operationId: 'A63',
+        code: 'VALIDATION_ERROR',
+        message: 'Slug, English title, and Bengali title are required.',
+      });
+    }
+    const created: ContentArticleRecord = {
+      contentId: `cnt-${Date.now().toString(36)}`,
+      slug: params.slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-'),
+      titleEn: params.titleEn.trim(),
+      titleBn: params.titleBn.trim(),
+      bodyEn: (params.bodyEn ?? '').trim(),
+      bodyBn: (params.bodyBn ?? '').trim(),
+      sourceUrl: params.sourceUrl?.trim(),
+      sourceDate: new Date().toISOString().slice(0, 10),
+      category: params.category?.trim() || 'Wellbeing & Rights',
+      status: params.nextStatus,
+      version: 1,
+      updatedAt: new Date().toISOString(),
+    };
+    devStore.contentArticles.unshift(created);
     appendAudit({
       category: 'GOVERNANCE',
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
-      action: `Content set to ${params.nextStatus} (A63 / FM29)`,
-      targetReference: target.slug,
-      summary: `Bilingual article "${target.titleEn}" synchronized with Citizen read projection.`,
-      revisionLabel: `v${target.version}`,
+      action: `Created bilingual CMS article (${created.status})`,
+      targetReference: created.slug,
+      summary: created.titleEn,
+      revisionLabel: 'v1',
+      purposeScope: 'CMS_PUBLISHING',
     });
-    return createFixtureEnvelope('A63', { ...target });
+    return createFixtureEnvelope('A63', { ...created });
   },
 
-  /** A60 — Read-only redacted Audit & Activity register */
+  /** A60 — Purpose-limited read-only redacted audit activity stream */
   async getAuditActivity(params: {
-    search?: string;
     category?: string;
-    page: number;
-    pageSize: number;
-  }): Promise<ApiEnvelope<PaginatedResult<AuditActivityRecord>>> {
+    search?: string;
+    purpose?: string;
+  }): Promise<ApiEnvelope<AuditActivityRecord[]>> {
     if (!isFixtureMode()) {
+      const qs = new URLSearchParams();
+      if (params.category && params.category !== 'ALL') qs.set('category', params.category);
+      if (params.search) qs.set('search', params.search);
+      if (params.purpose && params.purpose !== 'ALL') qs.set('purpose', params.purpose);
       return executeConnectedRequest({
         operationId: 'A60',
         method: 'GET',
-        path: `/admin/activity?page=${params.page}&pageSize=${params.pageSize}`,
+        path: `/admin/activity?${qs.toString()}`,
       });
     }
     let items = [...devStore.auditActivities];
     if (params.category && params.category !== 'ALL') {
-      items = items.filter((i) => i.category === params.category);
+      items = items.filter((a) => a.category === params.category);
+    }
+    if (params.purpose && params.purpose !== 'ALL') {
+      items = items.filter((a) => a.purposeScope === params.purpose);
     }
     if (params.search?.trim()) {
       const needle = params.search.trim().toLowerCase();
       items = items.filter(
-        (i) =>
-          i.action.toLowerCase().includes(needle) ||
-          i.targetReference.toLowerCase().includes(needle) ||
-          i.actorName.toLowerCase().includes(needle) ||
-          i.summary.toLowerCase().includes(needle),
+        (a) =>
+          a.action.toLowerCase().includes(needle) ||
+          a.targetReference.toLowerCase().includes(needle) ||
+          a.actorName.toLowerCase().includes(needle) ||
+          a.summary.toLowerCase().includes(needle),
       );
     }
-    const start = params.page * params.pageSize;
-    return createFixtureEnvelope('A60', {
-      items: items.slice(start, start + params.pageSize),
-      total: items.length,
-      page: params.page,
-      pageSize: params.pageSize,
-    });
+    return createFixtureEnvelope('A60', items);
   },
 };

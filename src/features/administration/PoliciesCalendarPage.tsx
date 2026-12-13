@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Divider from '@mui/material/Divider';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
+import AddOutlinedIcon from '@mui/icons-material/AddOutlined';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/endpoints/adminApi';
 import type {
   ContentArticleRecord,
+  ContentLifecycleStatus,
   PolicyLifecycleStatus,
   PolicyRecord,
   ReferenceDatasetRecord,
@@ -16,9 +19,14 @@ import type {
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
+import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
 import { OW09_COLORS } from '../../design-system/tokens/ow09Tokens';
 import { useNotification } from '../../shared/feedback/NotificationContext';
+import { OwSelectField } from '../../shared/forms/OwSelectField';
+import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
+import { OwDialog } from '../../shared/overlays/OwDialog';
+import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { formatStatusLabel } from '../../utilities/formatters';
@@ -29,6 +37,13 @@ function getPolicyTone(status: PolicyLifecycleStatus): OwStatusTone {
   if (status === 'STAGED' || status === 'VALIDATED') return 'warning';
   return 'neutral';
 }
+
+const FORM_TO_CATEGORY: Record<PolicyRecord['formId'], PolicyRecord['category']> = {
+  FM23: 'FEE',
+  FM24: 'APPROVAL',
+  FM30: 'RETENTION',
+  FM31: 'SETTINGS',
+};
 
 /**
  * SC46 Policies (FM23/24/30/31), SC47 Working Calendar (FM25),
@@ -41,47 +56,220 @@ export const PoliciesCalendarPage: React.FC = () => {
   const queryClient = useQueryClient();
 
   const [tab, setTab] = useState(0);
+
+  // Policy transition + stage modal (FM23/24/30/31)
   const [policyTransition, setPolicyTransition] = useState<{
     policy: PolicyRecord;
     nextStatus: PolicyLifecycleStatus;
   } | null>(null);
+  const [stagePolicyOpen, setStagePolicyOpen] = useState(false);
+  const [polFormId, setPolFormId] = useState<PolicyRecord['formId']>('FM23');
+  const [polNameEn, setPolNameEn] = useState('');
+  const [polNameBn, setPolNameBn] = useState('');
+  const [polVersion, setPolVersion] = useState('');
+  const [polEffectiveDate, setPolEffectiveDate] = useState('2026-07-01');
+  const [polSummary, setPolSummary] = useState('');
+  const [polParamA, setPolParamA] = useState('15000');
+  const [polParamB, setPolParamB] = useState('BDT');
+  const [polError, setPolError] = useState<string | null>(null);
+
+  // Working calendar holiday modal (FM25)
+  const [holidayCalendar, setHolidayCalendar] = useState<WorkingCalendarRecord | null>(null);
+  const [holDate, setHolDate] = useState('2026-11-11');
+  const [holLabelEn, setHolLabelEn] = useState('');
+  const [holLabelBn, setHolLabelBn] = useState('');
+  const [holType, setHolType] = useState<'PUBLIC' | 'OFFICE'>('PUBLIC');
+  const [holSourceRef, setHolSourceRef] = useState('');
+  const [holError, setHolError] = useState<string | null>(null);
+
+  // Reference data staging modal (FM28)
+  const [refModalOpen, setRefModalOpen] = useState(false);
+  const [refCode, setRefCode] = useState('');
+  const [refNameEn, setRefNameEn] = useState('');
+  const [refNameBn, setRefNameBn] = useState('');
+  const [refVersion, setRefVersion] = useState('v2026.2');
+  const [refEntries, setRefEntries] = useState('64');
+  const [refProvenance, setRefProvenance] = useState('');
+  const [refEffectiveDate, setRefEffectiveDate] = useState('2026-06-01');
+
+  // Bilingual CMS editor modal & preview drawer (FM29)
+  const [cmsModalOpen, setCmsModalOpen] = useState(false);
+  const [editingArticle, setEditingArticle] = useState<ContentArticleRecord | null>(null);
+  const [cmsSlug, setCmsSlug] = useState('');
+  const [cmsTitleEn, setCmsTitleEn] = useState('');
+  const [cmsTitleBn, setCmsTitleBn] = useState('');
+  const [cmsBodyEn, setCmsBodyEn] = useState('');
+  const [cmsBodyBn, setCmsBodyBn] = useState('');
+  const [cmsCategory, setCmsCategory] = useState('Wellbeing & Rights');
+  const [cmsSourceUrl, setCmsSourceUrl] = useState('');
+  const [cmsStatus, setCmsStatus] = useState<ContentLifecycleStatus>('DRAFT');
+  const [cmsError, setCmsError] = useState<string | null>(null);
+  const [previewArticle, setPreviewArticle] = useState<ContentArticleRecord | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['admin-governance-catalogue'],
-    queryFn: () => adminApi.getGovernanceCatalogue(),
+    queryKey: ['admin-governance-configuration'],
+    queryFn: () => adminApi.getGovernanceConfiguration(),
   });
 
   const payload = data?.data;
 
+  const stagePolicyMutation = useMutation({
+    mutationFn: () => {
+      if (!session) throw new Error('Missing authenticated session.');
+      return adminApi.stagePolicyVersion({
+        formId: polFormId,
+        category: FORM_TO_CATEGORY[polFormId],
+        nameEn: polNameEn,
+        nameBn: polNameBn,
+        version: polVersion,
+        effectiveDate: polEffectiveDate,
+        summary: polSummary,
+        configFields: {
+          primaryParameter: polParamA,
+          unitOrScope: polParamB,
+        },
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      setStagePolicyOpen(false);
+      setPolNameEn('');
+      setPolNameBn('');
+      setPolVersion('');
+      setPolSummary('');
+      setPolError(null);
+      queryClient.invalidateQueries({ queryKey: ['admin-governance-configuration'] });
+      notify('New typed policy version staged (A59).', 'success');
+    },
+    onError: (err) => setPolError(err instanceof Error ? err.message : 'Unable to stage policy.'),
+  });
+
   const policyMutation = useMutation({
-    mutationFn: (reason: string) => {
+    mutationFn: () => {
       if (!policyTransition || !session) throw new Error('Missing policy context');
       return adminApi.transitionPolicyStatus({
         policyId: policyTransition.policy.policyId,
         nextStatus: policyTransition.nextStatus,
-        reason,
+        expectedRevision: policyTransition.policy.revision,
         actor: session,
       });
     },
     onSuccess: () => {
       setPolicyTransition(null);
-      queryClient.invalidateQueries({ queryKey: ['admin-governance-catalogue'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-governance-configuration'] });
       notify('Policy version lifecycle updated (A59).', 'success');
     },
     onError: (err) => notify(err instanceof Error ? err.message : 'Policy update failed.', 'error'),
   });
 
-  const contentMutation = useMutation({
-    mutationFn: (params: { contentId: string; nextStatus: ContentArticleRecord['status'] }) => {
+  const calendarMutation = useMutation({
+    mutationFn: (params: {
+      calendarId: string;
+      action: 'ADD_HOLIDAY' | 'PUBLISH';
+      holiday?: {
+        date: string;
+        active: boolean;
+        labelEn: string;
+        labelBn: string;
+        closureType: 'PUBLIC' | 'OFFICE';
+        sourceReference: string;
+      };
+    }) => {
       if (!session) throw new Error('Missing session');
-      return adminApi.transitionContentStatus({ ...params, actor: session });
+      return adminApi.manageWorkingCalendar({ ...params, actor: session });
+    },
+    onSuccess: (_res, vars) => {
+      if (vars.action === 'ADD_HOLIDAY') {
+        setHolidayCalendar(null);
+        setHolLabelEn('');
+        setHolLabelBn('');
+        setHolSourceRef('');
+        setHolError(null);
+      }
+      queryClient.invalidateQueries({ queryKey: ['admin-governance-configuration'] });
+      notify(
+        vars.action === 'PUBLISH'
+          ? 'Serbia working calendar published (FM25 / A59).'
+          : 'Holiday / office closure added to Serbia working calendar (FM25).',
+        'success',
+      );
+    },
+    onError: (err) => {
+      const msg = err instanceof Error ? err.message : 'Calendar update failed.';
+      setHolError(msg);
+      notify(msg, 'error');
+    },
+  });
+
+  const refMutation = useMutation({
+    mutationFn: (params: {
+      datasetId?: string;
+      code?: string;
+      nameEn?: string;
+      nameBn?: string;
+      version?: string;
+      entryCount?: number;
+      provenance?: string;
+      effectiveDate?: string;
+      nextStatus: ReferenceDatasetRecord['status'];
+    }) => {
+      if (!session) throw new Error('Missing session');
+      return adminApi.manageReferenceDataset({ ...params, actor: session });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-governance-catalogue'] });
-      notify('Bilingual Citizen wellbeing content synchronized (A63).', 'success');
+      setRefModalOpen(false);
+      setRefCode('');
+      setRefNameEn('');
+      setRefNameBn('');
+      setRefProvenance('');
+      queryClient.invalidateQueries({ queryKey: ['admin-governance-configuration'] });
+      notify('Verified reference dataset updated (FM28 / A64).', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Content update failed.', 'error'),
+    onError: (err) => notify(err instanceof Error ? err.message : 'Dataset update failed.', 'error'),
   });
+
+  const contentMutation = useMutation({
+    mutationFn: (params: {
+      contentId?: string;
+      slug?: string;
+      titleEn?: string;
+      titleBn?: string;
+      bodyEn?: string;
+      bodyBn?: string;
+      category?: string;
+      sourceUrl?: string;
+      nextStatus: ContentLifecycleStatus;
+    }) => {
+      if (!session) throw new Error('Missing session');
+      return adminApi.saveOrTransitionContent({ ...params, actor: session });
+    },
+    onSuccess: () => {
+      setCmsModalOpen(false);
+      setEditingArticle(null);
+      setCmsError(null);
+      queryClient.invalidateQueries({ queryKey: ['admin-governance-configuration'] });
+      notify('Bilingual Citizen wellbeing content synchronized (FM29 / A63).', 'success');
+    },
+    onError: (err) => {
+      const msg = err instanceof Error ? err.message : 'Content update failed.';
+      setCmsError(msg);
+      notify(msg, 'error');
+    },
+  });
+
+  const openCmsEditor = (article: ContentArticleRecord | null) => {
+    setEditingArticle(article);
+    setCmsSlug(article?.slug ?? '');
+    setCmsTitleEn(article?.titleEn ?? '');
+    setCmsTitleBn(article?.titleBn ?? '');
+    setCmsBodyEn(article?.bodyEn ?? '');
+    setCmsBodyBn(article?.bodyBn ?? '');
+    setCmsCategory(article?.category ?? 'Wellbeing & Rights');
+    setCmsSourceUrl(article?.sourceUrl ?? '');
+    setCmsStatus(article?.status ?? 'DRAFT');
+    setCmsError(null);
+    setCmsModalOpen(true);
+  };
 
   const policyColumns: OwTableColumn<PolicyRecord>[] = [
     {
@@ -120,9 +308,24 @@ export const PoliciesCalendarPage: React.FC = () => {
       id: 'action',
       label: t('bdColAction'),
       align: 'right',
-      minWidth: 150,
+      minWidth: 210,
       render: (row) =>
         row.status === 'STAGED' ? (
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1.5 }}>
+            <OwButton
+              intent="secondary"
+              onClick={() => setPolicyTransition({ policy: row, nextStatus: 'VALIDATED' })}
+            >
+              Validate
+            </OwButton>
+            <OwButton
+              intent="primary"
+              onClick={() => setPolicyTransition({ policy: row, nextStatus: 'ACTIVE' })}
+            >
+              Activate
+            </OwButton>
+          </Box>
+        ) : row.status === 'VALIDATED' ? (
           <OwButton
             intent="primary"
             onClick={() => setPolicyTransition({ policy: row, nextStatus: 'ACTIVE' })}
@@ -159,13 +362,13 @@ export const PoliciesCalendarPage: React.FC = () => {
     {
       id: 'years',
       label: 'Supported years',
-      minWidth: 140,
+      minWidth: 130,
       render: (row) => <Typography className="tabular-nums">{row.supportedYears}</Typography>,
     },
     {
       id: 'hours',
       label: 'Approved working hours',
-      minWidth: 260,
+      minWidth: 240,
       render: (row) => (
         <Typography variant="body2" className="tabular-nums">
           Mon–Thu: {row.monThuHours} · Fri: {row.fridayHours}
@@ -174,9 +377,9 @@ export const PoliciesCalendarPage: React.FC = () => {
     },
     {
       id: 'holidays',
-      label: 'Published holidays',
+      label: 'Active closures',
       align: 'right',
-      minWidth: 130,
+      minWidth: 120,
       render: (row) => <Typography className="tabular-nums">{row.publishedHolidayCount}</Typography>,
     },
     {
@@ -191,18 +394,46 @@ export const PoliciesCalendarPage: React.FC = () => {
         />
       ),
     },
+    {
+      id: 'actions',
+      label: t('bdColAction'),
+      align: 'right',
+      minWidth: 220,
+      render: (row) => (
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1.5 }}>
+          <OwButton
+            intent="secondary"
+            onClick={() => {
+              setHolidayCalendar(row);
+              setHolError(null);
+            }}
+          >
+            Add holiday
+          </OwButton>
+          {row.status !== 'ACTIVE' && (
+            <OwButton
+              intent="primary"
+              loading={calendarMutation.isPending}
+              onClick={() => calendarMutation.mutate({ calendarId: row.calendarId, action: 'PUBLISH' })}
+            >
+              Publish
+            </OwButton>
+          )}
+        </Box>
+      ),
+    },
   ];
 
   const referenceColumns: OwTableColumn<ReferenceDatasetRecord>[] = [
     {
       id: 'dataset',
-      label: 'Published reference dataset',
-      minWidth: 260,
+      label: 'Reference dataset (FM28)',
+      minWidth: 250,
       render: (row) => (
         <Box>
           <Typography variant="subtitle1">{locale === 'bn' ? row.nameBn : row.nameEn}</Typography>
           <Typography variant="body2">
-            {row.code} · {row.version}
+            {row.code} · {row.version} · Effective {row.effectiveDate}
           </Typography>
         </Box>
       ),
@@ -210,7 +441,7 @@ export const PoliciesCalendarPage: React.FC = () => {
     {
       id: 'provenance',
       label: 'Provenance',
-      minWidth: 240,
+      minWidth: 220,
       hideOnMobile: true,
       render: (row) => <Typography variant="body2">{row.provenance}</Typography>,
     },
@@ -218,20 +449,46 @@ export const PoliciesCalendarPage: React.FC = () => {
       id: 'entries',
       label: 'Entries',
       align: 'right',
-      minWidth: 100,
+      minWidth: 90,
       render: (row) => <Typography className="tabular-nums">{row.entryCount}</Typography>,
     },
     {
-      id: 'verified',
-      label: 'Verification',
+      id: 'status',
+      label: 'Lifecycle',
       minWidth: 130,
       render: (row) => (
         <OwStatusChip
-          label={row.verified ? 'Verified' : 'Unverified'}
-          tone={row.verified ? 'success' : 'warning'}
+          label={formatStatusLabel(row.status, locale)}
+          tone={row.status === 'PUBLISHED' ? 'success' : row.status === 'STAGED' ? 'warning' : 'neutral'}
           size="compact"
         />
       ),
+    },
+    {
+      id: 'action',
+      label: t('bdColAction'),
+      align: 'right',
+      minWidth: 160,
+      render: (row) =>
+        row.status === 'STAGED' ? (
+          <OwButton
+            intent="primary"
+            loading={refMutation.isPending}
+            onClick={() => refMutation.mutate({ datasetId: row.datasetId, nextStatus: 'PUBLISHED' })}
+          >
+            Publish dataset
+          </OwButton>
+        ) : row.status === 'PUBLISHED' ? (
+          <OwButton
+            intent="secondary"
+            loading={refMutation.isPending}
+            onClick={() => refMutation.mutate({ datasetId: row.datasetId, nextStatus: 'RETIRED' })}
+          >
+            Retire
+          </OwButton>
+        ) : (
+          <Typography variant="body2">Retired</Typography>
+        ),
     },
   ];
 
@@ -257,7 +514,7 @@ export const PoliciesCalendarPage: React.FC = () => {
     {
       id: 'status',
       label: 'Lifecycle',
-      minWidth: 130,
+      minWidth: 120,
       render: (row) => (
         <OwStatusChip
           label={formatStatusLabel(row.status, locale)}
@@ -269,11 +526,11 @@ export const PoliciesCalendarPage: React.FC = () => {
     {
       id: 'updated',
       label: 'Updated',
-      minWidth: 160,
+      minWidth: 150,
       hideOnMobile: true,
       render: (row) => (
         <Typography variant="body2" className="tabular-nums">
-          {formatDateTime(row.updatedAt, 'Asia/Dhaka')}
+          v{row.version} · {formatDateTime(row.updatedAt, 'Asia/Dhaka')}
         </Typography>
       ),
     },
@@ -281,41 +538,52 @@ export const PoliciesCalendarPage: React.FC = () => {
       id: 'action',
       label: t('bdColAction'),
       align: 'right',
-      minWidth: 140,
-      render: (row) =>
-        row.status === 'DRAFT' ? (
-          <OwButton
-            intent="primary"
-            loading={contentMutation.isPending}
-            onClick={() =>
-              contentMutation.mutate({ contentId: row.contentId, nextStatus: 'PUBLISHED' })
-            }
-          >
-            Publish
+      minWidth: 260,
+      render: (row) => (
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1.5, flexWrap: 'wrap' }}>
+          <OwButton intent="secondary" onClick={() => setPreviewArticle(row)}>
+            Preview
           </OwButton>
-        ) : row.status === 'PUBLISHED' ? (
-          <OwButton
-            intent="secondary"
-            loading={contentMutation.isPending}
-            onClick={() =>
-              contentMutation.mutate({ contentId: row.contentId, nextStatus: 'ARCHIVED' })
-            }
-          >
-            Archive
+          <OwButton intent="secondary" onClick={() => openCmsEditor(row)}>
+            Edit
           </OwButton>
-        ) : (
-          <OwButton
-            intent="secondary"
-            loading={contentMutation.isPending}
-            onClick={() =>
-              contentMutation.mutate({ contentId: row.contentId, nextStatus: 'DRAFT' })
-            }
-          >
-            Restore draft
-          </OwButton>
-        ),
+          {row.status === 'DRAFT' ? (
+            <OwButton
+              intent="primary"
+              loading={contentMutation.isPending}
+              onClick={() =>
+                contentMutation.mutate({ contentId: row.contentId, nextStatus: 'PUBLISHED' })
+              }
+            >
+              Publish
+            </OwButton>
+          ) : row.status === 'PUBLISHED' ? (
+            <OwButton
+              intent="secondary"
+              loading={contentMutation.isPending}
+              onClick={() =>
+                contentMutation.mutate({ contentId: row.contentId, nextStatus: 'ARCHIVED' })
+              }
+            >
+              Archive
+            </OwButton>
+          ) : (
+            <OwButton
+              intent="secondary"
+              loading={contentMutation.isPending}
+              onClick={() =>
+                contentMutation.mutate({ contentId: row.contentId, nextStatus: 'DRAFT' })
+              }
+            >
+              Restore
+            </OwButton>
+          )}
+        </Box>
+      ),
     },
   ];
+
+  const primaryCalendar = payload?.calendars[0];
 
   return (
     <Box>
@@ -326,6 +594,36 @@ export const PoliciesCalendarPage: React.FC = () => {
           { label: t('workspaceAdministration'), to: '/administration' },
           { label: t('navAdminPolicies') },
         ]}
+        actions={
+          tab === 0 ? (
+            <OwButton
+              intent="primary"
+              startIcon={<AddOutlinedIcon />}
+              onClick={() => {
+                setStagePolicyOpen(true);
+                setPolError(null);
+              }}
+            >
+              Stage new policy (A59)
+            </OwButton>
+          ) : tab === 2 ? (
+            <OwButton
+              intent="primary"
+              startIcon={<AddOutlinedIcon />}
+              onClick={() => setRefModalOpen(true)}
+            >
+              Stage dataset (FM28)
+            </OwButton>
+          ) : tab === 3 ? (
+            <OwButton
+              intent="primary"
+              startIcon={<AddOutlinedIcon />}
+              onClick={() => openCmsEditor(null)}
+            >
+              Create bilingual article (FM29)
+            </OwButton>
+          ) : undefined
+        }
       />
 
       <Box sx={{ borderBottom: `1px solid ${OW09_COLORS.border}`, mb: 5 }}>
@@ -364,16 +662,53 @@ export const PoliciesCalendarPage: React.FC = () => {
       )}
 
       {tab === 1 && (
-        <OwDataTable
-          rows={payload?.calendars ?? []}
-          columns={calendarColumns}
-          getRowId={(r) => r.calendarId}
-          totalCount={payload?.calendars.length ?? 0}
-          page={0}
-          rowsPerPage={10}
-          onPageChange={() => undefined}
-          loading={isLoading}
-        />
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <OwDataTable
+            rows={payload?.calendars ?? []}
+            columns={calendarColumns}
+            getRowId={(r) => r.calendarId}
+            totalCount={payload?.calendars.length ?? 0}
+            page={0}
+            rowsPerPage={10}
+            onPageChange={() => undefined}
+            loading={isLoading}
+          />
+          {primaryCalendar && (
+            <OwSurfaceCard
+              title={`Published holidays & closures — ${primaryCalendar.version} (${primaryCalendar.timezone})`}
+              subtitle="Authoritative Serbia public holidays and office closures driving 30/35/45-day SLA calculations."
+            >
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {primaryCalendar.holidays.map((h) => (
+                  <Box
+                    key={h.holidayId}
+                    sx={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 2,
+                      py: 2,
+                      borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+                    }}
+                  >
+                    <Box>
+                      <Typography variant="subtitle2" className="tabular-nums">
+                        {h.date} — {h.labelEn} / {h.labelBn}
+                      </Typography>
+                      <Typography variant="body2">Source: {h.sourceReference}</Typography>
+                    </Box>
+                    <OwStatusChip
+                      label={h.closureType === 'PUBLIC' ? 'Public holiday' : 'Office closure'}
+                      tone={h.closureType === 'PUBLIC' ? 'neutral' : 'warning'}
+                      size="compact"
+                    />
+                  </Box>
+                ))}
+              </Box>
+            </OwSurfaceCard>
+          )}
+        </Box>
       )}
 
       {tab === 2 && (
@@ -402,17 +737,125 @@ export const PoliciesCalendarPage: React.FC = () => {
         />
       )}
 
+      {/* A59 — Stage Typed Policy Modal (Zero Raw JSON) */}
+      <OwDialog
+        open={stagePolicyOpen}
+        onClose={() => setStagePolicyOpen(false)}
+        title="Stage new typed policy version (FM23 / FM24 / FM30 / FM31)"
+        subtitle="Typed governance fields only — raw JSON editing is prohibited."
+        size="standard"
+        actions={
+          <>
+            <OwButton intent="secondary" onClick={() => setStagePolicyOpen(false)}>
+              {t('cancel')}
+            </OwButton>
+            <OwButton
+              intent="primary"
+              loading={stagePolicyMutation.isPending}
+              onClick={() => stagePolicyMutation.mutate()}
+            >
+              Stage version
+            </OwButton>
+          </>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {polError && <Alert severity="error">{polError}</Alert>}
+          <OwSelectField
+            id="stage-pol-form"
+            label="Policy domain & form"
+            value={polFormId}
+            onChange={(val) => setPolFormId(val as PolicyRecord['formId'])}
+            options={[
+              { value: 'FM23', label: 'FM23 — Fee Schedule Policy' },
+              { value: 'FM24', label: 'FM24 — Automated Approval Rule (Positive-only)' },
+              { value: 'FM30', label: 'FM30 — Document Retention Policy (Config only)' },
+              { value: 'FM31', label: 'FM31 — Route & Support Channel Settings' },
+            ]}
+          />
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+            <OwTextField
+              id="stage-pol-name-en"
+              label="Policy title (English)"
+              value={polNameEn}
+              onChange={(e) => setPolNameEn(e.target.value)}
+              required
+            />
+            <OwTextField
+              id="stage-pol-name-bn"
+              label="Policy title (বাংলা)"
+              value={polNameBn}
+              onChange={(e) => setPolNameBn(e.target.value)}
+            />
+          </Box>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+            <OwTextField
+              id="stage-pol-version"
+              label="Version identifier"
+              value={polVersion}
+              onChange={(e) => setPolVersion(e.target.value)}
+              placeholder="e.g. FEE-2026.2"
+              required
+            />
+            <OwTextField
+              id="stage-pol-date"
+              label="Effective date"
+              type="date"
+              value={polEffectiveDate}
+              onChange={(e) => setPolEffectiveDate(e.target.value)}
+              required
+            />
+          </Box>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+            <OwTextField
+              id="stage-pol-param-a"
+              label={
+                polFormId === 'FM23'
+                  ? 'Standard fee amount'
+                  : polFormId === 'FM24'
+                    ? 'Minimum satisfactory criteria'
+                    : polFormId === 'FM30'
+                      ? 'Retention window (days)'
+                      : 'Primary support channel'
+              }
+              value={polParamA}
+              onChange={(e) => setPolParamA(e.target.value)}
+            />
+            <OwTextField
+              id="stage-pol-param-b"
+              label={
+                polFormId === 'FM23'
+                  ? 'Currency code'
+                  : polFormId === 'FM24'
+                    ? 'Veto window (hours)'
+                    : polFormId === 'FM30'
+                      ? 'Document class scope'
+                      : 'Route enforcement mode'
+              }
+              value={polParamB}
+              onChange={(e) => setPolParamB(e.target.value)}
+            />
+          </Box>
+          <OwTextField
+            id="stage-pol-summary"
+            label="Governance rule summary"
+            value={polSummary}
+            onChange={(e) => setPolSummary(e.target.value)}
+            multiline
+            minRows={3}
+            required
+          />
+        </Box>
+      </OwDialog>
+
+      {/* Policy Lifecycle Confirm */}
       <OwConfirmDialog
         open={Boolean(policyTransition)}
         onClose={() => setPolicyTransition(null)}
-        onConfirm={async (reason) => {
-          await policyMutation.mutateAsync(reason);
+        onConfirm={async () => {
+          await policyMutation.mutateAsync();
         }}
-        title={
-          policyTransition?.nextStatus === 'ACTIVE'
-            ? 'Activate policy version (A59)'
-            : 'Retire policy version (A59)'
-        }
+        title={`Transition policy to ${policyTransition?.nextStatus ?? ''} (A59)`}
         description={
           policyTransition
             ? `Transition ${policyTransition.policy.version} (${policyTransition.policy.formId}) to ${policyTransition.nextStatus}.`
@@ -422,8 +865,331 @@ export const PoliciesCalendarPage: React.FC = () => {
         cancelLabel={t('cancel')}
         requireReason
         reasonLabel="Governance lifecycle reason"
+        revisionLabel={
+          policyTransition ? `Expected revision: ${policyTransition.policy.revision}` : undefined
+        }
         loading={policyMutation.isPending}
       />
+
+      {/* FM25 — Add Holiday / Office Closure */}
+      <OwDialog
+        open={Boolean(holidayCalendar)}
+        onClose={() => setHolidayCalendar(null)}
+        title="Add Serbia working calendar closure (FM25)"
+        subtitle={holidayCalendar ? `${holidayCalendar.version} · ${holidayCalendar.timezone}` : undefined}
+        size="standard"
+        actions={
+          <>
+            <OwButton intent="secondary" onClick={() => setHolidayCalendar(null)}>
+              {t('cancel')}
+            </OwButton>
+            <OwButton
+              intent="primary"
+              loading={calendarMutation.isPending}
+              onClick={() => {
+                if (!holidayCalendar) return;
+                calendarMutation.mutate({
+                  calendarId: holidayCalendar.calendarId,
+                  action: 'ADD_HOLIDAY',
+                  holiday: {
+                    date: holDate,
+                    active: true,
+                    labelEn: holLabelEn,
+                    labelBn: holLabelBn || holLabelEn,
+                    closureType: holType,
+                    sourceReference: holSourceRef || 'Ministry of Labour Serbia Official Notice',
+                  },
+                });
+              }}
+            >
+              Add closure
+            </OwButton>
+          </>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {holError && <Alert severity="error">{holError}</Alert>}
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+            <OwTextField
+              id="fm25-hol-date"
+              label="Closure date (F-0533)"
+              type="date"
+              value={holDate}
+              onChange={(e) => setHolDate(e.target.value)}
+              required
+            />
+            <OwSelectField
+              id="fm25-hol-type"
+              label="Closure type (K36)"
+              value={holType}
+              onChange={(val) => setHolType(val as 'PUBLIC' | 'OFFICE')}
+              options={[
+                { value: 'PUBLIC', label: 'Serbia Public Holiday' },
+                { value: 'OFFICE', label: 'Belgrade Office Closure' },
+              ]}
+            />
+          </Box>
+          <OwTextField
+            id="fm25-hol-en"
+            label="Holiday label (English · K35)"
+            value={holLabelEn}
+            onChange={(e) => setHolLabelEn(e.target.value)}
+            required
+          />
+          <OwTextField
+            id="fm25-hol-bn"
+            label="Holiday label (বাংলা · K35)"
+            value={holLabelBn}
+            onChange={(e) => setHolLabelBn(e.target.value)}
+          />
+          <OwTextField
+            id="fm25-hol-src"
+            label="Official source reference (K37)"
+            value={holSourceRef}
+            onChange={(e) => setHolSourceRef(e.target.value)}
+            placeholder="e.g. Official Gazette RS 2026"
+          />
+        </Box>
+      </OwDialog>
+
+      {/* FM28 — Stage Reference Dataset */}
+      <OwDialog
+        open={refModalOpen}
+        onClose={() => setRefModalOpen(false)}
+        title="Stage verified reference dataset (FM28 / A64)"
+        size="standard"
+        actions={
+          <>
+            <OwButton intent="secondary" onClick={() => setRefModalOpen(false)}>
+              {t('cancel')}
+            </OwButton>
+            <OwButton
+              intent="primary"
+              loading={refMutation.isPending}
+              onClick={() =>
+                refMutation.mutate({
+                  code: refCode,
+                  nameEn: refNameEn,
+                  nameBn: refNameBn,
+                  version: refVersion,
+                  entryCount: Number(refEntries) || 1,
+                  provenance: refProvenance,
+                  effectiveDate: refEffectiveDate,
+                  nextStatus: 'STAGED',
+                })
+              }
+            >
+              Stage dataset
+            </OwButton>
+          </>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+            <OwTextField
+              id="fm28-code"
+              label="Dataset code"
+              value={refCode}
+              onChange={(e) => setRefCode(e.target.value)}
+              placeholder="e.g. RS_MUNICIPALITIES"
+              required
+            />
+            <OwTextField
+              id="fm28-ver"
+              label="Version"
+              value={refVersion}
+              onChange={(e) => setRefVersion(e.target.value)}
+              required
+            />
+          </Box>
+          <OwTextField
+            id="fm28-en"
+            label="Dataset name (English)"
+            value={refNameEn}
+            onChange={(e) => setRefNameEn(e.target.value)}
+            required
+          />
+          <OwTextField
+            id="fm28-bn"
+            label="Dataset name (বাংলা)"
+            value={refNameBn}
+            onChange={(e) => setRefNameBn(e.target.value)}
+          />
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+            <OwTextField
+              id="fm28-entries"
+              label="Entry count"
+              type="number"
+              value={refEntries}
+              onChange={(e) => setRefEntries(e.target.value)}
+            />
+            <OwTextField
+              id="fm28-effective"
+              label="Effective date"
+              type="date"
+              value={refEffectiveDate}
+              onChange={(e) => setRefEffectiveDate(e.target.value)}
+            />
+          </Box>
+          <OwTextField
+            id="fm28-provenance"
+            label="Verified provenance source"
+            value={refProvenance}
+            onChange={(e) => setRefProvenance(e.target.value)}
+            placeholder="e.g. Statistical Office of the Republic of Serbia"
+            required
+          />
+        </Box>
+      </OwDialog>
+
+      {/* FM29 — Create / Edit Bilingual CMS Article */}
+      <OwDialog
+        open={cmsModalOpen}
+        onClose={() => setCmsModalOpen(false)}
+        title={editingArticle ? 'Edit bilingual article (FM29 / A63)' : 'Create bilingual article (FM29 / A63)'}
+        subtitle="Publishing requires complete English and Bengali title and body content."
+        size="review"
+        actions={
+          <>
+            <OwButton intent="secondary" onClick={() => setCmsModalOpen(false)}>
+              {t('cancel')}
+            </OwButton>
+            <OwButton
+              intent="primary"
+              loading={contentMutation.isPending}
+              onClick={() =>
+                contentMutation.mutate({
+                  contentId: editingArticle?.contentId,
+                  slug: cmsSlug,
+                  titleEn: cmsTitleEn,
+                  titleBn: cmsTitleBn,
+                  bodyEn: cmsBodyEn,
+                  bodyBn: cmsBodyBn,
+                  category: cmsCategory,
+                  sourceUrl: cmsSourceUrl,
+                  nextStatus: cmsStatus,
+                })
+              }
+            >
+              Save bilingual article
+            </OwButton>
+          </>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {cmsError && <Alert severity="error">{cmsError}</Alert>}
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr 1fr' }, gap: 3 }}>
+            <OwTextField
+              id="fm29-slug"
+              label="URL slug"
+              value={cmsSlug}
+              onChange={(e) => setCmsSlug(e.target.value)}
+              disabled={Boolean(editingArticle)}
+              placeholder="serbia-worker-helpline"
+              required
+            />
+            <OwTextField
+              id="fm29-category"
+              label="Category"
+              value={cmsCategory}
+              onChange={(e) => setCmsCategory(e.target.value)}
+            />
+            <OwSelectField
+              id="fm29-status"
+              label="Lifecycle status"
+              value={cmsStatus}
+              onChange={(val) => setCmsStatus(val as ContentLifecycleStatus)}
+              options={[
+                { value: 'DRAFT', label: 'DRAFT' },
+                { value: 'PUBLISHED', label: 'PUBLISHED' },
+                { value: 'ARCHIVED', label: 'ARCHIVED' },
+              ]}
+            />
+          </Box>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 4 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <OwTextField
+                id="fm29-title-en"
+                label="English title"
+                value={cmsTitleEn}
+                onChange={(e) => setCmsTitleEn(e.target.value)}
+                required
+              />
+              <OwTextField
+                id="fm29-body-en"
+                label="English article body"
+                value={cmsBodyEn}
+                onChange={(e) => setCmsBodyEn(e.target.value)}
+                multiline
+                minRows={5}
+                required
+              />
+            </Box>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <OwTextField
+                id="fm29-title-bn"
+                label="বাংলা শিরোনাম"
+                value={cmsTitleBn}
+                onChange={(e) => setCmsTitleBn(e.target.value)}
+                required
+              />
+              <OwTextField
+                id="fm29-body-bn"
+                label="বাংলা বিবরণ"
+                value={cmsBodyBn}
+                onChange={(e) => setCmsBodyBn(e.target.value)}
+                multiline
+                minRows={5}
+                required
+              />
+            </Box>
+          </Box>
+          <OwTextField
+            id="fm29-source-url"
+            label="Official source URL (optional)"
+            value={cmsSourceUrl}
+            onChange={(e) => setCmsSourceUrl(e.target.value)}
+          />
+        </Box>
+      </OwDialog>
+
+      {/* FM29 — Bilingual Article Preview Drawer */}
+      <OwDrawer
+        open={Boolean(previewArticle)}
+        onClose={() => setPreviewArticle(null)}
+        title={previewArticle?.titleEn ?? 'Article preview'}
+        subtitle={
+          previewArticle ? `${previewArticle.slug} · v${previewArticle.version} · ${previewArticle.status}` : undefined
+        }
+        width={720}
+      >
+        {previewArticle && (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <Box>
+              <Typography variant="subtitle2" sx={{ color: OW09_COLORS.primary, mb: 1 }}>
+                English preview
+              </Typography>
+              <Typography variant="h3" sx={{ mb: 1.5 }}>
+                {previewArticle.titleEn}
+              </Typography>
+              <Typography variant="body1">{previewArticle.bodyEn}</Typography>
+            </Box>
+            <Divider />
+            <Box>
+              <Typography variant="subtitle2" sx={{ color: OW09_COLORS.primary, mb: 1 }}>
+                বাংলা প্রিভিউ
+              </Typography>
+              <Typography variant="h3" sx={{ mb: 1.5 }}>
+                {previewArticle.titleBn}
+              </Typography>
+              <Typography variant="body1">{previewArticle.bodyBn}</Typography>
+            </Box>
+            {previewArticle.sourceUrl && (
+              <Typography variant="body2">Source: {previewArticle.sourceUrl}</Typography>
+            )}
+          </Box>
+        )}
+      </OwDrawer>
     </Box>
   );
 };

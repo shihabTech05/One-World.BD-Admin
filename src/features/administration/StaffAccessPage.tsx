@@ -2,18 +2,22 @@ import React, { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
+import PersonAddOutlinedIcon from '@mui/icons-material/PersonAddOutlined';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/endpoints/adminApi';
 import type {
   CompanyRepresentativeRecord,
+  OfficeCode,
   StaffAccountRecord,
+  StaffLifecycleStatus,
+  StaffRole,
 } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
 import { useNotification } from '../../shared/feedback/NotificationContext';
+import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
-import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDialog } from '../../shared/overlays/OwDialog';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
@@ -27,6 +31,24 @@ function getStaffTone(status: StaffAccountRecord['status']): OwStatusTone {
   return 'warning';
 }
 
+const ROLE_OPTIONS_BY_OFFICE: Record<OfficeCode, Array<{ value: StaffRole; label: string }>> = {
+  BD: [
+    { value: 'BD_INTAKE', label: 'BD_INTAKE — Bangladesh Intake Officer' },
+    { value: 'BD_REVIEWER', label: 'BD_REVIEWER — Bangladesh Reviewer' },
+    { value: 'BD_LEAD', label: 'BD_LEAD — Bangladesh Office Lead' },
+  ],
+  RS: [
+    { value: 'RS_INTAKE', label: 'RS_INTAKE — Serbia Queue Intake Officer' },
+    { value: 'RS_INSPECTOR', label: 'RS_INSPECTOR — Serbia Field Inspector' },
+    { value: 'RS_DECIDER', label: 'RS_DECIDER — Serbia Decision Officer' },
+    { value: 'RS_RELEASER', label: 'RS_RELEASER — Serbia Report Releaser' },
+    { value: 'RS_LEAD', label: 'RS_LEAD — Serbia Office Lead' },
+  ],
+  GLOBAL: [
+    { value: 'SUPER_ADMIN', label: 'SUPER_ADMIN — Governance Super Admin' },
+  ],
+};
+
 /**
  * SC42 — Staff Administration (FM26 / A58) and Company Representative Recovery (OW13-A10).
  * No mandatory device/IP management per FINAL R3. No self-escalation permitted.
@@ -38,12 +60,28 @@ export const StaffAccessPage: React.FC = () => {
   const queryClient = useQueryClient();
 
   const [search, setSearch] = useState('');
-  const [pendingStaffAction, setPendingStaffAction] = useState<{
-    staff: StaffAccountRecord;
-    nextStatus: StaffAccountRecord['status'];
-  } | null>(null);
 
+  // Create Staff modal (FM26)
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newEmployeeId, setNewEmployeeId] = useState('');
+  const [newFullName, setNewFullName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newOffice, setNewOffice] = useState<OfficeCode>('BD');
+  const [newRole, setNewRole] = useState<StaffRole>('BD_REVIEWER');
+  const [newStaffReason, setNewStaffReason] = useState('');
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  // Manage Staff modal (FM26 / A58 — status, office, role)
+  const [manageTarget, setManageTarget] = useState<StaffAccountRecord | null>(null);
+  const [manageOffice, setManageOffice] = useState<OfficeCode>('BD');
+  const [manageRole, setManageRole] = useState<StaffRole>('BD_REVIEWER');
+  const [manageStatus, setManageStatus] = useState<StaffLifecycleStatus>('ACTIVE');
+  const [manageReason, setManageReason] = useState('');
+  const [manageError, setManageError] = useState<string | null>(null);
+
+  // Company representative recovery / revocation modal (OW13-A10)
   const [recoveryTarget, setRecoveryTarget] = useState<CompanyRepresentativeRecord | null>(null);
+  const [recoveryAction, setRecoveryAction] = useState<'RECOVER' | 'REVOKE'>('RECOVER');
   const [newRepName, setNewRepName] = useState('');
   const [newRepEmail, setNewRepEmail] = useState('');
   const [authorityRef, setAuthorityRef] = useState('');
@@ -63,29 +101,60 @@ export const StaffAccessPage: React.FC = () => {
       (s) =>
         s.fullName.toLowerCase().includes(q) ||
         s.email.toLowerCase().includes(q) ||
+        s.employeeId.toLowerCase().includes(q) ||
         s.role.toLowerCase().includes(q),
     );
   }, [data, search]);
 
   const companyReps = data?.data?.companyReps ?? [];
 
-  const staffMutation = useMutation({
-    mutationFn: (reason: string) => {
-      if (!pendingStaffAction || !session) throw new Error('Missing action context');
-      return adminApi.updateStaffAccess({
-        staffId: pendingStaffAction.staff.staffId,
-        nextStatus: pendingStaffAction.nextStatus,
-        expectedRevision: pendingStaffAction.staff.revision,
-        reason,
+  const createStaffMutation = useMutation({
+    mutationFn: () => {
+      if (!session) throw new Error('Missing authenticated session.');
+      return adminApi.createStaffAccount({
+        employeeId: newEmployeeId,
+        fullName: newFullName,
+        email: newEmail,
+        office: newOffice,
+        role: newRole,
+        reason: newStaffReason,
         actor: session,
       });
     },
     onSuccess: () => {
-      setPendingStaffAction(null);
+      setCreateOpen(false);
+      setNewEmployeeId('');
+      setNewFullName('');
+      setNewEmail('');
+      setNewStaffReason('');
+      setCreateError(null);
       queryClient.invalidateQueries({ queryKey: ['admin-staff-access'] });
-      notify('Staff access lifecycle updated (A58 / FM26).', 'success');
+      notify('Staff assignment created in PENDING status (FM26 / A58).', 'success');
     },
-    onError: (err) => notify(err instanceof Error ? err.message : 'Update failed.', 'error'),
+    onError: (err) => setCreateError(err instanceof Error ? err.message : 'Unable to create staff account.'),
+  });
+
+  const staffMutation = useMutation({
+    mutationFn: () => {
+      if (!manageTarget || !session) throw new Error('Missing action context');
+      return adminApi.updateStaffAccess({
+        staffId: manageTarget.staffId,
+        nextStatus: manageStatus,
+        nextOffice: manageOffice,
+        nextRole: manageRole,
+        expectedRevision: manageTarget.revision,
+        reason: manageReason,
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      setManageTarget(null);
+      setManageReason('');
+      setManageError(null);
+      queryClient.invalidateQueries({ queryKey: ['admin-staff-access'] });
+      notify('Staff office, role, and lifecycle updated (A58 / FM26).', 'success');
+    },
+    onError: (err) => setManageError(err instanceof Error ? err.message : 'Update failed.'),
   });
 
   const recoveryMutation = useMutation({
@@ -93,6 +162,8 @@ export const StaffAccessPage: React.FC = () => {
       if (!recoveryTarget || !session) throw new Error('Missing recovery context');
       return adminApi.recoverCompanyRepresentative({
         membershipId: recoveryTarget.membershipId,
+        companyId: recoveryTarget.companyId,
+        action: recoveryAction,
         newRepresentativeName: newRepName,
         newRepresentativeEmail: newRepEmail,
         authorityEvidenceRef: authorityRef,
@@ -109,10 +180,15 @@ export const StaffAccessPage: React.FC = () => {
       setRecoveryReason('');
       setRecoveryError(null);
       queryClient.invalidateQueries({ queryKey: ['admin-staff-access'] });
-      notify('Authorized company representative recovery committed (OW13-A10).', 'success');
+      notify(
+        recoveryAction === 'REVOKE'
+          ? 'Company representative membership revoked (OW13-A10).'
+          : 'Authorized company representative recovery committed (OW13-A10).',
+        'success',
+      );
     },
     onError: (err) => {
-      setRecoveryError(err instanceof Error ? err.message : 'Recovery failed.');
+      setRecoveryError(err instanceof Error ? err.message : 'Action failed.');
     },
   });
 
@@ -121,18 +197,20 @@ export const StaffAccessPage: React.FC = () => {
       {
         id: 'staff',
         label: 'Staff identity',
-        minWidth: 200,
+        minWidth: 220,
         render: (row) => (
           <Box>
             <Typography variant="subtitle1">{row.fullName}</Typography>
-            <Typography variant="body2">{row.email}</Typography>
+            <Typography variant="body2">
+              {row.employeeId} · {row.email}
+            </Typography>
           </Box>
         ),
       },
       {
         id: 'role',
         label: 'Office & role',
-        minWidth: 160,
+        minWidth: 170,
         render: (row) => (
           <Typography variant="body1">
             {row.office} · {row.role}
@@ -168,19 +246,19 @@ export const StaffAccessPage: React.FC = () => {
           if (isSelf) {
             return <Typography variant="body2">Active actor (self-edit blocked)</Typography>;
           }
-          return row.status === 'ACTIVE' ? (
+          return (
             <OwButton
-              intent="danger"
-              onClick={() => setPendingStaffAction({ staff: row, nextStatus: 'REVOKED' })}
+              intent="secondary"
+              onClick={() => {
+                setManageTarget(row);
+                setManageOffice(row.office);
+                setManageRole(row.role);
+                setManageStatus(row.status);
+                setManageReason('');
+                setManageError(null);
+              }}
             >
-              Revoke access
-            </OwButton>
-          ) : (
-            <OwButton
-              intent="primary"
-              onClick={() => setPendingStaffAction({ staff: row, nextStatus: 'ACTIVE' })}
-            >
-              Grant active
+              Manage access
             </OwButton>
           );
         },
@@ -216,6 +294,18 @@ export const StaffAccessPage: React.FC = () => {
         ),
       },
       {
+        id: 'status',
+        label: 'Membership',
+        minWidth: 120,
+        render: (row) => (
+          <OwStatusChip
+            label={formatStatusLabel(row.status, locale)}
+            tone={row.status === 'ACTIVE' ? 'success' : 'danger'}
+            size="compact"
+          />
+        ),
+      },
+      {
         id: 'updated',
         label: 'Updated',
         minWidth: 160,
@@ -230,12 +320,13 @@ export const StaffAccessPage: React.FC = () => {
         id: 'recover',
         label: 'Recovery (OW13-A10)',
         align: 'right',
-        minWidth: 160,
+        minWidth: 180,
         render: (row) => (
           <OwButton
             intent="secondary"
             onClick={() => {
               setRecoveryTarget(row);
+              setRecoveryAction('RECOVER');
               setNewRepName(row.activeRepresentativeName);
               setNewRepEmail(row.activeRepresentativeEmail);
               setAuthorityRef('');
@@ -243,12 +334,12 @@ export const StaffAccessPage: React.FC = () => {
               setRecoveryError(null);
             }}
           >
-            Recover representative
+            Recover / Revoke
           </OwButton>
         ),
       },
     ],
-    [formatDateTime],
+    [formatDateTime, locale],
   );
 
   return (
@@ -260,6 +351,18 @@ export const StaffAccessPage: React.FC = () => {
           { label: t('workspaceAdministration'), to: '/administration' },
           { label: t('navAdminStaff') },
         ]}
+        actions={
+          <OwButton
+            intent="primary"
+            startIcon={<PersonAddOutlinedIcon />}
+            onClick={() => {
+              setCreateOpen(true);
+              setCreateError(null);
+            }}
+          >
+            Add staff assignment (FM26)
+          </OwButton>
+        }
       />
 
       <Box>
@@ -278,7 +381,7 @@ export const StaffAccessPage: React.FC = () => {
           searchValue={search}
           onSearchChange={setSearch}
           searchLabel={t('searchLabel')}
-          searchPlaceholder="Search staff name, email, or role"
+          searchPlaceholder="Search employee ID, name, email, or role"
           loading={isLoading}
           error={error instanceof Error ? error.message : null}
           onRetry={() => refetch()}
@@ -304,37 +407,171 @@ export const StaffAccessPage: React.FC = () => {
         />
       </Box>
 
-      <OwConfirmDialog
-        open={Boolean(pendingStaffAction)}
-        onClose={() => setPendingStaffAction(null)}
-        onConfirm={async (reason) => {
-          await staffMutation.mutateAsync(reason);
-        }}
-        title={
-          pendingStaffAction?.nextStatus === 'REVOKED'
-            ? 'Revoke staff authorization (FM26)'
-            : 'Activate staff authorization (FM26)'
+      {/* FM26 — Create New Staff Assignment */}
+      <OwDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Create staff assignment (FM26 / A58)"
+        subtitle="New staff assignments start in PENDING lifecycle status and are enforced server-side."
+        size="standard"
+        actions={
+          <>
+            <OwButton intent="secondary" onClick={() => setCreateOpen(false)}>
+              {t('cancel')}
+            </OwButton>
+            <OwButton
+              intent="primary"
+              loading={createStaffMutation.isPending}
+              onClick={() => createStaffMutation.mutate()}
+            >
+              Create staff assignment
+            </OwButton>
+          </>
         }
-        description={
-          pendingStaffAction
-            ? `Update ${pendingStaffAction.staff.fullName} (${pendingStaffAction.staff.role}) to ${pendingStaffAction.nextStatus}.`
-            : ''
-        }
-        confirmLabel={t('confirm')}
-        cancelLabel={t('cancel')}
-        intent={pendingStaffAction?.nextStatus === 'REVOKED' ? 'danger' : 'primary'}
-        requireReason
-        reasonLabel="Mandatory governance reason"
-        revisionLabel={
-          pendingStaffAction ? `Expected revision: ${pendingStaffAction.staff.revision}` : undefined
-        }
-        loading={staffMutation.isPending}
-      />
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {createError && <Alert severity="error">{createError}</Alert>}
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+            <OwTextField
+              id="fm26-emp-id"
+              label="Employee ID (F-0537)"
+              value={newEmployeeId}
+              onChange={(e) => setNewEmployeeId(e.target.value)}
+              placeholder="e.g. OWBD-BD-019"
+              required
+            />
+            <OwTextField
+              id="fm26-full-name"
+              label="Staff full name (F-0538)"
+              value={newFullName}
+              onChange={(e) => setNewFullName(e.target.value)}
+              required
+            />
+          </Box>
+          <OwTextField
+            id="fm26-email"
+            label="Work email (F-0539)"
+            type="email"
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+            required
+          />
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+            <OwSelectField
+              id="fm26-office"
+              label="Assigned office (F-0540)"
+              value={newOffice}
+              onChange={(val) => {
+                const next = val as OfficeCode;
+                setNewOffice(next);
+                setNewRole(ROLE_OPTIONS_BY_OFFICE[next][0].value);
+              }}
+              options={[
+                { value: 'BD', label: 'Bangladesh Office (BD)' },
+                { value: 'RS', label: 'Serbia Office (RS)' },
+                { value: 'GLOBAL', label: 'Global Administration (GLOBAL)' },
+              ]}
+            />
+            <OwSelectField
+              id="fm26-role"
+              label="Authorized role (F-0541)"
+              value={newRole}
+              onChange={(val) => setNewRole(val as StaffRole)}
+              options={ROLE_OPTIONS_BY_OFFICE[newOffice]}
+            />
+          </Box>
+          <OwTextField
+            id="fm26-create-reason"
+            label="Mandatory onboarding authorization reason"
+            value={newStaffReason}
+            onChange={(e) => setNewStaffReason(e.target.value)}
+            multiline
+            minRows={3}
+            required
+          />
+        </Box>
+      </OwDialog>
 
+      {/* FM26 / A58 — Manage Existing Staff Office, Role & Lifecycle */}
+      <OwDialog
+        open={Boolean(manageTarget)}
+        onClose={() => setManageTarget(null)}
+        title="Manage staff authorization (FM26 / A58)"
+        subtitle={
+          manageTarget
+            ? `${manageTarget.fullName} (${manageTarget.employeeId}) · Expected Rev ${manageTarget.revision}`
+            : undefined
+        }
+        size="standard"
+        actions={
+          <>
+            <OwButton intent="secondary" onClick={() => setManageTarget(null)}>
+              {t('cancel')}
+            </OwButton>
+            <OwButton
+              intent={manageStatus === 'REVOKED' ? 'danger' : 'primary'}
+              loading={staffMutation.isPending}
+              onClick={() => staffMutation.mutate()}
+            >
+              Commit authorization update
+            </OwButton>
+          </>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {manageError && <Alert severity="error">{manageError}</Alert>}
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+            <OwSelectField
+              id="fm26-edit-office"
+              label="Assigned office"
+              value={manageOffice}
+              onChange={(val) => {
+                const next = val as OfficeCode;
+                setManageOffice(next);
+                setManageRole(ROLE_OPTIONS_BY_OFFICE[next][0].value);
+              }}
+              options={[
+                { value: 'BD', label: 'Bangladesh Office (BD)' },
+                { value: 'RS', label: 'Serbia Office (RS)' },
+                { value: 'GLOBAL', label: 'Global Administration (GLOBAL)' },
+              ]}
+            />
+            <OwSelectField
+              id="fm26-edit-role"
+              label="Authorized role"
+              value={manageRole}
+              onChange={(val) => setManageRole(val as StaffRole)}
+              options={ROLE_OPTIONS_BY_OFFICE[manageOffice]}
+            />
+          </Box>
+          <OwSelectField
+            id="fm26-edit-status"
+            label="Lifecycle status"
+            value={manageStatus}
+            onChange={(val) => setManageStatus(val as StaffLifecycleStatus)}
+            options={[
+              { value: 'PENDING', label: 'PENDING' },
+              { value: 'ACTIVE', label: 'ACTIVE' },
+              { value: 'REVOKED', label: 'REVOKED' },
+            ]}
+          />
+          <OwTextField
+            id="fm26-edit-reason"
+            label="Mandatory governance reason"
+            value={manageReason}
+            onChange={(e) => setManageReason(e.target.value)}
+            multiline
+            minRows={3}
+            required
+          />
+        </Box>
+      </OwDialog>
+
+      {/* OW13-A10 — Company Representative Recovery / Revocation */}
       <OwDialog
         open={Boolean(recoveryTarget)}
         onClose={() => setRecoveryTarget(null)}
-        title="Recover company representative (OW13-A10)"
+        title="Company representative governance (OW13-A10)"
         subtitle={
           recoveryTarget
             ? `${recoveryTarget.companyName} · Rev ${recoveryTarget.revision}`
@@ -347,32 +584,46 @@ export const StaffAccessPage: React.FC = () => {
               {t('cancel')}
             </OwButton>
             <OwButton
-              intent="primary"
+              intent={recoveryAction === 'REVOKE' ? 'danger' : 'primary'}
               loading={recoveryMutation.isPending}
               onClick={() => recoveryMutation.mutate()}
             >
-              Commit recovery
+              {recoveryAction === 'REVOKE' ? 'Commit revocation' : 'Commit recovery'}
             </OwButton>
           </>
         }
       >
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {recoveryError && <Alert severity="error">{recoveryError}</Alert>}
-          <OwTextField
-            id="ow13-rep-name"
-            label="Recovery subject — representative full name"
-            value={newRepName}
-            onChange={(e) => setNewRepName(e.target.value)}
-            required
+          <OwSelectField
+            id="ow13-action"
+            label="Governance action"
+            value={recoveryAction}
+            onChange={(val) => setRecoveryAction(val as 'RECOVER' | 'REVOKE')}
+            options={[
+              { value: 'RECOVER', label: 'RECOVER — Replace / restore single active representative' },
+              { value: 'REVOKE', label: 'REVOKE — Suspend active company representative access' },
+            ]}
           />
-          <OwTextField
-            id="ow13-rep-email"
-            label="Representative verified email"
-            type="email"
-            value={newRepEmail}
-            onChange={(e) => setNewRepEmail(e.target.value)}
-            required
-          />
+          {recoveryAction === 'RECOVER' && (
+            <>
+              <OwTextField
+                id="ow13-rep-name"
+                label="Recovery subject — representative full name"
+                value={newRepName}
+                onChange={(e) => setNewRepName(e.target.value)}
+                required
+              />
+              <OwTextField
+                id="ow13-rep-email"
+                label="Representative verified email"
+                type="email"
+                value={newRepEmail}
+                onChange={(e) => setNewRepEmail(e.target.value)}
+                required
+              />
+            </>
+          )}
           <OwTextField
             id="ow13-authority-ref"
             label="Verified authority evidence reference"
@@ -383,7 +634,7 @@ export const StaffAccessPage: React.FC = () => {
           />
           <OwTextField
             id="ow13-reason"
-            label="Mandatory recovery reason"
+            label="Mandatory governance reason"
             value={recoveryReason}
             onChange={(e) => setRecoveryReason(e.target.value)}
             multiline

@@ -4,7 +4,7 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
@@ -17,23 +17,41 @@ import { getAppEnvironment } from '../../app/configuration/env';
 import type { StaffSession } from '../../api/contracts/types';
 
 /**
- * SC20 — Staff Login Screen (FINAL R3).
+ * SC20 — Staff Login Screen (FINAL R3 — ADM-01, ADM-07, ADM-08).
  * Managed verified login only — no mandatory MFA, device registration, or IP gate.
+ * Production builds NEVER prefill credentials and NEVER render development fixture profiles.
  */
 export const LoginPage: React.FC = () => {
   const { t, locale, toggleLocale } = useLocalization();
-  const { signIn, signInWithFixtureProfile } = useAuth();
+  const { signIn, signInWithFixtureProfile, sessionNotice, clearSessionNotice } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const env = getAppEnvironment();
 
-  const [email, setEmail] = useState('farhana.lead@oneworldbd.test');
-  const [password, setPassword] = useState('OwbdStaff2026');
+  const showDevFixtures = !env.isProductionBuild && env.dataMode === 'fixtures';
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const redirectAfterLogin = (nextSession: StaffSession) => {
+    const state = location.state as { from?: string } | null;
+    if (state?.from && state.from !== '/login') {
+      navigate(state.from, { replace: true });
+      return;
+    }
+    navigate(getDefaultWorkspaceRoute(nextSession), { replace: true });
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
+    clearSessionNotice();
+    if (env.configurationError) {
+      setError(env.configurationError);
+      return;
+    }
     if (!email.trim() || password.trim().length < 6) {
       setError('Enter a valid staff email address and password (minimum 6 characters).');
       return;
@@ -41,7 +59,7 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
     try {
       const nextSession = await signIn(email, password);
-      navigate(getDefaultWorkspaceRoute(nextSession), { replace: true });
+      redirectAfterLogin(nextSession);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
     } finally {
@@ -50,8 +68,10 @@ export const LoginPage: React.FC = () => {
   };
 
   const handleQuickProfile = (profile: StaffSession) => {
+    if (!showDevFixtures) return;
+    clearSessionNotice();
     signInWithFixtureProfile(profile);
-    navigate(getDefaultWorkspaceRoute(profile), { replace: true });
+    redirectAfterLogin(profile);
   };
 
   return (
@@ -122,10 +142,9 @@ export const LoginPage: React.FC = () => {
         <Box
           sx={{
             width: '100%',
-            maxWidth: env.dataMode === 'fixtures' ? 920 : 480,
+            maxWidth: showDevFixtures ? 920 : 480,
             display: 'grid',
-            gridTemplateColumns:
-              env.dataMode === 'fixtures' ? { xs: '1fr', md: '1fr 1fr' } : '1fr',
+            gridTemplateColumns: showDevFixtures ? { xs: '1fr', md: '1fr 1fr' } : '1fr',
             gap: 6,
             alignItems: 'start',
           }}
@@ -153,6 +172,12 @@ export const LoginPage: React.FC = () => {
               </Typography>
             </Box>
 
+            {env.configurationError && (
+              <Alert severity="error">{env.configurationError}</Alert>
+            )}
+
+            {sessionNotice && <Alert severity="warning">{sessionNotice}</Alert>}
+
             {error && <Alert severity="error">{error}</Alert>}
 
             <OwTextField
@@ -161,6 +186,7 @@ export const LoginPage: React.FC = () => {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@oneworldbd.org"
               autoComplete="username"
               required
             />
@@ -175,7 +201,13 @@ export const LoginPage: React.FC = () => {
               required
             />
 
-            <OwButton type="submit" intent="primary" fullWidth loading={loading}>
+            <OwButton
+              type="submit"
+              intent="primary"
+              fullWidth
+              loading={loading}
+              disabled={Boolean(env.configurationError)}
+            >
               {t('loginButton')}
             </OwButton>
 
@@ -184,7 +216,7 @@ export const LoginPage: React.FC = () => {
             </Typography>
           </Box>
 
-          {env.dataMode === 'fixtures' && (
+          {showDevFixtures && (
             <Box
               sx={{
                 p: { xs: 5, md: 6 },

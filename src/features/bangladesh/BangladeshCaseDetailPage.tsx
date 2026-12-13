@@ -8,6 +8,12 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import type {
+  DocumentReviewItem,
+  EmployerCheckRecord,
+  IdentityCheckRecord,
+  VerificationResultCode,
+} from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwEmptyState } from '../../design-system/components/OwEmptyState';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
@@ -31,8 +37,16 @@ import { useAuth } from '../authentication/AuthContext';
 import { canPerformAction } from '../authentication/permissions';
 import { validateTransferPrerequisites } from '../../utilities/validation';
 
+const VERIFICATION_OPTIONS: Array<{ value: VerificationResultCode; label: string }> = [
+  { value: 'MATCH', label: 'Match / Verified' },
+  { value: 'MISMATCH', label: 'Mismatch / Discrepancy' },
+  { value: 'UNVERIFIED', label: 'Unverified' },
+  { value: 'NOT_APPLICABLE', label: 'Not applicable' },
+];
+
 /**
- * SC22 / SC23 / SC24 / SC53 — Unified Bangladesh Office Case Details, Review, Payments & Transfer.
+ * SC22 / SC23 / SC24 / SC53 — Unified Bangladesh Office Case Details, Structured Review (FM09–FM12),
+ * Requests & Resolution (FM15/A28), Read-Only Payments, Transfer (A29), and Released Report (ADM-30).
  */
 export const BangladeshCaseDetailPage: React.FC = () => {
   const { caseId = '' } = useParams();
@@ -46,12 +60,40 @@ export const BangladeshCaseDetailPage: React.FC = () => {
   const [identityPassed, setIdentityPassed] = useState(false);
   const [employerPassed, setEmployerPassed] = useState(false);
   const [reviewSummary, setReviewSummary] = useState('');
+  const [internalNote, setInternalNote] = useState('');
+  const [docReviews, setDocReviews] = useState<DocumentReviewItem[]>([]);
+  const [identityCheck, setIdentityCheck] = useState<IdentityCheckRecord>({
+    kind: 'Passport MRZ & Bio-page Check',
+    source: 'Applicant Passport Bio-page',
+    result: 'UNVERIFIED',
+    reason: '',
+  });
+  const [employerCheck, setEmployerCheck] = useState<EmployerCheckRecord>({
+    checkId: '',
+    registryName: 'Serbian Business Registers Agency (APR)',
+    registryUrl: 'https://www.apr.gov.rs',
+    registryReference: '',
+    result: 'UNVERIFIED',
+    findings: '',
+  });
 
   // Evidence request modal (FM15)
   const [requestOpen, setRequestOpen] = useState(false);
+  const [requestType, setRequestType] = useState('DOCUMENT_CLARIFICATION');
   const [requestCategory, setRequestCategory] = useState('Employer offer annex');
+  const [requestDueDate, setRequestDueDate] = useState('');
   const [requestNote, setRequestNote] = useState('');
   const [requestError, setRequestError] = useState<string | null>(null);
+
+  // Resolve evidence request modal (A28)
+  const [resolvingReqId, setResolvingReqId] = useState<string | null>(null);
+  const [resolveDisposition, setResolveDisposition] = useState<'ACCEPTED' | 'FOLLOW_UP_REQUIRED'>(
+    'ACCEPTED',
+  );
+  const [resolveReason, setResolveReason] = useState('');
+
+  // Complete / Reopen Review confirmation (A25)
+  const [reopenReviewOpen, setReopenReviewOpen] = useState(false);
 
   // Transfer confirmation (SC23 / FM13)
   const [transferOpen, setTransferOpen] = useState(false);
@@ -61,7 +103,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
   const [assigneeId, setAssigneeId] = useState('stf-bd-lead-01');
   const [assignNote, setAssignNote] = useState('');
 
-  // Shared receipt preview (CMP-DOC-01)
+  // Shared preview (receipts, uploaded docs, released report)
   const [previewDoc, setPreviewDoc] = useState<DocumentPreviewMetadata | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -77,6 +119,10 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       setIdentityPassed(record.identityCheckPassed);
       setEmployerPassed(record.employerDocCheckPassed);
       setReviewSummary(record.reviewSummaryNote);
+      setInternalNote(record.internalReviewNote ?? '');
+      setDocReviews(record.documentReviews.map((d) => ({ ...d })));
+      setIdentityCheck({ ...record.identityCheck });
+      setEmployerCheck({ ...record.employerCheck });
     }
   }, [record]);
 
@@ -85,20 +131,53 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       if (!record || !session) throw new Error('Missing case or session');
       return adminApi.saveBangladeshReview({
         caseId: record.caseId,
+        reviewId: record.reviewId,
         expectedRevision: record.revision,
         identityCheckPassed: identityPassed,
         employerDocCheckPassed: employerPassed,
         reviewSummaryNote: reviewSummary,
+        internalReviewNote: internalNote,
+        documentReviews: docReviews,
+        identityCheck,
+        employerCheck,
         actor: session,
       });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bangladesh-case', caseId] });
       queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
-      notify('Bangladesh evidence review checks saved (A24).', 'success');
+      notify('Bangladesh evidence review checks saved.', 'success');
     },
     onError: (err) => {
       notify(err instanceof Error ? err.message : 'Unable to save review.', 'error');
+    },
+  });
+
+  const transitionReviewMutation = useMutation({
+    mutationFn: (params: { action: 'COMPLETE' | 'REOPEN'; reason: string }) => {
+      if (!record || !session) throw new Error('Missing case or session');
+      return adminApi.transitionBangladeshReviewState({
+        caseId: record.caseId,
+        reviewId: record.reviewId,
+        action: params.action,
+        reason: params.reason,
+        expectedRevision: record.revision,
+        actor: session,
+      });
+    },
+    onSuccess: (_res, vars) => {
+      setReopenReviewOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['bangladesh-case', caseId] });
+      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      notify(
+        vars.action === 'COMPLETE'
+          ? 'Bangladesh review marked ready for transfer.'
+          : 'Bangladesh review reopened for additional verification.',
+        'success',
+      );
+    },
+    onError: (err) => {
+      notify(err instanceof Error ? err.message : 'Review state update failed.', 'error');
     },
   });
 
@@ -107,8 +186,12 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       if (!record || !session) throw new Error('Missing case or session');
       return adminApi.issueEvidenceRequest({
         caseId: record.caseId,
+        reviewId: record.reviewId,
+        requestType,
         category: requestCategory,
+        dueAt: requestDueDate || undefined,
         note: requestNote,
+        office: 'BD',
         actor: session,
       });
     },
@@ -118,10 +201,34 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       setRequestError(null);
       queryClient.invalidateQueries({ queryKey: ['bangladesh-case', caseId] });
       queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
-      notify('Structured evidence request issued (A26 / FM15).', 'success');
+      notify('Structured evidence request issued to applicant.', 'success');
     },
     onError: (err) => {
       setRequestError(err instanceof Error ? err.message : 'Unable to issue evidence request.');
+    },
+  });
+
+  const resolveRequestMutation = useMutation({
+    mutationFn: () => {
+      if (!record || !session || !resolvingReqId) throw new Error('Missing request context');
+      return adminApi.resolveEvidenceRequest({
+        caseId: record.caseId,
+        requestId: resolvingReqId,
+        disposition: resolveDisposition,
+        reason: resolveReason,
+        office: 'BD',
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      setResolvingReqId(null);
+      setResolveReason('');
+      queryClient.invalidateQueries({ queryKey: ['bangladesh-case', caseId] });
+      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      notify('Evidence response resolution committed.', 'success');
+    },
+    onError: (err) => {
+      notify(err instanceof Error ? err.message : 'Unable to resolve evidence response.', 'error');
     },
   });
 
@@ -139,7 +246,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       setTransferOpen(false);
       queryClient.invalidateQueries({ queryKey: ['bangladesh-case', caseId] });
       queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
-      notify('Transfer committed to Serbia Office (A29).', 'success');
+      notify('Transfer committed to Serbia Office.', 'success');
     },
     onError: (err) => {
       notify(err instanceof Error ? err.message : 'Transfer failed.', 'error');
@@ -158,6 +265,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       const selected = BD_REVIEWERS.find((r) => r.id === assigneeId) ?? BD_REVIEWERS[0];
       return adminApi.assignBangladeshReviewer({
         caseId: record.caseId,
+        reviewId: record.reviewId,
         assigneeId: selected.id,
         assigneeName: selected.name.split(' (')[0],
         expectedRevision: record.revision,
@@ -170,12 +278,36 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       setAssignNote('');
       queryClient.invalidateQueries({ queryKey: ['bangladesh-case', caseId] });
       queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
-      notify('Review officer assigned with audit record (A22 / FM14).', 'success');
+      notify('Review officer assigned.', 'success');
     },
     onError: (err) => {
       notify(err instanceof Error ? err.message : 'Assignment failed.', 'error');
     },
   });
+
+  const handleOpenDocumentGrant = async (fileId: string, title: string, fileName: string) => {
+    try {
+      const grant = await adminApi.requestFileGrant(fileId);
+      setPreviewDoc({
+        documentId: fileId,
+        title,
+        documentType: 'Session-bound uploaded document',
+        versionLabel: grant.data?.opaqueToken ?? 'grant',
+        verificationLabel: 'Authorized preview grant (<= 5 min)',
+        verificationTone: 'success',
+        issuedAt: formatDateTime(new Date().toISOString(), 'Asia/Dhaka'),
+        canDownload: true,
+        sections: [
+          {
+            heading: 'File metadata',
+            body: `File name: ${fileName}\nGrant path: ${grant.data?.redeemPath ?? ''}\nExpires: ${grant.data?.expiresAt ?? ''}`,
+          },
+        ],
+      });
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to request document preview grant.', 'error');
+    }
+  };
 
   if (isLoading) {
     return (
@@ -214,13 +346,28 @@ export const BangladeshCaseDetailPage: React.FC = () => {
     recordAllowedActions: record.allowedActions,
   });
 
-  const canAssign =
-    canPerformAction({
-      session,
-      action: 'BD_ASSIGN_REVIEWER',
-      requiredOffice: 'BD',
-      recordAllowedActions: record.allowedActions,
-    }) || session?.activeRole === 'BD_LEAD';
+  const canAssign = canPerformAction({
+    session,
+    action: 'BD_ASSIGN_REVIEWER',
+    requiredOffice: 'BD',
+    recordAllowedActions: record.allowedActions,
+  });
+
+  const canCompleteReview = canPerformAction({
+    session,
+    action: 'BD_COMPLETE_REVIEW',
+    requiredOffice: 'BD',
+    assignedStaffId: record.assigneeId,
+    requireAssignmentMatch: true,
+    recordAllowedActions: record.allowedActions,
+  });
+
+  const canResolveRequest = canPerformAction({
+    session,
+    action: 'BD_RESOLVE_REQUEST',
+    requiredOffice: 'BD',
+    recordAllowedActions: record.allowedActions,
+  });
 
   const canTransfer = canPerformAction({
     session,
@@ -228,6 +375,16 @@ export const BangladeshCaseDetailPage: React.FC = () => {
     requiredOffice: 'BD',
     recordAllowedActions: record.allowedActions,
   });
+
+  const canReopen =
+    canPerformAction({
+      session,
+      action: 'BD_REOPEN_REVIEW',
+      requiredOffice: 'BD',
+      recordAllowedActions: record.allowedActions,
+    }) &&
+    record.reviewStatus === 'READY_FOR_TRANSFER' &&
+    !record.serbiaAcknowledged;
 
   const transferCheck = validateTransferPrerequisites(record, 'Satisfactory pre-transfer check');
 
@@ -251,17 +408,27 @@ export const BangladeshCaseDetailPage: React.FC = () => {
           { label: record.reference },
         ]}
         actions={
-          canAssign && !record.transferReference ? (
-            <OwButton
-              intent="secondary"
-              onClick={() => {
-                setAssigneeId(record.assigneeId ?? BD_REVIEWERS[0].id);
-                setAssignOpen(true);
-              }}
-            >
-              {t('bdAssignAction')} (A22)
-            </OwButton>
-          ) : undefined
+          <Box sx={{ display: 'flex', gap: 2 }}>
+            {record.reviewStatus === 'DRAFT' && !record.locked && (
+              <OwButton
+                intent="primary"
+                onClick={() => navigate(`/bangladesh/assisted-intake/${record.caseId}`)}
+              >
+                {t('resumeDraft')}
+              </OwButton>
+            )}
+            {canAssign && !record.transferReference && (
+              <OwButton
+                intent="secondary"
+                onClick={() => {
+                  setAssigneeId(record.assigneeId ?? BD_REVIEWERS[0].id);
+                  setAssignOpen(true);
+                }}
+              >
+                {t('bdAssignAction')}
+              </OwButton>
+            )}
+          </Box>
         }
       />
 
@@ -303,99 +470,310 @@ export const BangladeshCaseDetailPage: React.FC = () => {
           <Tab label={t('bdTabReview')} />
           <Tab label={t('bdTabPayments')} />
           <Tab label={t('bdTabTransfer')} />
+          <Tab label={t('bdTabReleasedReport')} />
         </Tabs>
       </Box>
 
-      {/* Tab 0: SC22 Application Details (synchronized read-only projection) */}
+      {/* Tab 0: Application Details & Uploaded Documents */}
       {activeTab === 0 && (
-        <OwSurfaceCard title={t('bdTabDetails')} subtitle="Synchronized Citizen application projection (read-only)">
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
-              gap: 5,
-            }}
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <OwSurfaceCard
+            title={t('bdTabDetails')}
+            subtitle="Synchronized Citizen application projection (read-only)"
           >
-            <Box>
-              <Typography variant="subtitle2">Applicant full name</Typography>
-              <Typography variant="body1" sx={{ mt: 1 }}>
-                {record.applicantName}
-              </Typography>
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
+                gap: 5,
+              }}
+            >
+              <Box>
+                <Typography variant="subtitle2">Applicant full name</Typography>
+                <Typography variant="body1" sx={{ mt: 1 }}>
+                  {record.applicantName}
+                </Typography>
+              </Box>
+              <Box>
+                <Typography variant="subtitle2">Passport number</Typography>
+                <Typography variant="body1" className="tabular-nums" sx={{ mt: 1 }}>
+                  {record.passportNumber}
+                </Typography>
+              </Box>
+              <Box>
+                <Typography variant="subtitle2">Account type</Typography>
+                <Typography variant="body1" sx={{ mt: 1 }}>
+                  {record.accountType}
+                </Typography>
+              </Box>
+              <Box>
+                <Typography variant="subtitle2">Declared Serbian employer</Typography>
+                <Typography variant="body1" sx={{ mt: 1 }}>
+                  {record.employerDeclaredName}
+                </Typography>
+              </Box>
+              <Box>
+                <Typography variant="subtitle2">Submitted timestamp (Asia/Dhaka)</Typography>
+                <Typography variant="body1" className="tabular-nums" sx={{ mt: 1 }}>
+                  {formatDateTime(record.submittedAt, 'Asia/Dhaka')}
+                </Typography>
+              </Box>
+              <Box>
+                <Typography variant="subtitle2">Routing policy</Typography>
+                <Typography variant="body1" sx={{ mt: 1 }}>
+                  {record.routing === 'DIRECT_DEFAULT'
+                    ? t('routingDirect')
+                    : t('routingOptionalReview')}
+                </Typography>
+              </Box>
             </Box>
-            <Box>
-              <Typography variant="subtitle2">Passport number</Typography>
-              <Typography variant="body1" className="tabular-nums" sx={{ mt: 1 }}>
-                {record.passportNumber}
-              </Typography>
-            </Box>
-            <Box>
-              <Typography variant="subtitle2">Account type</Typography>
-              <Typography variant="body1" sx={{ mt: 1 }}>
-                {record.accountType}
-              </Typography>
-            </Box>
-            <Box>
-              <Typography variant="subtitle2">Declared Serbian employer</Typography>
-              <Typography variant="body1" sx={{ mt: 1 }}>
-                {record.employerDeclaredName}
-              </Typography>
-            </Box>
-            <Box>
-              <Typography variant="subtitle2">Submitted timestamp (Asia/Dhaka)</Typography>
-              <Typography variant="body1" className="tabular-nums" sx={{ mt: 1 }}>
-                {formatDateTime(record.submittedAt, 'Asia/Dhaka')}
-              </Typography>
-            </Box>
-            <Box>
-              <Typography variant="subtitle2">Routing policy</Typography>
-              <Typography variant="body1" sx={{ mt: 1 }}>
-                {record.routing === 'DIRECT_DEFAULT'
-                  ? t('routingDirect')
-                  : t('routingOptionalReview')}
-              </Typography>
-            </Box>
-          </Box>
-        </OwSurfaceCard>
+          </OwSurfaceCard>
+
+          <OwSurfaceCard
+            title="Submitted supporting documents"
+            subtitle="Files are opened via short-lived session-bound authorization grants."
+          >
+            {record.documents.length === 0 ? (
+              <Typography variant="body2">No supporting documents attached yet.</Typography>
+            ) : (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+                {record.documents.map((doc) => (
+                  <Box
+                    key={doc.linkId}
+                    sx={{
+                      p: 3.5,
+                      borderRadius: `${OW09_RADIUS.control}px`,
+                      border: `1px solid ${OW09_COLORS.border}`,
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 2,
+                    }}
+                  >
+                    <Box>
+                      <Typography variant="subtitle1">
+                        {locale === 'bn' ? doc.labelBn : doc.labelEn}
+                      </Typography>
+                      <Typography variant="body2">
+                        {doc.fileName} · {doc.sha256.slice(0, 22)}
+                      </Typography>
+                    </Box>
+                    <OwButton
+                      intent="secondary"
+                      onClick={() =>
+                        handleOpenDocumentGrant(doc.fileId, doc.labelEn, doc.fileName)
+                      }
+                    >
+                      Open secure preview
+                    </OwButton>
+                  </Box>
+                ))}
+              </Box>
+            )}
+          </OwSurfaceCard>
+        </Box>
       )}
 
-      {/* Tab 1: SC24 Evidence Review (FM09-FM12, FM15) */}
+      {/* Tab 1: Structured Evidence Review (FM09–FM12, A25, FM15, A28) */}
       {activeTab === 1 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           <OwSurfaceCard
-            title="Evidence review checks (FM09–FM12)"
-            subtitle="Documented verification checks without altering the locked Citizen application."
+            title="Document, identity & employer review"
+            subtitle="Structured verification checks without mutating the locked application."
             headerActions={
-              canIssueRequest ? (
-                <OwButton intent="secondary" onClick={() => setRequestOpen(true)}>
-                  {t('bdIssueRequestAction')}
-                </OwButton>
-              ) : undefined
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+                {canIssueRequest && (
+                  <OwButton intent="secondary" onClick={() => setRequestOpen(true)}>
+                    {t('bdIssueRequestAction')}
+                  </OwButton>
+                )}
+                {canCompleteReview && record.reviewStatus === 'IN_REVIEW' && (
+                  <OwButton
+                    intent="secondary"
+                    loading={transitionReviewMutation.isPending}
+                    onClick={() =>
+                      transitionReviewMutation.mutate({
+                        action: 'COMPLETE',
+                        reason: reviewSummary || 'Review checks completed.',
+                      })
+                    }
+                  >
+                    {t('bdCompleteReviewAction')}
+                  </OwButton>
+                )}
+                {canReopen && (
+                  <OwButton intent="secondary" onClick={() => setReopenReviewOpen(true)}>
+                    {t('bdReopenReviewAction')}
+                  </OwButton>
+                )}
+              </Box>
             }
           >
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <OwCheckboxField
-                id="bd-identity-check"
-                label="FM10 — Identity & passport bio-page matches applicant submission"
-                checked={identityPassed}
-                onChange={setIdentityPassed}
-                disabled={!canSaveReview}
-              />
-              <OwCheckboxField
-                id="bd-employer-doc-check"
-                label="FM11 — Supporting employer offer document is legible and complete"
-                checked={employerPassed}
-                onChange={setEmployerPassed}
-                disabled={!canSaveReview}
-              />
-              <OwTextField
-                id="bd-review-summary"
-                label="FM12 — Review summary note"
-                value={reviewSummary}
-                onChange={(e) => setReviewSummary(e.target.value)}
-                multiline
-                minRows={3}
-                readOnly={!canSaveReview}
-              />
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              {/* FM09 Document-level review */}
+              {docReviews.length > 0 && (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                  <Typography variant="subtitle1">Document-level verification</Typography>
+                  {docReviews.map((docRev, index) => (
+                    <Box
+                      key={docRev.documentId}
+                      sx={{
+                        p: 3.5,
+                        borderRadius: `${OW09_RADIUS.control}px`,
+                        border: `1px solid ${OW09_COLORS.borderSubtle}`,
+                        backgroundColor: OW09_COLORS.surfaceSubtle,
+                        display: 'grid',
+                        gridTemplateColumns: { xs: '1fr', md: '1fr 200px 1.4fr' },
+                        gap: 3,
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Typography variant="subtitle2">{docRev.documentLabel}</Typography>
+                      <OwSelectField
+                        id={`fm09-status-${docRev.documentId}`}
+                        label="Status"
+                        value={docRev.status}
+                        disabled={!canSaveReview}
+                        onChange={(val) =>
+                          setDocReviews((prev) =>
+                            prev.map((item, i) =>
+                              i === index ? { ...item, status: val as VerificationResultCode } : item,
+                            ),
+                          )
+                        }
+                        options={VERIFICATION_OPTIONS}
+                      />
+                      <OwTextField
+                        id={`fm09-reason-${docRev.documentId}`}
+                        label="Verification note"
+                        value={docRev.reason}
+                        readOnly={!canSaveReview}
+                        onChange={(e) =>
+                          setDocReviews((prev) =>
+                            prev.map((item, i) =>
+                              i === index ? { ...item, reason: e.target.value } : item,
+                            ),
+                          )
+                        }
+                      />
+                    </Box>
+                  ))}
+                </Box>
+              )}
+
+              <Divider />
+
+              {/* FM10 Identity Check */}
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                <Typography variant="subtitle1">Identity verification check</Typography>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 3 }}>
+                  <OwTextField
+                    id="fm10-kind"
+                    label="Check type"
+                    value={identityCheck.kind}
+                    readOnly={!canSaveReview}
+                    onChange={(e) => setIdentityCheck((prev) => ({ ...prev, kind: e.target.value }))}
+                  />
+                  <OwTextField
+                    id="fm10-source"
+                    label="Reference source"
+                    value={identityCheck.source}
+                    readOnly={!canSaveReview}
+                    onChange={(e) => setIdentityCheck((prev) => ({ ...prev, source: e.target.value }))}
+                  />
+                  <OwSelectField
+                    id="fm10-result"
+                    label="Identity result"
+                    value={identityCheck.result}
+                    disabled={!canSaveReview}
+                    onChange={(val) => {
+                      const nextResult = val as VerificationResultCode;
+                      setIdentityCheck((prev) => ({ ...prev, result: nextResult }));
+                      setIdentityPassed(nextResult === 'MATCH');
+                    }}
+                    options={VERIFICATION_OPTIONS}
+                  />
+                </Box>
+                <OwCheckboxField
+                  id="bd-identity-check"
+                  label="Identity & passport bio-page verified against application"
+                  checked={identityPassed}
+                  onChange={setIdentityPassed}
+                  disabled={!canSaveReview}
+                />
+              </Box>
+
+              <Divider />
+
+              {/* FM11 Employer Check */}
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                <Typography variant="subtitle1">Employer registry & offer check</Typography>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 3 }}>
+                  <OwTextField
+                    id="fm11-registry"
+                    label="Registry name"
+                    value={employerCheck.registryName}
+                    readOnly={!canSaveReview}
+                    onChange={(e) =>
+                      setEmployerCheck((prev) => ({ ...prev, registryName: e.target.value }))
+                    }
+                  />
+                  <OwTextField
+                    id="fm11-ref"
+                    label="Registry reference code"
+                    value={employerCheck.registryReference}
+                    readOnly={!canSaveReview}
+                    onChange={(e) =>
+                      setEmployerCheck((prev) => ({ ...prev, registryReference: e.target.value }))
+                    }
+                  />
+                  <OwSelectField
+                    id="fm11-result"
+                    label="Employer check result"
+                    value={employerCheck.result}
+                    disabled={!canSaveReview}
+                    onChange={(val) => {
+                      const nextResult = val as VerificationResultCode;
+                      setEmployerCheck((prev) => ({ ...prev, result: nextResult }));
+                      setEmployerPassed(nextResult === 'MATCH');
+                    }}
+                    options={VERIFICATION_OPTIONS}
+                  />
+                </Box>
+                <OwCheckboxField
+                  id="bd-employer-doc-check"
+                  label="Supporting employer offer document is legible and complete"
+                  checked={employerPassed}
+                  onChange={setEmployerPassed}
+                  disabled={!canSaveReview}
+                />
+              </Box>
+
+              <Divider />
+
+              {/* FM12 Summary & Internal Notes */}
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 4 }}>
+                <OwTextField
+                  id="bd-review-summary"
+                  label="Review summary note"
+                  value={reviewSummary}
+                  onChange={(e) => setReviewSummary(e.target.value)}
+                  multiline
+                  minRows={3}
+                  readOnly={!canSaveReview}
+                />
+                <OwTextField
+                  id="bd-internal-note"
+                  label="Internal staff note (not visible to applicant)"
+                  value={internalNote}
+                  onChange={(e) => setInternalNote(e.target.value)}
+                  multiline
+                  minRows={3}
+                  readOnly={!canSaveReview}
+                />
+              </Box>
+
               {canSaveReview && (
                 <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
                   <OwButton
@@ -410,7 +788,8 @@ export const BangladeshCaseDetailPage: React.FC = () => {
             </Box>
           </OwSurfaceCard>
 
-          <OwSurfaceCard title="Evidence requests (FM15 / A26)">
+          {/* Evidence Requests & Applicant Response Resolution (A26 / A28) */}
+          <OwSurfaceCard title="Evidence requests & applicant responses">
             {record.evidenceRequests.length === 0 ? (
               <Typography variant="body2">No evidence requests issued for this case.</Typography>
             ) : (
@@ -437,20 +816,41 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                       <Typography variant="subtitle1">
                         {req.requestId} · {req.category}
                       </Typography>
-                      <OwStatusChip
-                        label={formatStatusLabel(req.status, locale)}
-                        tone={req.status === 'OPEN' ? 'warning' : 'success'}
-                        size="compact"
-                      />
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                        <OwStatusChip
+                          label={formatStatusLabel(req.status, locale)}
+                          tone={req.status === 'RESOLVED' ? 'success' : 'warning'}
+                          size="compact"
+                        />
+                        {req.status === 'RESPONDED' && canResolveRequest && (
+                          <OwButton
+                            intent="primary"
+                            onClick={() => {
+                              setResolvingReqId(req.requestId);
+                              setResolveDisposition('ACCEPTED');
+                              setResolveReason('');
+                            }}
+                          >
+                            Resolve response
+                          </OwButton>
+                        )}
+                      </Box>
                     </Box>
                     <Typography variant="body1">{req.note}</Typography>
                     {req.responseSummary && (
                       <Typography variant="body2" sx={{ mt: 1.5, color: OW09_COLORS.success }}>
                         Applicant response: {req.responseSummary}
+                        {req.responseAttachmentName ? ` (${req.responseAttachmentName})` : ''}
+                      </Typography>
+                    )}
+                    {req.resolutionReason && (
+                      <Typography variant="body2" sx={{ mt: 1, color: OW09_COLORS.primary }}>
+                        Resolution ({req.resolutionDisposition}): {req.resolutionReason}
                       </Typography>
                     )}
                     <Typography variant="body2" className="tabular-nums" sx={{ mt: 1.5 }}>
                       Requested by {req.requestedBy} · {formatDateTime(req.requestedAt, 'Asia/Dhaka')}
+                      {req.dueAt ? ` · Due ${req.dueAt}` : ''}
                     </Typography>
                   </Box>
                 ))}
@@ -460,85 +860,85 @@ export const BangladeshCaseDetailPage: React.FC = () => {
         </Box>
       )}
 
-      {/* Tab 2: SC53 Payments (strictly read-only A83 projection; NEVER manual Mark as paid) */}
+      {/* Tab 2: Payments (strictly read-only A83 projection; NEVER manual Mark as paid) */}
       {activeTab === 2 && (
         <OwSurfaceCard
-          title="Committed payment projection (SC53 / A83)"
+          title="Committed payment projection"
           subtitle="Immutable payment order history and receipts."
         >
           <Alert severity="info" sx={{ mb: 5 }}>
             {t('bdReadOnlyPaymentNotice')}
           </Alert>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            {record.paymentHistory.map((pay) => (
-              <Box
-                key={pay.paymentOrderId}
-                sx={{
-                  p: 4,
-                  borderRadius: `${OW09_RADIUS.control}px`,
-                  border: `1px solid ${OW09_COLORS.borderSubtle}`,
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 3,
-                }}
-              >
-                <Box>
-                  <Typography variant="subtitle1" className="tabular-nums">
-                    {pay.paymentOrderId} · {formatBdt(pay.amountBdt)}
-                  </Typography>
-                  <Typography variant="body2" className="tabular-nums" sx={{ mt: 0.5 }}>
-                    {pay.channelLabel} · Policy {pay.feePolicyVersion} ·{' '}
-                    {formatDateTime(pay.recordedAt, 'Asia/Dhaka')}
-                  </Typography>
+          {record.paymentHistory.length === 0 ? (
+            <Typography variant="body2">No payment orders have been created yet.</Typography>
+          ) : (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              {record.paymentHistory.map((pay) => (
+                <Box
+                  key={pay.paymentOrderId}
+                  sx={{
+                    p: 4,
+                    borderRadius: `${OW09_RADIUS.control}px`,
+                    border: `1px solid ${OW09_COLORS.borderSubtle}`,
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 3,
+                  }}
+                >
+                  <Box>
+                    <Typography variant="subtitle1" className="tabular-nums">
+                      {pay.paymentOrderId} · {formatBdt(pay.amountBdt)}
+                    </Typography>
+                    <Typography variant="body2" className="tabular-nums" sx={{ mt: 0.5 }}>
+                      {pay.channelLabel} {pay.selectedMethod ? `· ${pay.selectedMethod}` : ''} · Policy{' '}
+                      {pay.feePolicyVersion} · {formatDateTime(pay.recordedAt, 'Asia/Dhaka')}
+                    </Typography>
+                  </Box>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                    <OwStatusChip
+                      label={formatStatusLabel(pay.status, locale)}
+                      tone={pay.status === 'PAID' ? 'success' : 'warning'}
+                      size="compact"
+                    />
+                    {pay.receiptReference && (
+                      <OwButton
+                        intent="secondary"
+                        onClick={() =>
+                          setPreviewDoc({
+                            documentId: pay.receiptReference!,
+                            title: `Payment receipt ${pay.receiptReference}`,
+                            documentType: 'Simulated payment receipt',
+                            versionLabel: pay.feePolicyVersion,
+                            verificationLabel: 'Committed paid order',
+                            verificationTone: 'success',
+                            issuedAt: formatDateTime(pay.recordedAt, 'Asia/Dhaka'),
+                            canDownload: true,
+                            sections: [
+                              {
+                                heading: 'Order summary',
+                                body: `Case reference: ${record.reference}\nApplicant: ${record.applicantName}\nOrder ID: ${pay.paymentOrderId}\nAmount: ${formatBdt(pay.amountBdt)}`,
+                              },
+                            ],
+                          })
+                        }
+                      >
+                        View receipt
+                      </OwButton>
+                    )}
+                  </Box>
                 </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                  <OwStatusChip
-                    label={formatStatusLabel(pay.status, locale)}
-                    tone={pay.status === 'PAID' ? 'success' : 'warning'}
-                    size="compact"
-                  />
-                  {pay.receiptReference && (
-                    <OwButton
-                      intent="secondary"
-                      onClick={() =>
-                        setPreviewDoc({
-                          documentId: pay.receiptReference!,
-                          title: `Payment receipt ${pay.receiptReference}`,
-                          documentType: 'Simulated payment receipt (A83)',
-                          versionLabel: pay.feePolicyVersion,
-                          verificationLabel: 'Committed paid order',
-                          verificationTone: 'success',
-                          issuedAt: formatDateTime(pay.recordedAt, 'Asia/Dhaka'),
-                          canDownload: true,
-                          sections: [
-                            {
-                              heading: 'Order summary',
-                              body: `Case reference: ${record.reference}\nApplicant: ${record.applicantName}\nOrder ID: ${pay.paymentOrderId}\nAmount: ${formatBdt(pay.amountBdt)}`,
-                            },
-                            {
-                              heading: 'Disclosure',
-                              body: 'Generated within private One World.BD payment simulation scope. Read-only receipt projection.',
-                            },
-                          ],
-                        })
-                      }
-                    >
-                      View receipt
-                    </OwButton>
-                  )}
-                </Box>
-              </Box>
-            ))}
-          </Box>
+              ))}
+            </Box>
+          )}
         </OwSurfaceCard>
       )}
 
-      {/* Tab 3: SC23 Transfer to Serbia Office (A29 / FM13) */}
+      {/* Tab 3: Transfer to Serbia Office (A29 / FM13) */}
       {activeTab === 3 && (
         <OwSurfaceCard
-          title="Transfer to Serbia Office (SC23 / A29)"
+          title="Transfer to Serbia Office"
           subtitle="Requires locked application, committed paid order, eligible routing, and current revision match."
         >
           {record.transferReference ? (
@@ -547,7 +947,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
               {record.transferCommittedAt
                 ? formatDateTime(record.transferCommittedAt, 'Asia/Dhaka')
                 : '—'}
-              . Duplicate transfer commands are blocked by backend idempotency.
+              . {record.serbiaAcknowledged ? 'Acknowledged by Serbia Office.' : 'Pending Serbia Office receipt.'}
             </Alert>
           ) : (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -602,12 +1002,99 @@ export const BangladeshCaseDetailPage: React.FC = () => {
         </OwSurfaceCard>
       )}
 
+      {/* Tab 4: Released Verification Report Projection (ADM-30 / A80) */}
+      {activeTab === 4 && (
+        <OwSurfaceCard
+          title={t('bdTabReleasedReport')}
+          subtitle="Read-only projection of the verification report released by Serbia Office."
+        >
+          {!record.releasedReport ? (
+            <OwEmptyState
+              variant="empty"
+              title="No verification report released yet"
+              description="Once Serbia Office completes inspection, commits a decision, and releases the canonical report, it will appear here read-only."
+            />
+          ) : (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {record.releasedReport.withdrawn && (
+                <Alert severity="error">
+                  This verification report was withdrawn by Serbia Office. Reason:{' '}
+                  {record.releasedReport.withdrawalReason ?? 'Administrative withdrawal.'}
+                </Alert>
+              )}
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
+                <Box>
+                  <Typography variant="subtitle2">Report reference</Typography>
+                  <Typography variant="subtitle1" className="tabular-nums" sx={{ mt: 1 }}>
+                    {record.releasedReport.reportReference} (v{record.releasedReport.version})
+                  </Typography>
+                </Box>
+                <Box>
+                  <Typography variant="subtitle2">Outcome</Typography>
+                  <Box sx={{ mt: 1 }}>
+                    <OwStatusChip
+                      label={formatStatusLabel(record.releasedReport.outcome, locale)}
+                      tone={record.releasedReport.outcome === 'APPROVED' ? 'success' : 'warning'}
+                      size="compact"
+                    />
+                  </Box>
+                </Box>
+                <Box>
+                  <Typography variant="subtitle2">Released timestamp</Typography>
+                  <Typography variant="body2" className="tabular-nums" sx={{ mt: 1 }}>
+                    {formatDateTime(record.releasedReport.releasedAt, 'Asia/Dhaka')}
+                  </Typography>
+                </Box>
+              </Box>
+              <Box sx={{ p: 4, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
+                <Typography variant="subtitle2">Publishable explanation (English)</Typography>
+                <Typography variant="body1" sx={{ mt: 1 }}>
+                  {record.releasedReport.explanationEn}
+                </Typography>
+                <Typography variant="subtitle2" sx={{ mt: 3 }}>
+                  Publishable explanation (Bengali)
+                </Typography>
+                <Typography variant="body1" sx={{ mt: 1 }}>
+                  {record.releasedReport.explanationBn}
+                </Typography>
+              </Box>
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <OwButton
+                  intent="primary"
+                  disabled={record.releasedReport.withdrawn}
+                  onClick={() =>
+                    setPreviewDoc({
+                      documentId: record.releasedReport!.reportReference,
+                      title: `Verification report ${record.releasedReport!.reportReference}`,
+                      documentType: 'Canonical bilingual verification report',
+                      versionLabel: `v${record.releasedReport!.version}`,
+                      verificationLabel: record.releasedReport!.outcome,
+                      verificationTone:
+                        record.releasedReport!.outcome === 'APPROVED' ? 'success' : 'warning',
+                      issuedAt: formatDateTime(record.releasedReport!.releasedAt, 'Asia/Dhaka'),
+                      contentHash: record.releasedReport!.contentHash,
+                      canDownload: !record.releasedReport!.withdrawn,
+                      sections: [
+                        { heading: 'English summary', body: record.releasedReport!.explanationEn },
+                        { heading: 'বাংলা সারসংক্ষেপ', body: record.releasedReport!.explanationBn },
+                      ],
+                    })
+                  }
+                >
+                  Open released report
+                </OwButton>
+              </Box>
+            </Box>
+          )}
+        </OwSurfaceCard>
+      )}
+
       {/* FM15 Evidence Request Modal */}
       <OwDialog
         open={requestOpen}
         onClose={() => setRequestOpen(false)}
         title={t('bdIssueRequestAction')}
-        subtitle={`${record.reference} · FM15`}
+        subtitle={record.reference}
         size="standard"
         actions={
           <>
@@ -626,6 +1113,17 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       >
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <OwSelectField
+            id="fm15-type"
+            label="Request type"
+            value={requestType}
+            onChange={setRequestType}
+            options={[
+              { value: 'DOCUMENT_CLARIFICATION', label: 'Document clarification / re-upload' },
+              { value: 'EMPLOYER_CONFIRMATION', label: 'Employer offer confirmation' },
+              { value: 'AUTHORIZATION_PROOF', label: 'Representative authorization proof' },
+            ]}
+          />
+          <OwSelectField
             id="fm15-category"
             label="Evidence category"
             value={requestCategory}
@@ -635,6 +1133,13 @@ export const BangladeshCaseDetailPage: React.FC = () => {
               { value: 'Employer offer annex', label: 'Employer offer / salary annex' },
               { value: 'Company authorization', label: 'Submitting company authorization' },
             ]}
+          />
+          <OwTextField
+            id="fm15-due-date"
+            label="Response due date (optional)"
+            type="date"
+            value={requestDueDate}
+            onChange={(e) => setRequestDueDate(e.target.value)}
           />
           <OwTextField
             id="fm15-note"
@@ -650,6 +1155,69 @@ export const BangladeshCaseDetailPage: React.FC = () => {
         </Box>
       </OwDialog>
 
+      {/* A28 Resolve Evidence Request Dialog */}
+      <OwDialog
+        open={Boolean(resolvingReqId)}
+        onClose={() => setResolvingReqId(null)}
+        title="Resolve applicant evidence response"
+        subtitle={resolvingReqId ?? ''}
+        size="standard"
+        actions={
+          <>
+            <OwButton intent="secondary" onClick={() => setResolvingReqId(null)}>
+              {t('cancel')}
+            </OwButton>
+            <OwButton
+              intent="primary"
+              loading={resolveRequestMutation.isPending}
+              onClick={() => resolveRequestMutation.mutate()}
+            >
+              Commit resolution
+            </OwButton>
+          </>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <OwSelectField
+            id="a28-disposition"
+            label="Resolution disposition"
+            value={resolveDisposition}
+            onChange={(val) => setResolveDisposition(val as 'ACCEPTED' | 'FOLLOW_UP_REQUIRED')}
+            options={[
+              { value: 'ACCEPTED', label: 'Accepted — evidence satisfactory' },
+              { value: 'FOLLOW_UP_REQUIRED', label: 'Follow-up required — keep open' },
+            ]}
+          />
+          <OwTextField
+            id="a28-reason"
+            label="Resolution rationale"
+            value={resolveReason}
+            onChange={(e) => setResolveReason(e.target.value)}
+            required
+            multiline
+            minRows={3}
+            placeholder="Document why the applicant response was accepted or requires follow-up"
+          />
+        </Box>
+      </OwDialog>
+
+      {/* A25 Reopen Review Dialog */}
+      <OwConfirmDialog
+        open={reopenReviewOpen}
+        onClose={() => setReopenReviewOpen(false)}
+        onConfirm={async (reason) => {
+          await transitionReviewMutation.mutateAsync({ action: 'REOPEN', reason });
+        }}
+        title={t('bdReopenReviewAction')}
+        description="Reopen this completed Bangladesh review prior to Serbia Office receipt."
+        confirmLabel={t('bdReopenReviewAction')}
+        cancelLabel={t('cancel')}
+        requireReason
+        reasonLabel="Mandatory reopen reason"
+        revisionLabel={`Expected revision: ${record.revision}`}
+        loading={transitionReviewMutation.isPending}
+      />
+
       {/* SC23 Transfer Confirmation Modal (FM13) */}
       <OwConfirmDialog
         open={transferOpen}
@@ -662,7 +1230,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
         confirmLabel={t('confirm')}
         cancelLabel={t('cancel')}
         requireReason={record.routing === 'OPTIONAL_REVIEW'}
-        reasonLabel="FM13 — Transfer readiness reason"
+        reasonLabel="Transfer readiness reason"
         revisionLabel={`Expected record revision: ${record.revision}`}
         loading={transferMutation.isPending}
       />
@@ -671,7 +1239,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       <OwDialog
         open={assignOpen}
         onClose={() => setAssignOpen(false)}
-        title={`${t('bdAssignAction')} (A22 / FM14)`}
+        title={t('bdAssignAction')}
         subtitle={`${record.reference} · Expected revision ${record.revision}`}
         size="standard"
         actions={

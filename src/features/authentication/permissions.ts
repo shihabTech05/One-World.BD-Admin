@@ -101,18 +101,25 @@ export function canPerformAction(ctx: PermissionCheckContext): boolean {
     return false;
   }
 
-  // Office boundary check: office-scoped actions require matching office
-  if (requiredOffice && requiredOffice !== 'GLOBAL') {
-    const roleOffice = getRoleOffice(session.activeRole);
-    if (roleOffice !== requiredOffice) {
-      return false;
-    }
+  const activeOffice = getRoleOffice(session.activeRole);
+
+  // Office boundary check: office-scoped actions require matching active workspace/office
+  if (requiredOffice && requiredOffice !== 'GLOBAL' && activeOffice !== requiredOffice) {
+    return false;
   }
+
+  // Same-office roles held by this staff member (never crosses office boundaries)
+  const sameOfficeRoles = Array.from(
+    new Set<StaffRole>([
+      session.activeRole,
+      ...(session.authorizedRoles ?? []).filter((role) => getRoleOffice(role) === activeOffice),
+    ]),
+  );
 
   // Assignment boundary check (e.g., reviewer/inspector editing only assigned cases)
   if (requireAssignmentMatch && assignedStaffId && assignedStaffId !== session.staffId) {
     const isOfficeLead =
-      session.activeRole === 'BD_LEAD' || session.activeRole === 'RS_LEAD';
+      sameOfficeRoles.includes('BD_LEAD') || sameOfficeRoles.includes('RS_LEAD');
     if (!isOfficeLead) {
       return false;
     }
@@ -121,37 +128,63 @@ export function canPerformAction(ctx: PermissionCheckContext): boolean {
   // Role capability matrix (frontend rendering guard; backend enforces authoritatively)
   const roleCapabilities: Record<StaffRole, readonly ServerActionCode[]> = {
     BD_INTAKE: ['CASE_VIEW', 'BD_ASSISTED_CREATE'],
-    BD_REVIEWER: ['CASE_VIEW', 'BD_SAVE_REVIEW', 'BD_ISSUE_EVIDENCE_REQUEST'],
+    BD_REVIEWER: [
+      'CASE_VIEW',
+      'BD_SAVE_REVIEW',
+      'BD_COMPLETE_REVIEW',
+      'BD_REOPEN_REVIEW',
+      'BD_ISSUE_EVIDENCE_REQUEST',
+      'BD_RESOLVE_REQUEST',
+    ],
     BD_LEAD: [
       'CASE_VIEW',
       'BD_ASSIGN_REVIEWER',
       'BD_SAVE_REVIEW',
+      'BD_COMPLETE_REVIEW',
+      'BD_REOPEN_REVIEW',
       'BD_ISSUE_EVIDENCE_REQUEST',
+      'BD_RESOLVE_REQUEST',
       'BD_TRANSFER_TO_SERBIA',
     ],
-    RS_INTAKE: ['CASE_VIEW', 'RS_LINK_EMPLOYER'],
+    RS_INTAKE: ['CASE_VIEW', 'RS_RECEIVE_TRANSFER', 'RS_LINK_EMPLOYER'],
     RS_LEAD: [
       'CASE_VIEW',
+      'RS_RECEIVE_TRANSFER',
       'RS_LINK_EMPLOYER',
       'RS_ASSIGN_OFFICER',
       'RS_START_PROCESSING',
       'RS_MANAGE_SITE',
+      'RS_REVISE_SITE',
+      'RS_EDIT_INSPECTION',
       'RS_LOCK_INSPECTION',
       'RS_START_REINSPECTION',
+      'RS_SUBMIT_DECISION',
       'RS_VETO_AUTO_APPROVAL',
+      'RS_RENDER_REPORT',
+      'RS_RELEASE_REPORT',
+      'RS_WITHDRAW_REPORT',
+      'RS_RETRY_DISTRIBUTION',
+      'RS_RESOLVE_REQUEST',
       'BD_ISSUE_EVIDENCE_REQUEST',
+      'RS_ACK_ESCALATION',
     ],
     RS_INSPECTOR: [
       'CASE_VIEW',
+      'RS_MANAGE_SITE',
+      'RS_REVISE_SITE',
       'RS_EDIT_INSPECTION',
       'RS_LOCK_INSPECTION',
+      'RS_RESOLVE_REQUEST',
       'BD_ISSUE_EVIDENCE_REQUEST',
+      'RS_ACK_ESCALATION',
     ],
     RS_DECIDER: [
       'CASE_VIEW',
       'RS_SUBMIT_DECISION',
       'RS_VETO_AUTO_APPROVAL',
+      'RS_RESOLVE_REQUEST',
       'BD_ISSUE_EVIDENCE_REQUEST',
+      'RS_ACK_ESCALATION',
     ],
     RS_RELEASER: [
       'CASE_VIEW',
@@ -159,10 +192,12 @@ export function canPerformAction(ctx: PermissionCheckContext): boolean {
       'RS_RELEASE_REPORT',
       'RS_WITHDRAW_REPORT',
       'RS_RETRY_DISTRIBUTION',
+      'RS_ACK_ESCALATION',
     ],
     SUPER_ADMIN: [
       'CASE_VIEW',
       'RS_RETRY_DISTRIBUTION',
+      'RS_ACK_ESCALATION',
       'ADMIN_MANAGE_STAFF',
       'ADMIN_RECOVER_COMPANY_REP',
       'ADMIN_PREVIEW_CORRECTION',
@@ -175,7 +210,7 @@ export function canPerformAction(ctx: PermissionCheckContext): boolean {
     ],
   };
 
-  return roleCapabilities[session.activeRole].includes(action);
+  return sameOfficeRoles.some((role) => roleCapabilities[role].includes(action));
 }
 
 /**

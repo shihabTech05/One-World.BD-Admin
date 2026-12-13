@@ -529,9 +529,9 @@ export const AdminShell: React.FC = () => {
                     </Box>
                     <Divider />
                     <MenuItem
-                      onClick={() => {
+                      onClick={async () => {
                         setAccountAnchor(null);
-                        signOut();
+                        await signOut();
                         navigate('/login', { replace: true });
                       }}
                     >

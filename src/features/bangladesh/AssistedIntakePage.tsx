@@ -1,98 +1,389 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
+import Step from '@mui/material/Step';
+import StepLabel from '@mui/material/StepLabel';
+import Stepper from '@mui/material/Stepper';
 import Typography from '@mui/material/Typography';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { BD_DIVISIONS_DISTRICTS, FM05_DOCUMENT_SLOTS } from '../../api/client/fixtures';
+import type {
+  ApplicationIntakeSnapshot,
+  BangladeshApplicationRecord,
+  UploadedFileSlotRecord,
+} from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
+import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
+import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import {
+  OwDocumentPreview,
+  type DocumentPreviewMetadata,
+} from '../../shared/documents/OwDocumentPreview';
+import { OwDocumentUploader } from '../../shared/documents/OwDocumentUploader';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwCheckboxField } from '../../shared/forms/OwCheckboxField';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
+import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { useLocalization } from '../../localization/LocalizationContext';
+import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
-import { validateAssistedIntake, type AssistedIntakeDraft } from '../../utilities/validation';
+import { validateFullApplicationIntake } from '../../utilities/validation';
 
-const INITIAL_DRAFT: AssistedIntakeDraft = {
+const DEFAULT_SNAPSHOT: ApplicationIntakeSnapshot = {
+  destinationCountry: 'Serbia',
   serviceType: 'Serbia Employment Verification',
-  applicantFullName: '',
-  passportNumber: '',
+  employmentBasis: 'Direct Employer Contract',
+  givenNames: '',
+  surname: '',
+  surnameAtBirth: '',
+  nameInBangla: '',
   dateOfBirth: '',
-  phoneNumber: '',
-  employerName: '',
-  jobRole: '',
-  monthlySalaryEur: '',
-  passportScanAttached: false,
-  offerLetterAttached: false,
+  placeOfBirth: '',
+  countryOfBirth: 'Bangladesh',
+  currentNationalities: 'Bangladeshi',
+  nationalityAtBirth: 'Bangladeshi',
+  passportType: 'ORDINARY',
+  otherPassportType: '',
+  passportNumber: '',
+  passportIssuingCountry: 'Bangladesh',
+  passportIssuingAuthority: 'Department of Immigration & Passports (DIP)',
+  placeOfPassportIssue: 'Dhaka',
+  passportIssueDate: '',
+  passportExpiryDate: '',
+  contactRoute: 'PHONE',
+  applicantMobile: '',
+  applicantEmail: '',
+  addressType: 'PERMANENT',
+  addressCountry: 'Bangladesh',
+  division: 'Dhaka',
+  district: 'Dhaka',
+  postalCode: '',
+  addressLine: '',
+  employerLegalName: '',
+  employerRegistrationNumber: '',
+  employerTaxIdentifier: '',
+  employerRegisteredAddress: '',
+  employerContactPerson: '',
+  employerContactPhone: '',
+  employerContactEmail: '',
+  jobTitle: '',
+  monthlySalary: '',
+  salaryCurrency: 'EUR',
+  representativeActing: false,
+  applicationComments: '',
+};
+
+const PAYMENT_METHODS: Record<'MOBILE_BANKING' | 'CARD' | 'INTERNET_BANKING', string[]> = {
+  MOBILE_BANKING: ['bKash (Simulated)', 'Nagad (Simulated)', 'Rocket (Simulated)'],
+  CARD: ['Visa / Mastercard (Simulated)', 'DBBL Nexus (Simulated)'],
+  INTERNET_BANKING: ['Citytouch (Simulated)', 'BRAC Bank Astha (Simulated)'],
 };
 
 /**
- * SC06-SC13 — Bangladesh-Assisted Intake reusing the identical Citizen form schema (FM02-FM06).
+ * SC06–SC13 — Complete Citizen-Parity 6-Step Assisted Intake Wizard (FM02–FM07 + FM32).
+ * Covers ADM-14 through ADM-20: full field parity, real file staging, draft save/reopen/cancel,
+ * consent-gated finalization (A08), and approved simulated payment + receipt (A09–A14).
  */
 export const AssistedIntakePage: React.FC = () => {
-  const { t, formatBdt } = useLocalization();
+  const { caseId: routeCaseId } = useParams();
+  const { t, locale, formatBdt, formatDateTime } = useLocalization();
   const { session } = useAuth();
   const { notify } = useNotification();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [draft, setDraft] = useState<AssistedIntakeDraft>(INITIAL_DRAFT);
+  const [activeStep, setActiveStep] = useState(0);
+  const [draftCaseId, setDraftCaseId] = useState<string | undefined>(routeCaseId);
+  const [draftRecord, setDraftRecord] = useState<BangladeshApplicationRecord | null>(null);
+  const [snapshot, setSnapshot] = useState<ApplicationIntakeSnapshot>(DEFAULT_SNAPSHOT);
+  const [documents, setDocuments] = useState<UploadedFileSlotRecord[]>([]);
+  const [consentAccepted, setConsentAccepted] = useState(false); // K01 default unchecked
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [cancelDraftOpen, setCancelDraftOpen] = useState(false);
 
-  const createMutation = useMutation({
+  // FM07 Simulated Payment controls
+  const [paymentChannel, setPaymentChannel] = useState<'ONLINE' | 'BRANCH'>('ONLINE');
+  const [paymentGroup, setPaymentGroup] = useState<'MOBILE_BANKING' | 'CARD' | 'INTERNET_BANKING'>(
+    'MOBILE_BANKING',
+  );
+  const [paymentMethod, setPaymentMethod] = useState('bKash (Simulated)');
+  const [receiptPreview, setReceiptPreview] = useState<DocumentPreviewMetadata | null>(null);
+
+  const { data: loadedDraft } = useQuery({
+    queryKey: ['bangladesh-assisted-draft', routeCaseId],
+    queryFn: () => adminApi.getBangladeshCase(routeCaseId!),
+    enabled: Boolean(routeCaseId),
+  });
+
+  useEffect(() => {
+    const rec = loadedDraft?.data;
+    if (rec) {
+      setDraftCaseId(rec.caseId);
+      setDraftRecord(rec);
+      if (rec.intakeSnapshot) {
+        setSnapshot((prev) => ({ ...prev, ...rec.intakeSnapshot }));
+      }
+      setDocuments(rec.documents ?? []);
+      if (rec.locked) {
+        setActiveStep(5);
+      }
+    }
+  }, [loadedDraft]);
+
+  const updateField = <K extends keyof ApplicationIntakeSnapshot>(
+    key: K,
+    value: ApplicationIntakeSnapshot[K],
+  ) => {
+    setSnapshot((prev) => {
+      const next = { ...prev, [key]: value };
+      if (key === 'division' && typeof value === 'string') {
+        const districts = BD_DIVISIONS_DISTRICTS[value] ?? [];
+        next.district = districts[0] ?? '';
+      }
+      return next;
+    });
+    if (errors[key as string]) {
+      setErrors((prev) => {
+        const copy = { ...prev };
+        delete copy[key as string];
+        return copy;
+      });
+    }
+  };
+
+  const saveDraftMutation = useMutation({
     mutationFn: () => {
       if (!session) throw new Error('Authorized staff session required.');
-      return adminApi.createAssistedApplication(draft, session);
+      return adminApi.saveAssistedDraft({
+        caseId: draftCaseId,
+        expectedRevision: draftRecord?.revision,
+        snapshot,
+        documents,
+        actor: session,
+      });
     },
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
-      notify(`Created assisted application ${res.data?.reference ?? ''} (A01–A12).`, 'success');
       if (res.data) {
-        navigate(`/bangladesh/cases/${res.data.caseId}`);
-      } else {
-        navigate('/bangladesh');
+        setDraftCaseId(res.data.caseId);
+        setDraftRecord(res.data);
       }
+      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      notify(
+        locale === 'bn'
+          ? `খসড়া সংরক্ষিত হয়েছে (${res.data?.reference ?? ''})।`
+          : `Assisted draft saved (${res.data?.reference ?? ''}).`,
+        'success',
+      );
     },
     onError: (err) => {
-      notify(err instanceof Error ? err.message : 'Unable to submit assisted intake.', 'error');
+      notify(err instanceof Error ? err.message : 'Unable to save draft.', 'error');
     },
   });
 
-  const handleSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    const result = validateAssistedIntake(draft);
-    setErrors(result.errors);
-    if (!result.valid) {
-      return;
+  const cancelDraftMutation = useMutation({
+    mutationFn: (reason: string) => {
+      if (!session || !draftCaseId) throw new Error('Draft record required.');
+      return adminApi.cancelAssistedDraft({ caseId: draftCaseId, reason, actor: session });
+    },
+    onSuccess: () => {
+      setCancelDraftOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      notify('Assisted draft cancelled.', 'info');
+      navigate('/bangladesh');
+    },
+    onError: (err) => {
+      notify(err instanceof Error ? err.message : 'Unable to cancel draft.', 'error');
+    },
+  });
+
+  const finalizeMutation = useMutation({
+    mutationFn: () => {
+      if (!session) throw new Error('Authorized staff session required.');
+      return adminApi.finalizeAssistedApplication({
+        caseId: draftCaseId,
+        snapshot,
+        documents,
+        consentAccepted,
+        actor: session,
+      });
+    },
+    onSuccess: (res) => {
+      if (res.data) {
+        setDraftCaseId(res.data.caseId);
+        setDraftRecord(res.data);
+      }
+      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      notify(`Application ${res.data?.reference ?? ''} locked and ready for payment.`, 'success');
+      setActiveStep(5);
+    },
+    onError: (err) => {
+      notify(err instanceof Error ? err.message : 'Unable to finalize application.', 'error');
+    },
+  });
+
+  const paymentMutation = useMutation({
+    mutationFn: (outcome: 'PAID' | 'PENDING' | 'FAILED') => {
+      if (!session || !draftCaseId) throw new Error('Finalized application required.');
+      return adminApi.createAndSimulatePayment({
+        caseId: draftCaseId,
+        channel: paymentChannel,
+        methodGroup: paymentGroup,
+        selectedMethod: paymentMethod,
+        outcome,
+        actor: session,
+      });
+    },
+    onSuccess: (res) => {
+      if (res.data) {
+        setDraftRecord(res.data);
+      }
+      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      notify(
+        `Simulated payment recorded (${res.data?.paidStatus ?? 'UPDATED'}).`,
+        res.data?.paidStatus === 'PAID' ? 'success' : 'warning',
+      );
+    },
+    onError: (err) => {
+      notify(err instanceof Error ? err.message : 'Payment simulation failed.', 'error');
+    },
+  });
+
+  const cancelPaymentMutation = useMutation({
+    mutationFn: (attemptId: string) => {
+      if (!session || !draftCaseId) throw new Error('Application required.');
+      return adminApi.cancelPaymentAttempt({ caseId: draftCaseId, attemptId, actor: session });
+    },
+    onSuccess: (res) => {
+      if (res.data) setDraftRecord(res.data);
+      notify('Pending simulated payment attempt cancelled.', 'info');
+    },
+  });
+
+  const stepLabels =
+    locale === 'bn'
+      ? ['সেবা নির্বাচন', 'আবেদনকারী ও পাসপোর্ট', 'নিয়োগকর্তা ও চাকরি', 'নথিপত্র আপলোড', 'পর্যালোচনা ও লক', 'পেমেন্ট ও রসিদ']
+      : ['Service', 'Applicant & passport', 'Employer & job', 'Documents', 'Review & lock', 'Payment & receipt'];
+
+  const handleNextStep = () => {
+    if (activeStep <= 3) {
+      const check = validateFullApplicationIntake(
+        snapshot,
+        documents,
+        consentAccepted,
+        activeStep as 0 | 1 | 2 | 3,
+      );
+      setErrors(check.errors);
+      if (!check.valid) return;
+      setActiveStep((prev) => prev + 1);
     }
-    createMutation.mutate();
   };
+
+  const handleFinalize = () => {
+    const check = validateFullApplicationIntake(snapshot, documents, consentAccepted);
+    setErrors(check.errors);
+    if (!check.valid) return;
+    finalizeMutation.mutate();
+  };
+
+  const divisions = Object.keys(BD_DIVISIONS_DISTRICTS);
+  const districts = BD_DIVISIONS_DISTRICTS[snapshot.division] ?? [];
+
+  const handleAttachSlot = (record: UploadedFileSlotRecord) => {
+    setDocuments((prev) => [
+      ...prev.filter((d) => d.fieldId !== record.fieldId),
+      record,
+    ]);
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next[record.fieldId];
+      return next;
+    });
+  };
+
+  const handleRemoveSlot = (linkId: string) => {
+    setDocuments((prev) => prev.filter((d) => d.linkId !== linkId));
+  };
+
+  const isLocked = Boolean(draftRecord?.locked);
 
   return (
     <Box>
       <OwPageHeader
-        title={t('navBdAssistedIntake')}
-        subtitle="Shared Citizen-parity intake schema (FM02–FM06). Staff cannot obtain citizen credentials or activation tokens."
+        title={
+          draftRecord
+            ? `${t('navBdAssistedIntake')} — ${draftRecord.reference}`
+            : t('navBdAssistedIntake')
+        }
+        subtitle={
+          locale === 'bn'
+            ? 'সিটিজেন প্ল্যাটফর্মের অভিন্ন ফর্ম কাঠামো অনুসারে বাংলাদেশ-সহায়তাপ্রাপ্ত আবেদন জমা ও পেমেন্ট প্রক্রিয়া।'
+            : 'Identical Citizen application schema for Bangladesh-assisted intake, document uploads, finalization, and simulated payment.'
+        }
         backLabel={t('back')}
         onBack={() => navigate('/bangladesh')}
         breadcrumbs={[
           { label: t('workspaceBangladesh'), to: '/bangladesh' },
           { label: t('navBdAssistedIntake') },
         ]}
+        actions={
+          <Box sx={{ display: 'flex', gap: 2 }}>
+            {!isLocked && (
+              <OwButton
+                intent="secondary"
+                loading={saveDraftMutation.isPending}
+                onClick={() => saveDraftMutation.mutate()}
+              >
+                {locale === 'bn' ? 'খসড়া সংরক্ষণ' : 'Save draft'}
+              </OwButton>
+            )}
+            {draftCaseId && !isLocked && (
+              <OwButton intent="text" onClick={() => setCancelDraftOpen(true)}>
+                {locale === 'bn' ? 'খসড়া বাতিল' : 'Cancel draft'}
+              </OwButton>
+            )}
+          </Box>
+        }
       />
 
-      <Box component="form" onSubmit={handleSubmit} noValidate sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-        <OwSurfaceCard title="FM02 — Service selection">
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 4 }}>
+      <Box sx={{ mb: 5 }}>
+        <OwSurfaceCard>
+          <Stepper activeStep={activeStep} alternativeLabel>
+            {stepLabels.map((label, idx) => (
+              <Step key={label} completed={idx < activeStep || (idx === 5 && draftRecord?.paidStatus === 'PAID')}>
+                <StepLabel>{label}</StepLabel>
+              </Step>
+            ))}
+          </Stepper>
+        </OwSurfaceCard>
+      </Box>
+
+      {/* Step 0: FM02 Service Selection */}
+      {activeStep === 0 && (
+        <OwSurfaceCard
+          title={locale === 'bn' ? 'ধাপ ১: সেবা নির্বাচন' : 'Step 1: Service selection'}
+          subtitle="Select destination country, verification service, and employment basis."
+        >
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
+            <OwSelectField
+              id="fm02-country"
+              label="Destination country"
+              value={snapshot.destinationCountry}
+              onChange={(val) => updateField('destinationCountry', val)}
+              required
+              errorText={errors.destinationCountry}
+              options={[{ value: 'Serbia', label: 'Republic of Serbia' }]}
+            />
             <OwSelectField
               id="fm02-service-type"
               label="Verification service"
-              value={draft.serviceType}
-              onChange={(val) => setDraft((prev) => ({ ...prev, serviceType: val }))}
+              value={snapshot.serviceType}
+              onChange={(val) => updateField('serviceType', val)}
               required
               errorText={errors.serviceType}
               options={[
@@ -100,118 +391,695 @@ export const AssistedIntakePage: React.FC = () => {
                 { value: 'Serbia Skilled Trade Verification', label: 'Serbia Skilled Trade Verification' },
               ]}
             />
+            <OwSelectField
+              id="fm02-employment-basis"
+              label="Employment basis"
+              value={snapshot.employmentBasis}
+              onChange={(val) => updateField('employmentBasis', val)}
+              required
+              errorText={errors.employmentBasis}
+              options={[
+                { value: 'Direct Employer Contract', label: 'Direct Employer Contract' },
+                { value: 'Agency Facilitated Offer', label: 'Agency Facilitated Offer' },
+              ]}
+            />
+          </Box>
+          <Box
+            sx={{
+              mt: 5,
+              p: 4,
+              borderRadius: `${OW09_RADIUS.control}px`,
+              backgroundColor: OW09_COLORS.surfaceSubtle,
+              border: `1px solid ${OW09_COLORS.border}`,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 2,
+            }}
+          >
             <Box>
-              <Typography variant="subtitle2">Standard fee snapshot (FEE-v2.1)</Typography>
-              <Typography variant="h3" className="tabular-nums" sx={{ mt: 1.5 }}>
-                {formatBdt(5500)}
+              <Typography variant="subtitle2">Active fee schedule snapshot (FEE-v2.1)</Typography>
+              <Typography variant="body2">
+                Fee amount is pinned automatically at application finalization.
               </Typography>
             </Box>
+            <Typography variant="h2" className="tabular-nums" sx={{ color: OW09_COLORS.primary }}>
+              {formatBdt(5500)}
+            </Typography>
           </Box>
         </OwSurfaceCard>
+      )}
 
-        <OwSurfaceCard title="FM03 — Applicant and passport">
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 4 }}>
-            <OwTextField
-              id="fm03-full-name"
-              label="Applicant full name (as on passport)"
-              value={draft.applicantFullName}
-              onChange={(e) => setDraft((prev) => ({ ...prev, applicantFullName: e.target.value }))}
-              required
-              errorText={errors.applicantFullName}
-            />
-            <OwTextField
-              id="fm03-passport"
-              label="Passport number"
-              value={draft.passportNumber}
-              onChange={(e) => setDraft((prev) => ({ ...prev, passportNumber: e.target.value }))}
-              required
-              errorText={errors.passportNumber}
-            />
-            <OwTextField
-              id="fm03-dob"
-              label="Date of birth"
-              type="date"
-              value={draft.dateOfBirth}
-              onChange={(e) => setDraft((prev) => ({ ...prev, dateOfBirth: e.target.value }))}
-              required
-              errorText={errors.dateOfBirth}
-            />
-            <OwTextField
-              id="fm03-phone"
-              label="Verified applicant contact phone"
-              type="tel"
-              value={draft.phoneNumber}
-              onChange={(e) => setDraft((prev) => ({ ...prev, phoneNumber: e.target.value }))}
-              placeholder="+880 17XX-XXXXXX"
-              required
-              errorText={errors.phoneNumber}
-            />
-          </Box>
-        </OwSurfaceCard>
+      {/* Step 1: FM03 Applicant, Passport, Contact & Cascading Address */}
+      {activeStep === 1 && (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <OwSurfaceCard title={locale === 'bn' ? 'ধাপ ২: আবেদনকারীর তথ্য' : 'Step 2: Applicant identity & portrait'}>
+            {session && (
+              <Box sx={{ mb: 5 }}>
+                <OwDocumentUploader
+                  fieldId="F-0001"
+                  label="Applicant portrait photo (optional)"
+                  labelEn="Applicant portrait photo"
+                  labelBn="আবেদনকারীর ছবি"
+                  actor={session}
+                  caseId={draftCaseId}
+                  files={documents.filter((d) => d.fieldId === 'F-0001')}
+                  onAttached={handleAttachSlot}
+                  onRemoved={handleRemoveSlot}
+                />
+              </Box>
+            )}
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
+              <OwTextField
+                id="fm03-given-names"
+                label="Given names (as on passport)"
+                value={snapshot.givenNames}
+                onChange={(e) => updateField('givenNames', e.target.value)}
+                required
+                errorText={errors.givenNames}
+              />
+              <OwTextField
+                id="fm03-surname"
+                label="Surname (as on passport)"
+                value={snapshot.surname}
+                onChange={(e) => updateField('surname', e.target.value)}
+                required
+                errorText={errors.surname}
+              />
+              <OwTextField
+                id="fm03-surname-birth"
+                label="Surname at birth (optional)"
+                value={snapshot.surnameAtBirth}
+                onChange={(e) => updateField('surnameAtBirth', e.target.value)}
+              />
+              <OwTextField
+                id="fm03-name-bn"
+                label="Applicant name in Bangla (optional)"
+                value={snapshot.nameInBangla}
+                onChange={(e) => updateField('nameInBangla', e.target.value)}
+              />
+              <OwTextField
+                id="fm03-dob"
+                label="Date of birth"
+                type="date"
+                value={snapshot.dateOfBirth}
+                onChange={(e) => updateField('dateOfBirth', e.target.value)}
+                required
+                errorText={errors.dateOfBirth}
+              />
+              <OwTextField
+                id="fm03-pob"
+                label="Place of birth"
+                value={snapshot.placeOfBirth}
+                onChange={(e) => updateField('placeOfBirth', e.target.value)}
+                required
+                errorText={errors.placeOfBirth}
+              />
+              <OwTextField
+                id="fm03-cob"
+                label="Country of birth"
+                value={snapshot.countryOfBirth}
+                onChange={(e) => updateField('countryOfBirth', e.target.value)}
+                required
+              />
+              <OwTextField
+                id="fm03-nat-current"
+                label="Current nationality"
+                value={snapshot.currentNationalities}
+                onChange={(e) => updateField('currentNationalities', e.target.value)}
+                required
+              />
+              <OwTextField
+                id="fm03-nat-birth"
+                label="Nationality at birth"
+                value={snapshot.nationalityAtBirth}
+                onChange={(e) => updateField('nationalityAtBirth', e.target.value)}
+              />
+            </Box>
+          </OwSurfaceCard>
 
-        <OwSurfaceCard title="FM04 — Employer and employment">
+          <OwSurfaceCard title="Passport details">
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
+              <OwSelectField
+                id="fm03-passport-type"
+                label="Passport type"
+                value={snapshot.passportType}
+                onChange={(val) => updateField('passportType', val)}
+                required
+                errorText={errors.passportType}
+                options={[
+                  { value: 'ORDINARY', label: 'Ordinary Passport' },
+                  { value: 'OFFICIAL', label: 'Official Passport' },
+                  { value: 'OTHER', label: 'Other Travel Document' },
+                ]}
+              />
+              {snapshot.passportType === 'OTHER' && (
+                <OwTextField
+                  id="fm03-other-passport"
+                  label="Specify other passport type"
+                  value={snapshot.otherPassportType}
+                  onChange={(e) => updateField('otherPassportType', e.target.value)}
+                  required
+                  errorText={errors.otherPassportType}
+                />
+              )}
+              <OwTextField
+                id="fm03-passport-number"
+                label="Passport number"
+                value={snapshot.passportNumber}
+                onChange={(e) => updateField('passportNumber', e.target.value)}
+                required
+                errorText={errors.passportNumber}
+              />
+              <OwTextField
+                id="fm03-issuing-country"
+                label="Passport issuing country"
+                value={snapshot.passportIssuingCountry}
+                onChange={(e) => updateField('passportIssuingCountry', e.target.value)}
+              />
+              <OwTextField
+                id="fm03-issuing-authority"
+                label="Issuing authority"
+                value={snapshot.passportIssuingAuthority}
+                onChange={(e) => updateField('passportIssuingAuthority', e.target.value)}
+              />
+              <OwTextField
+                id="fm03-place-issue"
+                label="Place of issue"
+                value={snapshot.placeOfPassportIssue}
+                onChange={(e) => updateField('placeOfPassportIssue', e.target.value)}
+              />
+              <OwTextField
+                id="fm03-issue-date"
+                label="Passport issue date"
+                type="date"
+                value={snapshot.passportIssueDate}
+                onChange={(e) => updateField('passportIssueDate', e.target.value)}
+                required
+                errorText={errors.passportIssueDate}
+              />
+              <OwTextField
+                id="fm03-expiry-date"
+                label="Passport expiry date"
+                type="date"
+                value={snapshot.passportExpiryDate}
+                onChange={(e) => updateField('passportExpiryDate', e.target.value)}
+                required
+                errorText={errors.passportExpiryDate}
+              />
+            </Box>
+          </OwSurfaceCard>
+
+          <OwSurfaceCard title="Contact & residential address">
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
+              <OwSelectField
+                id="fm03-contact-route"
+                label="Preferred contact route"
+                value={snapshot.contactRoute}
+                onChange={(val) => updateField('contactRoute', val as 'EMAIL' | 'PHONE')}
+                options={[
+                  { value: 'PHONE', label: 'Mobile phone' },
+                  { value: 'EMAIL', label: 'Email address' },
+                ]}
+              />
+              <OwTextField
+                id="fm03-mobile"
+                label="Applicant mobile number"
+                type="tel"
+                value={snapshot.applicantMobile}
+                onChange={(e) => updateField('applicantMobile', e.target.value)}
+                placeholder="+8801712345678"
+                required
+                errorText={errors.applicantMobile}
+              />
+              <OwTextField
+                id="fm03-email"
+                label="Applicant email address"
+                type="email"
+                value={snapshot.applicantEmail}
+                onChange={(e) => updateField('applicantEmail', e.target.value)}
+                required={snapshot.contactRoute === 'EMAIL'}
+                errorText={errors.applicantEmail}
+              />
+              <OwSelectField
+                id="fm03-address-country"
+                label="Address country"
+                value={snapshot.addressCountry}
+                onChange={(val) => updateField('addressCountry', val)}
+                options={[
+                  { value: 'Bangladesh', label: 'Bangladesh' },
+                  { value: 'Other', label: 'Other country' },
+                ]}
+              />
+              {snapshot.addressCountry === 'Bangladesh' && (
+                <>
+                  <OwSelectField
+                    id="fm03-division"
+                    label="Bangladesh division"
+                    value={snapshot.division}
+                    onChange={(val) => updateField('division', val)}
+                    required
+                    errorText={errors.division}
+                    options={divisions.map((d) => ({ value: d, label: d }))}
+                  />
+                  <OwSelectField
+                    id="fm03-district"
+                    label="Bangladesh district"
+                    value={snapshot.district}
+                    onChange={(val) => updateField('district', val)}
+                    required
+                    errorText={errors.district}
+                    options={districts.map((d) => ({ value: d, label: d }))}
+                  />
+                </>
+              )}
+              <OwTextField
+                id="fm03-postal"
+                label="Postal code"
+                value={snapshot.postalCode}
+                onChange={(e) => updateField('postalCode', e.target.value)}
+              />
+              <Box sx={{ gridColumn: { xs: 'auto', md: 'span 2' } }}>
+                <OwTextField
+                  id="fm03-address-line"
+                  label="Street / village address line"
+                  value={snapshot.addressLine}
+                  onChange={(e) => updateField('addressLine', e.target.value)}
+                  required
+                  errorText={errors.addressLine}
+                />
+              </Box>
+            </Box>
+          </OwSurfaceCard>
+        </Box>
+      )}
+
+      {/* Step 2: FM04 Employer & Employment */}
+      {activeStep === 2 && (
+        <OwSurfaceCard
+          title={locale === 'bn' ? 'ধাপ ৩: নিয়োগকর্তা ও চাকরির বিবরণ' : 'Step 3: Employer & employment offer'}
+        >
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
             <OwTextField
-              id="fm04-employer"
-              label="Declared Serbian employer name"
-              value={draft.employerName}
-              onChange={(e) => setDraft((prev) => ({ ...prev, employerName: e.target.value }))}
+              id="fm04-employer-name"
+              label="Employer legal name"
+              value={snapshot.employerLegalName}
+              onChange={(e) => updateField('employerLegalName', e.target.value)}
               required
-              errorText={errors.employerName}
+              errorText={errors.employerLegalName}
             />
             <OwTextField
-              id="fm04-role"
-              label="Job role or trade"
-              value={draft.jobRole}
-              onChange={(e) => setDraft((prev) => ({ ...prev, jobRole: e.target.value }))}
+              id="fm04-reg-num"
+              label="Employer registration number (optional)"
+              value={snapshot.employerRegistrationNumber}
+              onChange={(e) => updateField('employerRegistrationNumber', e.target.value)}
+            />
+            <OwTextField
+              id="fm04-tax-id"
+              label="Employer tax identifier (PIB)"
+              value={snapshot.employerTaxIdentifier}
+              onChange={(e) => updateField('employerTaxIdentifier', e.target.value)}
+            />
+            <Box sx={{ gridColumn: { xs: 'auto', md: 'span 3' } }}>
+              <OwTextField
+                id="fm04-employer-address"
+                label="Employer registered address in Serbia"
+                value={snapshot.employerRegisteredAddress}
+                onChange={(e) => updateField('employerRegisteredAddress', e.target.value)}
+                required
+                errorText={errors.employerRegisteredAddress}
+              />
+            </Box>
+            <OwTextField
+              id="fm04-contact-person"
+              label="Employer contact person"
+              value={snapshot.employerContactPerson}
+              onChange={(e) => updateField('employerContactPerson', e.target.value)}
+            />
+            <OwTextField
+              id="fm04-contact-phone"
+              label="Employer contact phone"
+              value={snapshot.employerContactPhone}
+              onChange={(e) => updateField('employerContactPhone', e.target.value)}
+            />
+            <OwTextField
+              id="fm04-contact-email"
+              label="Employer contact email"
+              type="email"
+              value={snapshot.employerContactEmail}
+              onChange={(e) => updateField('employerContactEmail', e.target.value)}
+            />
+            <OwTextField
+              id="fm04-job-title"
+              label="Offered job title or trade"
+              value={snapshot.jobTitle}
+              onChange={(e) => updateField('jobTitle', e.target.value)}
               required
-              errorText={errors.jobRole}
+              errorText={errors.jobTitle}
             />
             <OwTextField
               id="fm04-salary"
-              label="Monthly salary (EUR)"
+              label="Monthly gross salary"
               type="number"
-              value={draft.monthlySalaryEur}
-              onChange={(e) => setDraft((prev) => ({ ...prev, monthlySalaryEur: e.target.value }))}
+              value={snapshot.monthlySalary}
+              onChange={(e) => updateField('monthlySalary', e.target.value)}
               required
-              errorText={errors.monthlySalaryEur}
+              errorText={errors.monthlySalary}
+            />
+            <OwSelectField
+              id="fm04-currency"
+              label="Salary currency"
+              value={snapshot.salaryCurrency}
+              onChange={(val) => updateField('salaryCurrency', val)}
+              options={[
+                { value: 'EUR', label: 'EUR (Euro)' },
+                { value: 'RSD', label: 'RSD (Serbian Dinar)' },
+              ]}
+            />
+          </Box>
+          <Box sx={{ mt: 5 }}>
+            <OwCheckboxField
+              id="fm04-representative-acting"
+              label="An authorized representative is submitting on behalf of the applicant (requires Power of Attorney document upload)"
+              checked={snapshot.representativeActing}
+              onChange={(checked) => updateField('representativeActing', checked)}
             />
           </Box>
         </OwSurfaceCard>
+      )}
 
-        <OwSurfaceCard title="FM05 — Supporting documents & FM06 — Finalize">
+      {/* Step 3: FM05 Fixed Supporting Document Slots (Real Upload) */}
+      {activeStep === 3 && (
+        <OwSurfaceCard
+          title={locale === 'bn' ? 'ধাপ ৪: সহায়ক নথিপত্র আপলোড' : 'Step 4: Supporting documents'}
+          subtitle="Upload PDF, JPG, or PNG files (max 10 MiB each). Files are staged with SHA-256 verification and never auto-marked verified."
+        >
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            <Alert severity="info">
-              Uploaded files are staged via session-bound grants (A04–A06) and never marked verified solely upon browser upload.
-            </Alert>
-            <OwCheckboxField
-              id="fm05-passport-scan"
-              label="Passport bio-page scan staged in authorized slot"
-              checked={draft.passportScanAttached}
-              onChange={(checked) => setDraft((prev) => ({ ...prev, passportScanAttached: checked }))}
-              errorText={errors.passportScanAttached}
-            />
-            <OwCheckboxField
-              id="fm05-offer-letter"
-              label="Employment offer / contract staged in authorized slot"
-              checked={draft.offerLetterAttached}
-              onChange={(checked) => setDraft((prev) => ({ ...prev, offerLetterAttached: checked }))}
-              errorText={errors.offerLetterAttached}
-            />
+            {session &&
+              FM05_DOCUMENT_SLOTS.map((slot) => {
+                const isReq =
+                  slot.required ||
+                  Boolean(slot.conditionalOnRepresentative && snapshot.representativeActing);
+                return (
+                  <OwDocumentUploader
+                    key={slot.fieldId}
+                    fieldId={slot.fieldId}
+                    label={locale === 'bn' ? slot.labelBn : slot.labelEn}
+                    labelEn={slot.labelEn}
+                    labelBn={slot.labelBn}
+                    required={isReq}
+                    caseId={draftCaseId}
+                    actor={session}
+                    files={documents.filter((d) => d.fieldId === slot.fieldId)}
+                    errorText={errors[slot.fieldId]}
+                    onAttached={handleAttachSlot}
+                    onRemoved={handleRemoveSlot}
+                  />
+                );
+              })}
 
-            <Divider sx={{ my: 2 }} />
+            <OwTextField
+              id="fm05-comments"
+              label="Additional application comments (optional)"
+              value={snapshot.applicationComments}
+              onChange={(e) => updateField('applicationComments', e.target.value)}
+              multiline
+              minRows={3}
+            />
+          </Box>
+        </OwSurfaceCard>
+      )}
 
-            <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
-              <OwButton intent="secondary" onClick={() => navigate('/bangladesh')}>
-                {t('cancel')}
-              </OwButton>
-              <OwButton type="submit" intent="primary" loading={createMutation.isPending}>
-                Finalize assisted application
-              </OwButton>
+      {/* Step 4: FM06 Canonical Read-Only Preview & Explicit K01 Consent */}
+      {activeStep === 4 && (
+        <OwSurfaceCard
+          title={locale === 'bn' ? 'ধাপ ৫: চূড়ান্ত পর্যালোচনা ও সম্মতি' : 'Step 5: Review & finalize'}
+          subtitle="Verify all applicant, employer, and document details carefully. Finalizing locks this application version for payment."
+        >
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 4, mb: 5 }}>
+            <Box sx={{ p: 4, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
+              <Typography variant="subtitle2">Applicant & passport</Typography>
+              <Typography variant="body1" sx={{ mt: 1, fontWeight: 600 }}>
+                {snapshot.givenNames} {snapshot.surname}
+              </Typography>
+              <Typography variant="body2">
+                Passport: {snapshot.passportNumber} ({snapshot.passportType}) · DOB: {snapshot.dateOfBirth}
+              </Typography>
+              <Typography variant="body2">
+                Contact: {snapshot.applicantMobile} {snapshot.applicantEmail ? `· ${snapshot.applicantEmail}` : ''}
+              </Typography>
+              <Typography variant="body2">
+                Address: {snapshot.addressLine}, {snapshot.district}, {snapshot.division}, {snapshot.addressCountry}
+              </Typography>
+            </Box>
+            <Box sx={{ p: 4, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
+              <Typography variant="subtitle2">Employer & offer</Typography>
+              <Typography variant="body1" sx={{ mt: 1, fontWeight: 600 }}>
+                {snapshot.employerLegalName}
+              </Typography>
+              <Typography variant="body2">{snapshot.employerRegisteredAddress}</Typography>
+              <Typography variant="body2">
+                Role: {snapshot.jobTitle} · Salary: {snapshot.monthlySalary} {snapshot.salaryCurrency}/month
+              </Typography>
+              <Typography variant="body2">
+                Attached documents: {documents.length} file(s)
+              </Typography>
             </Box>
           </Box>
+
+          <Divider sx={{ my: 4 }} />
+
+          <OwCheckboxField
+            id="fm06-consent-k01"
+            label="I confirm that the applicant has reviewed these details and explicitly consented to private employment verification processing by One World.BD."
+            checked={consentAccepted}
+            onChange={(checked) => {
+              setConsentAccepted(checked);
+              if (checked && errors.consentAccepted) {
+                setErrors((prev) => {
+                  const copy = { ...prev };
+                  delete copy.consentAccepted;
+                  return copy;
+                });
+              }
+            }}
+            errorText={errors.consentAccepted}
+          />
         </OwSurfaceCard>
-      </Box>
+      )}
+
+      {/* Step 5: FM07 Approved Simulated Payment & Receipt (A09–A14) */}
+      {activeStep === 5 && draftRecord && (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <OwSurfaceCard
+            title={locale === 'bn' ? 'ধাপ ৬: অনুমোদিত সিমুলেটেড পেমেন্ট ও রসিদ' : 'Step 6: Simulated payment & receipt'}
+            subtitle={`Locked case ${draftRecord.reference} · Fee schedule FEE-v2.1 · Amount ${formatBdt(draftRecord.amountBdt)}`}
+          >
+            <Alert severity="info" sx={{ mb: 4 }}>
+              Internal payment simulation flow per FINAL R3. Committed payment orders are authoritative and read-only after settlement.
+            </Alert>
+
+            {draftRecord.paidStatus === 'PAID' ? (
+              <Alert severity="success" sx={{ mb: 4 }}>
+                Payment order settled ({draftRecord.paymentHistory[0]?.receiptReference}). This case is now eligible in the Bangladesh Office queue.
+              </Alert>
+            ) : (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
+                  <OwSelectField
+                    id="fm07-channel"
+                    label="Payment channel"
+                    value={paymentChannel}
+                    onChange={(val) => setPaymentChannel(val as 'ONLINE' | 'BRANCH')}
+                    options={[
+                      { value: 'ONLINE', label: 'Online payment' },
+                      { value: 'BRANCH', label: 'Dhaka Office counter (Branch)' },
+                    ]}
+                  />
+                  <OwSelectField
+                    id="fm07-group"
+                    label="Payment method group"
+                    value={paymentGroup}
+                    onChange={(val) => {
+                      const nextGroup = val as 'MOBILE_BANKING' | 'CARD' | 'INTERNET_BANKING';
+                      setPaymentGroup(nextGroup);
+                      setPaymentMethod(PAYMENT_METHODS[nextGroup][0]);
+                    }}
+                    options={[
+                      { value: 'MOBILE_BANKING', label: 'Mobile banking' },
+                      { value: 'CARD', label: 'Debit / Credit card' },
+                      { value: 'INTERNET_BANKING', label: 'Internet banking' },
+                    ]}
+                  />
+                  <OwSelectField
+                    id="fm07-method"
+                    label="Payment method"
+                    value={paymentMethod}
+                    onChange={setPaymentMethod}
+                    options={PAYMENT_METHODS[paymentGroup].map((m) => ({ value: m, label: m }))}
+                  />
+                </Box>
+
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+                  <OwButton
+                    intent="primary"
+                    loading={paymentMutation.isPending}
+                    onClick={() => paymentMutation.mutate('PAID')}
+                  >
+                    Simulate successful payment
+                  </OwButton>
+                  <OwButton
+                    intent="secondary"
+                    loading={paymentMutation.isPending}
+                    onClick={() => paymentMutation.mutate('PENDING')}
+                  >
+                    Simulate pending attempt
+                  </OwButton>
+                  <OwButton
+                    intent="secondary"
+                    loading={paymentMutation.isPending}
+                    onClick={() => paymentMutation.mutate('FAILED')}
+                  >
+                    Simulate failed attempt
+                  </OwButton>
+                </Box>
+              </Box>
+            )}
+
+            {draftRecord.paymentHistory.length > 0 && (
+              <Box sx={{ mt: 5, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+                <Typography variant="subtitle1">Payment attempts & committed receipts</Typography>
+                {draftRecord.paymentHistory.map((p) => (
+                  <Box
+                    key={p.paymentOrderId}
+                    sx={{
+                      p: 3.5,
+                      borderRadius: `${OW09_RADIUS.control}px`,
+                      border: `1px solid ${OW09_COLORS.border}`,
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 2,
+                    }}
+                  >
+                    <Box>
+                      <Typography variant="subtitle1" className="tabular-nums">
+                        {p.paymentOrderId} · {formatBdt(p.amountBdt)}
+                      </Typography>
+                      <Typography variant="body2">
+                        {p.channelLabel} · {p.selectedMethod ?? 'Simulated'} ·{' '}
+                        {formatDateTime(p.recordedAt, 'Asia/Dhaka')}
+                      </Typography>
+                    </Box>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                      <OwStatusChip
+                        label={formatStatusLabel(p.status, locale)}
+                        tone={p.status === 'PAID' ? 'success' : p.status === 'FAILED' ? 'danger' : 'warning'}
+                        size="compact"
+                      />
+                      {p.status === 'PENDING' && p.attemptId && (
+                        <OwButton
+                          intent="secondary"
+                          onClick={() => cancelPaymentMutation.mutate(p.attemptId!)}
+                        >
+                          Cancel attempt
+                        </OwButton>
+                      )}
+                      {p.receiptReference && (
+                        <OwButton
+                          intent="secondary"
+                          onClick={() =>
+                            setReceiptPreview({
+                              documentId: p.receiptReference!,
+                              title: `Payment receipt ${p.receiptReference}`,
+                              documentType: 'Simulated payment receipt',
+                              versionLabel: p.feePolicyVersion,
+                              verificationLabel: 'Settled payment order',
+                              verificationTone: 'success',
+                              issuedAt: formatDateTime(p.recordedAt, 'Asia/Dhaka'),
+                              canDownload: true,
+                              sections: [
+                                {
+                                  heading: 'Payment details',
+                                  body: `Reference: ${draftRecord.reference}\nApplicant: ${draftRecord.applicantName}\nOrder ID: ${p.paymentOrderId}\nAmount: ${formatBdt(p.amountBdt)}\nMethod: ${p.selectedMethod ?? p.channelLabel}`,
+                                },
+                              ],
+                            })
+                          }
+                        >
+                          View receipt
+                        </OwButton>
+                      )}
+                    </Box>
+                  </Box>
+                ))}
+              </Box>
+            )}
+
+            <Box sx={{ mt: 5, display: 'flex', justifyContent: 'flex-end' }}>
+              <OwButton
+                intent="primary"
+                onClick={() => navigate(`/bangladesh/cases/${draftRecord.caseId}`)}
+              >
+                Open case record
+              </OwButton>
+            </Box>
+          </OwSurfaceCard>
+        </Box>
+      )}
+
+      {/* Navigation Footer for Steps 0–4 */}
+      {activeStep < 5 && (
+        <Box sx={{ mt: 5, display: 'flex', justifyContent: 'space-between', gap: 2 }}>
+          <OwButton
+            intent="secondary"
+            disabled={activeStep === 0}
+            onClick={() => setActiveStep((prev) => Math.max(0, prev - 1))}
+          >
+            {t('back')}
+          </OwButton>
+          <Box sx={{ display: 'flex', gap: 2 }}>
+            {activeStep < 4 ? (
+              <OwButton intent="primary" onClick={handleNextStep}>
+                {locale === 'bn' ? 'পরবর্তী ধাপ' : 'Continue'}
+              </OwButton>
+            ) : (
+              <OwButton
+                intent="primary"
+                loading={finalizeMutation.isPending}
+                onClick={handleFinalize}
+              >
+                {locale === 'bn' ? 'চূড়ান্ত ও লক করুন' : 'Finalize & lock application'}
+              </OwButton>
+            )}
+          </Box>
+        </Box>
+      )}
+
+      <OwConfirmDialog
+        open={cancelDraftOpen}
+        onClose={() => setCancelDraftOpen(false)}
+        onConfirm={async (reason) => {
+          await cancelDraftMutation.mutateAsync(reason);
+        }}
+        title="Cancel assisted draft application"
+        description="This cancels the unlocked draft application prior to payment. Committed paid cases cannot be cancelled."
+        confirmLabel="Cancel draft"
+        cancelLabel={t('close')}
+        requireReason={false}
+        reasonLabel="Cancellation reason (optional)"
+        intent="danger"
+        loading={cancelDraftMutation.isPending}
+      />
+
+      <OwDocumentPreview
+        open={Boolean(receiptPreview)}
+        onClose={() => setReceiptPreview(null)}
+        document={receiptPreview}
+        onDownload={(docId) => notify(`Prepared download for ${docId}.`, 'info')}
+      />
     </Box>
   );
 };

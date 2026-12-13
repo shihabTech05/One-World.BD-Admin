@@ -31,10 +31,10 @@ export const TRANSLATIONS = {
     noRecords: 'No records available',
     noMatchingRecords: 'No matching records found',
     viewDetails: 'Open case',
+    resumeDraft: 'Resume draft',
     fixtureBanner:
       'Synthetic development fixtures active for component testing. No real government verification or financial processing is performed.',
-    connectedBanner:
-      'Connected to authoritative One World.BD candidate API.',
+    connectedBanner: 'Connected to authoritative One World.BD API.',
 
     // Navigation items
     navBdDashboard: 'Applications queue',
@@ -47,7 +47,7 @@ export const TRANSLATIONS = {
     navAdminCorrections: 'Corrections',
     navAdminPolicies: 'Policies & calendar',
     navAdminAudit: 'Activity & audit',
-    navAdminCatalogue: 'UI & API catalogue',
+    navAdminCatalogue: 'UI, API & audit matrix',
 
     // Login SC20
     loginTitle: 'Staff sign in',
@@ -60,7 +60,7 @@ export const TRANSLATIONS = {
     loginDevProfileHint:
       'Development testing only. Workspace access and allowed actions reflect each authorized staff session.',
     loginPolicyNote:
-      'Managed verified login + active role + office authorization. No mandatory device or network gate.',
+      'Managed verified login with active role and office authorization. No mandatory device or network gate.',
 
     // Unauthorized
     unauthorizedTitle: 'Workspace access denied',
@@ -68,7 +68,7 @@ export const TRANSLATIONS = {
       'Your active staff role and office scope do not authorize access to this route. Return to an authorized workspace or sign in with an authorized account.',
     returnToWorkspace: 'Return to authorized workspace',
 
-    // Bangladesh Office SC21-SC24, SC53
+    // Bangladesh Office
     bdPageTitle: 'Bangladesh Office applications',
     bdPageSubtitle: 'Review submitted Citizen, Company-assisted, and Bangladesh-assisted applications.',
     bdMetricDraftUnpaid: 'Draft / unpaid',
@@ -91,20 +91,24 @@ export const TRANSLATIONS = {
     bdTabReview: 'Evidence review',
     bdTabPayments: 'Payments (read-only)',
     bdTabTransfer: 'Transfer to Serbia',
+    bdTabReleasedReport: 'Released report',
     bdReadOnlyPaymentNotice:
       'Payment outcomes are committed by the backend payment engine and are strictly read-only for staff. Manual payment marking is not permitted.',
     bdTransferAction: 'Commit transfer to Serbia Office',
     bdIssueRequestAction: 'Issue evidence request',
     bdAssignAction: 'Assign reviewer',
     bdSaveReviewAction: 'Save review checks',
+    bdCompleteReviewAction: 'Complete review',
+    bdReopenReviewAction: 'Reopen review',
+    bdCompanyDrilldown: 'Submitting company drill-down',
 
-    // Serbia Office SC25-SC41
+    // Serbia Office
     rsPageTitle: 'Serbia Office verification cases',
     rsPageSubtitle:
       'Manage verified employer groups, workplace and accommodation sites, 30-criterion inspections, decisions, and report distribution.',
     rsMetricPending: 'Pending receipt / intake',
     rsMetricProcessing: 'In processing & inspection',
-    rsMetricEscalations: 'Aging & escalations',
+    rsMetricEscalations: 'Open escalations',
     rsMetricUnlinked: 'Unlinked employers',
     rsColClientRef: 'Client reference',
     rsColApplicant: 'Applicant',
@@ -121,33 +125,39 @@ export const TRANSLATIONS = {
     rsEscalationsSubtitle:
       'Europe/Belgrade working schedule (Monday–Thursday 10:00 AM–4:00 PM, Friday 10:00 AM–2:00 PM).',
     rsTabCaseSites: 'Case & sites',
+    rsTabEvidence: 'Evidence & requests',
     rsTabInspection: '3-area inspection (30 criteria)',
     rsTabDecision: 'Decision & evaluation',
     rsTabReport: 'Report & distribution',
-    rsAreaEmployer: 'Area 1: Employer inspection (10)',
-    rsAreaWorkplace: 'Area 2: Workplace inspection (10)',
-    rsAreaAccommodation: 'Area 3: Accommodation inspection (10)',
+    rsAreaEmployer: 'Area 1: Employer inspection (EM01–EM10)',
+    rsAreaWorkplace: 'Area 2: Workplace inspection (WO01–WO10)',
+    rsAreaAccommodation: 'Area 3: Accommodation inspection (AC01–AC10)',
     rsOutcomeSatisfactory: 'Satisfactory',
     rsOutcomeUnsatisfactory: 'Unsatisfactory',
     rsOutcomeNotApplicable: 'Not applicable',
     rsOutcomeUnableToVerify: 'Unable to verify',
+    rsReceiveTransfer: 'Receive transfer',
+    rsStartProcessing: 'Start processing',
     rsLockInspection: 'Lock inspection',
     rsStartReinspection: 'Start reinspection',
-    rsAddSiteAction: 'Add site record',
+    rsAddSiteAction: 'Add site version',
+    rsReviseSiteAction: 'Revise site',
     rsSubmitDecision: 'Submit decision',
     rsVetoAutoApproval: 'Veto automated evaluation',
+    rsRenderReport: 'Render report',
     rsPreviewReport: 'Preview canonical report',
     rsReleaseReport: 'Release report',
     rsWithdrawReport: 'Withdraw report',
     rsRetryDelivery: 'Retry failed delivery',
+    rsAcknowledgeEscalation: 'Acknowledge escalation',
 
-    // Super Admin SC42-SC50
+    // Super Admin
     adminOverviewTitle: 'Super Admin operations overview',
     adminOverviewSubtitle:
       'Server-derived operational metrics, escalations, delivery health, and governance registers.',
     adminMetricCases: 'Active cases',
     adminMetricTasks: 'Pending tasks',
-    adminMetricEscalations: 'Escalations (Day 31+)',
+    adminMetricEscalations: 'Open escalations',
     adminMetricFailedDeliveries: 'Failed deliveries',
     adminMetricPolicies: 'Active policy versions',
     adminStaffTitle: 'Staff and authorized access',
@@ -158,13 +168,13 @@ export const TRANSLATIONS = {
       'Preview allowlisted field corrections with digest verification and server-derived impact before committing.',
     adminPoliciesTitle: 'Policies, working calendar, references and content',
     adminPoliciesSubtitle:
-      'Versioned governance lifecycle (Stage → Validate → Activate → Retire) synchronized with Citizen and Admin platforms.',
+      'Versioned governance lifecycle synchronized with Citizen and Admin platforms.',
     adminAuditTitle: 'Activity and audit ledger',
     adminAuditSubtitle:
-      'Read-only redacted operational audit projections. Audit records cannot be edited or deleted.',
-    adminCatalogueTitle: 'Shared component catalogue and API traceability',
+      'Purpose-limited read-only redacted operational audit projections. Audit records cannot be edited or deleted.',
+    adminCatalogueTitle: 'Component catalogue, API contracts and ADM audit matrix',
     adminCatalogueSubtitle:
-      'Phase 01 canonical MUI component inventory and FINAL R3 API contract mapping.',
+      'Canonical MUI component inventory, individual FINAL R3 API contracts, and ADM-01–ADM-122 traceability.',
 
     // Common case labels
     labelVersion: 'Application version',
@@ -213,6 +223,7 @@ export const TRANSLATIONS = {
     noRecords: 'কোনো রেকর্ড নেই',
     noMatchingRecords: 'মিলে যাওয়া কোনো রেকর্ড পাওয়া যায়নি',
     viewDetails: 'কেস খুলুন',
+    resumeDraft: 'খসড়া চালু করুন',
     fixtureBanner:
       'কম্পোনেন্ট পরীক্ষার জন্য সিন্থেটিক ডেভেলপমেন্ট ফিক্সচার সক্রিয় রয়েছে। কোনো বাস্তব সরকারি যাচাই বা আর্থিক লেনদেন সম্পাদিত হচ্ছে না।',
     connectedBanner: 'অনুমোদিত ওয়ান ওয়ার্ল্ড.বিডি এপিআই-এর সাথে সংযুক্ত।',
@@ -228,7 +239,7 @@ export const TRANSLATIONS = {
     navAdminCorrections: 'নিয়ন্ত্রিত সংশোধন',
     navAdminPolicies: 'নীতিমালা ও ক্যালেন্ডার',
     navAdminAudit: 'কার্যক্রম ও অডিট',
-    navAdminCatalogue: 'কম্পোনেন্ট ক্যাটালগ',
+    navAdminCatalogue: 'কম্পোনেন্ট ও অডিট তালিকা',
 
     // Login SC20
     loginTitle: 'স্টাফ সাইন ইন',
@@ -241,7 +252,7 @@ export const TRANSLATIONS = {
     loginDevProfileHint:
       'শুধুমাত্র ডেভেলপমেন্ট পরীক্ষার জন্য। প্রতিটি প্রোফাইল তার অনুমোদিত ওয়ার্কস্পেস ও অনুমতি প্রতিফলিত করে।',
     loginPolicyNote:
-      'পরিচালিত যাচাইকৃত লগইন + সক্রিয় ভূমিকা + অফিস অনুমোদন। বাধ্যতামূলক ডিভাইস বা নেটওয়ার্ক শর্ত নেই।',
+      'পরিচালিত যাচাইকৃত লগইন, সক্রিয় ভূমিকা এবং অফিস অনুমোদন। বাধ্যতামূলক ডিভাইস বা নেটওয়ার্ক শর্ত নেই।',
 
     // Unauthorized
     unauthorizedTitle: 'ওয়ার্কস্পেস অ্যাক্সেস অনুমোদিত নয়',
@@ -272,12 +283,16 @@ export const TRANSLATIONS = {
     bdTabReview: 'প্রমাণ পর্যালোচনা',
     bdTabPayments: 'পেমেন্ট (শুধুমাত্র পাঠযোগ্য)',
     bdTabTransfer: 'সার্বিয়ায় স্থানান্তর',
+    bdTabReleasedReport: 'প্রকাশিত রিপোর্ট',
     bdReadOnlyPaymentNotice:
       'পেমেন্ট ফলাফল ব্যাকএন্ড পেমেন্ট ইঞ্জিন দ্বারা চূড়ান্ত হয় এবং স্টাফদের জন্য শুধুমাত্র পাঠযোগ্য। ম্যানুয়াল পেমেন্ট চিহ্নিতকরণ অনুমোদিত নয়।',
     bdTransferAction: 'সার্বিয়া অফিসে স্থানান্তর নিশ্চিত করুন',
     bdIssueRequestAction: 'প্রমাণ অনুরোধ পাঠান',
     bdAssignAction: 'পর্যালোচক নিয়োগ করুন',
     bdSaveReviewAction: 'পর্যালোচনা সংরক্ষণ করুন',
+    bdCompleteReviewAction: 'পর্যালোচনা সম্পন্ন করুন',
+    bdReopenReviewAction: 'পর্যালোচনা পুনরায় খুলুন',
+    bdCompanyDrilldown: 'জমাদানকারী কোম্পানির বিবরণ',
 
     // Serbia Office
     rsPageTitle: 'সার্বিয়া অফিস যাচাইকরণ কেস',
@@ -285,7 +300,7 @@ export const TRANSLATIONS = {
       'যাচাইকৃত নিয়োগকর্তা গ্রুপ, কর্মস্থল ও আবাসন, ৩০-মানদণ্ডের পরিদর্শন, সিদ্ধান্ত এবং রিপোর্ট বিতরণ পরিচালনা করুন।',
     rsMetricPending: 'গ্রহণের অপেক্ষায়',
     rsMetricProcessing: 'প্রক্রিয়াধীন ও পরিদর্শন',
-    rsMetricEscalations: 'বকেয়া ও এসকালেশন',
+    rsMetricEscalations: 'খোলা এসকালেশন',
     rsMetricUnlinked: 'অসংযুক্ত নিয়োগকর্তা',
     rsColClientRef: 'ক্লায়েন্ট রেফারেন্স',
     rsColApplicant: 'আবেদনকারী',
@@ -302,25 +317,31 @@ export const TRANSLATIONS = {
     rsEscalationsSubtitle:
       'ইউরোপ/বেলগ্রেড কর্মঘণ্টা (সোম–বৃহঃ সকাল ১০:০০–বিকেল ৪:০০, শুক্র সকাল ১০:০০–দুপুর ২:০০)।',
     rsTabCaseSites: 'কেস ও সাইটসমূহ',
+    rsTabEvidence: 'প্রমাণ ও অনুরোধ',
     rsTabInspection: '৩-ক্ষেত্র পরিদর্শন (৩০ মানদণ্ড)',
     rsTabDecision: 'সিদ্ধান্ত ও মূল্যায়ন',
     rsTabReport: 'রিপোর্ট ও বিতরণ',
-    rsAreaEmployer: 'ক্ষেত্র ১: নিয়োগকর্তা পরিদর্শন (১০)',
-    rsAreaWorkplace: 'ক্ষেত্র ২: কর্মস্থল পরিদর্শন (১০)',
-    rsAreaAccommodation: 'ক্ষেত্র ৩: আবাসন পরিদর্শন (১০)',
+    rsAreaEmployer: 'ক্ষেত্র ১: নিয়োগকর্তা পরিদর্শন (EM01–EM10)',
+    rsAreaWorkplace: 'ক্ষেত্র ২: কর্মস্থল পরিদর্শন (WO01–WO10)',
+    rsAreaAccommodation: 'ক্ষেত্র ৩: আবাসন পরিদর্শন (AC01–AC10)',
     rsOutcomeSatisfactory: 'সন্তোষজনক',
     rsOutcomeUnsatisfactory: 'অসন্তোষজনক',
     rsOutcomeNotApplicable: 'প্রযোজ্য নয়',
     rsOutcomeUnableToVerify: 'যাচাই করা সম্ভব নয়',
+    rsReceiveTransfer: 'স্থানান্তর গ্রহণ করুন',
+    rsStartProcessing: 'প্রক্রিয়াকরণ শুরু করুন',
     rsLockInspection: 'পরিদর্শন লক করুন',
     rsStartReinspection: 'পুনঃপরিদর্শন শুরু করুন',
-    rsAddSiteAction: 'সাইট রেকর্ড যোগ করুন',
+    rsAddSiteAction: 'সাইট সংস্করণ যোগ করুন',
+    rsReviseSiteAction: 'সাইট সংশোধন',
     rsSubmitDecision: 'সিদ্ধান্ত জমা দিন',
     rsVetoAutoApproval: 'স্বয়ংক্রিয় মূল্যায়ন বাতিল করুন',
+    rsRenderReport: 'রিপোর্ট তৈরি করুন',
     rsPreviewReport: 'রিপোর্ট প্রিভিউ দেখুন',
     rsReleaseReport: 'রিপোর্ট প্রকাশ করুন',
     rsWithdrawReport: 'রিপোর্ট প্রত্যাহার করুন',
     rsRetryDelivery: 'ব্যর্থ বিতরণ পুনরায় চেষ্টা করুন',
+    rsAcknowledgeEscalation: 'এসকালেশন স্বীকার করুন',
 
     // Super Admin
     adminOverviewTitle: 'সুপার অ্যাডমিন কার্যক্রম সারসংক্ষেপ',
@@ -328,7 +349,7 @@ export const TRANSLATIONS = {
       'সার্ভার-নির্ধারিত কার্যক্রম পরিসংখ্যান, এসকালেশন, বিতরণ অবস্থা এবং শাসন রেজিস্টার।',
     adminMetricCases: 'সক্রিয় কেস',
     adminMetricTasks: 'অপেক্ষমাণ কাজ',
-    adminMetricEscalations: 'এসকালেশন (দিন ৩১+)',
+    adminMetricEscalations: 'খোলা এসকালেশন',
     adminMetricFailedDeliveries: 'ব্যর্থ বিতরণ',
     adminMetricPolicies: 'সক্রিয় নীতিমালা সংস্করণ',
     adminStaffTitle: 'স্টাফ এবং অনুমোদিত অ্যাক্সেস',
@@ -342,10 +363,10 @@ export const TRANSLATIONS = {
       'সিটিজেন ও অ্যাডমিন প্ল্যাটফর্মের সাথে সমন্বিত সংস্করণকৃত শাসন জীবনচক্র।',
     adminAuditTitle: 'কার্যক্রম ও অডিট লেজার',
     adminAuditSubtitle:
-      'শুধুমাত্র পাঠযোগ্য অডিট বিবরণী। অডিট রেকর্ড সম্পাদনা বা মুছে ফেলা যায় না।',
-    adminCatalogueTitle: 'শেয়ার্ড কম্পোনেন্ট ক্যাটালগ ও এপিআই ট্রেসেবিলিটি',
+      'উদ্দেশ্য-সীমাবদ্ধ ও শুধুমাত্র পাঠযোগ্য অডিট বিবরণী। অডিট রেকর্ড সম্পাদনা বা মুছে ফেলা যায় না।',
+    adminCatalogueTitle: 'শেয়ার্ড কম্পোনেন্ট, এপিআই চুক্তি ও অডিট তালিকা',
     adminCatalogueSubtitle:
-      'ফেজ ০১ শেয়ার্ড MUI কম্পোনেন্ট তালিকা এবং FINAL R3 এপিআই চুক্তির মানচিত্র।',
+      'শেয়ার্ড MUI কম্পোনেন্ট তালিকা, FINAL R3 এপিআই চুক্তি এবং ADM-01–ADM-122 ট্রেসেবিলিটি।',
 
     // Common case labels
     labelVersion: 'আবেদন সংস্করণ',

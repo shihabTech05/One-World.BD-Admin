@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
+import ButtonBase from '@mui/material/ButtonBase';
+import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
+import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi, type SerbiaQueueQuery } from '../../api/endpoints/adminApi';
@@ -9,13 +12,17 @@ import { OwButton } from '../../design-system/components/OwButton';
 import { OwMetricCard } from '../../design-system/components/OwMetricCard';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
+import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
+import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwDialog } from '../../shared/overlays/OwDialog';
+import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { formatStatusLabel, toLocaleDigits } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
+import { canPerformAction } from '../authentication/permissions';
 import type { AppLocale } from '../../design-system/tokens/ow09Tokens';
 
 export function getAgingTone(band: AgingBand): OwStatusTone {
@@ -67,7 +74,8 @@ export function getAgingLabel(
 }
 
 /**
- * SC25 / OW13-S11 — Serbia Office Queue and Dashboard (A31).
+ * SC25 / OW13-S11 — Serbia Office Queue, Separate Company Filter/Drill-Down,
+ * Transfer Receipt (A30), and Verified Employer Linking (A32) (ADM-31, ADM-33, ADM-34, ADM-37).
  */
 export const SerbiaDashboardPage: React.FC = () => {
   const { t, locale, formatDate, formatNumber } = useLocalization();
@@ -81,18 +89,27 @@ export const SerbiaDashboardPage: React.FC = () => {
   const [agingFilter, setAgingFilter] = useState('ALL');
   const [employerFilter, setEmployerFilter] =
     useState<SerbiaQueueQuery['employerFilter']>('ALL');
+  const [companyFilter, setCompanyFilter] = useState('ALL');
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
 
-  // A32 Link Verified Employer Modal
+  // Separate Submitting Company Drill-Down Drawer (ADM-33)
+  const [drilldownCompany, setDrilldownCompany] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+
+  // A32 Link Verified Employer Modal (registry authority + code + employerCheckId)
   const [linkCase, setLinkCase] = useState<SerbiaCaseRecord | null>(null);
   const [selectedEmployerId, setSelectedEmployerId] = useState('');
+  const [employerCheckId, setEmployerCheckId] = useState('');
 
   const queryParams: SerbiaQueueQuery = {
     search,
     status: statusFilter,
     agingBand: agingFilter,
     employerFilter,
+    submittingCompanyId: companyFilter,
     page,
     pageSize: rowsPerPage,
   };
@@ -102,28 +119,64 @@ export const SerbiaDashboardPage: React.FC = () => {
     queryFn: () => adminApi.getSerbiaQueue(queryParams),
   });
 
+  const { data: companyDrilldownData } = useQuery({
+    queryKey: ['serbia-company-drilldown', drilldownCompany?.id],
+    queryFn: () =>
+      adminApi.getSerbiaQueue({
+        submittingCompanyId: drilldownCompany?.id,
+        page: 0,
+        pageSize: 50,
+      }),
+    enabled: Boolean(drilldownCompany?.id),
+  });
+
   const payload = data?.data;
   const metrics = payload?.metrics;
   const rows = payload?.queue.items ?? [];
   const totalCount = payload?.queue.total ?? 0;
   const employers = payload?.employers ?? [];
+  const companies = payload?.companies ?? [];
+  const companyCases = companyDrilldownData?.data?.queue.items ?? [];
+
+  const receiveMutation = useMutation({
+    mutationFn: (row: SerbiaCaseRecord) => {
+      if (!session) throw new Error('Authorized session required.');
+      return adminApi.receiveSerbiaTransfer({
+        caseId: row.caseId,
+        transferId: row.transferId,
+        actor: session,
+      });
+    },
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['serbia-queue'] });
+      notify(`Transfer receipt acknowledged for ${res.data?.clientReference ?? ''}.`, 'success');
+    },
+    onError: (err) => {
+      notify(err instanceof Error ? err.message : 'Unable to receive transfer.', 'error');
+    },
+  });
 
   const linkMutation = useMutation({
     mutationFn: () => {
       if (!linkCase || !selectedEmployerId || !session) {
         throw new Error('Select a verified Serbian employer.');
       }
+      const chosen = employers.find((e) => e.employerId === selectedEmployerId);
       return adminApi.linkVerifiedEmployer({
         caseId: linkCase.caseId,
         employerId: selectedEmployerId,
+        employerCheckId: employerCheckId.trim() || undefined,
+        registryAuthority: chosen?.registryAuthority,
+        registryCode: chosen?.registryCode,
         actor: session,
       });
     },
     onSuccess: () => {
       setLinkCase(null);
       setSelectedEmployerId('');
+      setEmployerCheckId('');
       queryClient.invalidateQueries({ queryKey: ['serbia-queue'] });
-      notify('Case linked to verified Serbian employer identity (A32).', 'success');
+      notify('Case linked to verified Serbian employer identity.', 'success');
     },
     onError: (err) => {
       notify(err instanceof Error ? err.message : 'Employer linkage failed.', 'error');
@@ -172,7 +225,7 @@ export const SerbiaDashboardPage: React.FC = () => {
       {
         id: 'employerGroup',
         label: t('rsColEmployerGroup'),
-        minWidth: 152,
+        minWidth: 158,
         render: (row) =>
           row.verifiedEmployerName ? (
             <Box>
@@ -184,32 +237,57 @@ export const SerbiaDashboardPage: React.FC = () => {
           ) : (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
               <OwStatusChip label="Unlinked employer" tone="warning" size="compact" />
-              <OwButton
-                intent="text"
-                sx={{ px: 1.5, minHeight: 32 }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLinkCase(row);
-                  setSelectedEmployerId(employers[0]?.employerId ?? '');
-                }}
-              >
-                Link (A32)
-              </OwButton>
+              {row.transferReceived &&
+                canPerformAction({
+                  session,
+                  action: 'RS_LINK_EMPLOYER',
+                  requiredOffice: 'RS',
+                  recordAllowedActions: row.allowedActions,
+                }) && (
+                  <OwButton
+                    intent="text"
+                    sx={{ px: 1.5, minHeight: 32 }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLinkCase(row);
+                      setSelectedEmployerId(employers[0]?.employerId ?? '');
+                      setEmployerCheckId(`APR-CHK-${row.clientReference.slice(-4)}`);
+                    }}
+                  >
+                    Link employer
+                  </OwButton>
+                )}
             </Box>
           ),
       },
       {
         id: 'source',
         label: t('rsColSource'),
-        minWidth: 122,
+        minWidth: 136,
         hideOnMobile: true,
         render: (row) => (
           <Box>
             <Typography variant="body2">{formatStatusLabel(row.source, locale)}</Typography>
-            {row.submittingCompanyName && (
-              <Typography variant="body2" sx={{ fontWeight: 500 }}>
+            {row.submittingCompanyId && row.submittingCompanyName && (
+              <ButtonBase
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDrilldownCompany({
+                    id: row.submittingCompanyId!,
+                    name: row.submittingCompanyName!,
+                  });
+                }}
+                sx={{
+                  textAlign: 'left',
+                  color: OW09_COLORS.primary,
+                  fontWeight: 500,
+                  fontSize: '0.875rem',
+                  textDecoration: 'underline',
+                  mt: 0.25,
+                }}
+              >
                 {row.submittingCompanyName}
-              </Typography>
+              </ButtonBase>
             )}
           </Box>
         ),
@@ -221,7 +299,13 @@ export const SerbiaDashboardPage: React.FC = () => {
         render: (row) => (
           <OwStatusChip
             label={formatStatusLabel(row.status, locale)}
-            tone={row.status === 'REPORT_RELEASED' ? 'success' : 'neutral'}
+            tone={
+              row.status === 'REPORT_RELEASED'
+                ? 'success'
+                : row.status === 'PENDING_RECEIPT'
+                  ? 'warning'
+                  : 'neutral'
+            }
             size="compact"
           />
         ),
@@ -230,32 +314,56 @@ export const SerbiaDashboardPage: React.FC = () => {
         id: 'action',
         label: t('bdColAction'),
         align: 'right',
-        minWidth: 96,
-        render: (row) => (
-          <OwButton
-            intent="secondary"
-            sx={{ px: 2.5 }}
-            onClick={(e) => {
-              e.stopPropagation();
-              navigate(`/serbia/cases/${row.caseId}`);
-            }}
-          >
-            {t('viewDetails')}
-          </OwButton>
-        ),
+        minWidth: 120,
+        render: (row) =>
+          row.status === 'PENDING_RECEIPT' &&
+          canPerformAction({
+            session,
+            action: 'RS_RECEIVE_TRANSFER',
+            requiredOffice: 'RS',
+            recordAllowedActions: row.allowedActions,
+          }) ? (
+            <OwButton
+              data-testid={`rs-receive-${row.caseId}`}
+              intent="primary"
+              sx={{ px: 2.5 }}
+              loading={receiveMutation.isPending}
+              onClick={(e) => {
+                e.stopPropagation();
+                receiveMutation.mutate(row);
+              }}
+            >
+              {t('rsReceiveTransfer')}
+            </OwButton>
+          ) : (
+            <OwButton
+              intent="secondary"
+              sx={{ px: 2.5 }}
+              onClick={(e) => {
+                e.stopPropagation();
+                navigate(`/serbia/cases/${row.caseId}`);
+              }}
+            >
+              {t('viewDetails')}
+            </OwButton>
+          ),
       },
     ],
-    [employers, formatDate, locale, navigate, t],
+    [employers, formatDate, locale, navigate, receiveMutation, session, t],
   );
 
   const hasActiveFilters =
-    statusFilter !== 'ALL' || agingFilter !== 'ALL' || employerFilter !== 'ALL';
+    statusFilter !== 'ALL' ||
+    agingFilter !== 'ALL' ||
+    employerFilter !== 'ALL' ||
+    companyFilter !== 'ALL';
 
   const resetFilters = () => {
     setSearch('');
     setStatusFilter('ALL');
     setAgingFilter('ALL');
     setEmployerFilter('ALL');
+    setCompanyFilter('ALL');
     setPage(0);
   };
 
@@ -282,7 +390,7 @@ export const SerbiaDashboardPage: React.FC = () => {
           loading={isLoading}
           onClick={() => {
             setEmployerFilter('ALL');
-            setStatusFilter((prev) => (prev === 'UNLINKED_EMPLOYER' ? 'ALL' : 'UNLINKED_EMPLOYER'));
+            setStatusFilter((prev) => (prev === 'PENDING_RECEIPT' ? 'ALL' : 'PENDING_RECEIPT'));
           }}
         />
         <OwMetricCard
@@ -317,6 +425,39 @@ export const SerbiaDashboardPage: React.FC = () => {
           }}
         />
       </Box>
+
+      {/* Separate Submitting Company Strip (OW13-S11 / ADM-33) */}
+      {companies.length > 0 && (
+        <Box
+          sx={{
+            mb: 5,
+            p: 4,
+            backgroundColor: OW09_COLORS.surface,
+            border: `1px solid ${OW09_COLORS.border}`,
+            borderRadius: `${OW09_RADIUS.card}px`,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 2.5,
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mr: 2 }}>
+            <BusinessOutlinedIcon sx={{ color: OW09_COLORS.primary }} />
+            <Typography variant="subtitle2">
+              {t('labelSubmittingCompany')} (separate from Serbian employers):
+            </Typography>
+          </Box>
+          {companies.map((c) => (
+            <OwButton
+              key={c.id}
+              intent={companyFilter === c.id ? 'primary' : 'secondary'}
+              onClick={() => setDrilldownCompany({ id: c.id, name: c.name })}
+            >
+              {c.name} ({c.count})
+            </OwButton>
+          ))}
+        </Box>
+      )}
 
       <OwDataTable
         data-testid="serbia-cases-table"
@@ -360,7 +501,7 @@ export const SerbiaDashboardPage: React.FC = () => {
                 setPage(0);
               }}
               fullWidth={false}
-              minWidth={200}
+              minWidth={190}
               options={[
                 { value: 'ALL', label: 'All age bands' },
                 { value: 'YELLOW_1_9', label: 'Days 1–9 (Yellow)' },
@@ -385,14 +526,30 @@ export const SerbiaDashboardPage: React.FC = () => {
                 { value: 'UNLINKED', label: 'Unlinked employer queue' },
               ]}
             />
+            <OwSelectField
+              id="rs-filter-company"
+              label={t('labelSubmittingCompany')}
+              value={companyFilter}
+              onChange={(val) => {
+                setCompanyFilter(val);
+                setPage(0);
+              }}
+              fullWidth={false}
+              minWidth={220}
+              options={[
+                { value: 'ALL', label: t('bdFilterAllCompanies') },
+                ...companies.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+            />
           </Box>
         }
       />
 
+      {/* Link Verified Employer Dialog (A32 / ADM-37) */}
       <OwDialog
         open={Boolean(linkCase)}
         onClose={() => setLinkCase(null)}
-        title="Link verified Serbian employer (A32)"
+        title="Link verified Serbian employer"
         subtitle={
           linkCase
             ? `${linkCase.clientReference} · ${linkCase.applicantName} (Submitting company remains separate)`
@@ -417,7 +574,7 @@ export const SerbiaDashboardPage: React.FC = () => {
       >
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <Typography variant="body2">
-            Cases are never grouped solely by employer name. Select an APR-verified Serbian employer identity.
+            Cases are never grouped solely by employer name. Select an APR-verified Serbian employer identity backed by an employer check record.
           </Typography>
           <OwSelectField
             id="a32-verified-employer"
@@ -430,8 +587,92 @@ export const SerbiaDashboardPage: React.FC = () => {
               label: `${emp.legalName} (${emp.registryCode})`,
             }))}
           />
+          <OwTextField
+            id="a32-employer-check-id"
+            label="Employer registry check reference"
+            value={employerCheckId}
+            onChange={(e) => setEmployerCheckId(e.target.value)}
+            placeholder="e.g. APR-CHK-0321"
+            required
+          />
         </Box>
       </OwDialog>
+
+      {/* Separate Submitting Company Drill-Down Drawer (OW13-S11 / ADM-33) */}
+      <OwDrawer
+        open={Boolean(drilldownCompany)}
+        onClose={() => setDrilldownCompany(null)}
+        title={drilldownCompany?.name ?? t('labelSubmittingCompany')}
+        subtitle="Applicant-side submitting company (kept strictly separate from destination Serbian employers)"
+        footer={
+          <>
+            <OwButton
+              intent="secondary"
+              onClick={() => {
+                if (drilldownCompany) {
+                  setCompanyFilter(drilldownCompany.id);
+                  setPage(0);
+                }
+                setDrilldownCompany(null);
+              }}
+            >
+              Filter queue by company
+            </OwButton>
+            <OwButton intent="primary" onClick={() => setDrilldownCompany(null)}>
+              {t('close')}
+            </OwButton>
+          </>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+            {companyCases.length} Serbia verification case(s) submitted by this Bangladesh recruiting company. Each case retains independent inspection and decision lifecycle.
+          </Typography>
+          <Divider />
+          {companyCases.map((item) => (
+            <Box
+              key={item.caseId}
+              sx={{
+                p: 4,
+                borderRadius: `${OW09_RADIUS.control}px`,
+                border: `1px solid ${OW09_COLORS.border}`,
+                backgroundColor: OW09_COLORS.surfaceSubtle,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 1.5,
+              }}
+            >
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
+                <Typography variant="subtitle1" className="tabular-nums">
+                  {item.clientReference}
+                </Typography>
+                <OwStatusChip
+                  label={formatStatusLabel(item.status, locale)}
+                  tone={item.status === 'REPORT_RELEASED' ? 'success' : 'neutral'}
+                  size="compact"
+                />
+              </Box>
+              <Typography variant="body2">
+                Applicant: {item.applicantName}
+              </Typography>
+              <Typography variant="body2">
+                Serbian employer: {item.verifiedEmployerName ?? item.employerDeclaredName ?? 'Unlinked'}
+              </Typography>
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1 }}>
+                <OwButton
+                  intent="secondary"
+                  onClick={() => {
+                    setDrilldownCompany(null);
+                    navigate(`/serbia/cases/${item.caseId}`);
+                  }}
+                >
+                  {t('viewDetails')}
+                </OwButton>
+              </Box>
+            </Box>
+          ))}
+        </Box>
+      </OwDrawer>
     </Box>
   );
 };

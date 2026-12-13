@@ -1,27 +1,45 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import type { EscalationTaskRecord } from '../../api/contracts/types';
+import { OwButton } from '../../design-system/components/OwButton';
 import { OwMetricCard } from '../../design-system/components/OwMetricCard';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
 import { OwAuditTimeline } from '../../shared/case-components/OwAuditTimeline';
+import { useNotification } from '../../shared/feedback/NotificationContext';
+import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
-import type { SerbiaCaseRecord } from '../../api/contracts/types';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { formatStatusLabel } from '../../utilities/formatters';
+import { useAuth } from '../authentication/AuthContext';
 import { getAgingLabel, getAgingTone } from '../serbia/SerbiaDashboardPage';
 
+interface FailedDeliveryRow {
+  caseId: string;
+  clientReference: string;
+  deliveryId: string;
+  recipientCategory: string;
+  failureReason?: string;
+}
+
 /**
- * SC44 — Super Admin Operations Overview (A60 / A67 / A53).
- * Uses the exact same dashboard card and table architecture as Bangladesh and Serbia offices.
+ * SC44 — Super Admin Operations Overview (A60 / A67 / A53 / A54).
+ * Operational oversight across Bangladesh Office, Serbia Office, failed deliveries, and policies.
  */
 export const SuperAdminDashboardPage: React.FC = () => {
   const { t, locale, formatNumber, formatDateTime } = useLocalization();
+  const { session } = useAuth();
+  const { notify } = useNotification();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const [ackTarget, setAckTarget] = useState<EscalationTaskRecord | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['super-admin-overview'],
@@ -32,17 +50,42 @@ export const SuperAdminDashboardPage: React.FC = () => {
   const metrics = payload?.metrics;
   const escalations = payload?.escalations ?? [];
   const recentAudit = payload?.recentAudit ?? [];
+  const failedDeliveries: FailedDeliveryRow[] = payload?.failedDeliveries ?? [];
 
-  const columns = useMemo<OwTableColumn<SerbiaCaseRecord>[]>(
+  const ackMutation = useMutation({
+    mutationFn: (note: string) => {
+      if (!ackTarget || !session) throw new Error('Missing escalation context.');
+      return adminApi.acknowledgeEscalation({
+        taskId: ackTarget.taskId,
+        expectedRevision: ackTarget.revision,
+        note,
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      setAckTarget(null);
+      queryClient.invalidateQueries({ queryKey: ['super-admin-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['serbia-escalations'] });
+      notify('Escalation task acknowledged (A54).', 'success');
+    },
+    onError: (err) => notify(err instanceof Error ? err.message : 'Acknowledgement failed.', 'error'),
+  });
+
+  const escalationColumns = useMemo<OwTableColumn<EscalationTaskRecord>[]>(
     () => [
       {
         id: 'ref',
         label: t('rsColClientRef'),
-        minWidth: 160,
+        minWidth: 165,
         render: (row) => (
-          <Typography variant="subtitle1" className="tabular-nums">
-            {row.clientReference}
-          </Typography>
+          <Box>
+            <Typography variant="subtitle1" className="tabular-nums">
+              {row.clientReference}
+            </Typography>
+            <Typography variant="body2" className="tabular-nums">
+              {row.taskId} · {row.office}
+            </Typography>
+          </Box>
         ),
       },
       {
@@ -64,19 +107,87 @@ export const SuperAdminDashboardPage: React.FC = () => {
         ),
       },
       {
-        id: 'status',
-        label: t('rsColStatus'),
+        id: 'ack',
+        label: 'Acknowledgement',
+        minWidth: 170,
+        render: (row) =>
+          row.acknowledged ? (
+            <OwStatusChip
+              label={`Ack · ${row.acknowledgedBy ?? 'Staff'}`}
+              tone="success"
+              size="compact"
+            />
+          ) : (
+            <OwStatusChip label="Action required" tone="danger" size="compact" />
+          ),
+      },
+      {
+        id: 'actions',
+        label: t('bdColAction'),
+        align: 'right',
+        minWidth: 150,
+        render: (row) =>
+          row.acknowledged ? (
+            <Typography variant="body2" className="tabular-nums">
+              Rev {row.revision}
+            </Typography>
+          ) : (
+            <OwButton intent="secondary" onClick={() => setAckTarget(row)}>
+              Acknowledge (A54)
+            </OwButton>
+          ),
+      },
+    ],
+    [locale, t],
+  );
+
+  const deliveryColumns = useMemo<OwTableColumn<FailedDeliveryRow>[]>(
+    () => [
+      {
+        id: 'ref',
+        label: 'Case reference',
+        minWidth: 160,
+        render: (row) => (
+          <Typography variant="subtitle1" className="tabular-nums">
+            {row.clientReference}
+          </Typography>
+        ),
+      },
+      {
+        id: 'category',
+        label: 'Recipient category',
         minWidth: 180,
         render: (row) => (
           <OwStatusChip
-            label={formatStatusLabel(row.status, locale)}
-            tone={row.status === 'REPORT_RELEASED' ? 'success' : 'neutral'}
+            label={formatStatusLabel(row.recipientCategory, locale)}
+            tone="warning"
             size="compact"
           />
         ),
       },
+      {
+        id: 'reason',
+        label: 'Delivery failure reason',
+        minWidth: 260,
+        render: (row) => (
+          <Typography variant="body2">
+            {row.failureReason ?? 'Transient recipient channel error — retry available in Serbia case.'}
+          </Typography>
+        ),
+      },
+      {
+        id: 'action',
+        label: t('bdColAction'),
+        align: 'right',
+        minWidth: 150,
+        render: (row) => (
+          <OwButton intent="secondary" onClick={() => navigate(`/serbia/cases/${row.caseId}`)}>
+            Open report tab
+          </OwButton>
+        ),
+      },
     ],
-    [locale, t],
+    [locale, navigate, t],
   );
 
   return (
@@ -93,7 +204,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(5, 1fr)' },
+          gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' },
           gap: 4,
         }}
       >
@@ -129,17 +240,24 @@ export const SuperAdminDashboardPage: React.FC = () => {
           loading={isLoading}
           onClick={() => navigate('/administration/policies')}
         />
+        <OwMetricCard
+          label="Retention policies staged"
+          value={metrics ? formatNumber(metrics.retentionPendingReview) : '—'}
+          tone="default"
+          loading={isLoading}
+          onClick={() => navigate('/administration/policies')}
+        />
       </Box>
 
       <Box>
         <Typography variant="h2" sx={{ mb: 3 }}>
-          Priority aging and escalation watch (A53)
+          Priority aging and escalation watch (A53 / A54)
         </Typography>
         <OwDataTable
           data-testid="super-admin-escalations-table"
           rows={escalations}
-          columns={columns}
-          getRowId={(r) => r.caseId}
+          columns={escalationColumns}
+          getRowId={(r) => r.taskId}
           totalCount={escalations.length}
           page={0}
           rowsPerPage={10}
@@ -149,6 +267,27 @@ export const SuperAdminDashboardPage: React.FC = () => {
           onRetry={() => refetch()}
         />
       </Box>
+
+      <OwSurfaceCard
+        title="Failed report distribution oversight (ADM-86)"
+        subtitle="Non-destructive operational visibility into failed report deliveries across all six recipient categories."
+      >
+        {failedDeliveries.length === 0 ? (
+          <Alert severity="success">
+            No failed report distribution deliveries are currently pending retry.
+          </Alert>
+        ) : (
+          <OwDataTable
+            rows={failedDeliveries}
+            columns={deliveryColumns}
+            getRowId={(r) => r.deliveryId}
+            totalCount={failedDeliveries.length}
+            page={0}
+            rowsPerPage={10}
+            onPageChange={() => undefined}
+          />
+        )}
+      </OwSurfaceCard>
 
       <OwSurfaceCard
         title="Recent redacted audit activity (A60)"
@@ -168,6 +307,26 @@ export const SuperAdminDashboardPage: React.FC = () => {
           }))}
         />
       </OwSurfaceCard>
+
+      <OwConfirmDialog
+        open={Boolean(ackTarget)}
+        onClose={() => setAckTarget(null)}
+        onConfirm={async (note) => {
+          await ackMutation.mutateAsync(note);
+        }}
+        title="Acknowledge escalation task (A54)"
+        description={
+          ackTarget
+            ? `Acknowledge ${ackTarget.taskId} for ${ackTarget.clientReference} (${ackTarget.applicantName}).`
+            : ''
+        }
+        confirmLabel={t('confirm')}
+        cancelLabel={t('cancel')}
+        requireReason
+        reasonLabel="Oversight acknowledgement note"
+        revisionLabel={ackTarget ? `Expected revision: ${ackTarget.revision}` : undefined}
+        loading={ackMutation.isPending}
+      />
     </Box>
   );
 };

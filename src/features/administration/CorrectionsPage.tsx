@@ -1,42 +1,74 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/endpoints/adminApi';
-import type { CorrectionPreviewResult } from '../../api/contracts/types';
+import type {
+  CorrectionHistoryRecord,
+  CorrectionPreviewResult,
+} from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
+import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
+import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
+import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
+
+function getImpactTone(impact: CorrectionPreviewResult['impactClass']): OwStatusTone {
+  if (impact === 'HIGH_REPORT_REISSUE') return 'danger';
+  if (impact === 'MODERATE_REVIEW_SYNC') return 'warning';
+  return 'neutral';
+}
 
 /**
  * SC45 — Controlled Corrections and Reopening (FM22 / A56 / A57).
- * Enforces allowlisted fields only, before/after preview digest, server-derived impacts, and mandatory reason.
+ * Enforces allowlisted fields only, before/after preview digest, server-derived impacts, mandatory reason, and immutable history.
  */
 export const CorrectionsPage: React.FC = () => {
-  const { t } = useLocalization();
+  const { t, locale, formatDateTime } = useLocalization();
   const { session } = useAuth();
   const { notify } = useNotification();
   const queryClient = useQueryClient();
 
-  const [caseReference, setCaseReference] = useState('OWBD-2026-00418');
+  const { data: workspaceRes, isLoading, error, refetch } = useQuery({
+    queryKey: ['admin-corrections-workspace'],
+    queryFn: () => adminApi.getCorrectionsWorkspace(),
+  });
+
+  const lockedCases = workspaceRes?.data?.lockedCases ?? [];
+  const history = workspaceRes?.data?.history ?? [];
+
+  const [caseReference, setCaseReference] = useState('');
   const [fieldId, setFieldId] = useState('passportNumber');
   const [afterValue, setAfterValue] = useState('');
   const [reason, setReason] = useState('');
   const [preview, setPreview] = useState<CorrectionPreviewResult | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!caseReference && lockedCases.length > 0) {
+      setCaseReference(lockedCases[0].reference);
+    }
+  }, [caseReference, lockedCases]);
+
+  const selectedCase = useMemo(
+    () => lockedCases.find((c) => c.reference === caseReference) ?? lockedCases[0],
+    [caseReference, lockedCases],
+  );
+
   const previewMutation = useMutation({
     mutationFn: () =>
       adminApi.previewCorrection({
-        caseReference: caseReference.trim(),
+        recordId: selectedCase?.caseId,
+        caseReference: (selectedCase?.reference ?? caseReference).trim(),
         fieldId,
         afterValue,
       }),
@@ -54,12 +86,18 @@ export const CorrectionsPage: React.FC = () => {
     mutationFn: () => {
       if (!preview || !session) throw new Error('Generate a server preview digest first.');
       return adminApi.commitCorrection({
-        preview,
+        recordId: preview.recordId,
+        caseReference: preview.caseReference,
+        fieldId: preview.fieldId,
+        afterValue: preview.afterValue,
+        expectedRevision: preview.currentRevision,
+        previewDigest: preview.previewDigest,
         reason,
         actor: session,
       });
     },
     onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-corrections-workspace'] });
       queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
       queryClient.invalidateQueries({ queryKey: ['admin-audit'] });
       notify(
@@ -75,6 +113,61 @@ export const CorrectionsPage: React.FC = () => {
       setErrorText(err instanceof Error ? err.message : 'Unable to commit correction.');
     },
   });
+
+  const historyColumns = useMemo<OwTableColumn<CorrectionHistoryRecord>[]>(
+    () => [
+      {
+        id: 'ref',
+        label: 'Case & revision',
+        minWidth: 180,
+        render: (row) => (
+          <Box>
+            <Typography variant="subtitle1" className="tabular-nums">
+              {row.caseReference}
+            </Typography>
+            <Typography variant="body2" className="tabular-nums">
+              Rev {row.committedRevision} · {row.previewDigest}
+            </Typography>
+          </Box>
+        ),
+      },
+      {
+        id: 'diff',
+        label: 'Allowlisted field revision',
+        minWidth: 260,
+        render: (row) => (
+          <Box>
+            <Typography variant="subtitle2">{row.fieldId}</Typography>
+            <Typography variant="body2" className="tabular-nums">
+              {row.beforeValue} → {row.afterValue}
+            </Typography>
+          </Box>
+        ),
+      },
+      {
+        id: 'reason',
+        label: 'Mandatory reason',
+        minWidth: 240,
+        hideOnMobile: true,
+        render: (row) => <Typography variant="body2">{row.reason}</Typography>,
+      },
+      {
+        id: 'actor',
+        label: 'Committed by',
+        minWidth: 180,
+        hideOnMobile: true,
+        render: (row) => (
+          <Box>
+            <Typography variant="body1">{row.actorName}</Typography>
+            <Typography variant="body2" className="tabular-nums">
+              {formatDateTime(row.committedAt, 'Asia/Dhaka')}
+            </Typography>
+          </Box>
+        ),
+      },
+    ],
+    [formatDateTime],
+  );
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -97,16 +190,15 @@ export const CorrectionsPage: React.FC = () => {
             <OwSelectField
               id="fm22-case-ref"
               label="Locked case reference"
-              value={caseReference}
+              value={selectedCase?.reference ?? ''}
               onChange={(val) => {
                 setCaseReference(val);
                 setPreview(null);
               }}
-              options={[
-                { value: 'OWBD-2026-00418', label: 'OWBD-2026-00418 — Tanvir Ahmed' },
-                { value: 'OWBD-2026-00419', label: 'OWBD-2026-00419 — Kamrul Islam' },
-                { value: 'OWBD-2026-00412', label: 'OWBD-2026-00412 — Rashedul Karim' },
-              ]}
+              options={lockedCases.map((c) => ({
+                value: c.reference,
+                label: `${c.reference} — ${c.applicantName} (Rev ${c.revision})`,
+              }))}
             />
             <OwSelectField
               id="fm22-allowlisted-field"
@@ -117,7 +209,7 @@ export const CorrectionsPage: React.FC = () => {
                 setPreview(null);
               }}
               options={[
-                { value: 'passportNumber', label: 'Passport number (FM03)' },
+                { value: 'passportNumber', label: 'Passport number (F-0018)' },
                 { value: 'applicantName', label: 'Applicant full name (FM03)' },
                 { value: 'employerDeclaredName', label: 'Declared employer name (FM04)' },
               ]}
@@ -137,7 +229,7 @@ export const CorrectionsPage: React.FC = () => {
           <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
             <OwButton
               intent="secondary"
-              disabled={!afterValue.trim()}
+              disabled={!afterValue.trim() || !selectedCase}
               loading={previewMutation.isPending}
               onClick={() => previewMutation.mutate()}
             >
@@ -154,6 +246,15 @@ export const CorrectionsPage: React.FC = () => {
           data-testid="correction-preview-card"
         >
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
+              <Typography variant="subtitle2">{preview.fieldLabel}</Typography>
+              <OwStatusChip
+                label={formatStatusLabel(preview.impactClass, locale)}
+                tone={getImpactTone(preview.impactClass)}
+                size="compact"
+              />
+            </Box>
+
             <Box
               sx={{
                 display: 'grid',
@@ -232,6 +333,25 @@ export const CorrectionsPage: React.FC = () => {
           </Box>
         </OwSurfaceCard>
       )}
+
+      <Box>
+        <Typography variant="h2" sx={{ mb: 3 }}>
+          Committed correction revision history (FM22)
+        </Typography>
+        <OwDataTable
+          data-testid="correction-history-table"
+          rows={history}
+          columns={historyColumns}
+          getRowId={(r) => r.correctionId}
+          totalCount={history.length}
+          page={0}
+          rowsPerPage={10}
+          onPageChange={() => undefined}
+          loading={isLoading}
+          error={error instanceof Error ? error.message : null}
+          onRetry={() => refetch()}
+        />
+      </Box>
     </Box>
   );
 };

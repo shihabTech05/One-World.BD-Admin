@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Divider from '@mui/material/Divider';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
@@ -10,7 +9,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
 import type {
   DecisionOutcome,
+  InspectionAreaId,
   InspectionCriterionRecord,
+  InspectionEvidenceBundle,
+  InspectionHeaderRecord,
+  SerbiaDutyCode,
+  SiteAccessResult,
   SiteRecord,
 } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
@@ -36,10 +40,19 @@ import { canPerformAction } from '../authentication/permissions';
 import { getAgingLabel, getAgingTone } from './SerbiaDashboardPage';
 import { SerbiaInspectionPanel } from './SerbiaInspectionPanel';
 
+const RS_STAFF_ROSTER = [
+  { id: 'stf-rs-insp-03', name: 'Marko Petrovic' },
+  { id: 'stf-rs-decider-05', name: 'Jelena Nikolic' },
+  { id: 'stf-bd-lead-01', name: 'Farhana Rahman' },
+];
+
 /**
- * SC27-SC39 — Unified Serbia Office Case Workspace:
- * Case & Sites (SC28), 30-Criterion Inspection (SC30-SC34), Decision & Veto (SC36-SC37),
- * Canonical Report Preview/Release/Withdraw (SC38), and 6-Recipient Distribution (SC39).
+ * SC27–SC39 — Unified Serbia Office Case Workspace (ADM-34–ADM-60):
+ * Transfer Receipt (A30), Duty Assignment (A33), Start Processing (A34), Employer Linking (A32),
+ * Versioned Sites & Revisions (A35/A84), Evidence Requests & Resolution (A26/A28),
+ * 30-Criterion Inspection + FM19 Access + FM18 Uploads (A37–A41),
+ * Decision & Veto (A42/A44), Canonical Report Render/Preview/Release/Withdraw (A45–A48),
+ * and 6-Category Distribution Ledger & Retry (A51–A52).
  */
 export const SerbiaCaseDetailPage: React.FC = () => {
   const { caseId = '' } = useParams();
@@ -51,21 +64,62 @@ export const SerbiaCaseDetailPage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState(0);
   const [criteriaDraft, setCriteriaDraft] = useState<InspectionCriterionRecord[]>([]);
+  const [headerDraft, setHeaderDraft] = useState<InspectionHeaderRecord>({
+    workplaceSiteId: '',
+    accommodationSiteId: '',
+    inspectionDate: '',
+    locationSummary: '',
+    employerCheckId: '',
+  });
+  const [evidenceDraft, setEvidenceDraft] = useState<InspectionEvidenceBundle>({
+    workplacePhotos: [],
+    accommodationPhotos: [],
+    findingsSummary: '',
+    reportFile: null,
+    inspectionComments: '',
+    attachment1: null,
+    attachment2: null,
+  });
+
   const [decisionOutcome, setDecisionOutcome] = useState<DecisionOutcome>('APPROVED');
+  const [verificationResultLabel, setVerificationResultLabel] = useState('Verified Satisfactory');
   const [decisionReason, setDecisionReason] = useState('');
   const [explanationEn, setExplanationEn] = useState('');
   const [explanationBn, setExplanationBn] = useState('');
 
+  // Dialog states
   const [vetoOpen, setVetoOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [reinspectOpen, setReinspectOpen] = useState(false);
+
+  // Duty assignment modal (A33 / FM14)
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignDuty, setAssignDuty] = useState<SerbiaDutyCode>('RS_INSPECTOR');
+  const [assignStaffId, setAssignStaffId] = useState('stf-rs-insp-03');
+  const [assignReason, setAssignReason] = useState('');
+
+  // Site create / revise modal (A35 / A84)
   const [siteModalOpen, setSiteModalOpen] = useState(false);
+  const [revisingSite, setRevisingSite] = useState<SiteRecord | null>(null);
   const [siteType, setSiteType] = useState<SiteRecord['siteType']>('WORKPLACE');
   const [siteAddress, setSiteAddress] = useState('');
   const [siteMunicipality, setSiteMunicipality] = useState('');
   const [siteCapacity, setSiteCapacity] = useState('24');
+  const [siteProvenance, setSiteProvenance] = useState('Employer Contract Annex');
   const [siteAccess, setSiteAccess] = useState<SiteRecord['accessStatus']>('CONFIRMED');
   const [siteError, setSiteError] = useState<string | null>(null);
+
+  // Serbia Evidence Request & Resolution (A26 / A28)
+  const [reqOpen, setReqOpen] = useState(false);
+  const [reqCategory, setReqCategory] = useState('Workplace safety annex');
+  const [reqDueDate, setReqDueDate] = useState('');
+  const [reqNote, setReqNote] = useState('');
+  const [resolvingReqId, setResolvingReqId] = useState<string | null>(null);
+  const [resolveDisposition, setResolveDisposition] = useState<'ACCEPTED' | 'FOLLOW_UP_REQUIRED'>(
+    'ACCEPTED',
+  );
+  const [resolveReason, setResolveReason] = useState('');
+
   const [previewDoc, setPreviewDoc] = useState<DocumentPreviewMetadata | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -79,8 +133,13 @@ export const SerbiaCaseDetailPage: React.FC = () => {
   useEffect(() => {
     if (record) {
       setCriteriaDraft(record.inspectionCriteria);
+      setHeaderDraft(record.inspectionHeader);
+      setEvidenceDraft(record.inspectionEvidence);
       if (record.decisionOutcome) {
         setDecisionOutcome(record.decisionOutcome);
+      }
+      if (record.verificationResultLabel) {
+        setVerificationResultLabel(record.verificationResultLabel);
       }
       setDecisionReason(record.decisionReason);
       setExplanationEn(record.reportPublishableExplanationEn);
@@ -88,21 +147,110 @@ export const SerbiaCaseDetailPage: React.FC = () => {
     }
   }, [record]);
 
+  const invalidateCase = () => {
+    queryClient.invalidateQueries({ queryKey: ['serbia-case', caseId] });
+    queryClient.invalidateQueries({ queryKey: ['serbia-queue'] });
+  };
+
+  const receiveMutation = useMutation({
+    mutationFn: () => {
+      if (!record || !session) throw new Error('Missing context');
+      return adminApi.receiveSerbiaTransfer({
+        caseId: record.caseId,
+        transferId: record.transferId,
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      invalidateCase();
+      notify('Transfer receipt acknowledged.', 'success');
+    },
+    onError: (err) => notify(err instanceof Error ? err.message : 'Receive failed.', 'error'),
+  });
+
+  const startProcessingMutation = useMutation({
+    mutationFn: () => {
+      if (!record || !session) throw new Error('Missing context');
+      return adminApi.startSerbiaProcessing({
+        caseId: record.caseId,
+        expectedRevision: record.revision,
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      invalidateCase();
+      notify('Serbia case processing started.', 'success');
+    },
+    onError: (err) => notify(err instanceof Error ? err.message : 'Start processing failed.', 'error'),
+  });
+
+  const assignDutyMutation = useMutation({
+    mutationFn: () => {
+      if (!record || !session) throw new Error('Missing context');
+      const staff = RS_STAFF_ROSTER.find((s) => s.id === assignStaffId) ?? RS_STAFF_ROSTER[0];
+      return adminApi.assignSerbiaDuty({
+        caseId: record.caseId,
+        duty: assignDuty,
+        staffId: staff.id,
+        staffName: staff.name,
+        reason: assignReason,
+        expectedRevision: record.revision,
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      setAssignOpen(false);
+      setAssignReason('');
+      invalidateCase();
+      notify('Serbia officer duty assigned.', 'success');
+    },
+    onError: (err) => notify(err instanceof Error ? err.message : 'Assignment failed.', 'error'),
+  });
+
   const saveInspectionMutation = useMutation({
     mutationFn: () => {
       if (!record || !session) throw new Error('Missing record or session');
       return adminApi.saveInspectionCriteria({
         caseId: record.caseId,
+        attemptId: record.inspectionAttemptId,
         expectedRevision: record.revision,
+        header: headerDraft,
         criteria: criteriaDraft,
+        evidence: evidenceDraft,
         actor: session,
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['serbia-case', caseId] });
-      notify('Inspection criteria draft saved (A38).', 'success');
+      invalidateCase();
+      notify('Inspection header, 30 criteria, and evidence draft saved.', 'success');
     },
     onError: (err) => notify(err instanceof Error ? err.message : 'Save failed.', 'error'),
+  });
+
+  const recordAccessMutation = useMutation({
+    mutationFn: (evt: {
+      area: InspectionAreaId;
+      result: SiteAccessResult;
+      actualVisitAt: string;
+      note: string;
+    }) => {
+      if (!record || !session) throw new Error('Missing record or session');
+      return adminApi.recordInspectionAccess({
+        caseId: record.caseId,
+        attemptId: record.inspectionAttemptId,
+        area: evt.area,
+        result: evt.result,
+        actualVisitAt: evt.actualVisitAt,
+        note: evt.note,
+        expectedRevision: record.revision,
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      invalidateCase();
+      notify('Site access event recorded.', 'success');
+    },
+    onError: (err) => notify(err instanceof Error ? err.message : 'Access update failed.', 'error'),
   });
 
   const lockInspectionMutation = useMutation({
@@ -110,21 +258,34 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       if (!record || !session) throw new Error('Missing record or session');
       return adminApi.lockInspection({
         caseId: record.caseId,
+        attemptId: record.inspectionAttemptId,
         expectedRevision: record.revision,
         actor: session,
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['serbia-case', caseId] });
-      queryClient.invalidateQueries({ queryKey: ['serbia-queue'] });
-      notify('Inspection locked (A40). Ready for individual decision.', 'success');
+      invalidateCase();
+      notify('Inspection locked. Ready for individual decision.', 'success');
     },
     onError: (err) => notify(err instanceof Error ? err.message : 'Lock failed.', 'error'),
   });
 
-  const addSiteMutation = useMutation({
+  const saveSiteMutation = useMutation({
     mutationFn: () => {
       if (!record || !session) throw new Error('Missing record or session');
+      if (revisingSite) {
+        return adminApi.reviseSerbiaSiteRecord({
+          caseId: record.caseId,
+          siteId: revisingSite.siteId,
+          address: siteAddress,
+          municipality: siteMunicipality,
+          capacityCount: Number(siteCapacity),
+          provenance: siteProvenance,
+          accessStatus: siteAccess,
+          expectedRevision: record.revision,
+          actor: session,
+        });
+      }
       return adminApi.addSerbiaSiteRecord({
         caseId: record.caseId,
         expectedRevision: record.revision,
@@ -132,19 +293,68 @@ export const SerbiaCaseDetailPage: React.FC = () => {
         address: siteAddress,
         municipality: siteMunicipality,
         capacityCount: Number(siteCapacity),
+        provenance: siteProvenance,
         accessStatus: siteAccess,
         actor: session,
       });
     },
     onSuccess: () => {
       setSiteModalOpen(false);
+      setRevisingSite(null);
       setSiteAddress('');
       setSiteMunicipality('');
       setSiteError(null);
-      queryClient.invalidateQueries({ queryKey: ['serbia-case', caseId] });
-      notify('Separate versioned site record added (A35).', 'success');
+      invalidateCase();
+      notify(
+        revisingSite
+          ? 'Successor site version created without modifying prior snapshot.'
+          : 'Separate versioned site record added.',
+        'success',
+      );
     },
-    onError: (err) => setSiteError(err instanceof Error ? err.message : 'Unable to add site.'),
+    onError: (err) => setSiteError(err instanceof Error ? err.message : 'Unable to save site.'),
+  });
+
+  const issueRequestMutation = useMutation({
+    mutationFn: () => {
+      if (!record || !session) throw new Error('Missing context');
+      return adminApi.issueEvidenceRequest({
+        caseId: record.caseId,
+        category: reqCategory,
+        dueAt: reqDueDate || undefined,
+        note: reqNote,
+        office: 'RS',
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      setReqOpen(false);
+      setReqNote('');
+      invalidateCase();
+      notify('Evidence request issued.', 'success');
+    },
+    onError: (err) => notify(err instanceof Error ? err.message : 'Request failed.', 'error'),
+  });
+
+  const resolveRequestMutation = useMutation({
+    mutationFn: () => {
+      if (!record || !session || !resolvingReqId) throw new Error('Missing context');
+      return adminApi.resolveEvidenceRequest({
+        caseId: record.caseId,
+        requestId: resolvingReqId,
+        disposition: resolveDisposition,
+        reason: resolveReason,
+        office: 'RS',
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      setResolvingReqId(null);
+      setResolveReason('');
+      invalidateCase();
+      notify('Evidence response resolution committed.', 'success');
+    },
+    onError: (err) => notify(err instanceof Error ? err.message : 'Resolution failed.', 'error'),
   });
 
   const reinspectMutation = useMutation({
@@ -152,6 +362,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       if (!record || !session) throw new Error('Missing record or session');
       return adminApi.initiateReinspection({
         caseId: record.caseId,
+        attemptId: record.inspectionAttemptId,
         expectedRevision: record.revision,
         reason,
         actor: session,
@@ -159,9 +370,8 @@ export const SerbiaCaseDetailPage: React.FC = () => {
     },
     onSuccess: () => {
       setReinspectOpen(false);
-      queryClient.invalidateQueries({ queryKey: ['serbia-case', caseId] });
-      queryClient.invalidateQueries({ queryKey: ['serbia-queue'] });
-      notify('Authorized reinspection attempt opened (A41).', 'info');
+      invalidateCase();
+      notify('Authorized reinspection attempt opened preserving locked history.', 'info');
     },
     onError: (err) => notify(err instanceof Error ? err.message : 'Reinspection failed.', 'error'),
   });
@@ -173,6 +383,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
         caseId: record.caseId,
         expectedRevision: record.revision,
         outcome: decisionOutcome,
+        verificationResultLabel,
         reason: decisionReason,
         explanationEn,
         explanationBn,
@@ -180,9 +391,8 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['serbia-case', caseId] });
-      queryClient.invalidateQueries({ queryKey: ['serbia-queue'] });
-      notify('Individual case decision committed (A42 / FM20).', 'success');
+      invalidateCase();
+      notify('Individual case decision committed.', 'success');
     },
     onError: (err) => notify(err instanceof Error ? err.message : 'Decision failed.', 'error'),
   });
@@ -198,10 +408,22 @@ export const SerbiaCaseDetailPage: React.FC = () => {
     },
     onSuccess: () => {
       setVetoOpen(false);
-      queryClient.invalidateQueries({ queryKey: ['serbia-case', caseId] });
-      notify('Automated positive-only evaluation vetoed (A44).', 'info');
+      invalidateCase();
+      notify('Automated positive-only evaluation vetoed.', 'info');
     },
     onError: (err) => notify(err instanceof Error ? err.message : 'Veto failed.', 'error'),
+  });
+
+  const renderReportMutation = useMutation({
+    mutationFn: () => {
+      if (!record || !session) throw new Error('Missing record or session');
+      return adminApi.renderSerbiaReport({ caseId: record.caseId, actor: session });
+    },
+    onSuccess: () => {
+      invalidateCase();
+      notify('Canonical EN/BN verification report rendered.', 'success');
+    },
+    onError: (err) => notify(err instanceof Error ? err.message : 'Render failed.', 'error'),
   });
 
   const reportReleaseMutation = useMutation({
@@ -209,6 +431,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       if (!record || !session) throw new Error('Missing record or session');
       return adminApi.setReportReleaseState({
         caseId: record.caseId,
+        reportId: record.reportId ?? undefined,
         release: params.release,
         reason: params.reason,
         actor: session,
@@ -216,12 +439,11 @@ export const SerbiaCaseDetailPage: React.FC = () => {
     },
     onSuccess: (_res, vars) => {
       setWithdrawOpen(false);
-      queryClient.invalidateQueries({ queryKey: ['serbia-case', caseId] });
-      queryClient.invalidateQueries({ queryKey: ['serbia-queue'] });
+      invalidateCase();
       notify(
         vars.release
-          ? 'Canonical verification report released (A47).'
-          : 'Released report withdrawn (A48).',
+          ? 'Canonical verification report released to six recipient categories.'
+          : 'Released verification report withdrawn.',
         'success',
       );
     },
@@ -238,8 +460,8 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['serbia-case', caseId] });
-      notify('Eligible failed delivery queued for retry (A52).', 'success');
+      invalidateCase();
+      notify('Eligible failed delivery queued for retry.', 'success');
     },
     onError: (err) => notify(err instanceof Error ? err.message : 'Retry failed.', 'error'),
   });
@@ -265,51 +487,139 @@ export const SerbiaCaseDetailPage: React.FC = () => {
     );
   }
 
-  const canEditInspection =
-    canPerformAction({
-      session,
-      action: 'RS_EDIT_INSPECTION',
-      requiredOffice: 'RS',
-      recordAllowedActions: record.allowedActions,
-    }) || session?.authorizedRoles.includes('RS_INSPECTOR');
+  const canReceiveTransfer = canPerformAction({
+    session,
+    action: 'RS_RECEIVE_TRANSFER',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
 
-  const canLockInspection =
-    canPerformAction({
-      session,
-      action: 'RS_LOCK_INSPECTION',
-      requiredOffice: 'RS',
-      recordAllowedActions: record.allowedActions,
-    }) || session?.authorizedRoles.includes('RS_LEAD');
+  const canStartProcessing = canPerformAction({
+    session,
+    action: 'RS_START_PROCESSING',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
 
-  const canDecide =
-    canPerformAction({
-      session,
-      action: 'RS_SUBMIT_DECISION',
-      requiredOffice: 'RS',
-      recordAllowedActions: record.allowedActions,
-    }) || session?.authorizedRoles.includes('RS_DECIDER');
+  const canAssignDuty = canPerformAction({
+    session,
+    action: 'RS_ASSIGN_OFFICER',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
 
-  const canRelease =
-    canPerformAction({
-      session,
-      action: 'RS_RELEASE_REPORT',
-      requiredOffice: 'RS',
-      recordAllowedActions: record.allowedActions,
-    }) || session?.authorizedRoles.includes('RS_RELEASER');
+  const canManageSite = canPerformAction({
+    session,
+    action: 'RS_MANAGE_SITE',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
+
+  const canReviseSite = canPerformAction({
+    session,
+    action: 'RS_REVISE_SITE',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
+
+  const canIssueRequest = canPerformAction({
+    session,
+    action: 'BD_ISSUE_EVIDENCE_REQUEST',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
+
+  const canResolveRequest = canPerformAction({
+    session,
+    action: 'RS_RESOLVE_REQUEST',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
+
+  const canEditInspection = canPerformAction({
+    session,
+    action: 'RS_EDIT_INSPECTION',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
+
+  const canLockInspection = canPerformAction({
+    session,
+    action: 'RS_LOCK_INSPECTION',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
+
+  const canReinspect = canPerformAction({
+    session,
+    action: 'RS_START_REINSPECTION',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
+
+  const canDecide = canPerformAction({
+    session,
+    action: 'RS_SUBMIT_DECISION',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
+
+  const canVeto = canPerformAction({
+    session,
+    action: 'RS_VETO_AUTO_APPROVAL',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
+
+  const canRenderReport = canPerformAction({
+    session,
+    action: 'RS_RENDER_REPORT',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
+
+  const canRelease = canPerformAction({
+    session,
+    action: 'RS_RELEASE_REPORT',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
+
+  const canWithdrawReport = canPerformAction({
+    session,
+    action: 'RS_WITHDRAW_REPORT',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
+
+  const canRetryDistribution = canPerformAction({
+    session,
+    action: 'RS_RETRY_DISTRIBUTION',
+    requiredOffice: 'RS',
+    recordAllowedActions: record.allowedActions,
+  });
 
   const openReportPreview = () => {
     setPreviewDoc({
       documentId: record.reportReference ?? `DRAFT-${record.clientReference}`,
       title: `Canonical verification report — ${record.clientReference}`,
-      documentType: 'Ten-section EN/BN verification artifact (SC38)',
+      documentType: 'Ten-section EN/BN verification artifact',
       versionLabel: `Report v${record.reportVersion || 1} · Inspection attempt #${record.inspectionAttempt}`,
-      verificationLabel: record.reportReleased ? 'Released' : 'Private draft preview',
-      verificationTone: record.reportReleased ? 'success' : 'warning',
+      verificationLabel: record.reportWithdrawn
+        ? 'Withdrawn'
+        : record.reportReleased
+          ? 'Released'
+          : 'Private draft preview',
+      verificationTone: record.reportWithdrawn
+        ? 'danger'
+        : record.reportReleased
+          ? 'success'
+          : 'warning',
       contentHash: record.reportContentHash ?? 'Pending server render digest',
       issuedAt: record.decisionCommittedAt
         ? formatDateTime(record.decisionCommittedAt, 'Europe/Belgrade')
         : undefined,
-      canDownload: record.reportReleased,
+      canDownload: record.reportReleased && !record.reportWithdrawn,
       sections: [
         {
           heading: '01. Case & Applicant Identity',
@@ -320,7 +630,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
           body: `Verified Serbian employer: ${record.verifiedEmployerName ?? 'Unlinked'} (${record.verifiedEmployerRegistryCode ?? 'N/A'})\nSubmitting company (separate): ${record.submittingCompanyName ?? 'Individual applicant'}`,
         },
         {
-          heading: '03–08. Three-Area Inspection Summary (30 Pinned Criteria)',
+          heading: '03–08. Three-Area Inspection Summary (EM01–AC10)',
           body: `Employer (10), Workplace (10), and Accommodation (10) criteria evaluated. Locked state: ${record.inspectionLocked ? 'Locked' : 'Draft'}.`,
         },
         {
@@ -339,7 +649,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
     <Box>
       <OwPageHeader
         title={record.clientReference}
-        subtitle={`Serbia Office verification case · ${getAgingLabel(record.agingBand, record.ageDays, locale)}`}
+        subtitle={`Serbia Office verification case · ${getAgingLabel(record.agingBand, record.ageDays, locale)} · Calendar ${record.calendarVersion}`}
         backLabel={t('back')}
         onBack={() => navigate('/serbia')}
         breadcrumbs={[
@@ -348,10 +658,35 @@ export const SerbiaCaseDetailPage: React.FC = () => {
           { label: record.clientReference },
         ]}
         actions={
-          <OwStatusChip
-            label={getAgingLabel(record.agingBand, record.ageDays, locale)}
-            tone={getAgingTone(record.agingBand)}
-          />
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
+            <OwStatusChip
+              label={getAgingLabel(record.agingBand, record.ageDays, locale)}
+              tone={getAgingTone(record.agingBand)}
+            />
+            {record.status === 'PENDING_RECEIPT' && canReceiveTransfer && (
+              <OwButton
+                intent="primary"
+                loading={receiveMutation.isPending}
+                onClick={() => receiveMutation.mutate()}
+              >
+                {t('rsReceiveTransfer')}
+              </OwButton>
+            )}
+            {record.status === 'IN_PROCESSING' && canStartProcessing && (
+              <OwButton
+                intent="primary"
+                loading={startProcessingMutation.isPending}
+                onClick={() => startProcessingMutation.mutate()}
+              >
+                {t('rsStartProcessing')}
+              </OwButton>
+            )}
+            {record.transferReceived && canAssignDuty && (
+              <OwButton intent="secondary" onClick={() => setAssignOpen(true)}>
+                Assign duty
+              </OwButton>
+            )}
+          </Box>
         }
       />
 
@@ -385,46 +720,160 @@ export const SerbiaCaseDetailPage: React.FC = () => {
           aria-label="Serbia case sections"
         >
           <Tab label={t('rsTabCaseSites')} />
+          <Tab label={t('rsTabEvidence')} />
           <Tab label={t('rsTabInspection')} />
           <Tab label={t('rsTabDecision')} />
           <Tab label={t('rsTabReport')} />
         </Tabs>
       </Box>
 
-      {/* Tab 0: SC28 Separate Workplace & Accommodation Sites */}
+      {/* Tab 0: Case Overview, Duty Assignments & Versioned Sites */}
       {activeTab === 0 && (
-        <OwSurfaceCard
-          title="Workplace and accommodation site records (SC28 / A35–A36)"
-          subtitle="Workplace and accommodation sites are maintained as separate versioned records and cannot be overwritten after inspection lock."
-          headerActions={
-            !record.inspectionLocked && Boolean(canLockInspection) ? (
-              <OwButton
-                intent="secondary"
-                onClick={() => {
-                  setSiteError(null);
-                  setSiteModalOpen(true);
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <OwSurfaceCard
+            title="Assigned Serbia Office duties"
+            subtitle="Inspector, decider, and releaser duties are assigned independently with audit reasons."
+          >
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
+              {(['RS_INSPECTOR', 'RS_DECIDER', 'RS_RELEASER'] as SerbiaDutyCode[]).map((duty) => (
+                <Box
+                  key={duty}
+                  sx={{
+                    p: 3.5,
+                    borderRadius: `${OW09_RADIUS.control}px`,
+                    backgroundColor: OW09_COLORS.surfaceSubtle,
+                    border: `1px solid ${OW09_COLORS.borderSubtle}`,
+                  }}
+                >
+                  <Typography variant="subtitle2">{formatStatusLabel(duty, locale)}</Typography>
+                  <Typography variant="body1" sx={{ mt: 1, fontWeight: 500 }}>
+                    {record.dutyAssignments[duty]?.staffName ?? 'Unassigned'}
+                  </Typography>
+                </Box>
+              ))}
+            </Box>
+          </OwSurfaceCard>
+
+          <OwSurfaceCard
+            title="Workplace and accommodation site versions"
+            subtitle="Workplace and accommodation sites are maintained as separate versioned records. Locked snapshots cannot be overwritten."
+            headerActions={
+              !record.inspectionLocked && canManageSite ? (
+                <OwButton
+                  intent="secondary"
+                  onClick={() => {
+                    setRevisingSite(null);
+                    setSiteType('WORKPLACE');
+                    setSiteAddress('');
+                    setSiteMunicipality('');
+                    setSiteCapacity('24');
+                    setSiteProvenance('Employer Contract Annex');
+                    setSiteAccess('CONFIRMED');
+                    setSiteError(null);
+                    setSiteModalOpen(true);
+                  }}
+                >
+                  {t('rsAddSiteAction')}
+                </OwButton>
+              ) : undefined
+            }
+          >
+            {record.sites.length === 0 ? (
+              <Typography variant="body2">
+                No site records created yet. Link a verified employer before registering sites.
+              </Typography>
+            ) : (
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+                  gap: 4,
                 }}
               >
-                {t('rsAddSiteAction')} (A35)
+                {record.sites.map((site) => (
+                  <Box
+                    key={site.siteId}
+                    sx={{
+                      p: 4,
+                      borderRadius: `${OW09_RADIUS.control}px`,
+                      border: `1px solid ${OW09_COLORS.borderSubtle}`,
+                      backgroundColor: OW09_COLORS.surfaceSubtle,
+                    }}
+                  >
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 2,
+                        mb: 2,
+                      }}
+                    >
+                      <Typography variant="subtitle1">
+                        {formatStatusLabel(site.siteType, locale)}
+                      </Typography>
+                      <OwStatusChip
+                        label={site.lockedByInspection ? `v${site.version} · Locked` : `v${site.version}`}
+                        tone={site.lockedByInspection ? 'success' : 'neutral'}
+                        size="compact"
+                      />
+                    </Box>
+                    <Typography variant="body1">{site.address}</Typography>
+                    <Typography variant="body2" sx={{ mt: 1 }}>
+                      Municipality: {site.municipality} · Capacity: {site.capacityCount}
+                    </Typography>
+                    <Typography variant="body2" sx={{ mt: 0.75 }}>
+                      Provenance: {site.provenance}
+                    </Typography>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 2 }}>
+                      <Typography variant="body2">Access status: {site.accessStatus}</Typography>
+                      {canReviseSite && (
+                        <OwButton
+                          intent="text"
+                          onClick={() => {
+                            setRevisingSite(site);
+                            setSiteType(site.siteType);
+                            setSiteAddress(site.address);
+                            setSiteMunicipality(site.municipality);
+                            setSiteCapacity(String(site.capacityCount));
+                            setSiteProvenance(site.provenance);
+                            setSiteAccess(site.accessStatus);
+                            setSiteError(null);
+                            setSiteModalOpen(true);
+                          }}
+                        >
+                          {t('rsReviseSiteAction')}
+                        </OwButton>
+                      )}
+                    </Box>
+                  </Box>
+                ))}
+              </Box>
+            )}
+          </OwSurfaceCard>
+        </Box>
+      )}
+
+      {/* Tab 1: Serbia Evidence Review & Applicant Requests (A26 / A28 — ADM-43) */}
+      {activeTab === 1 && (
+        <OwSurfaceCard
+          title="Serbia evidence requests & response resolution"
+          subtitle="Issue structured clarification requests and record formal resolution dispositions."
+          headerActions={
+            canIssueRequest ? (
+              <OwButton intent="secondary" onClick={() => setReqOpen(true)}>
+                {t('bdIssueRequestAction')}
               </OwButton>
             ) : undefined
           }
         >
-          {record.sites.length === 0 ? (
-            <Typography variant="body2">
-              No site records created yet. Link a verified employer before registering sites.
-            </Typography>
+          {record.evidenceRequests.length === 0 ? (
+            <Typography variant="body2">No evidence requests issued for this Serbia case.</Typography>
           ) : (
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
-                gap: 4,
-              }}
-            >
-              {record.sites.map((site) => (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              {record.evidenceRequests.map((req) => (
                 <Box
-                  key={site.siteId}
+                  key={req.requestId}
                   sx={{
                     p: 4,
                     borderRadius: `${OW09_RADIUS.control}px`,
@@ -432,29 +881,42 @@ export const SerbiaCaseDetailPage: React.FC = () => {
                     backgroundColor: OW09_COLORS.surfaceSubtle,
                   }}
                 >
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 2,
-                      mb: 2,
-                    }}
-                  >
-                    <Typography variant="subtitle1">{formatStatusLabel(site.siteType, locale)}</Typography>
-                    <OwStatusChip
-                      label={site.lockedByInspection ? `v${site.version} · Locked` : `v${site.version}`}
-                      tone={site.lockedByInspection ? 'success' : 'neutral'}
-                      size="compact"
-                    />
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, mb: 1 }}>
+                    <Typography variant="subtitle1">
+                      {req.requestId} · {req.category}
+                    </Typography>
+                    <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+                      <OwStatusChip
+                        label={formatStatusLabel(req.status, locale)}
+                        tone={req.status === 'RESOLVED' ? 'success' : 'warning'}
+                        size="compact"
+                      />
+                      {req.status === 'RESPONDED' && canResolveRequest && (
+                        <OwButton
+                          intent="primary"
+                          onClick={() => {
+                            setResolvingReqId(req.requestId);
+                            setResolveDisposition('ACCEPTED');
+                            setResolveReason('');
+                          }}
+                        >
+                          Resolve response
+                        </OwButton>
+                      )}
+                    </Box>
                   </Box>
-                  <Typography variant="body1">{site.address}</Typography>
-                  <Typography variant="body2" sx={{ mt: 1 }}>
-                    Municipality: {site.municipality} · Capacity: {site.capacityCount}
-                  </Typography>
-                  <Typography variant="body2" sx={{ mt: 1 }}>
-                    FM19 Access status: {site.accessStatus}
-                  </Typography>
+                  <Typography variant="body1">{req.note}</Typography>
+                  {req.responseSummary && (
+                    <Typography variant="body2" sx={{ mt: 1.5, color: OW09_COLORS.success }}>
+                      Response: {req.responseSummary}
+                      {req.responseAttachmentName ? ` (${req.responseAttachmentName})` : ''}
+                    </Typography>
+                  )}
+                  {req.resolutionReason && (
+                    <Typography variant="body2" sx={{ mt: 1, color: OW09_COLORS.primary }}>
+                      Resolution ({req.resolutionDisposition}): {req.resolutionReason}
+                    </Typography>
+                  )}
                 </Box>
               ))}
             </Box>
@@ -462,29 +924,41 @@ export const SerbiaCaseDetailPage: React.FC = () => {
         </OwSurfaceCard>
       )}
 
-      {/* Tab 1: SC30-SC34 30-Criterion 3-Area Inspection */}
-      {activeTab === 1 && (
+      {/* Tab 2: 30-Criterion 3-Area Inspection + FM16/FM18/FM19 */}
+      {activeTab === 2 && session && (
         <SerbiaInspectionPanel
+          caseId={record.caseId}
+          attemptId={record.inspectionAttemptId}
+          actor={session}
+          sites={record.sites}
+          header={headerDraft}
+          accessEvents={record.inspectionAccessEvents}
           criteria={criteriaDraft}
+          evidence={evidenceDraft}
+          history={record.inspectionHistory}
           locked={record.inspectionLocked}
           attemptNumber={record.inspectionAttempt}
-          canEdit={Boolean(canEditInspection)}
-          canLock={Boolean(canLockInspection)}
-          canReinspect={Boolean(canLockInspection)}
+          canEdit={canEditInspection}
+          canLock={canLockInspection}
+          canReinspect={canReinspect}
           saving={saveInspectionMutation.isPending}
+          savingAccess={recordAccessMutation.isPending}
           locking={lockInspectionMutation.isPending}
+          onChangeHeader={setHeaderDraft}
           onChangeCriteria={setCriteriaDraft}
+          onChangeEvidence={setEvidenceDraft}
           onSaveDraft={() => saveInspectionMutation.mutate()}
+          onRecordAccessEvent={(evt) => recordAccessMutation.mutate(evt)}
           onLockInspection={() => lockInspectionMutation.mutate()}
           onRequestReinspection={() => setReinspectOpen(true)}
         />
       )}
 
-      {/* Tab 2: SC36 Decision & SC37 Positive-Only Automated Evaluation Veto */}
-      {activeTab === 2 && (
+      {/* Tab 3: Decision & Positive-Only Automated Evaluation Veto */}
+      {activeTab === 3 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           <OwSurfaceCard
-            title="Optional automated approval evaluation (SC37 / A69 / A44)"
+            title="Optional automated approval evaluation"
             subtitle="Manual decision is the default. Positive-only automation never performs automatic rejection."
           >
             <Box
@@ -504,43 +978,52 @@ export const SerbiaCaseDetailPage: React.FC = () => {
                   {record.autoApprovalVetoed
                     ? `Vetoed: ${record.autoApprovalVetoReason}`
                     : record.autoApprovalEligible
-                      ? 'Server evaluation flagged positive-only eligibility (private simulation scope).'
+                      ? 'Server evaluation flagged positive-only eligibility (30/30 satisfactory locked inspection).'
                       : 'Not eligible for automated positive evaluation; manual review required.'}
                 </Typography>
               </Box>
-              {record.autoApprovalEligible && !record.autoApprovalVetoed && (
+              {record.autoApprovalEligible && !record.autoApprovalVetoed && canVeto && (
                 <OwButton intent="danger" onClick={() => setVetoOpen(true)}>
-                  {t('rsVetoAutoApproval')} (A44)
+                  {t('rsVetoAutoApproval')}
                 </OwButton>
               )}
             </Box>
           </OwSurfaceCard>
 
           <OwSurfaceCard
-            title="Individual case decision (SC36 / FM20 / A42)"
+            title="Individual case decision"
             subtitle="Decisions are bound to this single case and locked inspection version. Blanket employer approval is prohibited."
           >
             {!record.inspectionLocked ? (
               <Alert severity="warning">
-                Lock the 30-criterion inspection attempt (A40) before submitting a decision.
+                Lock the 30-criterion inspection attempt before submitting an individual case decision.
               </Alert>
             ) : (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <OwSelectField
-                  id="fm20-decision-outcome"
-                  label="Decision result"
-                  value={decisionOutcome}
-                  onChange={(val) => setDecisionOutcome(val as DecisionOutcome)}
-                  disabled={!canDecide}
-                  options={[
-                    { value: 'APPROVED', label: 'Approved (Private verification)' },
-                    { value: 'NOT_APPROVED', label: 'Not approved' },
-                    {
-                      value: 'ADDITIONAL_EVIDENCE_REQUIRED',
-                      label: 'Additional evidence required',
-                    },
-                  ]}
-                />
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 4 }}>
+                  <OwSelectField
+                    id="fm20-decision-outcome"
+                    label="Decision outcome"
+                    value={decisionOutcome}
+                    onChange={(val) => setDecisionOutcome(val as DecisionOutcome)}
+                    disabled={!canDecide}
+                    options={[
+                      { value: 'APPROVED', label: 'Approved (Private verification)' },
+                      { value: 'NOT_APPROVED', label: 'Not approved' },
+                      {
+                        value: 'ADDITIONAL_EVIDENCE_REQUIRED',
+                        label: 'Additional evidence required',
+                      },
+                    ]}
+                  />
+                  <OwTextField
+                    id="fm20-result-label"
+                    label="Verification result label"
+                    value={verificationResultLabel}
+                    onChange={(e) => setVerificationResultLabel(e.target.value)}
+                    readOnly={!canDecide}
+                  />
+                </Box>
                 <OwTextField
                   id="fm20-internal-reason"
                   label="Mandatory internal decision reason"
@@ -553,7 +1036,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
                 />
                 <OwTextField
                   id="fm21-explanation-en"
-                  label="FM21 — Safe publishable explanation (English)"
+                  label="Safe publishable explanation (English)"
                   value={explanationEn}
                   onChange={(e) => setExplanationEn(e.target.value)}
                   multiline
@@ -562,7 +1045,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
                 />
                 <OwTextField
                   id="fm21-explanation-bn"
-                  label="FM21 — নিরাপদ প্রকাশযোগ্য ব্যাখ্যা (বাংলা)"
+                  label="নিরাপদ প্রকাশযোগ্য ব্যাখ্যা (বাংলা)"
                   value={explanationBn}
                   onChange={(e) => setExplanationBn(e.target.value)}
                   multiline
@@ -576,7 +1059,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
                       loading={decisionMutation.isPending}
                       onClick={() => decisionMutation.mutate()}
                     >
-                      {t('rsSubmitDecision')} (A42)
+                      {t('rsSubmitDecision')}
                     </OwButton>
                   </Box>
                 )}
@@ -586,13 +1069,18 @@ export const SerbiaCaseDetailPage: React.FC = () => {
         </Box>
       )}
 
-      {/* Tab 3: SC38 Canonical Report & SC39 Six-Recipient Distribution */}
-      {activeTab === 3 && (
+      {/* Tab 4: Canonical Report Render/Release/Withdraw & Six-Recipient Distribution */}
+      {activeTab === 4 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           <OwSurfaceCard
-            title="Canonical EN/BN verification report (SC38 / A45–A48)"
-            subtitle="Decision and release are separate authorized stages. Frontend PDFs never substitute for server-rendered artifacts."
+            title="Canonical EN/BN verification report"
+            subtitle="Decision, report rendering, and release are separate authorized stages."
           >
+            {record.reportWithdrawn && (
+              <Alert severity="error" sx={{ mb: 4 }}>
+                Report withdrawn. Reason: {record.reportWithdrawalReason ?? 'Administrative withdrawal.'}
+              </Alert>
+            )}
             <Box
               sx={{
                 display: 'flex',
@@ -611,6 +1099,15 @@ export const SerbiaCaseDetailPage: React.FC = () => {
                 </Typography>
               </Box>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+                {canRenderReport && record.decisionOutcome && !record.reportRendered && !record.reportReleased && (
+                  <OwButton
+                    intent="secondary"
+                    loading={renderReportMutation.isPending}
+                    onClick={() => renderReportMutation.mutate()}
+                  >
+                    {t('rsRenderReport')}
+                  </OwButton>
+                )}
                 <OwButton intent="secondary" onClick={openReportPreview}>
                   {t('rsPreviewReport')}
                 </OwButton>
@@ -622,12 +1119,12 @@ export const SerbiaCaseDetailPage: React.FC = () => {
                       reportReleaseMutation.mutate({ release: true, reason: 'Authorized release' })
                     }
                   >
-                    {t('rsReleaseReport')} (A47)
+                    {t('rsReleaseReport')}
                   </OwButton>
                 )}
-                {canRelease && record.reportReleased && (
+                {canWithdrawReport && record.reportReleased && (
                   <OwButton intent="danger" onClick={() => setWithdrawOpen(true)}>
-                    {t('rsWithdrawReport')} (A48)
+                    {t('rsWithdrawReport')}
                   </OwButton>
                 )}
               </Box>
@@ -635,12 +1132,12 @@ export const SerbiaCaseDetailPage: React.FC = () => {
           </OwSurfaceCard>
 
           <OwSurfaceCard
-            title="Six-category report distribution (SC39 / A51–A52)"
+            title="Six-category report distribution"
             subtitle="Government recipient channels (Ministry, BMET, Embassy Rome) are simulated only."
           >
             {record.distributions.length === 0 ? (
               <Typography variant="body2">
-                Distribution ledger will populate once a decision report is rendered.
+                Distribution ledger will populate once the verification report is released.
               </Typography>
             ) : (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
@@ -681,7 +1178,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
                         }
                         size="compact"
                       />
-                      {dist.status === 'FAILED' && (
+                      {dist.status === 'FAILED' && canRetryDistribution && (
                         <OwButton
                           intent="secondary"
                           loading={retryDeliveryMutation.isPending}
@@ -699,6 +1196,158 @@ export const SerbiaCaseDetailPage: React.FC = () => {
         </Box>
       )}
 
+      {/* Duty Assignment Dialog (A33) */}
+      <OwDialog
+        open={assignOpen}
+        onClose={() => setAssignOpen(false)}
+        title="Assign Serbia officer by duty"
+        subtitle={`${record.clientReference} · Expected revision ${record.revision}`}
+        size="standard"
+        actions={
+          <>
+            <OwButton intent="secondary" onClick={() => setAssignOpen(false)}>
+              {t('cancel')}
+            </OwButton>
+            <OwButton
+              intent="primary"
+              loading={assignDutyMutation.isPending}
+              onClick={() => assignDutyMutation.mutate()}
+            >
+              {t('confirm')}
+            </OwButton>
+          </>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <OwSelectField
+            id="a33-duty"
+            label="Duty role"
+            value={assignDuty}
+            onChange={(val) => setAssignDuty(val as SerbiaDutyCode)}
+            options={[
+              { value: 'RS_INSPECTOR', label: 'Field Inspector' },
+              { value: 'RS_DECIDER', label: 'Case Decider' },
+              { value: 'RS_RELEASER', label: 'Report Releaser' },
+            ]}
+          />
+          <OwSelectField
+            id="a33-staff"
+            label="Authorized Serbia staff member"
+            value={assignStaffId}
+            onChange={setAssignStaffId}
+            options={RS_STAFF_ROSTER.map((s) => ({ value: s.id, label: s.name }))}
+          />
+          <OwTextField
+            id="a33-reason"
+            label="Mandatory assignment reason"
+            value={assignReason}
+            onChange={(e) => setAssignReason(e.target.value)}
+            required
+            multiline
+            minRows={2}
+            placeholder="Document workload balancing or regional assignment reason"
+          />
+        </Box>
+      </OwDialog>
+
+      {/* Serbia Evidence Request Dialog */}
+      <OwDialog
+        open={reqOpen}
+        onClose={() => setReqOpen(false)}
+        title={t('bdIssueRequestAction')}
+        subtitle={record.clientReference}
+        size="standard"
+        actions={
+          <>
+            <OwButton intent="secondary" onClick={() => setReqOpen(false)}>
+              {t('cancel')}
+            </OwButton>
+            <OwButton
+              intent="primary"
+              loading={issueRequestMutation.isPending}
+              onClick={() => issueRequestMutation.mutate()}
+            >
+              {t('submit')}
+            </OwButton>
+          </>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <OwSelectField
+            id="rs-req-category"
+            label="Evidence category"
+            value={reqCategory}
+            onChange={setReqCategory}
+            options={[
+              { value: 'Workplace safety annex', label: 'Workplace safety annex' },
+              { value: 'Accommodation lease proof', label: 'Accommodation lease & capacity proof' },
+              { value: 'Employer APR extract', label: 'Updated APR registry extract' },
+            ]}
+          />
+          <OwTextField
+            id="rs-req-due"
+            label="Due date (optional)"
+            type="date"
+            value={reqDueDate}
+            onChange={(e) => setReqDueDate(e.target.value)}
+          />
+          <OwTextField
+            id="rs-req-note"
+            label="Instructions"
+            value={reqNote}
+            onChange={(e) => setReqNote(e.target.value)}
+            required
+            multiline
+            minRows={3}
+          />
+        </Box>
+      </OwDialog>
+
+      {/* Resolve Serbia Evidence Response Dialog */}
+      <OwDialog
+        open={Boolean(resolvingReqId)}
+        onClose={() => setResolvingReqId(null)}
+        title="Resolve evidence response"
+        subtitle={resolvingReqId ?? ''}
+        size="standard"
+        actions={
+          <>
+            <OwButton intent="secondary" onClick={() => setResolvingReqId(null)}>
+              {t('cancel')}
+            </OwButton>
+            <OwButton
+              intent="primary"
+              loading={resolveRequestMutation.isPending}
+              onClick={() => resolveRequestMutation.mutate()}
+            >
+              Commit resolution
+            </OwButton>
+          </>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <OwSelectField
+            id="rs-res-disposition"
+            label="Resolution disposition"
+            value={resolveDisposition}
+            onChange={(val) => setResolveDisposition(val as 'ACCEPTED' | 'FOLLOW_UP_REQUIRED')}
+            options={[
+              { value: 'ACCEPTED', label: 'Accepted — evidence satisfactory' },
+              { value: 'FOLLOW_UP_REQUIRED', label: 'Follow-up required' },
+            ]}
+          />
+          <OwTextField
+            id="rs-res-reason"
+            label="Resolution rationale"
+            value={resolveReason}
+            onChange={(e) => setResolveReason(e.target.value)}
+            required
+            multiline
+            minRows={3}
+          />
+        </Box>
+      </OwDialog>
+
       <OwConfirmDialog
         open={vetoOpen}
         onClose={() => setVetoOpen(false)}
@@ -711,7 +1360,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
         cancelLabel={t('cancel')}
         intent="danger"
         requireReason
-        reasonLabel="Mandatory veto reason (A44)"
+        reasonLabel="Mandatory veto reason"
         loading={vetoMutation.isPending}
       />
 
@@ -727,7 +1376,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
         cancelLabel={t('cancel')}
         intent="danger"
         requireReason
-        reasonLabel="Mandatory withdrawal reason (A48)"
+        reasonLabel="Mandatory withdrawal reason"
         loading={reportReleaseMutation.isPending}
       />
 
@@ -737,31 +1386,41 @@ export const SerbiaCaseDetailPage: React.FC = () => {
         onConfirm={async (reason) => {
           await reinspectMutation.mutateAsync(reason);
         }}
-        title={`${t('rsStartReinspection')} (A41)`}
-        description="Opening a reinspection creates a new numbered inspection attempt while preserving prior locked findings in the audit ledger."
+        title={t('rsStartReinspection')}
+        description="Opening a reinspection creates a new numbered inspection attempt while preserving prior locked findings in history."
         confirmLabel={t('confirm')}
         cancelLabel={t('cancel')}
         requireReason
-        reasonLabel="Mandatory reinspection reason (A41)"
+        reasonLabel="Mandatory reinspection reason"
         revisionLabel={`Expected record revision: ${record.revision}`}
         loading={reinspectMutation.isPending}
       />
 
+      {/* Add / Revise Site Dialog (A35 / A84) */}
       <OwDialog
         open={siteModalOpen}
-        onClose={() => setSiteModalOpen(false)}
-        title={`${t('rsAddSiteAction')} (A35 / SC28)`}
+        onClose={() => {
+          setSiteModalOpen(false);
+          setRevisingSite(null);
+        }}
+        title={revisingSite ? `Revise ${revisingSite.siteType.toLowerCase()} site (new version)` : t('rsAddSiteAction')}
         subtitle={`${record.clientReference} · Workplace and accommodation records remain strictly separate`}
         size="standard"
         actions={
           <>
-            <OwButton intent="secondary" onClick={() => setSiteModalOpen(false)}>
+            <OwButton
+              intent="secondary"
+              onClick={() => {
+                setSiteModalOpen(false);
+                setRevisingSite(null);
+              }}
+            >
               {t('cancel')}
             </OwButton>
             <OwButton
               intent="primary"
-              loading={addSiteMutation.isPending}
-              onClick={() => addSiteMutation.mutate()}
+              loading={saveSiteMutation.isPending}
+              onClick={() => saveSiteMutation.mutate()}
             >
               {t('submit')}
             </OwButton>
@@ -774,6 +1433,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
             id="a35-site-type"
             label="Site category"
             value={siteType}
+            disabled={Boolean(revisingSite)}
             onChange={(val) => setSiteType(val as SiteRecord['siteType'])}
             required
             options={[
@@ -807,9 +1467,16 @@ export const SerbiaCaseDetailPage: React.FC = () => {
               required
             />
           </Box>
+          <OwTextField
+            id="a35-site-provenance"
+            label="Site source / provenance"
+            value={siteProvenance}
+            onChange={(e) => setSiteProvenance(e.target.value)}
+            required
+          />
           <OwSelectField
             id="a35-site-access"
-            label="FM19 — Site access status"
+            label="Site access status"
             value={siteAccess}
             onChange={(val) => setSiteAccess(val as SiteRecord['accessStatus'])}
             options={[

@@ -116,3 +116,115 @@ test('self-escalation guard blocks modifying own staff account', () => {
   assert.equal(isSelfEscalationAttempt('stf-admin-1', 'stf-admin-1'), true);
   assert.equal(isSelfEscalationAttempt('stf-admin-1', 'stf-bd-rev-1'), false);
 });
+
+test('all newly added BD, RS, and Escalation ServerActionCodes work within their office and respect allowedActions', () => {
+  assert.equal(
+    canPerformAction({
+      session: bdReviewerSession,
+      action: 'BD_COMPLETE_REVIEW',
+      requiredOffice: 'BD',
+      assignedStaffId: 'stf-bd-rev-1',
+      requireAssignmentMatch: true,
+      recordAllowedActions: ['CASE_VIEW', 'BD_COMPLETE_REVIEW'],
+    }),
+    true,
+  );
+  assert.equal(
+    canPerformAction({
+      session: bdReviewerSession,
+      action: 'BD_REOPEN_REVIEW',
+      requiredOffice: 'BD',
+      recordAllowedActions: ['CASE_VIEW', 'BD_REOPEN_REVIEW'],
+    }),
+    true,
+  );
+  assert.equal(
+    canPerformAction({
+      session: bdReviewerSession,
+      action: 'BD_RESOLVE_REQUEST',
+      requiredOffice: 'BD',
+      recordAllowedActions: ['CASE_VIEW', 'BD_RESOLVE_REQUEST'],
+    }),
+    true,
+  );
+
+  const rsMultiRoleInspector: StaffSession = {
+    sessionId: 's3',
+    staffId: 'stf-rs-insp-03',
+    fullName: 'Marko Petrovic',
+    email: 'marko.inspector@oneworldbd.test',
+    activeRole: 'RS_INSPECTOR',
+    authorizedRoles: ['RS_INSPECTOR', 'RS_INTAKE', 'RS_LEAD', 'RS_DECIDER', 'RS_RELEASER'],
+    office: 'RS',
+    authorizedWorkspaces: ['serbia'],
+    expiresAt: '2026-12-31T00:00:00Z',
+    status: 'ACTIVE',
+  };
+
+  assert.equal(
+    canPerformAction({
+      session: rsMultiRoleInspector,
+      action: 'RS_RECEIVE_TRANSFER',
+      requiredOffice: 'RS',
+      recordAllowedActions: ['CASE_VIEW', 'RS_RECEIVE_TRANSFER'],
+    }),
+    true,
+  );
+  assert.equal(
+    canPerformAction({
+      session: rsMultiRoleInspector,
+      action: 'RS_REVISE_SITE',
+      requiredOffice: 'RS',
+      recordAllowedActions: ['CASE_VIEW', 'RS_REVISE_SITE'],
+    }),
+    true,
+  );
+  assert.equal(
+    canPerformAction({
+      session: rsMultiRoleInspector,
+      action: 'RS_RESOLVE_REQUEST',
+      requiredOffice: 'RS',
+      recordAllowedActions: ['CASE_VIEW', 'RS_RESOLVE_REQUEST'],
+    }),
+    true,
+  );
+  assert.equal(
+    canPerformAction({
+      session: rsMultiRoleInspector,
+      action: 'RS_ACK_ESCALATION',
+      requiredOffice: 'RS',
+    }),
+    true,
+  );
+  assert.equal(
+    canPerformAction({
+      session: superAdminSession,
+      action: 'RS_ACK_ESCALATION',
+      requiredOffice: 'GLOBAL',
+    }),
+    true,
+  );
+  // Multi-office session active in BD cannot invoke RS or ADMIN actions until workspace switch
+  const bdActiveMultiOffice: StaffSession = {
+    ...bdReviewerSession,
+    activeRole: 'BD_LEAD',
+    authorizedRoles: ['BD_LEAD', 'RS_LEAD', 'SUPER_ADMIN'],
+  };
+  assert.equal(
+    canPerformAction({
+      session: bdActiveMultiOffice,
+      action: 'RS_REVISE_SITE',
+      requiredOffice: 'RS',
+    }),
+    false,
+  );
+  assert.equal(
+    canPerformAction({
+      session: bdActiveMultiOffice,
+      action: 'ADMIN_MANAGE_STAFF',
+      requiredOffice: 'GLOBAL',
+    }),
+    false,
+  );
+});
+

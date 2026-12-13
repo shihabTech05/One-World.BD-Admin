@@ -13,6 +13,7 @@ import {
   canAccessWorkspace,
   getDefaultWorkspaceRoute,
 } from '../../features/authentication/permissions';
+import { OwErrorBoundary } from '../../shared/feedback/OwErrorBoundary';
 
 // Route-level code splitting (FINAL R3 Section 10 & 47)
 const BangladeshDashboardPage = React.lazy(() =>
@@ -98,7 +99,7 @@ const WorkspaceGuard: React.FC<{
   workspace: AdminWorkspaceId;
   children: React.ReactNode;
 }> = ({ workspace, children }) => {
-  const { session, activeWorkspace, switchWorkspace } = useAuth();
+  const { session, initializing, activeWorkspace, switchWorkspace } = useAuth();
   const location = useLocation();
 
   useEffect(() => {
@@ -106,6 +107,10 @@ const WorkspaceGuard: React.FC<{
       switchWorkspace(workspace);
     }
   }, [activeWorkspace, session, switchWorkspace, workspace]);
+
+  if (initializing) {
+    return <RouteLoadingFallback />;
+  }
 
   if (!session) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
@@ -119,16 +124,26 @@ const WorkspaceGuard: React.FC<{
 };
 
 const RootRedirect: React.FC = () => {
-  const { session, signInWithFixtureProfile } = useAuth();
+  const { session, initializing, signInWithFixtureProfile } = useAuth();
   const location = useLocation();
   const env = getAppEnvironment();
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    if (!session && env.dataMode === 'fixtures' && params.get('autostart') === '1') {
+    if (
+      !initializing &&
+      !session &&
+      !env.isProductionBuild &&
+      env.dataMode === 'fixtures' &&
+      params.get('autostart') === '1'
+    ) {
       signInWithFixtureProfile(DEV_STAFF_PROFILES[0]);
     }
-  }, [env.dataMode, location.search, session, signInWithFixtureProfile]);
+  }, [env.dataMode, env.isProductionBuild, initializing, location.search, session, signInWithFixtureProfile]);
+
+  if (initializing) {
+    return <RouteLoadingFallback />;
+  }
 
   if (!session) {
     return <Navigate to="/login" replace />;
@@ -139,61 +154,64 @@ const RootRedirect: React.FC = () => {
 export const AppRouter: React.FC = () => {
   return (
     <BrowserRouter>
-      <Suspense fallback={<RouteLoadingFallback />}>
-        <Routes>
-          <Route path="/" element={<RootRedirect />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/unauthorized" element={<UnauthorizedPage />} />
+      <OwErrorBoundary>
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <Routes>
+            <Route path="/" element={<RootRedirect />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
-          {/* Authorized Bangladesh Office Workspace */}
-          <Route
-            path="/bangladesh"
-            element={
-              <WorkspaceGuard workspace="bangladesh">
-                <AdminShell />
-              </WorkspaceGuard>
-            }
-          >
-            <Route index element={<BangladeshDashboardPage />} />
-            <Route path="assisted-intake" element={<AssistedIntakePage />} />
-            <Route path="cases/:caseId" element={<BangladeshCaseDetailPage />} />
-          </Route>
+            {/* Authorized Bangladesh Office Workspace */}
+            <Route
+              path="/bangladesh"
+              element={
+                <WorkspaceGuard workspace="bangladesh">
+                  <AdminShell />
+                </WorkspaceGuard>
+              }
+            >
+              <Route index element={<BangladeshDashboardPage />} />
+              <Route path="assisted-intake" element={<AssistedIntakePage />} />
+              <Route path="assisted-intake/:caseId" element={<AssistedIntakePage />} />
+              <Route path="cases/:caseId" element={<BangladeshCaseDetailPage />} />
+            </Route>
 
-          {/* Authorized Serbia Office Workspace */}
-          <Route
-            path="/serbia"
-            element={
-              <WorkspaceGuard workspace="serbia">
-                <AdminShell />
-              </WorkspaceGuard>
-            }
-          >
-            <Route index element={<SerbiaDashboardPage />} />
-            <Route path="employers" element={<SerbiaEmployersPage />} />
-            <Route path="escalations" element={<SerbiaEscalationsPage />} />
-            <Route path="cases/:caseId" element={<SerbiaCaseDetailPage />} />
-          </Route>
+            {/* Authorized Serbia Office Workspace */}
+            <Route
+              path="/serbia"
+              element={
+                <WorkspaceGuard workspace="serbia">
+                  <AdminShell />
+                </WorkspaceGuard>
+              }
+            >
+              <Route index element={<SerbiaDashboardPage />} />
+              <Route path="employers" element={<SerbiaEmployersPage />} />
+              <Route path="escalations" element={<SerbiaEscalationsPage />} />
+              <Route path="cases/:caseId" element={<SerbiaCaseDetailPage />} />
+            </Route>
 
-          {/* Authorized Super Admin Workspace */}
-          <Route
-            path="/administration"
-            element={
-              <WorkspaceGuard workspace="administration">
-                <AdminShell />
-              </WorkspaceGuard>
-            }
-          >
-            <Route index element={<SuperAdminDashboardPage />} />
-            <Route path="staff" element={<StaffAccessPage />} />
-            <Route path="corrections" element={<CorrectionsPage />} />
-            <Route path="policies" element={<PoliciesCalendarPage />} />
-            <Route path="audit" element={<ActivityAuditPage />} />
-            <Route path="catalogue" element={<ComponentCataloguePage />} />
-          </Route>
+            {/* Authorized Super Admin Workspace */}
+            <Route
+              path="/administration"
+              element={
+                <WorkspaceGuard workspace="administration">
+                  <AdminShell />
+                </WorkspaceGuard>
+              }
+            >
+              <Route index element={<SuperAdminDashboardPage />} />
+              <Route path="staff" element={<StaffAccessPage />} />
+              <Route path="corrections" element={<CorrectionsPage />} />
+              <Route path="policies" element={<PoliciesCalendarPage />} />
+              <Route path="audit" element={<ActivityAuditPage />} />
+              <Route path="catalogue" element={<ComponentCataloguePage />} />
+            </Route>
 
-          <Route path="*" element={<RootRedirect />} />
-        </Routes>
-      </Suspense>
+            <Route path="*" element={<RootRedirect />} />
+          </Routes>
+        </Suspense>
+      </OwErrorBoundary>
     </BrowserRouter>
   );
 };

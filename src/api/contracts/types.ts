@@ -1,6 +1,6 @@
 /**
  * Authoritative One World.BD Admin Typed API Contracts (FINAL R3).
- * Shared DTO boundary compatible with the Citizen platform and owbd-api-candidate.
+ * Shared DTO boundary compatible with the Citizen platform and authoritative Supabase API.
  */
 
 export type AdminWorkspaceId = 'bangladesh' | 'serbia' | 'administration';
@@ -33,7 +33,8 @@ export type BangladeshReviewStatus =
   | 'IN_REVIEW'
   | 'EVIDENCE_REQUESTED'
   | 'READY_FOR_TRANSFER'
-  | 'TRANSFERRED';
+  | 'TRANSFERRED'
+  | 'CANCELLED_DRAFT';
 
 export type SerbiaCaseStatus =
   | 'PENDING_RECEIPT'
@@ -55,7 +56,13 @@ export type InspectionOutcome =
   | 'NOT_APPLICABLE'
   | 'UNABLE_TO_VERIFY';
 
+export type SiteAccessResult = 'GRANTED' | 'DENIED' | 'UNCONFIRMED';
+
+export type VerificationResultCode = 'MATCH' | 'MISMATCH' | 'UNVERIFIED' | 'NOT_APPLICABLE';
+
 export type DecisionOutcome = 'APPROVED' | 'NOT_APPROVED' | 'ADDITIONAL_EVIDENCE_REQUIRED';
+
+export type SerbiaDutyCode = 'RS_INSPECTOR' | 'RS_DECIDER' | 'RS_RELEASER' | 'RS_LEAD';
 
 export type ReportRecipientCategory =
   | 'CLIENT'
@@ -78,12 +85,18 @@ export type ServerActionCode =
   | 'BD_ASSISTED_CREATE'
   | 'BD_ASSIGN_REVIEWER'
   | 'BD_SAVE_REVIEW'
+  | 'BD_COMPLETE_REVIEW'
+  | 'BD_REOPEN_REVIEW'
   | 'BD_ISSUE_EVIDENCE_REQUEST'
+  | 'BD_RESOLVE_REQUEST'
   | 'BD_TRANSFER_TO_SERBIA'
+  | 'RS_RECEIVE_TRANSFER'
   | 'RS_LINK_EMPLOYER'
   | 'RS_ASSIGN_OFFICER'
   | 'RS_START_PROCESSING'
   | 'RS_MANAGE_SITE'
+  | 'RS_REVISE_SITE'
+  | 'RS_RESOLVE_REQUEST'
   | 'RS_EDIT_INSPECTION'
   | 'RS_LOCK_INSPECTION'
   | 'RS_START_REINSPECTION'
@@ -93,6 +106,7 @@ export type ServerActionCode =
   | 'RS_RELEASE_REPORT'
   | 'RS_WITHDRAW_REPORT'
   | 'RS_RETRY_DISTRIBUTION'
+  | 'RS_ACK_ESCALATION'
   | 'ADMIN_MANAGE_STAFF'
   | 'ADMIN_RECOVER_COMPANY_REP'
   | 'ADMIN_PREVIEW_CORRECTION'
@@ -106,6 +120,7 @@ export type ServerActionCode =
 export interface StaffSession {
   sessionId: string;
   staffId: string;
+  employeeId?: string;
   fullName: string;
   email: string;
   activeRole: StaffRole;
@@ -114,6 +129,7 @@ export interface StaffSession {
   authorizedWorkspaces: AdminWorkspaceId[];
   expiresAt: string;
   status: StaffLifecycleStatus;
+  accessToken?: string;
 }
 
 export interface ApiErrorDetail {
@@ -142,28 +158,143 @@ export interface PaginatedResult<T> {
   pageSize: number;
 }
 
+export interface UploadedFileSlotRecord {
+  fileId: string;
+  linkId: string;
+  fieldId: string;
+  labelEn: string;
+  labelBn: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  sha256: string;
+  uploadedAt: string;
+  uploadedBy: string;
+  status: 'ATTACHED' | 'VERIFIED' | 'REJECTED';
+}
+
+export interface DocumentReviewItem {
+  documentId: string;
+  fieldId: string;
+  documentLabel: string;
+  status: VerificationResultCode;
+  reason: string;
+}
+
+export interface IdentityCheckRecord {
+  kind: string; // F-0399
+  source: string; // F-0400
+  result: VerificationResultCode; // F-0401
+  reason: string; // F-0404
+}
+
+export interface EmployerCheckRecord {
+  checkId: string;
+  registryName: string; // F-0408
+  registryUrl: string; // F-0409
+  registryReference: string; // F-0410
+  result: VerificationResultCode; // F-0413
+  findings: string; // F-0414
+  evidenceId?: string; // F-0415
+}
+
 export interface PaymentAttemptRecord {
   paymentOrderId: string;
+  attemptId?: string;
   receiptReference: string | null;
   amountBdt: number;
   status: PaymentStatus;
   recordedAt: string;
   channelLabel: string;
+  methodGroup?: string;
+  selectedMethod?: string;
   feePolicyVersion: string;
 }
 
 export interface EvidenceRequestRecord {
   requestId: string;
-  category: string;
+  requestType: string; // F-0464
+  category: string; // F-0465
   requestedBy: string;
   requestedAt: string;
-  note: string;
+  dueAt?: string; // F-0467
+  note: string; // F-0466
   status: 'OPEN' | 'RESPONDED' | 'RESOLVED';
-  responseSummary?: string;
+  responseSummary?: string; // F-0473
+  responseAttachmentName?: string; // F-0474
+  resolutionDisposition?: 'ACCEPTED' | 'FOLLOW_UP_REQUIRED';
+  resolutionReason?: string;
+}
+
+export interface ReleasedReportProjection {
+  reportId: string;
+  reportReference: string;
+  version: number;
+  releasedAt: string;
+  outcome: DecisionOutcome;
+  withdrawn: boolean;
+  withdrawalReason?: string;
+  contentHash: string;
+  explanationEn: string;
+  explanationBn: string;
+}
+
+/**
+ * Full Citizen-parity FM02–FM06 intake field snapshot (exact FINAL R3 field IDs).
+ */
+export interface ApplicationIntakeSnapshot {
+  // FM02
+  destinationCountry: string; // F-0029
+  serviceType: string; // F-0320
+  employmentBasis: string; // F-0321
+  // FM03 Name & birth
+  givenNames: string; // F-0005
+  surname: string; // F-0003
+  surnameAtBirth: string; // F-0004
+  nameInBangla: string; // F-0710
+  dateOfBirth: string; // F-0006
+  placeOfBirth: string; // F-0008
+  countryOfBirth: string; // F-0009
+  currentNationalities: string; // F-0010
+  nationalityAtBirth: string; // F-0011
+  // FM03 Passport
+  passportType: string; // F-0016
+  otherPassportType: string; // F-0017
+  passportNumber: string; // F-0018
+  passportIssuingCountry: string; // F-0217
+  passportIssuingAuthority: string; // F-0019
+  placeOfPassportIssue: string; // F-0107
+  passportIssueDate: string; // F-0020
+  passportExpiryDate: string; // F-0021
+  // FM03 Contact & Address
+  contactRoute: 'EMAIL' | 'PHONE'; // K41
+  applicantMobile: string; // F-0068
+  applicantEmail: string; // F-0069
+  addressType: string; // F-0329
+  addressCountry: string; // F-0336
+  division: string; // F-0330
+  district: string; // F-0331
+  postalCode: string; // F-0334
+  addressLine: string; // F-0335
+  // FM04 Employer & Job
+  employerLegalName: string; // F-0091
+  employerRegistrationNumber: string; // F-0122
+  employerTaxIdentifier: string; // F-0244
+  employerRegisteredAddress: string; // F-0123
+  employerContactPerson: string; // F-0137
+  employerContactPhone: string; // F-0139
+  employerContactEmail: string; // F-0140
+  jobTitle: string; // F-0110
+  monthlySalary: string; // F-0111
+  salaryCurrency: string; // F-0799
+  representativeActing: boolean; // R7X01
+  // FM05 comments
+  applicationComments: string; // F-0267
 }
 
 export interface BangladeshApplicationRecord {
   caseId: string;
+  reviewId: string;
   reference: string;
   applicantName: string;
   passportNumber: string;
@@ -183,13 +314,22 @@ export interface BangladeshApplicationRecord {
   applicationVersion: number;
   revision: number;
   locked: boolean;
+  transferId?: string | null;
   transferReference: string | null;
   transferCommittedAt: string | null;
+  serbiaAcknowledged?: boolean;
   identityCheckPassed: boolean;
   employerDocCheckPassed: boolean;
   reviewSummaryNote: string;
+  internalReviewNote?: string;
+  intakeSnapshot?: Partial<ApplicationIntakeSnapshot>;
+  documents: UploadedFileSlotRecord[];
+  documentReviews: DocumentReviewItem[];
+  identityCheck: IdentityCheckRecord;
+  employerCheck: EmployerCheckRecord;
   paymentHistory: PaymentAttemptRecord[];
   evidenceRequests: EvidenceRequestRecord[];
+  releasedReport?: ReleasedReportProjection | null;
   allowedActions: ServerActionCode[];
 }
 
@@ -210,6 +350,46 @@ export interface InspectionCriterionRecord {
   reason: string;
   naTrigger: string;
   evidenceAttached: boolean;
+  evidenceFileName?: string;
+}
+
+export interface InspectionAccessEventRecord {
+  area: InspectionAreaId;
+  result: SiteAccessResult;
+  actualVisitAt: string; // RFC3339 / Europe/Belgrade local visit time
+  note: string;
+  recordedBy: string;
+  updatedAt: string;
+}
+
+export interface InspectionHeaderRecord {
+  workplaceSiteId: string; // F-0445
+  accommodationSiteId: string; // F-0446
+  inspectionDate: string; // F-0448
+  locationSummary: string; // F-0449
+  employerCheckId: string; // F-0275
+}
+
+export interface InspectionEvidenceBundle {
+  workplacePhotos: UploadedFileSlotRecord[]; // F-0276
+  accommodationPhotos: UploadedFileSlotRecord[]; // F-0277
+  findingsSummary: string; // F-0278
+  reportFile: UploadedFileSlotRecord | null; // F-0279
+  inspectionComments: string; // F-0280
+  attachment1: UploadedFileSlotRecord | null; // F-0281
+  attachment2: UploadedFileSlotRecord | null; // F-0282
+}
+
+export interface InspectionHistoryAttempt {
+  attemptId: string;
+  attemptNumber: number;
+  inspectorName: string;
+  lockedAt: string;
+  satisfactoryCount: number;
+  unsatisfactoryCount: number;
+  notApplicableCount: number;
+  unableToVerifyCount: number;
+  reopenReason?: string;
 }
 
 export interface SiteRecord {
@@ -220,6 +400,8 @@ export interface SiteRecord {
   address: string;
   municipality: string;
   capacityCount: number;
+  provenance: string; // K14
+  sourceDocumentId?: string; // K13
   accessStatus: 'CONFIRMED' | 'DENIED' | 'UNCONFIRMED';
   updatedAt: string;
 }
@@ -234,38 +416,76 @@ export interface ReportDistributionRecord {
   failureReason?: string;
 }
 
-export interface SerbiaCaseRecord {
+export interface EscalationTaskRecord {
+  taskId: string;
   caseId: string;
   clientReference: string;
   applicantName: string;
+  office: OfficeCode;
+  firstReceiptAt: string;
+  ageDays: number;
+  agingBand: AgingBand;
+  dueAt: string;
+  calendarVersion: string;
+  status: SerbiaCaseStatus;
+  acknowledged: boolean;
+  acknowledgedBy?: string;
+  acknowledgedAt?: string;
+  revision: number;
+}
+
+export interface SerbiaCaseRecord {
+  caseId: string;
+  transferId?: string;
+  transferReceived: boolean;
+  clientReference: string;
+  applicantName: string;
+  passportNumber?: string;
+  serviceType?: string;
   source: ApplicationSource;
+  submittingCompanyId?: string | null;
   submittingCompanyName: string | null;
+  employerDeclaredName?: string;
   verifiedEmployerId: string | null;
   verifiedEmployerName: string | null;
   verifiedEmployerRegistryCode: string | null;
   verifiedEmployerRegistryAuthority: string | null;
+  employerCheckId?: string | null;
   receivedAt: string;
   ageDays: number;
   agingBand: AgingBand;
+  calendarVersion: string;
   status: SerbiaCaseStatus;
   assigneeId: string | null;
   assigneeName: string | null;
+  dutyAssignments: Partial<Record<SerbiaDutyCode, { staffId: string; staffName: string }>>;
   applicationVersion: number;
   revision: number;
   sites: SiteRecord[];
+  evidenceRequests: EvidenceRequestRecord[];
+  inspectionAttemptId: string;
   inspectionAttempt: number;
   inspectionLocked: boolean;
+  inspectionHeader: InspectionHeaderRecord;
+  inspectionAccessEvents: InspectionAccessEventRecord[];
   inspectionCriteria: InspectionCriterionRecord[];
+  inspectionEvidence: InspectionEvidenceBundle;
+  inspectionHistory: InspectionHistoryAttempt[];
   autoApprovalEligible: boolean;
   autoApprovalRuleVersion: string;
   autoApprovalVetoed: boolean;
   autoApprovalVetoReason?: string;
   decisionOutcome: DecisionOutcome | null;
-  decisionReason: string;
+  verificationResultLabel?: string; // F-0284
+  decisionReason: string; // F-0286
   decisionCommittedAt: string | null;
+  reportId?: string | null;
   reportVersion: number;
   reportReference: string | null;
+  reportRendered: boolean;
   reportReleased: boolean;
+  reportWithdrawn: boolean;
+  reportWithdrawalReason?: string;
   reportContentHash: string | null;
   reportPublishableExplanationEn: string;
   reportPublishableExplanationBn: string;
@@ -292,10 +512,11 @@ export interface VerifiedEmployerGroup {
 
 export interface StaffAccountRecord {
   staffId: string;
-  fullName: string;
-  email: string;
-  office: OfficeCode;
-  role: StaffRole;
+  employeeId: string; // F-0537
+  fullName: string; // F-0538
+  email: string; // F-0539
+  office: OfficeCode; // F-0540
+  role: StaffRole; // F-0541
   status: StaffLifecycleStatus;
   revision: number;
   updatedAt: string;
@@ -304,10 +525,12 @@ export interface StaffAccountRecord {
 
 export interface CompanyRepresentativeRecord {
   membershipId: string;
+  companyId: string;
   companyName: string;
   registrationCode: string;
   activeRepresentativeName: string;
   activeRepresentativeEmail: string;
+  status: 'ACTIVE' | 'REVOKED';
   revision: number;
   updatedAt: string;
 }
@@ -322,7 +545,18 @@ export interface PolicyRecord {
   status: PolicyLifecycleStatus;
   effectiveDate: string;
   summary: string;
+  configFields?: Record<string, string>;
   revision: number;
+}
+
+export interface CalendarHolidayItem {
+  holidayId: string;
+  date: string; // F-0533
+  active: boolean; // F-0534
+  labelEn: string; // K35
+  labelBn: string; // K35
+  closureType: 'PUBLIC' | 'OFFICE'; // K36
+  sourceReference: string; // K37
 }
 
 export interface WorkingCalendarRecord {
@@ -333,8 +567,10 @@ export interface WorkingCalendarRecord {
   monThuHours: string;
   fridayHours: string;
   publishedHolidayCount: number;
+  holidays: CalendarHolidayItem[];
   status: PolicyLifecycleStatus;
   effectiveDate: string;
+  revision: number;
 }
 
 export interface ReferenceDatasetRecord {
@@ -345,8 +581,11 @@ export interface ReferenceDatasetRecord {
   version: string;
   entryCount: number;
   provenance: string;
+  sourceUrl?: string;
   effectiveDate: string;
+  status: 'STAGED' | 'PUBLISHED' | 'RETIRED';
   verified: boolean;
+  revision: number;
 }
 
 export interface ContentArticleRecord {
@@ -354,6 +593,10 @@ export interface ContentArticleRecord {
   slug: string;
   titleEn: string;
   titleBn: string;
+  bodyEn: string;
+  bodyBn: string;
+  sourceUrl?: string;
+  sourceDate?: string;
   category: string;
   status: ContentLifecycleStatus;
   version: number;
@@ -370,16 +613,34 @@ export interface AuditActivityRecord {
   targetReference: string;
   summary: string;
   revisionLabel?: string;
+  purposeScope?: string;
 }
 
 export interface CorrectionPreviewResult {
+  recordId: string;
   caseReference: string;
+  recordType: 'APPLICATION_SNAPSHOT' | 'EMPLOYER_LINK' | 'SITE_VERSION';
   currentRevision: number;
   previewDigest: string;
   fieldId: string;
+  fieldLabel: string;
   beforeValue: string;
   afterValue: string;
+  impactClass: 'LOW_METADATA' | 'MODERATE_REVIEW_SYNC' | 'HIGH_REPORT_REISSUE';
   serverDerivedImpacts: string[];
+}
+
+export interface CorrectionHistoryRecord {
+  correctionId: string;
+  caseReference: string;
+  fieldId: string;
+  beforeValue: string;
+  afterValue: string;
+  committedRevision: number;
+  previewDigest: string;
+  reason: string;
+  actorName: string;
+  committedAt: string;
 }
 
 export interface SuperAdminMetrics {
@@ -388,4 +649,5 @@ export interface SuperAdminMetrics {
   escalations: number;
   failedDeliveries: number;
   activePolicyVersions: number;
+  retentionPendingReview: number;
 }

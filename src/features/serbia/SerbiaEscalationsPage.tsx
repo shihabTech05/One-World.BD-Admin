@@ -2,70 +2,115 @@ import React, { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
-import type { SerbiaCaseRecord } from '../../api/contracts/types';
+import type { EscalationTaskRecord } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
+import { useNotification } from '../../shared/feedback/NotificationContext';
+import { OwSelectField } from '../../shared/forms/OwSelectField';
+import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { formatStatusLabel } from '../../utilities/formatters';
+import { useAuth } from '../authentication/AuthContext';
+import { canPerformAction } from '../authentication/permissions';
 import { getAgingLabel, getAgingTone } from './SerbiaDashboardPage';
 
 /**
- * SC41 — Aging, Reminders and Escalations (A53 / A54).
- * Server-derived aging only; UI never runs its own reminder scheduler.
+ * SC41 — Dedicated Server-Derived Aging, Reminders & Escalations Register (A53 / A54 — ADM-61–ADM-63).
+ * UI never runs its own timer/reminder scheduler.
  */
 export const SerbiaEscalationsPage: React.FC = () => {
-  const { t, locale, formatDate } = useLocalization();
+  const { t, locale, formatDate, formatDateTime } = useLocalization();
+  const { session } = useAuth();
+  const { notify } = useNotification();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const [agingBand, setAgingBand] = useState('ALL');
+  const [ackFilter, setAckFilter] = useState<'ALL' | 'OPEN' | 'ACKNOWLEDGED'>('ALL');
   const [page, setPage] = useState(0);
+  const [ackTarget, setAckTarget] = useState<EscalationTaskRecord | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['serbia-escalations'],
-    queryFn: () => adminApi.getSerbiaQueue({ page: 0, pageSize: 50 }),
+    queryKey: ['serbia-escalations', agingBand, ackFilter],
+    queryFn: () => adminApi.getEscalations({ agingBand, acknowledged: ackFilter }),
   });
 
   const rows = useMemo(() => {
-    const items = data?.data?.queue.items ?? [];
+    const items = data?.data ?? [];
     return [...items].sort((a, b) => b.ageDays - a.ageDays);
   }, [data]);
 
-  const columns = useMemo<OwTableColumn<SerbiaCaseRecord>[]>(
+  const ackMutation = useMutation({
+    mutationFn: (note: string) => {
+      if (!ackTarget || !session) throw new Error('Escalation task and session required.');
+      return adminApi.acknowledgeEscalation({
+        taskId: ackTarget.taskId,
+        expectedRevision: ackTarget.revision,
+        note,
+        actor: session,
+      });
+    },
+    onSuccess: (res) => {
+      setAckTarget(null);
+      queryClient.invalidateQueries({ queryKey: ['serbia-escalations'] });
+      queryClient.invalidateQueries({ queryKey: ['serbia-queue'] });
+      queryClient.invalidateQueries({ queryKey: ['super-admin-overview'] });
+      notify(`Escalation ${res.data?.taskId ?? ''} acknowledged.`, 'success');
+    },
+    onError: (err) => {
+      notify(err instanceof Error ? err.message : 'Unable to acknowledge escalation.', 'error');
+    },
+  });
+
+  const canAck = canPerformAction({
+    session,
+    action: 'RS_ACK_ESCALATION',
+    requiredOffice: 'GLOBAL',
+  });
+
+  const columns = useMemo<OwTableColumn<EscalationTaskRecord>[]>(
     () => [
       {
         id: 'ref',
         label: t('rsColClientRef'),
-        minWidth: 160,
+        minWidth: 150,
         render: (row) => (
-          <Typography variant="subtitle1" className="tabular-nums" sx={{ whiteSpace: 'nowrap' }}>
-            {row.clientReference}
-          </Typography>
+          <Box>
+            <Typography variant="subtitle1" className="tabular-nums" sx={{ whiteSpace: 'nowrap' }}>
+              {row.clientReference}
+            </Typography>
+            <Typography variant="body2" className="tabular-nums">
+              {row.calendarVersion} · Rev {row.revision}
+            </Typography>
+          </Box>
         ),
       },
       {
         id: 'applicant',
         label: t('rsColApplicant'),
-        minWidth: 160,
+        minWidth: 140,
         render: (row) => <Typography variant="body1">{row.applicantName}</Typography>,
       },
       {
         id: 'received',
         label: t('rsColReceived'),
-        minWidth: 140,
+        minWidth: 130,
         hideOnMobile: true,
         render: (row) => (
-          <Typography variant="body1" className="tabular-nums">
-            {formatDate(row.receivedAt, 'Europe/Belgrade')}
+          <Typography variant="body2" className="tabular-nums">
+            {formatDate(row.firstReceiptAt, 'Europe/Belgrade')}
           </Typography>
         ),
       },
       {
         id: 'aging',
         label: t('rsColAgeBand'),
-        minWidth: 200,
+        minWidth: 160,
         render: (row) => (
           <OwStatusChip
             label={getAgingLabel(row.agingBand, row.ageDays, locale)}
@@ -75,9 +120,29 @@ export const SerbiaEscalationsPage: React.FC = () => {
         ),
       },
       {
+        id: 'ackStatus',
+        label: 'Acknowledgement',
+        minWidth: 165,
+        render: (row) =>
+          row.acknowledged ? (
+            <Box>
+              <OwStatusChip label="Acknowledged" tone="success" size="compact" />
+              {row.acknowledgedBy && (
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                  {row.acknowledgedBy} ·{' '}
+                  {row.acknowledgedAt ? formatDateTime(row.acknowledgedAt, 'Europe/Belgrade') : ''}
+                </Typography>
+              )}
+            </Box>
+          ) : (
+            <OwStatusChip label="Action required" tone="danger" size="compact" />
+          ),
+      },
+      {
         id: 'status',
         label: t('rsColStatus'),
-        minWidth: 160,
+        minWidth: 135,
+        hideOnMobile: true,
         render: (row) => (
           <OwStatusChip
             label={formatStatusLabel(row.status, locale)}
@@ -87,18 +152,39 @@ export const SerbiaEscalationsPage: React.FC = () => {
         ),
       },
       {
-        id: 'open',
+        id: 'actions',
         label: t('bdColAction'),
         align: 'right',
-        minWidth: 112,
+        minWidth: 220,
         render: (row) => (
-          <OwButton intent="secondary" onClick={() => navigate(`/serbia/cases/${row.caseId}`)}>
-            {t('viewDetails')}
-          </OwButton>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1.5, flexWrap: 'wrap' }}>
+            {!row.acknowledged && canAck && (
+              <OwButton
+                intent="primary"
+                sx={{ px: 2 }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setAckTarget(row);
+                }}
+              >
+                {t('rsAcknowledgeEscalation')}
+              </OwButton>
+            )}
+            <OwButton
+              intent="secondary"
+              sx={{ px: 2 }}
+              onClick={(e) => {
+                e.stopPropagation();
+                navigate(`/serbia/cases/${row.caseId}`);
+              }}
+            >
+              {t('viewDetails')}
+            </OwButton>
+          </Box>
         ),
       },
     ],
-    [formatDate, locale, navigate, t],
+    [canAck, formatDate, formatDateTime, locale, navigate, t],
   );
 
   return (
@@ -113,13 +199,13 @@ export const SerbiaEscalationsPage: React.FC = () => {
       />
 
       <Alert severity="info" sx={{ mb: 5 }}>
-        Policy bands: Days 1–9 yellow warning · Days 10–14 orange working-day reminder · Days 15–30 red 3-working-hour reminder · Day 31+ Admin escalation. Reminders stop upon committed decision.
+        Server-derived policy bands (Europe/Belgrade calendar): Days 1–9 yellow warning · Days 10–14 orange working-day reminder · Days 15–30 red 3-working-hour reminder · Day 31+ Admin escalation. Reminders stop upon committed decision.
       </Alert>
 
       <OwDataTable
         rows={rows}
         columns={columns}
-        getRowId={(row) => row.caseId}
+        getRowId={(row) => row.taskId}
         totalCount={rows.length}
         page={page}
         rowsPerPage={10}
@@ -127,6 +213,61 @@ export const SerbiaEscalationsPage: React.FC = () => {
         loading={isLoading}
         error={error instanceof Error ? error.message : null}
         onRetry={() => refetch()}
+        hasActiveFilters={agingBand !== 'ALL' || ackFilter !== 'ALL'}
+        onResetFilters={() => {
+          setAgingBand('ALL');
+          setAckFilter('ALL');
+        }}
+        filterSlot={
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
+            <OwSelectField
+              id="esc-filter-band"
+              label={t('rsColAgeBand')}
+              value={agingBand}
+              onChange={setAgingBand}
+              fullWidth={false}
+              minWidth={190}
+              options={[
+                { value: 'ALL', label: 'All escalation bands' },
+                { value: 'RED_15_30', label: 'Days 15–30 (Red)' },
+                { value: 'ESCALATED_31_PLUS', label: 'Day 31+ (Escalated)' },
+              ]}
+            />
+            <OwSelectField
+              id="esc-filter-ack"
+              label="Acknowledgement state"
+              value={ackFilter}
+              onChange={(val) => setAckFilter(val as 'ALL' | 'OPEN' | 'ACKNOWLEDGED')}
+              fullWidth={false}
+              minWidth={190}
+              options={[
+                { value: 'ALL', label: 'All tasks' },
+                { value: 'OPEN', label: 'Open (unacknowledged)' },
+                { value: 'ACKNOWLEDGED', label: 'Acknowledged' },
+              ]}
+            />
+          </Box>
+        }
+      />
+
+      <OwConfirmDialog
+        open={Boolean(ackTarget)}
+        onClose={() => setAckTarget(null)}
+        onConfirm={async (note) => {
+          await ackMutation.mutateAsync(note);
+        }}
+        title={t('rsAcknowledgeEscalation')}
+        description={
+          ackTarget
+            ? `Acknowledge escalation task ${ackTarget.taskId} for ${ackTarget.clientReference} (${ackTarget.applicantName}).`
+            : ''
+        }
+        confirmLabel={t('confirm')}
+        cancelLabel={t('cancel')}
+        requireReason={false}
+        reasonLabel="Escalation follow-up note (optional)"
+        revisionLabel={ackTarget ? `Expected revision: ${ackTarget.revision}` : undefined}
+        loading={ackMutation.isPending}
       />
     </Box>
   );

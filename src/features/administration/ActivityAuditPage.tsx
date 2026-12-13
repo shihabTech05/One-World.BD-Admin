@@ -1,34 +1,46 @@
 import React, { useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
+import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
 import type { AuditActivityRecord } from '../../api/contracts/types';
+import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
+import { OW09_COLORS } from '../../design-system/tokens/ow09Tokens';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
+import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { formatStatusLabel } from '../../utilities/formatters';
 
 /**
  * SC50 — Activity and Audit Ledger (A60).
- * Strictly read-only, redacted projection with zero audit deletion controls.
+ * Strictly read-only, purpose-limited redacted projection with zero audit deletion controls.
  */
 export const ActivityAuditPage: React.FC = () => {
   const { t, locale, formatDateTime } = useLocalization();
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('ALL');
+  const [purpose, setPurpose] = useState('ALL');
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [selectedEvent, setSelectedEvent] = useState<AuditActivityRecord | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['admin-audit', { search, category, page, rowsPerPage }],
-    queryFn: () => adminApi.getAuditActivity({ search, category, page, pageSize: rowsPerPage }),
+    queryKey: ['admin-audit', { search, category, purpose }],
+    queryFn: () => adminApi.getAuditActivity({ search, category, purpose }),
   });
 
-  const rows = data?.data?.items ?? [];
-  const totalCount = data?.data?.total ?? 0;
+  const allRows = data?.data ?? [];
+  const totalCount = allRows.length;
+  const pagedRows = useMemo(
+    () => allRows.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage),
+    [allRows, page, rowsPerPage],
+  );
 
   const columns = useMemo<OwTableColumn<AuditActivityRecord>[]>(
     () => [
@@ -44,20 +56,25 @@ export const ActivityAuditPage: React.FC = () => {
       },
       {
         id: 'category',
-        label: 'Category',
-        minWidth: 130,
+        label: 'Category & purpose',
+        minWidth: 165,
         render: (row) => (
-          <OwStatusChip
-            label={formatStatusLabel(row.category, locale)}
-            tone="neutral"
-            size="compact"
-          />
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, alignItems: 'flex-start' }}>
+            <OwStatusChip
+              label={formatStatusLabel(row.category, locale)}
+              tone="neutral"
+              size="compact"
+            />
+            {row.purposeScope && (
+              <Typography variant="body2">{formatStatusLabel(row.purposeScope, locale)}</Typography>
+            )}
+          </Box>
         ),
       },
       {
         id: 'action',
         label: 'Action & summary',
-        minWidth: 320,
+        minWidth: 300,
         render: (row) => (
           <Box>
             <Typography variant="subtitle1">{row.action}</Typography>
@@ -68,7 +85,7 @@ export const ActivityAuditPage: React.FC = () => {
       {
         id: 'target',
         label: 'Target reference',
-        minWidth: 160,
+        minWidth: 155,
         hideOnMobile: true,
         render: (row) => (
           <Typography variant="body1" className="tabular-nums">
@@ -105,7 +122,7 @@ export const ActivityAuditPage: React.FC = () => {
 
       <OwDataTable
         data-testid="audit-activity-table"
-        rows={rows}
+        rows={pagedRows}
         columns={columns}
         getRowId={(r) => r.activityId}
         totalCount={totalCount}
@@ -116,6 +133,7 @@ export const ActivityAuditPage: React.FC = () => {
           setRowsPerPage(next);
           setPage(0);
         }}
+        onRowClick={(row) => setSelectedEvent(row)}
         searchValue={search}
         onSearchChange={(val) => {
           setSearch(val);
@@ -126,36 +144,130 @@ export const ActivityAuditPage: React.FC = () => {
         loading={isLoading}
         error={error instanceof Error ? error.message : null}
         onRetry={() => refetch()}
-        hasActiveFilters={category !== 'ALL'}
+        hasActiveFilters={category !== 'ALL' || purpose !== 'ALL'}
         onResetFilters={() => {
           setSearch('');
           setCategory('ALL');
+          setPurpose('ALL');
           setPage(0);
         }}
         filterSlot={
-          <OwSelectField
-            id="audit-category-filter"
-            label="Activity category"
-            value={category}
-            onChange={(val) => {
-              setCategory(val);
-              setPage(0);
-            }}
-            fullWidth={false}
-            minWidth={180}
-            options={[
-              { value: 'ALL', label: 'All categories' },
-              { value: 'AUTH', label: 'Authentication' },
-              { value: 'REVIEW', label: 'Evidence review' },
-              { value: 'TRANSFER', label: 'Transfer' },
-              { value: 'INSPECTION', label: 'Inspection' },
-              { value: 'DECISION', label: 'Decision' },
-              { value: 'REPORT', label: 'Report & distribution' },
-              { value: 'GOVERNANCE', label: 'Governance' },
-            ]}
-          />
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+            <OwSelectField
+              id="audit-category-filter"
+              label="Activity category"
+              value={category}
+              onChange={(val) => {
+                setCategory(val);
+                setPage(0);
+              }}
+              fullWidth={false}
+              minWidth={175}
+              options={[
+                { value: 'ALL', label: 'All categories' },
+                { value: 'AUTH', label: 'Authentication' },
+                { value: 'REVIEW', label: 'Evidence review' },
+                { value: 'TRANSFER', label: 'Transfer' },
+                { value: 'INSPECTION', label: 'Inspection' },
+                { value: 'DECISION', label: 'Decision' },
+                { value: 'REPORT', label: 'Report & distribution' },
+                { value: 'GOVERNANCE', label: 'Governance' },
+              ]}
+            />
+            <OwSelectField
+              id="audit-purpose-filter"
+              label="Purpose scope (A60)"
+              value={purpose}
+              onChange={(val) => {
+                setPurpose(val);
+                setPage(0);
+              }}
+              fullWidth={false}
+              minWidth={200}
+              options={[
+                { value: 'ALL', label: 'All purposes' },
+                { value: 'CASE_REVIEW', label: 'Case review' },
+                { value: 'EVIDENCE_REQUEST', label: 'Evidence request' },
+                { value: 'HANDOFF_AUDIT', label: 'Transfer & handoff' },
+                { value: 'FIELD_INSPECTION', label: 'Field inspection' },
+                { value: 'CASE_DECISION', label: 'Case decision' },
+                { value: 'ACCESS_GOVERNANCE', label: 'Access governance' },
+                { value: 'LOCKED_CORRECTION', label: 'Locked correction' },
+                { value: 'POLICY_GOVERNANCE', label: 'Policy governance' },
+                { value: 'ESCALATION_OVERSIGHT', label: 'Escalation oversight' },
+              ]}
+            />
+          </Box>
         }
       />
+
+      <OwDrawer
+        open={Boolean(selectedEvent)}
+        onClose={() => setSelectedEvent(null)}
+        title="Redacted audit event details (A60)"
+        subtitle={
+          selectedEvent
+            ? `${selectedEvent.activityId} · ${formatDateTime(selectedEvent.timestamp, 'Asia/Dhaka')}`
+            : undefined
+        }
+      >
+        {selectedEvent && (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+              <OwStatusChip label={formatStatusLabel(selectedEvent.category, locale)} tone="neutral" />
+              {selectedEvent.purposeScope && (
+                <OwStatusChip label={formatStatusLabel(selectedEvent.purposeScope, locale)} tone="neutral" />
+              )}
+              {selectedEvent.revisionLabel && (
+                <OwStatusChip label={selectedEvent.revisionLabel} tone="neutral" />
+              )}
+            </Box>
+            <Box>
+              <Typography variant="subtitle2" sx={{ color: OW09_COLORS.secondaryText }}>
+                Action
+              </Typography>
+              <Typography variant="h3">{selectedEvent.action}</Typography>
+            </Box>
+            <Box>
+              <Typography variant="subtitle2" sx={{ color: OW09_COLORS.secondaryText }}>
+                Summary (redacted operational projection)
+              </Typography>
+              <Typography variant="body1">{selectedEvent.summary}</Typography>
+            </Box>
+            <Divider />
+            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 3 }}>
+              <Box>
+                <Typography variant="subtitle2" sx={{ color: OW09_COLORS.secondaryText }}>
+                  Actor
+                </Typography>
+                <Typography variant="body1">{selectedEvent.actorName}</Typography>
+                <Typography variant="body2">{selectedEvent.actorRole}</Typography>
+              </Box>
+              <Box>
+                <Typography variant="subtitle2" sx={{ color: OW09_COLORS.secondaryText }}>
+                  Target reference
+                </Typography>
+                <Typography variant="body1" className="tabular-nums">
+                  {selectedEvent.targetReference}
+                </Typography>
+              </Box>
+            </Box>
+            {selectedEvent.purposeScope === 'LOCKED_CORRECTION' && (
+              <Box sx={{ pt: 2 }}>
+                <OwButton
+                  intent="secondary"
+                  onClick={() => {
+                    setSelectedEvent(null);
+                    navigate('/administration/corrections');
+                  }}
+                >
+                  Open controlled corrections workspace
+                </OwButton>
+              </Box>
+            )}
+          </Box>
+        )}
+      </OwDrawer>
     </Box>
   );
 };

@@ -1,15 +1,23 @@
 import React, { useMemo, useState } from 'react';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import {
+  ADM_ACCEPTANCE_MATRIX,
+  type AcceptanceBatchId,
+  type AdmAcceptanceItem,
+} from '../../api/contracts/acceptanceMatrix';
+import {
   ADMIN_OPERATIONS_REGISTRY,
   type ApiOperationSpec,
 } from '../../api/contracts/operationsRegistry';
+import { OwMetricCard } from '../../design-system/components/OwMetricCard';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OW09_COLORS } from '../../design-system/tokens/ow09Tokens';
+import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { formatStatusLabel } from '../../utilities/formatters';
@@ -53,7 +61,7 @@ const SHARED_COMPONENT_CATALOGUE: SharedComponentRecord[] = [
     family: 'Dashboard',
     name: 'OwMetricCard',
     sourcePath: 'src/design-system/components/OwMetricCard.tsx',
-    consumers: 'SC21, SC25, SC44',
+    consumers: 'SC21, SC25, SC44, Catalogue',
     states: 'Default, Active filter, Hover, Focus, Skeleton loading',
   },
   {
@@ -77,7 +85,7 @@ const SHARED_COMPONENT_CATALOGUE: SharedComponentRecord[] = [
     family: 'Selection',
     name: 'OwSelectField',
     sourcePath: 'src/shared/forms/OwSelectField.tsx',
-    consumers: 'Filters, FM02, FM15, FM17, FM20, FM22',
+    consumers: 'Filters, FM02–FM31',
     states: 'Default, Focus, Error, Read-only, Disabled',
   },
   {
@@ -85,16 +93,32 @@ const SHARED_COMPONENT_CATALOGUE: SharedComponentRecord[] = [
     family: 'Overlays',
     name: 'OwDialog / OwConfirmDialog',
     sourcePath: 'src/shared/overlays/OwDialog.tsx',
-    consumers: 'A26, A29, A32, A44, A48, A58, A59, OW13-A10',
+    consumers: 'A22, A25, A26, A28, A29, A32, A33, A39, A41, A44, A48, A54, A58, A59, OW13-A10',
     states: '440px small, 640px standard, 960px review, Mobile <=90dvh bottom sheet',
+  },
+  {
+    componentId: 'CMP-OVL-02',
+    family: 'Overlays',
+    name: 'OwDrawer',
+    sourcePath: 'src/shared/overlays/OwDrawer.tsx',
+    consumers: 'Company/Employer drill-downs, Inspection history, CMS preview, Audit details',
+    states: 'Standard 520px, Wide 720px, Responsive full-width mobile',
   },
   {
     componentId: 'CMP-DOC-01',
     family: 'Documents',
     name: 'OwDocumentPreview',
     sourcePath: 'src/shared/documents/OwDocumentPreview.tsx',
-    consumers: 'SC53 Receipts, SC38 Canonical Reports',
+    consumers: 'SC53 Receipts, SC38 Canonical Reports, SC22 Released Report',
     states: 'Authorized preview, Print, Download, Content hash binding',
+  },
+  {
+    componentId: 'CMP-DOC-02',
+    family: 'Documents',
+    name: 'OwDocumentUploader',
+    sourcePath: 'src/shared/documents/OwDocumentUploader.tsx',
+    consumers: 'SC24 Assisted Intake (FM03/FM05), SC31 Serbia Inspection (FM18)',
+    states: 'PDF/JPG/PNG ≤ 10 MiB validation, SHA-256 checksum, Replace, Remove, Preview',
   },
   {
     componentId: 'CMP-CAS-01',
@@ -112,15 +136,26 @@ const SHARED_COMPONENT_CATALOGUE: SharedComponentRecord[] = [
     consumers: 'SC44, SC50',
     states: 'Read-only redacted timeline, Empty state',
   },
+  {
+    componentId: 'CMP-FBK-01',
+    family: 'Feedback & resilience',
+    name: 'OwErrorBoundary',
+    sourcePath: 'src/shared/feedback/OwErrorBoundary.tsx',
+    consumers: 'AppRouter workspace routes',
+    states: 'Graceful runtime error recovery without blank screen',
+  },
 ];
 
 /**
- * Phase 01 Reusable Component Catalogue & FINAL R3 API Operations Traceability Register.
+ * Reusable Component Catalogue, FINAL R3 API Operations Registry, and ADM-01–ADM-122 Audit Matrix.
  */
 export const ComponentCataloguePage: React.FC = () => {
-  const { t, locale } = useLocalization();
+  const { t, locale, formatNumber } = useLocalization();
   const [tab, setTab] = useState(0);
   const [search, setSearch] = useState('');
+  const [batchFilter, setBatchFilter] = useState<'ALL' | AcceptanceBatchId>('ALL');
+  const [opsPage, setOpsPage] = useState(0);
+  const [matrixPage, setMatrixPage] = useState(0);
 
   const filteredComponents = useMemo(() => {
     if (!search.trim()) return SHARED_COMPONENT_CATALOGUE;
@@ -143,6 +178,20 @@ export const ComponentCataloguePage: React.FC = () => {
         op.summary.toLowerCase().includes(q),
     );
   }, [search]);
+
+  const filteredMatrix = useMemo(() => {
+    return ADM_ACCEPTANCE_MATRIX.filter((item) => {
+      if (batchFilter !== 'ALL' && item.batch !== batchFilter) return false;
+      if (!search.trim()) return true;
+      const q = search.trim().toLowerCase();
+      return (
+        item.itemId.toLowerCase().includes(q) ||
+        item.area.toLowerCase().includes(q) ||
+        item.requirement.toLowerCase().includes(q) ||
+        item.references.toLowerCase().includes(q)
+      );
+    });
+  }, [batchFilter, search]);
 
   const compColumns: OwTableColumn<SharedComponentRecord>[] = [
     {
@@ -195,7 +244,7 @@ export const ComponentCataloguePage: React.FC = () => {
     {
       id: 'route',
       label: 'Method & contract route',
-      minWidth: 250,
+      minWidth: 260,
       render: (row) => (
         <Box>
           <Typography variant="subtitle1">
@@ -231,6 +280,60 @@ export const ComponentCataloguePage: React.FC = () => {
     },
   ];
 
+  const matrixColumns: OwTableColumn<AdmAcceptanceItem>[] = [
+    {
+      id: 'itemId',
+      label: 'Audit ID',
+      minWidth: 120,
+      render: (row) => (
+        <Box>
+          <Typography variant="subtitle1" className="tabular-nums">
+            {row.itemId}
+          </Typography>
+          <Typography variant="body2">{row.batch}</Typography>
+        </Box>
+      ),
+    },
+    {
+      id: 'req',
+      label: 'Requirement & area',
+      minWidth: 320,
+      render: (row) => (
+        <Box>
+          <Typography variant="subtitle2">{row.area}</Typography>
+          <Typography variant="body2">{row.requirement}</Typography>
+        </Box>
+      ),
+    },
+    {
+      id: 'refs',
+      label: 'Spec / code refs',
+      minWidth: 180,
+      hideOnMobile: true,
+      render: (row) => <Typography variant="body2">{row.references}</Typography>,
+    },
+    {
+      id: 'fe',
+      label: 'Frontend status',
+      minWidth: 140,
+      render: (row) => (
+        <OwStatusChip
+          label={formatStatusLabel(row.frontendStatus, locale)}
+          tone="success"
+          size="compact"
+        />
+      ),
+    },
+    {
+      id: 'api',
+      label: 'Connected API',
+      minWidth: 180,
+      render: () => (
+        <OwStatusChip label="Pending live backend" tone="warning" size="compact" />
+      ),
+    },
+  ];
+
   return (
     <Box>
       <OwPageHeader
@@ -243,13 +346,23 @@ export const ComponentCataloguePage: React.FC = () => {
       />
 
       <Box sx={{ borderBottom: `1px solid ${OW09_COLORS.border}`, mb: 5 }}>
-        <Tabs value={tab} onChange={(_e, val) => setTab(val)} aria-label="Catalogue tabs">
-          <Tab label="Reusable component catalogue" />
-          <Tab label="FINAL R3 API operation registry" />
+        <Tabs
+          value={tab}
+          onChange={(_e, val) => {
+            setTab(val);
+            setSearch('');
+          }}
+          variant="scrollable"
+          scrollButtons="auto"
+          aria-label="Catalogue tabs"
+        >
+          <Tab label={`Reusable components (${SHARED_COMPONENT_CATALOGUE.length})`} />
+          <Tab label={`FINAL R3 API registry (${ADMIN_OPERATIONS_REGISTRY.length})`} />
+          <Tab label={`ADM-01–ADM-122 audit matrix (${ADM_ACCEPTANCE_MATRIX.length})`} />
         </Tabs>
       </Box>
 
-      {tab === 0 ? (
+      {tab === 0 && (
         <OwDataTable
           rows={filteredComponents}
           columns={compColumns}
@@ -263,20 +376,104 @@ export const ComponentCataloguePage: React.FC = () => {
           searchLabel={t('searchLabel')}
           searchPlaceholder="Search component ID, name, or family"
         />
-      ) : (
+      )}
+
+      {tab === 1 && (
         <OwDataTable
-          rows={filteredOps}
+          rows={filteredOps.slice(opsPage * 25, opsPage * 25 + 25)}
           columns={opColumns}
           getRowId={(r) => r.operationId}
           totalCount={filteredOps.length}
-          page={0}
+          page={opsPage}
           rowsPerPage={25}
-          onPageChange={() => undefined}
+          onPageChange={setOpsPage}
           searchValue={search}
-          onSearchChange={setSearch}
+          onSearchChange={(val) => {
+            setSearch(val);
+            setOpsPage(0);
+          }}
           searchLabel={t('searchLabel')}
           searchPlaceholder="Search operation ID, route, or screen"
         />
+      )}
+
+      {tab === 2 && (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <Alert severity="info">
+            Frontend implementation and unit/browser verification are tracked separately from live connected backend acceptance, which requires deployed API credentials and release owner sign-off.
+          </Alert>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
+              gap: 4,
+            }}
+          >
+            <OwMetricCard
+              label="Total audit items (ADM-01–122)"
+              value={formatNumber(ADM_ACCEPTANCE_MATRIX.length)}
+              tone="primary"
+            />
+            <OwMetricCard
+              label="Frontend implemented"
+              value={formatNumber(
+                ADM_ACCEPTANCE_MATRIX.filter((i) => i.frontendStatus === 'IMPLEMENTED').length,
+              )}
+              tone="success"
+            />
+            <OwMetricCard
+              label="Live connected API acceptance"
+              value="Pending backend"
+              tone="warning"
+            />
+          </Box>
+          <OwDataTable
+            data-testid="adm-acceptance-matrix-table"
+            rows={filteredMatrix.slice(matrixPage * 25, matrixPage * 25 + 25)}
+            columns={matrixColumns}
+            getRowId={(r) => r.itemId}
+            totalCount={filteredMatrix.length}
+            page={matrixPage}
+            rowsPerPage={25}
+            onPageChange={setMatrixPage}
+            searchValue={search}
+            onSearchChange={(val) => {
+              setSearch(val);
+              setMatrixPage(0);
+            }}
+            searchLabel={t('searchLabel')}
+            searchPlaceholder="Search ADM ID, area, requirement, or spec ref"
+            hasActiveFilters={batchFilter !== 'ALL'}
+            onResetFilters={() => {
+              setBatchFilter('ALL');
+              setSearch('');
+              setMatrixPage(0);
+            }}
+            filterSlot={
+              <OwSelectField
+                id="matrix-batch-filter"
+                label="Implementation batch"
+                value={batchFilter}
+                onChange={(val) => {
+                  setBatchFilter(val as 'ALL' | AcceptanceBatchId);
+                  setMatrixPage(0);
+                }}
+                fullWidth={false}
+                minWidth={190}
+                options={[
+                  { value: 'ALL', label: 'All batches (B01–B07)' },
+                  { value: 'B01', label: 'B01 — Auth & Config' },
+                  { value: 'B02', label: 'B02 — Bangladesh Office' },
+                  { value: 'B03', label: 'B03 — Serbia Office' },
+                  { value: 'B04', label: 'B04 — Super Admin' },
+                  { value: 'B05', label: 'B05 — UI, EN/BN & A11y' },
+                  { value: 'B06', label: 'B06 — API & Concurrency' },
+                  { value: 'B07', label: 'B07 — Tests & Sign-Off' },
+                ]}
+              />
+            }
+          />
+        </Box>
       )}
     </Box>
   );

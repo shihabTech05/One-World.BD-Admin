@@ -1,29 +1,50 @@
 import React, { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
 import type { VerifiedEmployerGroup } from '../../api/contracts/types';
+import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
+import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
+import { formatStatusLabel } from '../../utilities/formatters';
 
 /**
- * SC26 — Verified Serbian Employer Groups Register.
+ * SC26 — Verified Serbian Employer Groups Register with Independent Case Drill-Down (ADM-32).
  */
 export const SerbiaEmployersPage: React.FC = () => {
-  const { t, formatDate, formatNumber } = useLocalization();
+  const { t, locale, formatDate, formatNumber } = useLocalization();
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
+  const [selectedEmployer, setSelectedEmployer] = useState<VerifiedEmployerGroup | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['serbia-employers'],
     queryFn: () => adminApi.getSerbiaQueue({ page: 0, pageSize: 50 }),
   });
 
+  const { data: employerCasesData } = useQuery({
+    queryKey: ['serbia-employer-cases', selectedEmployer?.employerId],
+    queryFn: () =>
+      adminApi.getSerbiaQueue({
+        verifiedEmployerId: selectedEmployer?.employerId,
+        page: 0,
+        pageSize: 50,
+      }),
+    enabled: Boolean(selectedEmployer?.employerId),
+  });
+
   const allEmployers = data?.data?.employers ?? [];
+  const linkedCases = employerCasesData?.data?.queue.items ?? [];
+
   const filtered = useMemo(() => {
     if (!search.trim()) return allEmployers;
     const q = search.trim().toLowerCase();
@@ -67,7 +88,7 @@ export const SerbiaEmployersPage: React.FC = () => {
         id: 'linkedCases',
         label: 'Linked independent cases',
         align: 'right',
-        minWidth: 160,
+        minWidth: 150,
         render: (row) => (
           <OwStatusChip
             label={`${formatNumber(row.linkedCaseCount)} cases`}
@@ -79,7 +100,7 @@ export const SerbiaEmployersPage: React.FC = () => {
       {
         id: 'verifiedAt',
         label: 'Verified date',
-        minWidth: 140,
+        minWidth: 130,
         hideOnMobile: true,
         render: (row) => (
           <Typography variant="body1" className="tabular-nums">
@@ -87,8 +108,25 @@ export const SerbiaEmployersPage: React.FC = () => {
           </Typography>
         ),
       },
+      {
+        id: 'actions',
+        label: t('bdColAction'),
+        align: 'right',
+        minWidth: 120,
+        render: (row) => (
+          <OwButton
+            intent="secondary"
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedEmployer(row);
+            }}
+          >
+            View cases
+          </OwButton>
+        ),
+      },
     ],
-    [formatDate, formatNumber],
+    [formatDate, formatNumber, t],
   );
 
   return (
@@ -118,7 +156,78 @@ export const SerbiaEmployersPage: React.FC = () => {
         loading={isLoading}
         error={error instanceof Error ? error.message : null}
         onRetry={() => refetch()}
+        onRowClick={(row) => setSelectedEmployer(row)}
       />
+
+      {/* Verified Employer Group Drill-Down Drawer (ADM-32) */}
+      <OwDrawer
+        open={Boolean(selectedEmployer)}
+        onClose={() => setSelectedEmployer(null)}
+        title={selectedEmployer?.legalName ?? ''}
+        subtitle={
+          selectedEmployer
+            ? `${selectedEmployer.registryAuthority} · ${selectedEmployer.registryCode} · ${selectedEmployer.municipality}`
+            : undefined
+        }
+        footer={
+          <OwButton intent="primary" onClick={() => setSelectedEmployer(null)}>
+            {t('close')}
+          </OwButton>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <Alert severity="info">
+            Cases linked to this verified employer are evaluated individually. No bulk approval or shared decision is permitted.
+          </Alert>
+          <Divider />
+          {linkedCases.length === 0 ? (
+            <Typography variant="body2">No cases are currently linked to this employer.</Typography>
+          ) : (
+            linkedCases.map((c) => (
+              <Box
+                key={c.caseId}
+                sx={{
+                  p: 4,
+                  borderRadius: `${OW09_RADIUS.control}px`,
+                  border: `1px solid ${OW09_COLORS.border}`,
+                  backgroundColor: OW09_COLORS.surfaceSubtle,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 1.5,
+                }}
+              >
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Typography variant="subtitle1" className="tabular-nums">
+                    {c.clientReference}
+                  </Typography>
+                  <OwStatusChip
+                    label={formatStatusLabel(c.status, locale)}
+                    tone={c.status === 'REPORT_RELEASED' ? 'success' : 'neutral'}
+                    size="compact"
+                  />
+                </Box>
+                <Typography variant="body2">Applicant: {c.applicantName}</Typography>
+                {c.submittingCompanyName && (
+                  <Typography variant="body2">
+                    Submitting company (separate): {c.submittingCompanyName}
+                  </Typography>
+                )}
+                <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1 }}>
+                  <OwButton
+                    intent="secondary"
+                    onClick={() => {
+                      setSelectedEmployer(null);
+                      navigate(`/serbia/cases/${c.caseId}`);
+                    }}
+                  >
+                    {t('viewDetails')}
+                  </OwButton>
+                </Box>
+              </Box>
+            ))
+          )}
+        </Box>
+      </OwDrawer>
     </Box>
   );
 };
