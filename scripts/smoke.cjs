@@ -17,6 +17,8 @@ const base=process.argv[2]||'http://127.0.0.1:4173/One-World.BD-Admin/'
    if(!path)await page.setViewportSize({width:390,height:844})
    console.log('PASS',path||'root')
  }
+ await page.getByRole("button",{name:"Language"}).click()
+ await page.getByRole("button",{name:"ভাষা"}).click()
  await page.reload()
  await page.locator('input[type=password]').waitFor({timeout:10000})
  assert.deepEqual(errors,[])

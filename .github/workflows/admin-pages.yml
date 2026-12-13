@@ -46,6 +46,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pages: write
       id-token: write
@@ -53,13 +54,20 @@ jobs:
       name: github-pages
       url: ${{ steps.release.outputs.page_url }}
     steps:
-      - name: Select Actions as Pages source
+      - name: Check Pages source and wait for any concurrent branch publication
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" != workflow ]; then
-            gh api --method PUT "repos/$GITHUB_REPOSITORY/pages" -f build_type=workflow
+            echo "::warning::Repository owner must select GitHub Actions in Pages settings to disable legacy branch publishing."
+            for i in {1..30}; do
+              status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA" --jq '[.workflow_runs[] | select(.name=="pages-build-deployment")][0].status')
+              if [ "$status" = completed ]; then break; fi
+              sleep 5
+            done
+            test "$status" = completed
           fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
       - uses: actions/deploy-pages@v4
         id: release
       - name: Verify published version
