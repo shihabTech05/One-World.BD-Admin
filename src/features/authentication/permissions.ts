@@ -50,6 +50,12 @@ export function canAccessWorkspace(
   if (!session || session.status !== 'ACTIVE') {
     return false;
   }
+  if (!Array.isArray(session.authorizedRoles) || !session.authorizedRoles.includes(session.activeRole)) {
+    return false;
+  }
+  if (session.office !== getRoleOffice(session.activeRole)) {
+    return false;
+  }
   return session.authorizedWorkspaces.includes(workspace);
 }
 
@@ -96,12 +102,19 @@ export function canPerformAction(ctx: PermissionCheckContext): boolean {
     return false;
   }
 
-  // Server-derived allowedActions is authoritative when provided on a record
-  if (recordAllowedActions && !recordAllowedActions.includes(action)) {
+  if (!Array.isArray(session.authorizedRoles) || !session.authorizedRoles.includes(session.activeRole)) {
     return false;
   }
 
   const activeOffice = getRoleOffice(session.activeRole);
+  if (session.office !== activeOffice) {
+    return false;
+  }
+
+  // Server-derived allowedActions is authoritative when provided on a record
+  if (recordAllowedActions && !recordAllowedActions.includes(action)) {
+    return false;
+  }
 
   // Office boundary check: office-scoped actions require matching active workspace/office
   if (requiredOffice && requiredOffice !== 'GLOBAL' && activeOffice !== requiredOffice) {

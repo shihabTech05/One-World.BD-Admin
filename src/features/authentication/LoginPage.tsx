@@ -7,6 +7,8 @@ import Typography from '@mui/material/Typography';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { OwbdApiError } from '../../api/client/apiClient';
 import { OwButton } from '../../design-system/components/OwButton';
+import { BrandIdentity } from '../../design-system/components/BrandIdentity';
+import { LanguageSelector } from '../../design-system/components/LanguageSelector';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { OwTextField } from '../../shared/forms/OwTextField';
@@ -30,7 +32,7 @@ interface LocalizedAuthErrorState {
  * Production builds NEVER prefill credentials and NEVER render development fixture profiles.
  */
 export const LoginPage: React.FC = () => {
-  const { t, locale, toggleLocale } = useLocalization();
+  const { t } = useLocalization();
   const {
     session,
     initializing,
@@ -91,6 +93,13 @@ export const LoginPage: React.FC = () => {
           return { key: 'authSessionRevoked' };
         case 'SESSION_EXPIRED':
           return { key: 'authSessionExpired' };
+        case 'SESSION_INACTIVE':
+          return { key: 'authSessionInactive' };
+        case 'SESSION_MALFORMED':
+        case 'INCONSISTENT_OFFICE_SCOPE':
+        case 'WORKSPACE_NOT_AUTHORIZED':
+        case 'INVALID_ENVELOPE':
+          return { key: 'authSessionMalformed' };
         case 'ACCOUNT_SUSPENDED':
         case 'STAFF_SUSPENDED':
           return { key: 'authAccountSuspended' };
@@ -105,10 +114,10 @@ export const LoginPage: React.FC = () => {
         case 'NETWORK_UNAVAILABLE':
           return { key: 'authNetworkUnavailable' };
         default:
-          return err.message ? { message: err.message } : { key: 'authSignInFailed' };
+          return { key: 'authSignInFailed' };
       }
     }
-    return err instanceof Error ? { message: err.message } : { key: 'authSignInFailed' };
+    return { key: 'authSignInFailed' };
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -159,47 +168,20 @@ export const LoginPage: React.FC = () => {
       <Box
         component="header"
         sx={{
-          height: { xs: 56, md: 64 },
-          px: { xs: 4, md: 6 },
+          minHeight: { xs: 56, md: 64 },
+          px: { xs: 3, md: 6 },
+          py: 1.5,
           backgroundColor: OW09_COLORS.surface,
           borderBottom: `1px solid ${OW09_COLORS.border}`,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          gap: 2,
         }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <Box
-            aria-hidden="true"
-            sx={{
-              width: 32,
-              height: 32,
-              borderRadius: `${OW09_RADIUS.control}px`,
-              backgroundColor: OW09_COLORS.primary,
-              color: '#FFFFFF',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 700,
-              fontSize: '0.875rem',
-            }}
-          >
-            OW
-          </Box>
-          <Typography variant="h3" component="span" sx={{ color: OW09_COLORS.mainText }}>
-            {t('brandName')} {t('brandAdminTag')}
-          </Typography>
-        </Box>
+        <BrandIdentity variant="login" showAdminTag />
 
-        <OwButton
-          intent="secondary"
-          onClick={toggleLocale}
-          aria-label={t('languageLabel')}
-          data-testid="language-toggle-button"
-          sx={{ minWidth: 88 }}
-        >
-          {locale === 'en' ? t('bengali') : t('english')}
-        </OwButton>
+        <LanguageSelector />
       </Box>
 
       <Box

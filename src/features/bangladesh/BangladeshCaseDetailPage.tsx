@@ -553,7 +553,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                   >
                     <Box>
                       <Typography variant="subtitle1">
-                        {locale === 'bn' ? doc.labelBn : doc.labelEn}
+                        {locale === 'bn-BD' ? doc.labelBn : doc.labelEn}
                       </Typography>
                       <Typography variant="body2">
                         {doc.fileName} · {doc.sha256.slice(0, 22)}

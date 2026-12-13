@@ -7,6 +7,11 @@ import {
   setAuthFailureHandler,
   setAuthTokenProvider,
 } from '../api/client/apiClient';
+import {
+  sanitizeUserFacingErrorMessage,
+  validateApiEnvelope,
+  validateOperationContract,
+} from '../api/client/runtimeValidation';
 import { ADMIN_OPERATIONS_REGISTRY } from '../api/contracts/operationsRegistry';
 import type { StaffSession } from '../api/contracts/types';
 import {
@@ -75,12 +80,45 @@ test('ADM-01/ADM-02: token & session validator rejects missing tokens and sessio
   });
   assert.equal(expiredSession.valid, false);
   assert.equal(expiredSession.failureCode, 'SESSION_EXPIRED');
+
+  // Fail-closed expiry: missing, empty, or malformed expiresAt MUST be treated as expired
+  assert.equal(isTimestampExpired(undefined), true);
+  assert.equal(isTimestampExpired(null), true);
+  assert.equal(isTimestampExpired(''), true);
+  assert.equal(isTimestampExpired('   '), true);
   assert.equal(isTimestampExpired('invalid-date'), true);
 
-  const authorizedRs = validateAuthenticatedStaffSession(baseValidSession, 'serbia');
-  assert.equal(authorizedRs.valid, true);
-  assert.equal(authorizedRs.session?.activeRole, 'RS_LEAD');
-  assert.equal(authorizedRs.session?.office, 'RS');
+  const missingExpirySession = validateAuthenticatedStaffSession({
+    ...baseValidSession,
+    expiresAt: '',
+  });
+  assert.equal(missingExpirySession.valid, false);
+  assert.equal(missingExpirySession.failureCode, 'MISSING_EXPIRES_AT');
+
+  // Strict backend authorization: NEVER locally rewrite activeRole or office
+  const workspaceMismatch = validateAuthenticatedStaffSession(baseValidSession, 'serbia');
+  assert.equal(workspaceMismatch.valid, false);
+  assert.equal(workspaceMismatch.failureCode, 'WORKSPACE_NOT_AUTHORIZED');
+
+  const officeMismatch = validateAuthenticatedStaffSession({
+    ...baseValidSession,
+    activeRole: 'RS_LEAD',
+    office: 'BD',
+  });
+  assert.equal(officeMismatch.valid, false);
+  assert.equal(officeMismatch.failureCode, 'INCONSISTENT_OFFICE_SCOPE');
+
+  const backendAlignedRs = validateAuthenticatedStaffSession(
+    {
+      ...baseValidSession,
+      activeRole: 'RS_LEAD',
+      office: 'RS',
+    },
+    'serbia',
+  );
+  assert.equal(backendAlignedRs.valid, true);
+  assert.equal(backendAlignedRs.session?.activeRole, 'RS_LEAD');
+  assert.equal(backendAlignedRs.session?.office, 'RS');
   assert.equal(pickAuthorizedRoleForWorkspace(baseValidSession, 'administration'), 'SUPER_ADMIN');
 });
 
@@ -429,4 +467,107 @@ test('ADM-B01-02: cross-office isolation and action-level route guards deny unau
     canPerformAction({ session: superAdminOnly, action: 'BD_ASSISTED_CREATE', requiredOffice: 'BD' }),
     false,
   );
+
+  // Inconsistent office vs activeRole fails closed in permission checks too
+  const tamperedOffice: StaffSession = {
+    ...bdReviewer,
+    office: 'RS',
+  };
+  assert.equal(canAccessWorkspace(tamperedOffice, 'bangladesh'), false);
+  assert.equal(
+    canPerformAction({ session: tamperedOffice, action: 'BD_SAVE_REVIEW', requiredOffice: 'BD' }),
+    false,
+  );
+});
+
+test('Task 05/06: runtime envelope validation, contract alignment, error sanitization, and in-flight mutation deduplication', async () => {
+  // Envelope validation rejects non-objects and missing boolean ok
+  assert.equal(validateApiEnvelope(null, 'A74').valid, false);
+  assert.equal(validateApiEnvelope('plain text', 'A74').valid, false);
+  assert.equal(validateApiEnvelope({ data: {} }, 'A74').valid, false);
+  assert.equal(validateApiEnvelope({ ok: false, error: 'bad-shape' }, 'A74').valid, false);
+
+  const validOk = validateApiEnvelope<{ ready: boolean }>(
+    { ok: true, operationId: 'A74', requestId: 'r1', timestamp: '2026-12-13T00:00:00Z', data: { ready: true } },
+    'A74',
+  );
+  assert.equal(validOk.valid, true);
+  assert.equal(validOk.envelope?.data?.ready, true);
+
+  // Contract alignment against canonical 68-operation registry
+  assert.equal(validateOperationContract('A74', 'POST', '/auth/staff/sign-in').valid, true);
+  assert.equal(validateOperationContract('A74', 'GET', '/auth/staff/sign-in').valid, false);
+  assert.equal(validateOperationContract('A999', 'GET', '/invented').valid, false);
+
+  // Error sanitization strips raw stack traces / JS TypeError internals
+  assert.equal(
+    sanitizeUserFacingErrorMessage('TypeError: Failed to fetch\n  at app.js:1', 'Safe fallback'),
+    'Safe fallback',
+  );
+  assert.equal(
+    sanitizeUserFacingErrorMessage('Invalid staff credentials.', 'Safe fallback'),
+    'Invalid staff credentials.',
+  );
+
+  // In-flight mutation deduplication coalesces duplicate concurrent POST calls
+  const originalFetch = globalThis.fetch;
+  setAuthTokenProvider(() => 'bearer-dedupe-token');
+  let fetchCalls = 0;
+  try {
+    globalThis.fetch = (async () => {
+      fetchCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          operationId: 'A47',
+          requestId: 'req-dedupe',
+          timestamp: '2026-12-13T10:00:00Z',
+          data: { released: true },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    const [r1, r2] = await Promise.all([
+      executeConnectedRequest<{ released: boolean }>({
+        operationId: 'A47',
+        method: 'POST',
+        path: '/reports/rep-9/release',
+        idempotencyKey: 'idem-same-key',
+        body: { reason: 'Release' },
+      }),
+      executeConnectedRequest<{ released: boolean }>({
+        operationId: 'A47',
+        method: 'POST',
+        path: '/reports/rep-9/release',
+        idempotencyKey: 'idem-same-key',
+        body: { reason: 'Release' },
+      }),
+    ]);
+
+    assert.equal(fetchCalls, 1);
+    assert.equal(r1.data?.released, true);
+    assert.equal(r2.data?.released, true);
+
+    // Malformed 200 OK JSON fails with INVALID_ENVELOPE instead of blind cast
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ unexpected: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch;
+
+    await assert.rejects(
+      () =>
+        executeConnectedRequest({
+          operationId: 'A78',
+          method: 'GET',
+          path: '/session/access',
+        }),
+      (err: unknown) => err instanceof OwbdApiError && err.code === 'INVALID_ENVELOPE',
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    setAuthTokenProvider(() => null);
+  }
 });

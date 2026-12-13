@@ -278,7 +278,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       minWidth: 240,
       render: (row) => (
         <Box>
-          <Typography variant="subtitle1">{locale === 'bn' ? row.nameBn : row.nameEn}</Typography>
+          <Typography variant="subtitle1">{locale === 'bn-BD' ? row.nameBn : row.nameEn}</Typography>
           <Typography variant="body2">
             {row.formId} · {row.version} · Effective {row.effectiveDate}
           </Typography>
@@ -431,7 +431,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       minWidth: 250,
       render: (row) => (
         <Box>
-          <Typography variant="subtitle1">{locale === 'bn' ? row.nameBn : row.nameEn}</Typography>
+          <Typography variant="subtitle1">{locale === 'bn-BD' ? row.nameBn : row.nameEn}</Typography>
           <Typography variant="body2">
             {row.code} · {row.version} · Effective {row.effectiveDate}
           </Typography>

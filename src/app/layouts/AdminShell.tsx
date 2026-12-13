@@ -36,7 +36,8 @@ import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 import ViewQuiltOutlinedIcon from '@mui/icons-material/ViewQuiltOutlined';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
-import { OwButton } from '../../design-system/components/OwButton';
+import { BrandIdentity } from '../../design-system/components/BrandIdentity';
+import { LanguageSelector } from '../../design-system/components/LanguageSelector';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { useAuth } from '../../features/authentication/AuthContext';
 import { canPerformAction } from '../../features/authentication/permissions';
@@ -61,7 +62,7 @@ interface NavEntry {
 export const AdminShell: React.FC = () => {
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up('lg'));
-  const { t, locale, toggleLocale } = useLocalization();
+  const { t } = useLocalization();
   const { session, activeWorkspace, workspaceTransitioning, switchWorkspace, signOut } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -214,42 +215,15 @@ export const AdminShell: React.FC = () => {
       <Box
         sx={{
           height: { xs: OW09_LAYOUT.headerMobileHeight, lg: OW09_LAYOUT.headerDesktopHeight },
-          px: collapsed ? 2 : 4,
+          px: collapsed ? 1.5 : 3,
           display: 'flex',
           alignItems: 'center',
-          justifyContent: collapsed ? 'center' : 'space-between',
+          justifyContent: collapsed ? 'center' : 'flex-start',
           borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+          overflow: 'hidden',
         }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5, minWidth: 0 }}>
-          <Box
-            aria-hidden="true"
-            sx={{
-              width: 32,
-              height: 32,
-              flexShrink: 0,
-              borderRadius: `${OW09_RADIUS.control}px`,
-              backgroundColor: OW09_COLORS.primary,
-              color: '#FFFFFF',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 700,
-              fontSize: '0.875rem',
-            }}
-          >
-            OW
-          </Box>
-          {!collapsed && (
-            <Typography
-              variant="subtitle1"
-              noWrap
-              sx={{ fontWeight: 600, color: OW09_COLORS.mainText }}
-            >
-              {t('brandName')}
-            </Typography>
-          )}
-        </Box>
+        <BrandIdentity variant={collapsed ? 'compact' : 'sidebar'} />
       </Box>
 
       {!collapsed && session && session.authorizedWorkspaces.length > 1 && (
@@ -451,19 +425,22 @@ export const AdminShell: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: 3,
+              gap: { xs: 1.5, lg: 3 },
             }}
           >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1.5, sm: 2 }, minWidth: 0 }}>
               {!isDesktop && (
-                <IconButton
-                  edge="start"
-                  aria-label={t('openNavigation')}
-                  onClick={() => setMobileDrawerOpen(true)}
-                  sx={{ color: OW09_COLORS.mainText }}
-                >
-                  <MenuIcon />
-                </IconButton>
+                <>
+                  <IconButton
+                    edge="start"
+                    aria-label={t('openNavigation')}
+                    onClick={() => setMobileDrawerOpen(true)}
+                    sx={{ color: OW09_COLORS.mainText }}
+                  >
+                    <MenuIcon />
+                  </IconButton>
+                  <BrandIdentity variant="compact" data-testid="mobile-header-brand-identity" />
+                </>
               )}
               <Typography
                 variant="subtitle1"
@@ -475,15 +452,7 @@ export const AdminShell: React.FC = () => {
             </Box>
 
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
-              <OwButton
-                intent="secondary"
-                onClick={toggleLocale}
-                aria-label={t('languageLabel')}
-                data-testid="language-toggle-button"
-                sx={{ minWidth: { xs: 68, sm: 92 }, px: 3 }}
-              >
-                {locale === 'en' ? t('bengali') : t('english')}
-              </OwButton>
+              <LanguageSelector compact={!isDesktop} />
 
               {session && (
                 <>

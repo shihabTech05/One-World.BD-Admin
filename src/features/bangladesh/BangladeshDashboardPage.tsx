@@ -478,11 +478,7 @@ export const BangladeshDashboardPage: React.FC = () => {
         open={Boolean(drilldownCompany)}
         onClose={() => setDrilldownCompany(null)}
         title={drilldownCompany?.name ?? t('bdCompanyDrilldown')}
-        subtitle={
-          locale === 'bn'
-            ? 'জমাদানকারী কোম্পানির অধীন আবেদনসমূহ (সার্বিয়ান নিয়োগকর্তা থেকে সম্পূর্ণ পৃথক)'
-            : 'Submitting company group (applicant side — strictly separate from destination Serbian employers)'
-        }
+        subtitle={t('bdCompanyDrawerSubtitle')}
         footer={
           <>
             <OwButton
@@ -495,7 +491,7 @@ export const BangladeshDashboardPage: React.FC = () => {
                 setDrilldownCompany(null);
               }}
             >
-              {locale === 'bn' ? 'তালিকায় ফিল্টার করুন' : 'Filter queue by company'}
+              {t('bdFilterByCompany')}
             </OwButton>
             <OwButton intent="primary" onClick={() => setDrilldownCompany(null)}>
               {t('close')}

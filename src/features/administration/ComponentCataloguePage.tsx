@@ -34,12 +34,28 @@ interface SharedComponentRecord {
 
 const SHARED_COMPONENT_CATALOGUE: SharedComponentRecord[] = [
   {
+    componentId: 'CMP-BRD-01',
+    family: 'National branding',
+    name: 'BrandIdentity',
+    sourcePath: 'src/design-system/components/BrandIdentity.tsx',
+    consumers: 'Citizen & Admin headers, Login, Recovery, Error Boundary, Reports',
+    states: 'Header, Sidebar, Compact, Login, Report · Verified local Bangladesh & Serbia SVG emblems',
+  },
+  {
+    componentId: 'CMP-LOC-01',
+    family: 'Localization',
+    name: 'LanguageSelector',
+    sourcePath: 'src/design-system/components/LanguageSelector.tsx',
+    consumers: 'Citizen & Admin headers, Login, Unauthorized, Not Found',
+    states: 'English (en), বাংলা (bn-BD), Српски (sr-Cyrl-RS), Persisted locale, Zero state loss',
+  },
+  {
     componentId: 'CMP-SHL-01',
     family: 'Application shell',
     name: 'AdminShell',
     sourcePath: 'src/app/layouts/AdminShell.tsx',
     consumers: 'Bangladesh Office, Serbia Office, Super Admin',
-    states: 'Expanded 248px, Collapsed 64px, Mobile drawer, EN/BN',
+    states: 'Expanded 248px, Collapsed 64px, Mobile drawer, EN / BN / SR Cyrillic',
   },
   {
     componentId: 'CMP-SHL-03',

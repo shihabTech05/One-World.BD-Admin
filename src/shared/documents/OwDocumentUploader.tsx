@@ -76,7 +76,7 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
   onRemoved,
   onPreviewGrant,
 }) => {
-  const { locale } = useLocalization();
+  const { t, formatNumber } = useLocalization();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -119,8 +119,8 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
           onAttached(res.data);
         }
       }
-    } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Unable to upload file.');
+    } catch {
+      setLocalError(t('docUploadFailed'));
     } finally {
       setUploading(false);
       if (inputRef.current) {
@@ -135,8 +135,8 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
     try {
       await adminApi.removeFileLink(file.linkId);
       onRemoved(file.linkId);
-    } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Unable to remove file.');
+    } catch {
+      setLocalError(t('docRemoveFailed'));
     }
   };
 
@@ -145,19 +145,15 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
     try {
       const res = await adminApi.requestFileGrant(file.fileId);
       if (res.data) {
-        setPreviewInfo(
-          locale === 'bn'
-            ? `নিরাপদ অস্থায়ী গ্রান্ট ইস্যু হয়েছে (${file.fileName}) — মেয়াদ ৫ মিনিট।`
-            : `Session-bound file grant issued for ${file.fileName} (valid <= 5 min, ${res.data.redeemPath}).`,
-        );
+        setPreviewInfo(`${t('docPreviewTitle')}: ${file.fileName} (${res.data.redeemPath})`);
         onPreviewGrant?.({
           file,
           redeemPath: res.data.redeemPath,
           expiresAt: res.data.expiresAt,
         });
       }
-    } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Unable to request file preview grant.');
+    } catch {
+      setLocalError(t('errorGenericRequestFailed'));
     }
   };
 
@@ -190,10 +186,7 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
             {required ? ' *' : ''}
           </Typography>
           <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
-            {helperText ??
-              (locale === 'bn'
-                ? 'অনুমোদিত ফরম্যাট: PDF, JPG, PNG (সর্বোচ্চ ১০ এমবি)'
-                : 'Accepted formats: PDF, JPG, PNG (max 10 MiB)')}
+            {helperText ?? t('docSupportedFormatsHint')}
           </Typography>
         </Box>
 
@@ -201,16 +194,10 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
           <OwStatusChip
             label={
               hasFiles
-                ? locale === 'bn'
-                  ? `${files.length}টি সংযুক্ত`
-                  : `${files.length} attached`
+                ? `${formatNumber(files.length)} · ${t('docAttachedBadge')}`
                 : required
-                  ? locale === 'bn'
-                    ? 'আবশ্যক'
-                    : 'Required'
-                  : locale === 'bn'
-                    ? 'ঐচ্ছিক'
-                    : 'Optional'
+                  ? t('docMissingRequired')
+                  : t('docUploadReady')
             }
             tone={hasFiles ? 'success' : required ? 'warning' : 'neutral'}
             size="compact"
@@ -235,19 +222,13 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
               disabled={uploading}
               onClick={() => inputRef.current?.click()}
             >
-              {hasFiles && !multiple
-                ? locale === 'bn'
-                  ? 'প্রতিস্থাপন করুন'
-                  : 'Replace file'
-                : locale === 'bn'
-                  ? 'ফাইল আপলোড'
-                  : 'Upload file'}
+              {hasFiles && !multiple ? t('docReplaceFile') : t('docUploadReady')}
             </OwButton>
           )}
         </Box>
       </Box>
 
-      {uploading && <LinearProgress aria-label="Uploading file" />}
+      {uploading && <LinearProgress aria-label={t('docUploading')} />}
 
       {(localError || errorText) && (
         <Alert severity="error" sx={{ py: 0.5 }}>
@@ -296,7 +277,7 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
                   startIcon={<VisibilityOutlinedIcon />}
                   onClick={() => handlePreview(file)}
                 >
-                  {locale === 'bn' ? 'প্রিভিউ' : 'Preview'}
+                  {t('docPreviewTitle')}
                 </OwButton>
                 {!disabled && onRemoved && (
                   <OwButton
@@ -304,7 +285,7 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
                     startIcon={<DeleteOutlineRoundedIcon />}
                     onClick={() => handleRemove(file)}
                   >
-                    {locale === 'bn' ? 'মুছুন' : 'Remove'}
+                    {t('docRemoveLabel')}
                   </OwButton>
                 )}
               </Box>

@@ -31,6 +31,11 @@ import {
   validateAuthenticatedStaffSession,
 } from './sessionSecurity';
 
+export interface SignOutResult {
+  serverRevoked: boolean;
+  errorCode?: string;
+}
+
 export interface AuthContextValue {
   session: StaffSession | null;
   activeWorkspace: AdminWorkspaceId | null;
@@ -44,14 +49,18 @@ export interface AuthContextValue {
   signIn: (email: string, password: string) => Promise<StaffSession>;
   signInWithFixtureProfile: (profile: StaffSession) => StaffSession;
   switchWorkspace: (workspace: AdminWorkspaceId) => Promise<boolean>;
-  signOut: () => Promise<void>;
+  signOut: () => Promise<SignOutResult>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function saveSessionDescriptor(descriptor: StoredSessionDescriptor | null): void {
   try {
-    if (!descriptor || !isValidBearerToken(descriptor.accessToken)) {
+    if (
+      !descriptor ||
+      !isValidBearerToken(descriptor.accessToken) ||
+      isTimestampExpired(descriptor.expiresAt)
+    ) {
       window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
       return;
     }
@@ -77,14 +86,14 @@ function readSessionDescriptor(): StoredSessionDescriptor | null {
       window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
       return null;
     }
-    if (isTimestampExpired(parsed.expiresAt)) {
+    if (typeof parsed.expiresAt !== 'string' || isTimestampExpired(parsed.expiresAt)) {
       window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
       return null;
     }
     return {
       accessToken: parsed.accessToken!.trim(),
       activeWorkspace: parsed.activeWorkspace,
-      expiresAt: parsed.expiresAt,
+      expiresAt: parsed.expiresAt.trim(),
     };
   } catch {
     return null;
@@ -189,26 +198,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [clearLocalSession, session?.expiresAt]);
 
   const applyValidatedSession = useCallback(
-    (raw: StaffSession, preferredWorkspace?: AdminWorkspaceId): StaffSession => {
-      const validation = validateAuthenticatedStaffSession(raw, preferredWorkspace);
+    (raw: StaffSession, expectedWorkspace?: AdminWorkspaceId): StaffSession => {
+      const validation = validateAuthenticatedStaffSession(raw, expectedWorkspace);
       if (!validation.valid || !validation.session) {
-        const failureKey: TranslationKey =
+        const isTokenFailure =
           validation.failureCode === 'MISSING_TOKEN' ||
-          validation.failureCode === 'TOKEN_IS_SESSION_ID'
-            ? 'authInvalidTokenResponse'
-            : validation.failureCode === 'SESSION_EXPIRED'
-              ? 'authSessionExpired'
+          validation.failureCode === 'TOKEN_IS_SESSION_ID';
+        const isExpiredFailure =
+          validation.failureCode === 'SESSION_EXPIRED' ||
+          validation.failureCode === 'MISSING_EXPIRES_AT';
+        const isMalformedFailure =
+          validation.failureCode === 'MISSING_SESSION_ID' ||
+          validation.failureCode === 'INVALID_ROLE' ||
+          validation.failureCode === 'INCONSISTENT_OFFICE_SCOPE' ||
+          validation.failureCode === 'WORKSPACE_NOT_AUTHORIZED';
+
+        const failureKey: TranslationKey = isTokenFailure
+          ? 'authInvalidTokenResponse'
+          : isExpiredFailure
+            ? 'authSessionExpired'
+            : isMalformedFailure
+              ? 'authSessionMalformed'
               : 'authSessionInactive';
+
         clearLocalSession(failureKey);
         throw new OwbdApiError({
           operationId: 'A76',
           status: 401,
-          code:
-            validation.failureCode === 'MISSING_TOKEN' ||
-            validation.failureCode === 'TOKEN_IS_SESSION_ID'
-              ? 'INVALID_TOKEN_RESPONSE'
-              : validation.failureCode === 'SESSION_EXPIRED'
-                ? 'SESSION_EXPIRED'
+          code: isTokenFailure
+            ? 'INVALID_TOKEN_RESPONSE'
+            : isExpiredFailure
+              ? 'SESSION_EXPIRED'
+              : isMalformedFailure
+                ? 'SESSION_MALFORMED'
                 : 'SESSION_REVOKED',
           message: t(failureKey),
         });
@@ -252,15 +274,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
 
-        const initial = validateAuthenticatedStaffSession(
-          res.data,
-          descriptor.activeWorkspace,
-        );
+        const initial = validateAuthenticatedStaffSession(res.data);
         if (!initial.valid || !initial.session) {
           clearLocalSession(
-            initial.failureCode === 'SESSION_EXPIRED'
+            initial.failureCode === 'SESSION_EXPIRED' ||
+              initial.failureCode === 'MISSING_EXPIRES_AT'
               ? 'authSessionExpired'
-              : 'authSessionInactive',
+              : initial.failureCode === 'INCONSISTENT_OFFICE_SCOPE' ||
+                  initial.failureCode === 'WORKSPACE_NOT_AUTHORIZED' ||
+                  initial.failureCode === 'MISSING_SESSION_ID'
+                ? 'authSessionMalformed'
+                : 'authSessionInactive',
           );
           return;
         }
@@ -269,7 +293,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (
           descriptor.activeWorkspace &&
           initial.session.authorizedWorkspaces.includes(descriptor.activeWorkspace) &&
-          getRoleWorkspace(res.data.activeRole) !== descriptor.activeWorkspace
+          getRoleWorkspace(initial.session.activeRole) !== descriptor.activeWorkspace
         ) {
           const scopedRole = pickAuthorizedRoleForWorkspace(
             initial.session,
@@ -293,7 +317,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
 
-        applyValidatedSession(res.data, descriptor.activeWorkspace);
+        applyValidatedSession(initial.session);
       } catch (err) {
         if (generation !== authGenerationRef.current || controller.signal.aborted) {
           return;
@@ -479,11 +503,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ],
   );
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (): Promise<SignOutResult> => {
     const current = sessionRef.current;
     const pendingToken = restorePendingDescriptor?.accessToken;
     startAuthGeneration();
     await queryClient.cancelQueries();
+
+    let serverRevoked = true;
+    let errorCode: string | undefined;
 
     try {
       const actorOrToken =
@@ -491,13 +518,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         (pendingToken
           ? ({ accessToken: pendingToken } as StaffSession)
           : null);
-      await adminApi.logoutStaff(actorOrToken);
-    } catch {
-      // Clear local client state even if network revocation call fails
+      if (actorOrToken?.accessToken?.trim()) {
+        const res = await adminApi.logoutStaff(actorOrToken);
+        if (!res.ok || res.data?.signedOut !== true) {
+          serverRevoked = false;
+          errorCode = 'LOGOUT_REVOCATION_UNCONFIRMED';
+        }
+      }
+    } catch (err) {
+      serverRevoked = false;
+      errorCode = err instanceof OwbdApiError ? err.code : 'LOGOUT_REVOCATION_FAILED';
     } finally {
-      clearLocalSession();
+      clearLocalSession(
+        serverRevoked ? undefined : 'authLogoutServerRevocationFailed',
+      );
     }
-  }, [clearLocalSession, queryClient, restorePendingDescriptor, startAuthGeneration]);
+
+    if (!serverRevoked) {
+      notify(t('authLogoutServerRevocationFailed'), 'warning');
+    }
+
+    return { serverRevoked, errorCode };
+  }, [clearLocalSession, notify, queryClient, restorePendingDescriptor, startAuthGeneration, t]);
 
   const clearSessionNotice = useCallback(() => {
     setSessionNoticeKey(null);

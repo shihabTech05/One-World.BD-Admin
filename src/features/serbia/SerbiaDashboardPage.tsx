@@ -42,10 +42,10 @@ export function getAgingTone(band: AgingBand): OwStatusTone {
 export function getAgingLabel(
   band: AgingBand,
   ageDays: number,
-  locale: AppLocale = 'en',
+  locale: AppLocale | 'bn' = 'en',
 ): string {
   const daysText = toLocaleDigits(String(ageDays), locale);
-  if (locale === 'bn') {
+  if (locale === 'bn-BD' || locale === 'bn') {
     switch (band) {
       case 'ESCALATED_31_PLUS':
         return `দিন ${daysText} · এসকালেটেড`;
@@ -57,6 +57,20 @@ export function getAgingLabel(
         return `দিন ${daysText} · হলুদ`;
       default:
         return `দিন ${daysText}`;
+    }
+  }
+  if (locale === 'sr-Cyrl-RS') {
+    switch (band) {
+      case 'ESCALATED_31_PLUS':
+        return `Дан ${daysText} · Ескалирано`;
+      case 'RED_15_30':
+        return `Дан ${daysText} · Црвено`;
+      case 'ORANGE_10_14':
+        return `Дан ${daysText} · Наранџасто`;
+      case 'YELLOW_1_9':
+        return `Дан ${daysText} · Жуто`;
+      default:
+        return `Дан ${daysText}`;
     }
   }
   switch (band) {
@@ -189,7 +203,7 @@ export const SerbiaDashboardPage: React.FC = () => {
       {
         id: 'clientRef',
         label: t('rsColClientRef'),
-        minWidth: 132,
+        minWidth: 122,
         render: (row) => (
           <Box>
             <Typography
@@ -208,13 +222,13 @@ export const SerbiaDashboardPage: React.FC = () => {
       {
         id: 'applicant',
         label: t('rsColApplicant'),
-        minWidth: 108,
+        minWidth: 96,
         render: (row) => <Typography variant="body1">{row.applicantName}</Typography>,
       },
       {
         id: 'agingBand',
         label: t('rsColAgeBand'),
-        minWidth: 126,
+        minWidth: 112,
         render: (row) => (
           <OwStatusChip
             label={getAgingLabel(row.agingBand, row.ageDays, locale)}
@@ -226,7 +240,7 @@ export const SerbiaDashboardPage: React.FC = () => {
       {
         id: 'employerGroup',
         label: t('rsColEmployerGroup'),
-        minWidth: 158,
+        minWidth: 140,
         render: (row) =>
           row.verifiedEmployerName ? (
             <Box>
@@ -237,7 +251,7 @@ export const SerbiaDashboardPage: React.FC = () => {
             </Box>
           ) : (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
-              <OwStatusChip label="Unlinked employer" tone="warning" size="compact" />
+              <OwStatusChip label={t('rsUnlinkedEmployerChip')} tone="warning" size="compact" />
               {row.transferReceived &&
                 canPerformAction({
                   session,
@@ -255,7 +269,7 @@ export const SerbiaDashboardPage: React.FC = () => {
                       setEmployerCheckId(`APR-CHK-${row.clientReference.slice(-4)}`);
                     }}
                   >
-                    Link employer
+                    {t('rsLinkEmployerAction')}
                   </OwButton>
                 )}
             </Box>
@@ -264,7 +278,7 @@ export const SerbiaDashboardPage: React.FC = () => {
       {
         id: 'source',
         label: t('rsColSource'),
-        minWidth: 136,
+        minWidth: 116,
         hideOnMobile: true,
         render: (row) => (
           <Box>
@@ -296,7 +310,7 @@ export const SerbiaDashboardPage: React.FC = () => {
       {
         id: 'status',
         label: t('rsColStatus'),
-        minWidth: 132,
+        minWidth: 112,
         render: (row) => (
           <OwStatusChip
             label={formatStatusLabel(row.status, locale)}
@@ -315,7 +329,7 @@ export const SerbiaDashboardPage: React.FC = () => {
         id: 'action',
         label: t('bdColAction'),
         align: 'right',
-        minWidth: 120,
+        minWidth: 112,
         render: (row) =>
           row.status === 'PENDING_RECEIPT' &&
           canPerformAction({
@@ -327,7 +341,7 @@ export const SerbiaDashboardPage: React.FC = () => {
             <OwButton
               data-testid={`rs-receive-${row.caseId}`}
               intent="primary"
-              sx={{ px: 2.5 }}
+              sx={{ px: 2, whiteSpace: 'nowrap' }}
               loading={receiveMutation.isPending}
               onClick={(e) => {
                 e.stopPropagation();
@@ -339,7 +353,7 @@ export const SerbiaDashboardPage: React.FC = () => {
           ) : (
             <OwButton
               intent="secondary"
-              sx={{ px: 2.5 }}
+              sx={{ px: 2, whiteSpace: 'nowrap' }}
               onClick={(e) => {
                 e.stopPropagation();
                 navigate(`/serbia/cases/${row.caseId}`);
@@ -445,7 +459,7 @@ export const SerbiaDashboardPage: React.FC = () => {
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mr: 2 }}>
             <BusinessOutlinedIcon sx={{ color: OW09_COLORS.primary }} />
             <Typography variant="subtitle2">
-              {t('labelSubmittingCompany')} (separate from Serbian employers):
+              {t('labelSubmittingCompany')} {t('rsSeparateFromEmployersHint')}:
             </Typography>
           </Box>
           {companies.map((c) => (
@@ -504,11 +518,11 @@ export const SerbiaDashboardPage: React.FC = () => {
               fullWidth={false}
               minWidth={190}
               options={[
-                { value: 'ALL', label: 'All age bands' },
-                { value: 'YELLOW_1_9', label: 'Days 1–9 (Yellow)' },
-                { value: 'ORANGE_10_14', label: 'Days 10–14 (Orange)' },
-                { value: 'RED_15_30', label: 'Days 15–30 (Red)' },
-                { value: 'ESCALATED_31_PLUS', label: 'Day 31+ (Escalated)' },
+                { value: 'ALL', label: t('rsFilterAllAgeBands') },
+                { value: 'YELLOW_1_9', label: t('rsAgeBandYellow') },
+                { value: 'ORANGE_10_14', label: t('rsAgeBandOrange') },
+                { value: 'RED_15_30', label: t('rsAgeBandRed') },
+                { value: 'ESCALATED_31_PLUS', label: t('rsAgeBandEscalated') },
               ]}
             />
             <OwSelectField
@@ -522,9 +536,9 @@ export const SerbiaDashboardPage: React.FC = () => {
               fullWidth={false}
               minWidth={190}
               options={[
-                { value: 'ALL', label: 'All cases' },
-                { value: 'LINKED', label: 'Verified employer linked' },
-                { value: 'UNLINKED', label: 'Unlinked employer queue' },
+                { value: 'ALL', label: t('rsFilterAllCases') },
+                { value: 'LINKED', label: t('rsFilterEmployerLinked') },
+                { value: 'UNLINKED', label: t('rsFilterEmployerUnlinked') },
               ]}
             />
             <OwSelectField

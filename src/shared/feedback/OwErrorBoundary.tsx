@@ -2,17 +2,19 @@ import React from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
+import { BrandIdentity } from '../../design-system/components/BrandIdentity';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import i18n from '../../localization/i18n';
 
 interface OwErrorBoundaryState {
   hasError: boolean;
-  errorMessage: string;
 }
 
 /**
- * Shared Route Error Boundary (ADM-92) so unexpected client errors degrade safely
- * without breaking the entire application shell.
+ * Shared Route Error Boundary (ADM-92 / Task 06).
+ * Displays translated, actionable recovery UI without exposing raw technical errors or stack traces.
+ * Preserves diagnostic error details exclusively in development / monitoring logs.
  */
 export class OwErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -20,18 +22,22 @@ export class OwErrorBoundary extends React.Component<
 > {
   constructor(props: { children: React.ReactNode }) {
     super(props);
-    this.state = { hasError: false, errorMessage: '' };
+    this.state = { hasError: false };
   }
 
-  static getDerivedStateFromError(error: Error): OwErrorBoundaryState {
-    return {
-      hasError: true,
-      errorMessage: error.message || 'An unexpected interface error occurred.',
-    };
+  static getDerivedStateFromError(): OwErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    if (import.meta.env.DEV) {
+      // Diagnostic telemetry stays in dev console only; never rendered in user UI
+      console.error('[OwErrorBoundary]', error, info.componentStack);
+    }
   }
 
   handleReset = () => {
-    this.setState({ hasError: false, errorMessage: '' });
+    this.setState({ hasError: false });
   };
 
   render() {
@@ -51,16 +57,20 @@ export class OwErrorBoundary extends React.Component<
             gap: 4,
           }}
         >
+          <BrandIdentity variant="header" showAdminTag />
           <Typography variant="h2" component="h1">
-            Unable to display this view
+            {i18n.t('errorBoundaryTitle')}
           </Typography>
-          <Alert severity="error">{this.state.errorMessage}</Alert>
-          <Box sx={{ display: 'flex', gap: 2 }}>
+          <Alert severity="error">{i18n.t('errorBoundaryMessage')}</Alert>
+          <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
             <OwButton intent="primary" onClick={this.handleReset}>
-              Try again
+              {i18n.t('retry')}
             </OwButton>
-            <OwButton intent="secondary" onClick={() => window.location.assign(import.meta.env.BASE_URL)}>
-              Return to workspace
+            <OwButton
+              intent="secondary"
+              onClick={() => window.location.assign(import.meta.env.BASE_URL)}
+            >
+              {i18n.t('errorBoundaryReturn')}
             </OwButton>
           </Box>
         </Box>

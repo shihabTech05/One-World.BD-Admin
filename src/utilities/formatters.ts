@@ -1,40 +1,55 @@
 import type { AgingBand } from '../api/contracts/types';
-import type { AppLocale } from '../design-system/tokens/ow09Tokens';
+import { normalizeLocale, type AppLocale } from '../design-system/tokens/ow09Tokens';
 
 const BENGALI_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'] as const;
 
-export function toLocaleDigits(input: string, locale: AppLocale): string {
-  if (locale !== 'bn') return input;
+export type FormatLocaleInput = AppLocale | 'bn' | string;
+
+export function toLocaleDigits(input: string, locale: FormatLocaleInput): string {
+  if (normalizeLocale(locale) !== 'bn-BD') return input;
   return input.replace(/[0-9]/g, (digit) => BENGALI_DIGITS[Number(digit)] ?? digit);
 }
 
 /**
  * Formats Bangladeshi Taka with ৳ symbol and exactly two decimal places (FINAL R3 Section 42).
+ * Supports English (en), Bangla (bn-BD), and Serbian Cyrillic (sr-Cyrl-RS).
  */
-export function formatBdtAmount(amount: number, locale: AppLocale): string {
+export function formatBdtAmount(amount: number, locale: FormatLocaleInput): string {
+  const normalized = normalizeLocale(locale);
   const safeAmount = Number.isFinite(amount) ? amount : 0;
+  if (normalized === 'sr-Cyrl-RS') {
+    const formatted = new Intl.NumberFormat('sr-Cyrl-RS', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(safeAmount);
+    return `৳ ${formatted}`;
+  }
   const formatted = new Intl.NumberFormat('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(safeAmount);
-  return `৳ ${toLocaleDigits(formatted, locale)}`;
+  return `৳ ${toLocaleDigits(formatted, normalized)}`;
 }
 
 /**
- * Formats counts using locale numerals.
+ * Formats counts using locale numerals and grouping.
  */
-export function formatCount(value: number, locale: AppLocale): string {
+export function formatCount(value: number, locale: FormatLocaleInput): string {
+  const normalized = normalizeLocale(locale);
+  if (normalized === 'sr-Cyrl-RS') {
+    return new Intl.NumberFormat('sr-Cyrl-RS').format(value);
+  }
   const formatted = new Intl.NumberFormat('en-US').format(value);
-  return toLocaleDigits(formatted, locale);
+  return toLocaleDigits(formatted, normalized);
 }
 
 /**
- * Formats timestamps in 12-hour AM/PM display with approved timezone rules
- * (Asia/Dhaka for Bangladesh Office, Europe/Belgrade for Serbia Office).
+ * Formats timestamps in 12-hour AM/PM (EN/BN) or locale-native display (SR Cyrillic)
+ * with approved timezone rules (Asia/Dhaka for Bangladesh Office, Europe/Belgrade for Serbia Office).
  */
 export function formatDateTime12h(
   isoString: string,
-  locale: AppLocale,
+  locale: FormatLocaleInput,
   timeZone: 'Asia/Dhaka' | 'Europe/Belgrade' = 'Asia/Dhaka',
 ): string {
   const date = new Date(isoString);
@@ -42,13 +57,21 @@ export function formatDateTime12h(
     return isoString;
   }
 
-  const formatter = new Intl.DateTimeFormat(locale === 'bn' ? 'bn-BD' : 'en-GB', {
+  const normalized = normalizeLocale(locale);
+  const intlLocale =
+    normalized === 'bn-BD'
+      ? 'bn-BD'
+      : normalized === 'sr-Cyrl-RS'
+        ? 'sr-Cyrl-RS'
+        : 'en-GB';
+
+  const formatter = new Intl.DateTimeFormat(intlLocale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-    hour12: true,
+    hour12: normalized !== 'sr-Cyrl-RS',
     timeZone,
   });
 
@@ -57,14 +80,22 @@ export function formatDateTime12h(
 
 export function formatShortDate(
   isoString: string,
-  locale: AppLocale,
+  locale: FormatLocaleInput,
   timeZone: 'Asia/Dhaka' | 'Europe/Belgrade' = 'Asia/Dhaka',
 ): string {
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) {
     return isoString;
   }
-  return new Intl.DateTimeFormat(locale === 'bn' ? 'bn-BD' : 'en-GB', {
+  const normalized = normalizeLocale(locale);
+  const intlLocale =
+    normalized === 'bn-BD'
+      ? 'bn-BD'
+      : normalized === 'sr-Cyrl-RS'
+        ? 'sr-Cyrl-RS'
+        : 'en-GB';
+
+  return new Intl.DateTimeFormat(intlLocale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -87,76 +118,384 @@ export function classifyAgingBand(ageDays: number): AgingBand {
   return 'NORMAL';
 }
 
-const ENUM_LABELS: Record<string, { en: string; bn: string }> = {
-  AWAITING_PAYMENT: { en: 'Awaiting payment', bn: 'পেমেন্ট অপেক্ষমাণ' },
-  PENDING_REVIEW: { en: 'Pending review', bn: 'পর্যালোচনা অপেক্ষমাণ' },
-  IN_REVIEW: { en: 'In review', bn: 'পর্যালোচনাধীন' },
-  EVIDENCE_REQUESTED: { en: 'Evidence requested', bn: 'প্রমাণ চাওয়া হয়েছে' },
-  READY_FOR_TRANSFER: { en: 'Ready for transfer', bn: 'হস্তান্তরের জন্য প্রস্তুত' },
-  TRANSFERRED: { en: 'Transferred', bn: 'হস্তান্তরিত' },
-  UNLINKED_EMPLOYER: { en: 'Unlinked employer', bn: 'সংযুক্তহীন নিয়োগকর্তা' },
-  READY_FOR_INSPECTION: { en: 'Ready for inspection', bn: 'পরিদর্শনের জন্য প্রস্তুত' },
-  INSPECTION_IN_PROGRESS: { en: 'Inspection in progress', bn: 'পরিদর্শন চলমান' },
-  INSPECTION_LOCKED: { en: 'Inspection locked', bn: 'পরিদর্শন লকড' },
-  DECISION_COMMITTED: { en: 'Decision committed', bn: 'সিদ্ধান্ত গৃহীত' },
-  REPORT_RELEASED: { en: 'Report released', bn: 'প্রতিবেদন প্রকাশিত' },
-  REPORT_WITHDRAWN: { en: 'Report withdrawn', bn: 'প্রতিবেদন প্রত্যাহৃত' },
-  SELF_SERVICE: { en: 'Self-service', bn: 'স্ব-সেবা' },
-  BD_ASSISTED: { en: 'BD assisted', bn: 'বিডি সহায়তা' },
-  COMPANY_ASSISTED: { en: 'Company assisted', bn: 'কোম্পানি সহায়তা' },
-  PAID: { en: 'Paid', bn: 'পরিশোধিত' },
-  UNPAID: { en: 'Unpaid', bn: 'অপরিশোধিত' },
-  PENDING: { en: 'Pending', bn: 'অপেক্ষমাণ' },
-  FAILED: { en: 'Failed', bn: 'ব্যর্থ' },
-  OPEN: { en: 'Open', bn: 'খোলা' },
-  RESPONDED: { en: 'Responded', bn: 'উত্তর দেওয়া হয়েছে' },
-  CLOSED: { en: 'Closed', bn: 'বন্ধ' },
-  WORKPLACE: { en: 'Workplace site', bn: 'কর্মস্থল সাইট' },
-  ACCOMMODATION: { en: 'Accommodation site', bn: 'আবাসন সাইট' },
-  DELIVERED_SIMULATED: { en: 'Delivered (simulated)', bn: 'বিতরণকৃত (সিমুলেটেড)' },
-  QUEUED: { en: 'Queued', bn: 'সারিবদ্ধ' },
-  RETRYING: { en: 'Retrying', bn: 'পুনরায় চেষ্টা চলছে' },
-  APPLICANT: { en: 'Applicant', bn: 'আবেদনকারী' },
-  EMPLOYER: { en: 'Verified Serbian employer', bn: 'যাচাইকৃত সার্বীয় নিয়োগকর্তা' },
-  SUBMITTING_COMPANY: { en: 'Submitting company', bn: 'দাখিলকারী কোম্পানি' },
-  MINISTRY: { en: 'Ministry', bn: 'মন্ত্রণালয়' },
-  BMET: { en: 'BMET', bn: 'বিএমইটি' },
-  EMBASSY_ROME: { en: 'Embassy Rome', bn: 'রোম দূতাবাস' },
-  ACTIVE: { en: 'Active', bn: 'সক্রিয়' },
-  REVOKED: { en: 'Revoked', bn: 'বাতিলকৃত' },
-  SUSPENDED: { en: 'Suspended', bn: 'স্থগিত' },
-  STAGED: { en: 'Staged', bn: 'প্রস্তুতকৃত' },
-  VALIDATED: { en: 'Validated', bn: 'যাচাইকৃত' },
-  RETIRED: { en: 'Retired', bn: 'অবসরপ্রাপ্ত' },
-  PUBLISHED: { en: 'Published', bn: 'প্রকাশিত' },
-  DRAFT: { en: 'Draft', bn: 'খসড়া' },
-  ARCHIVED: { en: 'Archived', bn: 'সংরক্ষিত' },
-  AUTH: { en: 'Authentication', bn: 'প্রমাণীকরণ' },
-  REVIEW: { en: 'Evidence review', bn: 'প্রমাণ পর্যালোচনা' },
-  TRANSFER: { en: 'Transfer', bn: 'হস্তান্তর' },
-  INSPECTION: { en: 'Inspection', bn: 'পরিদর্শন' },
-  DECISION: { en: 'Decision', bn: 'সিদ্ধান্ত' },
-  REPORT: { en: 'Report & distribution', bn: 'প্রতিবেদন ও বিতরণ' },
-  GOVERNANCE: { en: 'Governance', bn: 'প্রশাসন ও নীতি' },
-  API_INTEGRATED: { en: 'API integrated', bn: 'এপিআই সংযুক্ত' },
-  CONTRACT_READY_DEV_FIXTURE: { en: 'Contract ready (dev fixture)', bn: 'চুক্তি প্রস্তুত (ডেভ ফিক্সচার)' },
-  TYPED_CONTRACT_READY: { en: 'Typed contract ready', bn: 'টাইপড চুক্তি প্রস্তুত' },
-  'VERIFIED FRONTEND': { en: 'Verified frontend', bn: 'যাচাইকৃত ফ্রন্টএন্ড' },
-  'VERIFIED CONNECTED': { en: 'Verified connected', bn: 'যাচাইকৃত সংযুক্ত' },
-  IMPLEMENTED: { en: 'Implemented', bn: 'বাস্তবায়িত' },
-  PARTIAL: { en: 'Partial', bn: 'আংশিক' },
-  UNVERIFIED: { en: 'Unverified', bn: 'অযাচাইকৃত' },
+const ENUM_LABELS: Record<string, Record<AppLocale, string>> = {
+  AWAITING_PAYMENT: {
+    en: 'Awaiting payment',
+    'bn-BD': 'পেমেন্ট অপেক্ষমাণ',
+    'sr-Cyrl-RS': 'Чека плаћање',
+  },
+  PENDING_REVIEW: {
+    en: 'Pending review',
+    'bn-BD': 'পর্যালোচনা অপেক্ষমাণ',
+    'sr-Cyrl-RS': 'Чека преглед',
+  },
+  IN_REVIEW: {
+    en: 'In review',
+    'bn-BD': 'পর্যালোচনাধীন',
+    'sr-Cyrl-RS': 'У прегледу',
+  },
+  EVIDENCE_REQUESTED: {
+    en: 'Evidence requested',
+    'bn-BD': 'প্রমাণ চাওয়া হয়েছে',
+    'sr-Cyrl-RS': 'Тражени докази',
+  },
+  READY_FOR_TRANSFER: {
+    en: 'Ready for transfer',
+    'bn-BD': 'হস্তান্তরের জন্য প্রস্তুত',
+    'sr-Cyrl-RS': 'Спремно за пренос',
+  },
+  TRANSFERRED: {
+    en: 'Transferred',
+    'bn-BD': 'হস্তান্তরিত',
+    'sr-Cyrl-RS': 'Пренето',
+  },
+  CANCELLED_DRAFT: {
+    en: 'Cancelled draft',
+    'bn-BD': 'বাতিলকৃত খসড়া',
+    'sr-Cyrl-RS': 'Отказан нацрт',
+  },
+  PENDING_RECEIPT: {
+    en: 'Pending receipt',
+    'bn-BD': 'গ্রহণের অপেক্ষায়',
+    'sr-Cyrl-RS': 'Чека пријем',
+  },
+  UNLINKED_EMPLOYER: {
+    en: 'Unlinked employer',
+    'bn-BD': 'সংযুক্তহীন নিয়োগকর্তা',
+    'sr-Cyrl-RS': 'Неповезан послодавац',
+  },
+  IN_PROCESSING: {
+    en: 'In processing',
+    'bn-BD': 'প্রক্রিয়াধীন',
+    'sr-Cyrl-RS': 'У обради',
+  },
+  READY_FOR_INSPECTION: {
+    en: 'Ready for inspection',
+    'bn-BD': 'পরিদর্শনের জন্য প্রস্তুত',
+    'sr-Cyrl-RS': 'Спремно за инспекцију',
+  },
+  INSPECTION_IN_PROGRESS: {
+    en: 'Inspection in progress',
+    'bn-BD': 'পরিদর্শন চলমান',
+    'sr-Cyrl-RS': 'Инспекција у току',
+  },
+  INSPECTION_LOCKED: {
+    en: 'Inspection locked',
+    'bn-BD': 'পরিদর্শন লকড',
+    'sr-Cyrl-RS': 'Инспекција закључана',
+  },
+  DECISION_PENDING: {
+    en: 'Decision pending',
+    'bn-BD': 'সিদ্ধান্ত অপেক্ষমাণ',
+    'sr-Cyrl-RS': 'Чека одлуку',
+  },
+  DECIDED: {
+    en: 'Decided',
+    'bn-BD': 'সিদ্ধান্ত গৃহীত',
+    'sr-Cyrl-RS': 'Одлучено',
+  },
+  DECISION_COMMITTED: {
+    en: 'Decision committed',
+    'bn-BD': 'সিদ্ধান্ত গৃহীত',
+    'sr-Cyrl-RS': 'Одлука потврђена',
+  },
+  REPORT_RELEASED: {
+    en: 'Report released',
+    'bn-BD': 'প্রতিবেদন প্রকাশিত',
+    'sr-Cyrl-RS': 'Извештај објављен',
+  },
+  REPORT_WITHDRAWN: {
+    en: 'Report withdrawn',
+    'bn-BD': 'প্রতিবেদন প্রত্যাহৃত',
+    'sr-Cyrl-RS': 'Извештај повучен',
+  },
+  APPROVED: {
+    en: 'Approved',
+    'bn-BD': 'অনুমোদিত',
+    'sr-Cyrl-RS': 'Одобрено',
+  },
+  NOT_APPROVED: {
+    en: 'Not approved',
+    'bn-BD': 'অননুমোদিত',
+    'sr-Cyrl-RS': 'Није одобрено',
+  },
+  ADDITIONAL_EVIDENCE_REQUIRED: {
+    en: 'Additional evidence required',
+    'bn-BD': 'অতিরিক্ত প্রমাণ প্রয়োজন',
+    'sr-Cyrl-RS': 'Потребни додатни докази',
+  },
+  SELF_SERVICE: {
+    en: 'Self-service',
+    'bn-BD': 'স্ব-সেবা',
+    'sr-Cyrl-RS': 'Самостално',
+  },
+  BD_ASSISTED: {
+    en: 'BD assisted',
+    'bn-BD': 'বিডি সহায়তা',
+    'sr-Cyrl-RS': 'Подршка Бангладеша',
+  },
+  COMPANY_ASSISTED: {
+    en: 'Company assisted',
+    'bn-BD': 'কোম্পানি সহায়তা',
+    'sr-Cyrl-RS': 'Подршка компаније',
+  },
+  PAID: {
+    en: 'Paid',
+    'bn-BD': 'পরিশোধিত',
+    'sr-Cyrl-RS': 'Плаћено',
+  },
+  UNPAID: {
+    en: 'Unpaid',
+    'bn-BD': 'অপরিশোধিত',
+    'sr-Cyrl-RS': 'Неплаћено',
+  },
+  PENDING: {
+    en: 'Pending',
+    'bn-BD': 'অপেক্ষমাণ',
+    'sr-Cyrl-RS': 'На чекању',
+  },
+  FAILED: {
+    en: 'Failed',
+    'bn-BD': 'ব্যর্থ',
+    'sr-Cyrl-RS': 'Неуспешно',
+  },
+  OPEN: {
+    en: 'Open',
+    'bn-BD': 'খোলা',
+    'sr-Cyrl-RS': 'Отворено',
+  },
+  RESPONDED: {
+    en: 'Responded',
+    'bn-BD': 'উত্তর দেওয়া হয়েছে',
+    'sr-Cyrl-RS': 'Одговорено',
+  },
+  RESOLVED: {
+    en: 'Resolved',
+    'bn-BD': 'সমাধানকৃত',
+    'sr-Cyrl-RS': 'Решено',
+  },
+  CLOSED: {
+    en: 'Closed',
+    'bn-BD': 'বন্ধ',
+    'sr-Cyrl-RS': 'Затворено',
+  },
+  WORKPLACE: {
+    en: 'Workplace site',
+    'bn-BD': 'কর্মস্থল সাইট',
+    'sr-Cyrl-RS': 'Локација радног места',
+  },
+  ACCOMMODATION: {
+    en: 'Accommodation site',
+    'bn-BD': 'আবাসন সাইট',
+    'sr-Cyrl-RS': 'Локација смештаја',
+  },
+  DELIVERED_SIMULATED: {
+    en: 'Delivered (simulated)',
+    'bn-BD': 'বিতরণকৃত (সিমুলেটেড)',
+    'sr-Cyrl-RS': 'Испоручено (симулирано)',
+  },
+  QUEUED: {
+    en: 'Queued',
+    'bn-BD': 'সারিবদ্ধ',
+    'sr-Cyrl-RS': 'У реду',
+  },
+  RETRYING: {
+    en: 'Retrying',
+    'bn-BD': 'পুনরায় চেষ্টা চলছে',
+    'sr-Cyrl-RS': 'Поновни покушај',
+  },
+  WITHDRAWN: {
+    en: 'Withdrawn',
+    'bn-BD': 'প্রত্যাহৃত',
+    'sr-Cyrl-RS': 'Повучено',
+  },
+  APPLICANT: {
+    en: 'Applicant',
+    'bn-BD': 'আবেদনকারী',
+    'sr-Cyrl-RS': 'Подносилац',
+  },
+  CLIENT: {
+    en: 'Client',
+    'bn-BD': 'ক্লায়েন্ট',
+    'sr-Cyrl-RS': 'Клијент',
+  },
+  EMPLOYER: {
+    en: 'Verified Serbian employer',
+    'bn-BD': 'যাচাইকৃত সার্বীয় নিয়োগকর্তা',
+    'sr-Cyrl-RS': 'Верификовани послодавац у Србији',
+  },
+  SUBMITTING_COMPANY: {
+    en: 'Submitting company',
+    'bn-BD': 'দাখিলকারী কোম্পানি',
+    'sr-Cyrl-RS': 'Компанија подносилац',
+  },
+  MINISTRY: {
+    en: 'Ministry',
+    'bn-BD': 'মন্ত্রণালয়',
+    'sr-Cyrl-RS': 'Министарство',
+  },
+  BMET: {
+    en: 'BMET',
+    'bn-BD': 'বিএমইটি',
+    'sr-Cyrl-RS': 'BMET',
+  },
+  EMBASSY_ROME: {
+    en: 'Embassy Rome',
+    'bn-BD': 'রোম দূতাবাস',
+    'sr-Cyrl-RS': 'Амбасада у Риму',
+  },
+  BANGLADESH_OFFICE: {
+    en: 'Bangladesh Office',
+    'bn-BD': 'বাংলাদেশ অফিস',
+    'sr-Cyrl-RS': 'Канцеларија у Бангладешу',
+  },
+  SERBIA_OFFICE: {
+    en: 'Serbia Office',
+    'bn-BD': 'সার্বিয়া অফিস',
+    'sr-Cyrl-RS': 'Канцеларија у Србији',
+  },
+  ACTIVE: {
+    en: 'Active',
+    'bn-BD': 'সক্রিয়',
+    'sr-Cyrl-RS': 'Активан',
+  },
+  INACTIVE: {
+    en: 'Inactive',
+    'bn-BD': 'নিষ্ক্রিয়',
+    'sr-Cyrl-RS': 'Неактиван',
+  },
+  REVOKED: {
+    en: 'Revoked',
+    'bn-BD': 'বাতিলকৃত',
+    'sr-Cyrl-RS': 'Опозван',
+  },
+  SUSPENDED: {
+    en: 'Suspended',
+    'bn-BD': 'স্থগিত',
+    'sr-Cyrl-RS': 'Суспендован',
+  },
+  STAGED: {
+    en: 'Staged',
+    'bn-BD': 'প্রস্তুতকৃত',
+    'sr-Cyrl-RS': 'Припремљено',
+  },
+  VALIDATED: {
+    en: 'Validated',
+    'bn-BD': 'যাচাইকৃত',
+    'sr-Cyrl-RS': 'Валидирано',
+  },
+  RETIRED: {
+    en: 'Retired',
+    'bn-BD': 'অবসরপ্রাপ্ত',
+    'sr-Cyrl-RS': 'Повучено из употребе',
+  },
+  PUBLISHED: {
+    en: 'Published',
+    'bn-BD': 'প্রকাশিত',
+    'sr-Cyrl-RS': 'Објављено',
+  },
+  DRAFT: {
+    en: 'Draft',
+    'bn-BD': 'খসড়া',
+    'sr-Cyrl-RS': 'Нацрт',
+  },
+  ARCHIVED: {
+    en: 'Archived',
+    'bn-BD': 'সংরক্ষিত',
+    'sr-Cyrl-RS': 'Архивирано',
+  },
+  AUTH: {
+    en: 'Authentication',
+    'bn-BD': 'প্রমাণীকরণ',
+    'sr-Cyrl-RS': 'Аутентификација',
+  },
+  REVIEW: {
+    en: 'Evidence review',
+    'bn-BD': 'প্রমাণ পর্যালোচনা',
+    'sr-Cyrl-RS': 'Преглед доказа',
+  },
+  TRANSFER: {
+    en: 'Transfer',
+    'bn-BD': 'হস্তান্তর',
+    'sr-Cyrl-RS': 'Пренос',
+  },
+  INSPECTION: {
+    en: 'Inspection',
+    'bn-BD': 'পরিদর্শন',
+    'sr-Cyrl-RS': 'Инспекција',
+  },
+  DECISION: {
+    en: 'Decision',
+    'bn-BD': 'সিদ্ধান্ত',
+    'sr-Cyrl-RS': 'Одлука',
+  },
+  REPORT: {
+    en: 'Report & distribution',
+    'bn-BD': 'প্রতিবেদন ও বিতরণ',
+    'sr-Cyrl-RS': 'Извештај и дистрибуција',
+  },
+  GOVERNANCE: {
+    en: 'Governance',
+    'bn-BD': 'প্রশাসন ও নীতি',
+    'sr-Cyrl-RS': 'Управљање',
+  },
+  API_INTEGRATED: {
+    en: 'API integrated',
+    'bn-BD': 'এপিআই সংযুক্ত',
+    'sr-Cyrl-RS': 'API интегрисано',
+  },
+  CONTRACT_READY_DEV_FIXTURE: {
+    en: 'Contract ready (dev fixture)',
+    'bn-BD': 'চুক্তি প্রস্তুত (ডেভ ফিক্সচার)',
+    'sr-Cyrl-RS': 'Уговор спреман (развојни подаци)',
+  },
+  BACKEND_PENDING: {
+    en: 'Backend pending',
+    'bn-BD': 'ব্যাকএন্ড অপেক্ষমাণ',
+    'sr-Cyrl-RS': 'Чека сервер',
+  },
+  TYPED_CONTRACT_READY: {
+    en: 'Typed contract ready',
+    'bn-BD': 'টাইপড চুক্তি প্রস্তুত',
+    'sr-Cyrl-RS': 'Типизирани уговор спреман',
+  },
+  'VERIFIED FRONTEND': {
+    en: 'Verified frontend',
+    'bn-BD': 'যাচাইকৃত ফ্রন্টএন্ড',
+    'sr-Cyrl-RS': 'Верификован фронтенд',
+  },
+  'VERIFIED CONNECTED': {
+    en: 'Verified connected',
+    'bn-BD': 'যাচাইকৃত সংযুক্ত',
+    'sr-Cyrl-RS': 'Верификовано повезано',
+  },
+  IMPLEMENTED: {
+    en: 'Implemented',
+    'bn-BD': 'বাস্তবায়িত',
+    'sr-Cyrl-RS': 'Имплементирано',
+  },
+  PARTIAL: {
+    en: 'Partial',
+    'bn-BD': 'আংশিক',
+    'sr-Cyrl-RS': 'Делимично',
+  },
+  UNVERIFIED: {
+    en: 'Unverified',
+    'bn-BD': 'অযাচাইকৃত',
+    'sr-Cyrl-RS': 'Неверификовано',
+  },
 };
 
 /**
- * Formats raw UPPER_SNAKE_CASE backend enums into clean sentence-case bilingual UI labels (OW09).
+ * Formats raw UPPER_SNAKE_CASE backend enums into clean sentence-case EN/BN/SR UI labels (OW09).
  */
-export function formatStatusLabel(raw: string, locale: AppLocale = 'en'): string {
+export function formatStatusLabel(raw: string, locale: FormatLocaleInput = 'en'): string {
+  const normalized = normalizeLocale(locale);
   const mapped = ENUM_LABELS[raw];
   if (mapped) {
-    return mapped[locale];
+    return mapped[normalized];
   }
-  const normalized = raw.replace(/_/g, ' ').trim().toLowerCase();
-  if (!normalized) return raw;
-  return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+  const clean = raw.replace(/_/g, ' ').trim().toLowerCase();
+  if (!clean) return raw;
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
 }

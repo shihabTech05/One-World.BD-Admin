@@ -324,29 +324,17 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
             <Tab
               value="EMPLOYER"
               sx={{ whiteSpace: 'nowrap' }}
-              label={
-                locale === 'bn'
-                  ? `ক্ষেত্র ১: নিয়োগকর্তা (${areaCompletion('EMPLOYER')})`
-                  : `Area 1: Employer EM01–EM10 (${areaCompletion('EMPLOYER')})`
-              }
+              label={`${t('rsAreaEmployer')} (${areaCompletion('EMPLOYER')})`}
             />
             <Tab
               value="WORKPLACE"
               sx={{ whiteSpace: 'nowrap' }}
-              label={
-                locale === 'bn'
-                  ? `ক্ষেত্র ২: কর্মস্থল (${areaCompletion('WORKPLACE')})`
-                  : `Area 2: Workplace WO01–WO10 (${areaCompletion('WORKPLACE')})`
-              }
+              label={`${t('rsAreaWorkplace')} (${areaCompletion('WORKPLACE')})`}
             />
             <Tab
               value="ACCOMMODATION"
               sx={{ whiteSpace: 'nowrap' }}
-              label={
-                locale === 'bn'
-                  ? `ক্ষেত্র ৩: আবাসন (${areaCompletion('ACCOMMODATION')})`
-                  : `Area 3: Accommodation AC01–AC10 (${areaCompletion('ACCOMMODATION')})`
-              }
+              label={`${t('rsAreaAccommodation')} (${areaCompletion('ACCOMMODATION')})`}
             />
           </Tabs>
         </Box>
@@ -438,7 +426,7 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {areaCriteria.map((criterion) => {
             const check = validateInspectionCriterion(criterion);
-            const label = locale === 'bn' ? criterion.labelBn : criterion.labelEn;
+            const label = locale === 'bn-BD' ? criterion.labelBn : criterion.labelEn;
 
             return (
               <Box

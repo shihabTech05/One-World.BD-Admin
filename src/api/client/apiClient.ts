@@ -1,5 +1,11 @@
 import { getAppEnvironment } from '../../app/configuration/env';
 import type { ApiEnvelope, ApiErrorDetail } from '../contracts/types';
+import {
+  extractStructuredApiError,
+  sanitizeUserFacingErrorMessage,
+  validateApiEnvelope,
+  validateOperationContract,
+} from './runtimeValidation';
 
 export class OwbdApiError extends Error {
   readonly code: string;
@@ -41,6 +47,21 @@ type AuthFailureHandler = (reason: 'EXPIRED' | 'REVOKED') => void;
 
 let registeredTokenProvider: TokenProvider = () => null;
 let registeredAuthFailureHandler: AuthFailureHandler | null = null;
+const inFlightMutations = new Map<string, Promise<ApiEnvelope<unknown>>>();
+
+function isDevEnvironment(): boolean {
+  try {
+    return Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV);
+  } catch {
+    return false;
+  }
+}
+
+function logDevDiagnostic(context: string, detail: unknown): void {
+  if (isDevEnvironment()) {
+    console.warn(`[OWBD API Diagnostic] ${context}`, detail);
+  }
+}
 
 /**
  * Registers the active managed-auth bearer token getter so every protected request
@@ -65,18 +86,43 @@ export function generateRequestKey(prefix = 'req'): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/**
- * Shared Typed HTTP Client for One World.BD Admin & Citizen (FINAL R3 Section 8).
- * Enforces stable Operation IDs, managed Bearer authorization, record revision checks,
- * idempotency headers, request cancellation, and strict production configuration safety.
- */
-export async function executeConnectedRequest<T>(options: ApiRequestOptions): Promise<ApiEnvelope<T>> {
+function buildMutationDedupeKey(options: ApiRequestOptions): string | null {
+  if (options.method === 'GET' || options.signal) {
+    return null;
+  }
+  if (options.idempotencyKey) {
+    return `${options.operationId}:${options.method}:${options.path}:${options.idempotencyKey}`;
+  }
+  let serializedBody = '';
+  try {
+    serializedBody = options.body !== undefined ? JSON.stringify(options.body) : '';
+  } catch {
+    serializedBody = '';
+  }
+  return `${options.operationId}:${options.method}:${options.path}:${serializedBody}`;
+}
+
+async function performConnectedRequest<T>(options: ApiRequestOptions): Promise<ApiEnvelope<T>> {
   const env = getAppEnvironment();
   if (env.configurationError) {
     throw new OwbdApiError({
       operationId: options.operationId,
       code: 'CONFIGURATION_ERROR',
       message: env.configurationError,
+    });
+  }
+
+  const contractCheck = validateOperationContract(
+    options.operationId,
+    options.method,
+    options.path,
+  );
+  if (!contractCheck.valid) {
+    logDevDiagnostic('Operation contract mismatch', contractCheck.reason);
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      code: 'INVALID_OPERATION_CONTRACT',
+      message: `Requested operation ${options.operationId} does not match the authorized API contract.`,
     });
   }
 
@@ -128,13 +174,11 @@ export async function executeConnectedRequest<T>(options: ApiRequestOptions): Pr
         message: `Request ${options.operationId} was cancelled.`,
       });
     }
+    logDevDiagnostic(`Network failure on ${options.operationId}`, err);
     throw new OwbdApiError({
       operationId: options.operationId,
       code: 'NETWORK_UNAVAILABLE',
-      message:
-        err instanceof Error
-          ? `Authoritative API unavailable (${options.operationId}): ${err.message}`
-          : `Authoritative API unavailable (${options.operationId}).`,
+      message: 'Unable to reach the One World.BD service. Check your connection and try again.',
     });
   }
 
@@ -148,38 +192,78 @@ export async function executeConnectedRequest<T>(options: ApiRequestOptions): Pr
     };
   }
 
-  let parsed: ApiEnvelope<T> | null = null;
+  let rawJson: unknown = null;
   try {
-    parsed = (await response.json()) as ApiEnvelope<T>;
-  } catch {
-    parsed = null;
+    rawJson = await response.json();
+  } catch (parseErr) {
+    logDevDiagnostic(`Non-JSON response on ${options.operationId} (HTTP ${response.status})`, parseErr);
+    rawJson = null;
   }
+
+  const validatedEnvelope = validateApiEnvelope<T>(rawJson, options.operationId);
+  const parsed = validatedEnvelope.valid ? validatedEnvelope.envelope ?? null : null;
+  const structuredError = parsed?.error ?? extractStructuredApiError(rawJson);
 
   if (
     !options.skipAuthFailureHandler &&
     (response.status === 401 ||
-      parsed?.error?.code === 'UNAUTHENTICATED' ||
-      parsed?.error?.code === 'SESSION_EXPIRED' ||
-      parsed?.error?.code === 'SESSION_REVOKED')
+      structuredError?.code === 'UNAUTHENTICATED' ||
+      structuredError?.code === 'SESSION_EXPIRED' ||
+      structuredError?.code === 'SESSION_REVOKED')
   ) {
     registeredAuthFailureHandler?.(
-      parsed?.error?.code === 'SESSION_REVOKED' ? 'REVOKED' : 'EXPIRED',
+      structuredError?.code === 'SESSION_REVOKED' ? 'REVOKED' : 'EXPIRED',
     );
   }
 
-  if (!response.ok || !parsed || !parsed.ok) {
+  if (response.ok && !validatedEnvelope.valid) {
+    logDevDiagnostic(
+      `Malformed success envelope on ${options.operationId}`,
+      validatedEnvelope.reason,
+    );
     throw new OwbdApiError({
       operationId: options.operationId,
       status: response.status,
-      code: parsed?.error?.code ?? `HTTP_${response.status}`,
-      message:
-        parsed?.error?.message ??
-        `Operation ${options.operationId} returned status ${response.status}.`,
-      details: parsed?.error?.details,
+      code: 'INVALID_ENVELOPE',
+      message: 'The service returned an unexpected response format. Please retry or contact support.',
+    });
+  }
+
+  if (!response.ok || !parsed || !parsed.ok) {
+    const fallbackMessage = `The requested operation (${options.operationId}) could not be completed.`;
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      status: response.status,
+      code: structuredError?.code ?? `HTTP_${response.status}`,
+      message: sanitizeUserFacingErrorMessage(structuredError?.message, fallbackMessage),
+      details: structuredError?.details,
     });
   }
 
   return parsed;
+}
+
+/**
+ * Shared Typed HTTP Client for One World.BD Admin & Citizen (FINAL R3 Section 8).
+ * Enforces stable Operation IDs, runtime request/response validation, managed Bearer
+ * authorization, record revision checks, idempotency headers, duplicate in-flight
+ * mutation prevention, request cancellation, and strict production configuration safety.
+ */
+export async function executeConnectedRequest<T>(options: ApiRequestOptions): Promise<ApiEnvelope<T>> {
+  const dedupeKey = buildMutationDedupeKey(options);
+  if (dedupeKey) {
+    const existing = inFlightMutations.get(dedupeKey);
+    if (existing) {
+      return existing as Promise<ApiEnvelope<T>>;
+    }
+    const pending = performConnectedRequest<T>(options).finally(() => {
+      inFlightMutations.delete(dedupeKey);
+    });
+    inFlightMutations.set(dedupeKey, pending as Promise<ApiEnvelope<unknown>>);
+    return pending;
+  }
+
+  return performConnectedRequest<T>(options);
 }
 
 export function createFixtureEnvelope<T>(operationId: string, data: T): ApiEnvelope<T> {

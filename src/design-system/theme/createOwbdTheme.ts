@@ -1,5 +1,6 @@
 import { createTheme, type Theme } from '@mui/material/styles';
 import {
+  normalizeLocale,
   OW09_COLORS,
   OW09_FONTS,
   OW09_LAYOUT,
@@ -9,11 +10,11 @@ import {
 } from '../tokens/ow09Tokens';
 
 /**
- * Centralized One World.BD Material UI theme (FINAL R3 OW09).
- * One unified theme shared across Bangladesh Office, Serbia Office, and Super Admin.
+ * Centralized One World.BD Material UI theme (FINAL R3 OW09 — Revision V1.3).
+ * One unified Serbian-blue theme shared across Citizen and Admin workspaces.
  */
-export function createOwbdTheme(locale: AppLocale): Theme {
-  const fontFamily = locale === 'bn' ? OW09_FONTS.bn : OW09_FONTS.en;
+export function createOwbdTheme(locale: AppLocale | string): Theme {
+  const fontFamily = OW09_FONTS[normalizeLocale(locale)];
 
   return createTheme({
     spacing: OW09_SPACING.unit,
@@ -50,6 +51,11 @@ export function createOwbdTheme(locale: AppLocale): Theme {
       warning: {
         main: OW09_COLORS.warning,
         light: OW09_COLORS.statusWarningBg,
+        contrastText: '#FFFFFF',
+      },
+      info: {
+        main: OW09_COLORS.info,
+        light: OW09_COLORS.primarySelected,
         contrastText: '#FFFFFF',
       },
       background: {
@@ -311,6 +317,25 @@ export function createOwbdTheme(locale: AppLocale): Theme {
           },
         },
       },
+      MuiLink: {
+        styleOverrides: {
+          root: {
+            color: OW09_COLORS.primary,
+            textDecorationColor: OW09_COLORS.primary,
+            '&:hover': {
+              color: OW09_COLORS.primaryHover,
+            },
+          },
+        },
+      },
+      MuiTabs: {
+        styleOverrides: {
+          indicator: {
+            backgroundColor: OW09_COLORS.primary,
+            height: 3,
+          },
+        },
+      },
       MuiTab: {
         styleOverrides: {
           root: {
@@ -326,11 +351,52 @@ export function createOwbdTheme(locale: AppLocale): Theme {
           },
         },
       },
+      MuiCheckbox: {
+        styleOverrides: {
+          root: {
+            color: OW09_COLORS.secondaryText,
+            '&.Mui-checked': {
+              color: OW09_COLORS.primary,
+            },
+          },
+        },
+      },
+      MuiRadio: {
+        styleOverrides: {
+          root: {
+            color: OW09_COLORS.secondaryText,
+            '&.Mui-checked': {
+              color: OW09_COLORS.primary,
+            },
+          },
+        },
+      },
       MuiMenuItem: {
         styleOverrides: {
           root: {
             minHeight: OW09_LAYOUT.controlMinHeight,
             fontSize: '0.9375rem',
+            '&.Mui-selected': {
+              backgroundColor: OW09_COLORS.primarySelected,
+              color: OW09_COLORS.primary,
+              fontWeight: 600,
+              '&:hover': {
+                backgroundColor: OW09_COLORS.primarySelected,
+              },
+            },
+          },
+        },
+      },
+      MuiListItemButton: {
+        styleOverrides: {
+          root: {
+            '&.Mui-selected': {
+              backgroundColor: OW09_COLORS.primarySelected,
+              color: OW09_COLORS.primary,
+              '&:hover': {
+                backgroundColor: OW09_COLORS.primarySelected,
+              },
+            },
           },
         },
       },

@@ -183,9 +183,7 @@ export const AssistedIntakePage: React.FC = () => {
       }
       queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
       notify(
-        locale === 'bn'
-          ? `খসড়া সংরক্ষিত হয়েছে (${res.data?.reference ?? ''})।`
-          : `Assisted draft saved (${res.data?.reference ?? ''}).`,
+        `${t('bdAssistedDraftSaved')}${res.data?.reference ? ` (${res.data.reference})` : ''}`,
         'success',
       );
     },
@@ -279,10 +277,14 @@ export const AssistedIntakePage: React.FC = () => {
     },
   });
 
-  const stepLabels =
-    locale === 'bn'
-      ? ['সেবা নির্বাচন', 'আবেদনকারী ও পাসপোর্ট', 'নিয়োগকর্তা ও চাকরি', 'নথিপত্র আপলোড', 'পর্যালোচনা ও লক', 'পেমেন্ট ও রসিদ']
-      : ['Service', 'Applicant & passport', 'Employer & job', 'Documents', 'Review & lock', 'Payment & receipt'];
+  const stepLabels = [
+    t('bdAssistedStep1'),
+    t('bdAssistedStep2'),
+    t('bdAssistedStep3'),
+    t('bdAssistedStep4'),
+    t('bdAssistedStep5'),
+    t('bdAssistedStep6'),
+  ];
 
   const handleNextStep = () => {
     if (activeStep <= 3) {
@@ -330,12 +332,8 @@ export const AssistedIntakePage: React.FC = () => {
     return (
       <OwEmptyState
         variant="error"
-        title={locale === 'bn' ? 'সহায়তাপ্রাপ্ত আবেদন সীমাবদ্ধ' : 'Assisted intake restricted'}
-        description={
-          locale === 'bn'
-            ? 'নতুন সহায়তাপ্রাপ্ত আবেদন তৈরি বা খসড়া সম্পাদনার জন্য বাংলাদেশ ইনটেক (BD_INTAKE) বা লিড (BD_LEAD) ভূমিকা প্রয়োজন।'
-            : 'Creating or editing Bangladesh-assisted applications requires BD_INTAKE or BD_LEAD permissions.'
-        }
+        title={t('bdAssistedRestrictedTitle')}
+        description={t('bdAssistedRestrictedDesc')}
         actionLabel={t('back')}
         onAction={() => navigate('/bangladesh')}
       />
@@ -350,11 +348,7 @@ export const AssistedIntakePage: React.FC = () => {
             ? `${t('navBdAssistedIntake')} — ${draftRecord.reference}`
             : t('navBdAssistedIntake')
         }
-        subtitle={
-          locale === 'bn'
-            ? 'সিটিজেন প্ল্যাটফর্মের অভিন্ন ফর্ম কাঠামো অনুসারে বাংলাদেশ-সহায়তাপ্রাপ্ত আবেদন জমা ও পেমেন্ট প্রক্রিয়া।'
-            : 'Identical Citizen application schema for Bangladesh-assisted intake, document uploads, finalization, and simulated payment.'
-        }
+        subtitle={t('bdPageSubtitle')}
         backLabel={t('back')}
         onBack={() => navigate('/bangladesh')}
         breadcrumbs={[
@@ -369,12 +363,12 @@ export const AssistedIntakePage: React.FC = () => {
                 loading={saveDraftMutation.isPending}
                 onClick={() => saveDraftMutation.mutate()}
               >
-                {locale === 'bn' ? 'খসড়া সংরক্ষণ' : 'Save draft'}
+                {t('bdAssistedSaveDraft')}
               </OwButton>
             )}
             {draftCaseId && !isLocked && (
               <OwButton intent="text" onClick={() => setCancelDraftOpen(true)}>
-                {locale === 'bn' ? 'খসড়া বাতিল' : 'Cancel draft'}
+                {t('bdAssistedCancelDraft')}
               </OwButton>
             )}
           </Box>
@@ -396,7 +390,7 @@ export const AssistedIntakePage: React.FC = () => {
       {/* Step 0: FM02 Service Selection */}
       {activeStep === 0 && (
         <OwSurfaceCard
-          title={locale === 'bn' ? 'ধাপ ১: সেবা নির্বাচন' : 'Step 1: Service selection'}
+          title={t('bdAssistedStep1')}
           subtitle="Select destination country, verification service, and employment basis."
         >
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
@@ -464,7 +458,7 @@ export const AssistedIntakePage: React.FC = () => {
       {/* Step 1: FM03 Applicant, Passport, Contact & Cascading Address */}
       {activeStep === 1 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <OwSurfaceCard title={locale === 'bn' ? 'ধাপ ২: আবেদনকারীর তথ্য' : 'Step 2: Applicant identity & portrait'}>
+          <OwSurfaceCard title={t('bdAssistedStep2')}>
             {session && (
               <Box sx={{ mb: 5 }}>
                 <OwDocumentUploader
@@ -708,7 +702,7 @@ export const AssistedIntakePage: React.FC = () => {
       {/* Step 2: FM04 Employer & Employment */}
       {activeStep === 2 && (
         <OwSurfaceCard
-          title={locale === 'bn' ? 'ধাপ ৩: নিয়োগকর্তা ও চাকরির বিবরণ' : 'Step 3: Employer & employment offer'}
+          title={t('bdAssistedStep3')}
         >
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
             <OwTextField
@@ -802,7 +796,7 @@ export const AssistedIntakePage: React.FC = () => {
       {/* Step 3: FM05 Fixed Supporting Document Slots (Real Upload) */}
       {activeStep === 3 && (
         <OwSurfaceCard
-          title={locale === 'bn' ? 'ধাপ ৪: সহায়ক নথিপত্র আপলোড' : 'Step 4: Supporting documents'}
+          title={t('bdAssistedStep4')}
           subtitle="Upload PDF, JPG, or PNG files (max 10 MiB each). Files are staged with SHA-256 verification and never auto-marked verified."
         >
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
@@ -815,7 +809,7 @@ export const AssistedIntakePage: React.FC = () => {
                   <OwDocumentUploader
                     key={slot.fieldId}
                     fieldId={slot.fieldId}
-                    label={locale === 'bn' ? slot.labelBn : slot.labelEn}
+                    label={locale === 'bn-BD' ? slot.labelBn : slot.labelEn}
                     labelEn={slot.labelEn}
                     labelBn={slot.labelBn}
                     required={isReq}
@@ -844,7 +838,7 @@ export const AssistedIntakePage: React.FC = () => {
       {/* Step 4: FM06 Canonical Read-Only Preview & Explicit K01 Consent */}
       {activeStep === 4 && (
         <OwSurfaceCard
-          title={locale === 'bn' ? 'ধাপ ৫: চূড়ান্ত পর্যালোচনা ও সম্মতি' : 'Step 5: Review & finalize'}
+          title={t('bdAssistedStep5')}
           subtitle="Verify all applicant, employer, and document details carefully. Finalizing locks this application version for payment."
         >
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 4, mb: 5 }}>
@@ -903,7 +897,7 @@ export const AssistedIntakePage: React.FC = () => {
       {activeStep === 5 && draftRecord && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           <OwSurfaceCard
-            title={locale === 'bn' ? 'ধাপ ৬: অনুমোদিত সিমুলেটেড পেমেন্ট ও রসিদ' : 'Step 6: Simulated payment & receipt'}
+            title={t('bdAssistedStep6')}
             subtitle={`Locked case ${draftRecord.reference} · Fee schedule FEE-v2.1 · Amount ${formatBdt(draftRecord.amountBdt)}`}
           >
             <Alert severity="info" sx={{ mb: 4 }}>
@@ -1073,7 +1067,7 @@ export const AssistedIntakePage: React.FC = () => {
           <Box sx={{ display: 'flex', gap: 2 }}>
             {activeStep < 4 ? (
               <OwButton intent="primary" onClick={handleNextStep}>
-                {locale === 'bn' ? 'পরবর্তী ধাপ' : 'Continue'}
+                {t('bdAssistedContinue')}
               </OwButton>
             ) : (
               <OwButton
@@ -1081,7 +1075,7 @@ export const AssistedIntakePage: React.FC = () => {
                 loading={finalizeMutation.isPending}
                 onClick={handleFinalize}
               >
-                {locale === 'bn' ? 'চূড়ান্ত ও লক করুন' : 'Finalize & lock application'}
+                {t('bdAssistedFinalizeLock')}
               </OwButton>
             )}
           </Box>

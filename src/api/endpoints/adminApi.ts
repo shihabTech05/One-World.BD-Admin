@@ -212,31 +212,44 @@ export const adminApi = {
         const code =
           validated.failureCode === 'MISSING_TOKEN' || validated.failureCode === 'TOKEN_IS_SESSION_ID'
             ? 'INVALID_TOKEN_RESPONSE'
-            : validated.failureCode === 'SESSION_EXPIRED'
+            : validated.failureCode === 'SESSION_EXPIRED' ||
+                validated.failureCode === 'MISSING_EXPIRES_AT'
               ? 'SESSION_EXPIRED'
-              : status === 'SUSPENDED'
-                ? 'ACCOUNT_SUSPENDED'
-                : status === 'INACTIVE' || status === 'PENDING'
-                  ? 'ACCOUNT_INACTIVE'
-                  : validated.failureCode === 'NO_AUTHORIZED_ROLES' ||
-                      validated.failureCode === 'NO_AUTHORIZED_WORKSPACES' ||
-                      validated.failureCode === 'ROLE_NOT_AUTHORIZED'
-                    ? 'UNAUTHORIZED_STAFF'
-                    : 'SESSION_REVOKED';
+              : validated.failureCode === 'MISSING_SESSION_ID' ||
+                  validated.failureCode === 'INVALID_ROLE' ||
+                  validated.failureCode === 'INCONSISTENT_OFFICE_SCOPE' ||
+                  validated.failureCode === 'WORKSPACE_NOT_AUTHORIZED'
+                ? 'SESSION_MALFORMED'
+                : status === 'SUSPENDED'
+                  ? 'ACCOUNT_SUSPENDED'
+                  : status === 'INACTIVE' || status === 'PENDING'
+                    ? 'ACCOUNT_INACTIVE'
+                    : validated.failureCode === 'NO_AUTHORIZED_ROLES' ||
+                        validated.failureCode === 'NO_AUTHORIZED_WORKSPACES' ||
+                        validated.failureCode === 'ROLE_NOT_AUTHORIZED'
+                      ? 'UNAUTHORIZED_STAFF'
+                      : 'SESSION_REVOKED';
         throw new OwbdApiError({
           operationId: 'A74',
-          status: code === 'ACCOUNT_SUSPENDED' || code === 'ACCOUNT_INACTIVE' || code === 'UNAUTHORIZED_STAFF' ? 403 : 401,
+          status:
+            code === 'ACCOUNT_SUSPENDED' ||
+            code === 'ACCOUNT_INACTIVE' ||
+            code === 'UNAUTHORIZED_STAFF'
+              ? 403
+              : 401,
           code,
           message:
             code === 'INVALID_TOKEN_RESPONSE'
               ? 'Authentication response did not include a valid managed access token.'
-              : code === 'ACCOUNT_SUSPENDED'
-                ? 'Staff account is suspended. Contact your Super Admin or Office Lead.'
-                : code === 'ACCOUNT_INACTIVE'
-                  ? 'Staff account is inactive or pending activation.'
-                  : code === 'UNAUTHORIZED_STAFF'
-                    ? 'Staff account has no active authorized workspace or role.'
-                    : 'Staff session is inactive, expired, or has been revoked.',
+              : code === 'SESSION_MALFORMED'
+                ? 'Session authorization data was missing or inconsistent.'
+                : code === 'ACCOUNT_SUSPENDED'
+                  ? 'Staff account is suspended. Contact your Super Admin or Office Lead.'
+                  : code === 'ACCOUNT_INACTIVE'
+                    ? 'Staff account is inactive or pending activation.'
+                    : code === 'UNAUTHORIZED_STAFF'
+                      ? 'Staff account has no active authorized workspace or role.'
+                      : 'Staff session is inactive, expired, or has been revoked.',
         });
       }
       return { ...response, data: validated.session };
@@ -495,13 +508,25 @@ export const adminApi = {
           data: { signedOut: true },
         };
       }
-      return executeConnectedRequest({
+      const response = await executeConnectedRequest<{ signedOut?: boolean }>({
         operationId: 'A77',
         method: 'POST',
         path: '/auth/sign-out',
         accessToken: token,
         skipAuthFailureHandler: true,
       });
+      if (response.data && response.data.signedOut === false) {
+        throw new OwbdApiError({
+          operationId: 'A77',
+          status: 500,
+          code: 'LOGOUT_REVOCATION_FAILED',
+          message: 'Server-side session revocation was not confirmed.',
+        });
+      }
+      return {
+        ...response,
+        data: { signedOut: true },
+      };
     }
     if (actor) {
       appendAudit({

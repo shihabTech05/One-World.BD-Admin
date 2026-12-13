@@ -17,6 +17,7 @@ import {
   getRoleWorkspace,
 } from '../../features/authentication/permissions';
 import { resolveRouterBasename } from '../../features/authentication/sessionSecurity';
+import { useLocalization } from '../../localization/LocalizationContext';
 import { OwErrorBoundary } from '../../shared/feedback/OwErrorBoundary';
 
 // Route-level code splitting (FINAL R3 Section 10 & 47)
@@ -86,18 +87,21 @@ const ComponentCataloguePage = React.lazy(() =>
   })),
 );
 
-const RouteLoadingFallback: React.FC = () => (
-  <Box
-    sx={{
-      py: 16,
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-    }}
-  >
-    <CircularProgress size={32} aria-label="Loading workspace view" />
-  </Box>
-);
+const RouteLoadingFallback: React.FC = () => {
+  const { t } = useLocalization();
+  return (
+    <Box
+      sx={{
+        py: 16,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <CircularProgress size={32} aria-label={t('loadingWorkspaceAria')} />
+    </Box>
+  );
+};
 
 const WorkspaceGuard: React.FC<{
   workspace: AdminWorkspaceId;

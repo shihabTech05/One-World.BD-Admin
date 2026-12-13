@@ -14,7 +14,7 @@ export interface OwSurfaceCardProps {
 
 /**
  * Shared Surface Container (CMP-SUR-01).
- * 8px card radius, 1px #CBD5DC border, #FFFFFF background, single elevation.
+ * 8px card radius, 1px #DCE2E9 border, #FFFFFF background, single elevation.
  */
 export const OwSurfaceCard: React.FC<OwSurfaceCardProps> = ({
   title,

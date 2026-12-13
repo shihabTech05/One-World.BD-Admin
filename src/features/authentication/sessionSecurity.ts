@@ -4,30 +4,64 @@ import type {
   StaffRole,
   StaffSession,
 } from '../../api/contracts/types';
-import { getRoleOffice, getRoleWorkspace } from './permissions';
+import {
+  BANGLADESH_ROLES,
+  getRoleOffice,
+  getRoleWorkspace,
+  SERBIA_ROLES,
+  SUPER_ADMIN_ROLES,
+} from './permissions';
 
 export const SESSION_STORAGE_KEY = 'owbd_admin_auth_session_v3';
+
+export const ALL_VALID_STAFF_ROLES: readonly StaffRole[] = [
+  ...BANGLADESH_ROLES,
+  ...SERBIA_ROLES,
+  ...SUPER_ADMIN_ROLES,
+];
+
+export const ALL_VALID_WORKSPACES: readonly AdminWorkspaceId[] = [
+  'bangladesh',
+  'serbia',
+  'administration',
+];
 
 export interface StoredSessionDescriptor {
   accessToken: string;
   activeWorkspace?: AdminWorkspaceId;
-  expiresAt?: string;
+  expiresAt: string;
 }
 
 export type SessionValidationFailureCode =
   | 'MISSING_TOKEN'
   | 'TOKEN_IS_SESSION_ID'
+  | 'MISSING_SESSION_ID'
   | 'INVALID_IDENTITY'
   | 'INACTIVE_STATUS'
+  | 'MISSING_EXPIRES_AT'
+  | 'SESSION_EXPIRED'
   | 'NO_AUTHORIZED_ROLES'
   | 'NO_AUTHORIZED_WORKSPACES'
+  | 'INVALID_ROLE'
   | 'ROLE_NOT_AUTHORIZED'
-  | 'SESSION_EXPIRED';
+  | 'INCONSISTENT_OFFICE_SCOPE'
+  | 'WORKSPACE_NOT_AUTHORIZED';
 
 export interface SessionValidationResult {
   valid: boolean;
   failureCode?: SessionValidationFailureCode;
   session?: StaffSession;
+}
+
+export function isKnownStaffRole(role: unknown): role is StaffRole {
+  return typeof role === 'string' && (ALL_VALID_STAFF_ROLES as readonly string[]).includes(role);
+}
+
+export function isKnownWorkspace(workspace: unknown): workspace is AdminWorkspaceId {
+  return (
+    typeof workspace === 'string' &&
+    (ALL_VALID_WORKSPACES as readonly string[]).includes(workspace)
+  );
 }
 
 export function isValidBearerToken(
@@ -42,8 +76,15 @@ export function isValidBearerToken(
   return true;
 }
 
-export function isTimestampExpired(expiresAt: string | undefined | null, nowMs = Date.now()): boolean {
-  if (!expiresAt) return false;
+/**
+ * Fail-closed expiry check (B01 Audit Closure — ADM-04):
+ * Missing, empty, or malformed expiresAt timestamps are strictly treated as expired.
+ */
+export function isTimestampExpired(
+  expiresAt: string | undefined | null,
+  nowMs = Date.now(),
+): boolean {
+  if (typeof expiresAt !== 'string' || !expiresAt.trim()) return true;
   const parsed = Date.parse(expiresAt);
   if (Number.isNaN(parsed)) return true;
   return parsed <= nowMs;
@@ -53,7 +94,9 @@ export function pickAuthorizedRoleForWorkspace(
   session: Pick<StaffSession, 'authorizedRoles'>,
   workspace: AdminWorkspaceId,
 ): StaffRole | null {
-  const matched = session.authorizedRoles.find((role) => getRoleWorkspace(role) === workspace);
+  const matched = session.authorizedRoles.find(
+    (role) => isKnownStaffRole(role) && getRoleWorkspace(role) === workspace,
+  );
   return matched ?? null;
 }
 
@@ -63,27 +106,46 @@ export function deriveExpectedOffice(role: StaffRole): OfficeCode {
 
 /**
  * Strictly validates an authenticated StaffSession returned from A74, A76, or A78.
- * Never fabricates an access token from sessionId and never honors inactive/expired sessions.
+ * - Never fabricates an access token from sessionId.
+ * - Never treats missing or malformed expiresAt as valid (fail-closed).
+ * - Never locally reconstructs or overwrites activeRole or office; strictly verifies
+ *   consistency between backend-returned activeRole, office, authorizedRoles, and authorizedWorkspaces.
  */
 export function validateAuthenticatedStaffSession(
   raw: StaffSession | null | undefined,
-  preferredWorkspace?: AdminWorkspaceId,
+  expectedWorkspace?: AdminWorkspaceId,
   nowMs = Date.now(),
 ): SessionValidationResult {
-  if (!raw || typeof raw.staffId !== 'string' || !raw.staffId.trim()) {
+  if (
+    !raw ||
+    typeof raw.staffId !== 'string' ||
+    !raw.staffId.trim() ||
+    typeof raw.fullName !== 'string' ||
+    !raw.fullName.trim() ||
+    typeof raw.email !== 'string' ||
+    !raw.email.trim()
+  ) {
     return { valid: false, failureCode: 'INVALID_IDENTITY' };
+  }
+
+  if (typeof raw.sessionId !== 'string' || !raw.sessionId.trim()) {
+    return { valid: false, failureCode: 'MISSING_SESSION_ID' };
   }
 
   if (typeof raw.accessToken !== 'string' || !raw.accessToken.trim()) {
     return { valid: false, failureCode: 'MISSING_TOKEN' };
   }
 
-  if (raw.sessionId && raw.accessToken.trim() === raw.sessionId.trim()) {
+  if (raw.accessToken.trim() === raw.sessionId.trim()) {
     return { valid: false, failureCode: 'TOKEN_IS_SESSION_ID' };
   }
 
   if (raw.status !== 'ACTIVE') {
     return { valid: false, failureCode: 'INACTIVE_STATUS' };
+  }
+
+  if (typeof raw.expiresAt !== 'string' || !raw.expiresAt.trim()) {
+    return { valid: false, failureCode: 'MISSING_EXPIRES_AT' };
   }
 
   if (isTimestampExpired(raw.expiresAt, nowMs)) {
@@ -94,39 +156,49 @@ export function validateAuthenticatedStaffSession(
   if (authorizedRoles.length === 0) {
     return { valid: false, failureCode: 'NO_AUTHORIZED_ROLES' };
   }
+  if (!authorizedRoles.every(isKnownStaffRole)) {
+    return { valid: false, failureCode: 'INVALID_ROLE' };
+  }
 
   const authorizedWorkspaces = Array.isArray(raw.authorizedWorkspaces)
     ? raw.authorizedWorkspaces
     : [];
-  if (authorizedWorkspaces.length === 0) {
+  if (authorizedWorkspaces.length === 0 || !authorizedWorkspaces.every(isKnownWorkspace)) {
     return { valid: false, failureCode: 'NO_AUTHORIZED_WORKSPACES' };
   }
 
-  if (!authorizedRoles.includes(raw.activeRole)) {
+  if (!isKnownStaffRole(raw.activeRole) || !authorizedRoles.includes(raw.activeRole)) {
     return { valid: false, failureCode: 'ROLE_NOT_AUTHORIZED' };
   }
 
-  const targetWorkspace =
-    preferredWorkspace &&
-    authorizedWorkspaces.includes(preferredWorkspace) &&
-    pickAuthorizedRoleForWorkspace({ authorizedRoles }, preferredWorkspace)
-      ? preferredWorkspace
-      : authorizedWorkspaces.includes(getRoleWorkspace(raw.activeRole))
-        ? getRoleWorkspace(raw.activeRole)
-        : authorizedWorkspaces[0];
+  const expectedOffice = getRoleOffice(raw.activeRole);
+  if (raw.office !== expectedOffice) {
+    return { valid: false, failureCode: 'INCONSISTENT_OFFICE_SCOPE' };
+  }
 
-  const resolvedRole = pickAuthorizedRoleForWorkspace({ authorizedRoles }, targetWorkspace);
-  if (!resolvedRole) {
-    return { valid: false, failureCode: 'ROLE_NOT_AUTHORIZED' };
+  const activeRoleWorkspace = getRoleWorkspace(raw.activeRole);
+  if (!authorizedWorkspaces.includes(activeRoleWorkspace)) {
+    return { valid: false, failureCode: 'WORKSPACE_NOT_AUTHORIZED' };
+  }
+
+  if (
+    expectedWorkspace &&
+    (activeRoleWorkspace !== expectedWorkspace ||
+      !authorizedWorkspaces.includes(expectedWorkspace))
+  ) {
+    return { valid: false, failureCode: 'WORKSPACE_NOT_AUTHORIZED' };
   }
 
   return {
     valid: true,
     session: {
       ...raw,
-      activeRole: resolvedRole,
-      office: deriveExpectedOffice(resolvedRole),
+      sessionId: raw.sessionId.trim(),
+      staffId: raw.staffId.trim(),
+      fullName: raw.fullName.trim(),
+      email: raw.email.trim(),
       accessToken: raw.accessToken.trim(),
+      expiresAt: raw.expiresAt.trim(),
     },
   };
 }

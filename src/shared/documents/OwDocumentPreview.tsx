@@ -5,9 +5,11 @@ import Typography from '@mui/material/Typography';
 import PrintIcon from '@mui/icons-material/Print';
 import DownloadIcon from '@mui/icons-material/Download';
 import { OwDialog } from '../overlays/OwDialog';
+import { BrandIdentity } from '../../design-system/components/BrandIdentity';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { useLocalization } from '../../localization/LocalizationContext';
 
 export interface DocumentPreviewMetadata {
   documentId: string;
@@ -42,20 +44,25 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
   onClose,
   document: doc,
   onDownload,
-  closeLabel = 'Close',
-  printLabel = 'Print preview',
-  downloadLabel = 'Download authorized copy',
+  closeLabel,
+  printLabel,
+  downloadLabel,
 }) => {
+  const { t } = useLocalization();
   if (!doc) return null;
+
+  const resolvedCloseLabel = closeLabel ?? t('close');
+  const resolvedPrintLabel = printLabel ?? t('docPrintPreview');
+  const resolvedDownloadLabel = downloadLabel ?? t('docDownloadCopy');
 
   const handleDownloadCopy = () => {
     const content = [
       `${doc.title}`,
-      `Document Reference: ${doc.documentId}`,
-      `Document Type: ${doc.documentType} (${doc.versionLabel})`,
-      doc.issuedAt ? `Recorded Timestamp: ${doc.issuedAt}` : '',
-      doc.contentHash ? `Content Digest: ${doc.contentHash}` : '',
-      `Verification State: ${doc.verificationLabel}`,
+      `${t('docReferenceLabel')}: ${doc.documentId}`,
+      `${doc.documentType} (${doc.versionLabel})`,
+      doc.issuedAt ? `${t('docRecordedTimestampLabel')}: ${doc.issuedAt}` : '',
+      doc.contentHash ? `${t('docContentDigestLabel')}: ${doc.contentHash}` : '',
+      `${doc.verificationLabel}`,
       '',
       ...doc.sections.map((s) => `${s.heading}\n${s.body}\n`),
     ]
@@ -80,18 +87,18 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
       title={doc.title}
       subtitle={`${doc.documentType} · ${doc.versionLabel}`}
       size="review"
-      closeLabel={closeLabel}
+      closeLabel={resolvedCloseLabel}
       actions={
         <>
           <OwButton intent="secondary" onClick={onClose}>
-            {closeLabel}
+            {resolvedCloseLabel}
           </OwButton>
           <OwButton
             intent="secondary"
             startIcon={<PrintIcon fontSize="small" />}
             onClick={() => window.print()}
           >
-            {printLabel}
+            {resolvedPrintLabel}
           </OwButton>
           {doc.canDownload && (
             <OwButton
@@ -99,13 +106,28 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
               startIcon={<DownloadIcon fontSize="small" />}
               onClick={handleDownloadCopy}
             >
-              {downloadLabel}
+              {resolvedDownloadLabel}
             </OwButton>
           )}
         </>
       }
     >
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <Box
+          sx={{
+            pb: 3,
+            borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 2,
+          }}
+        >
+          <BrandIdentity variant="report" />
+          <OwStatusChip label={doc.verificationLabel} tone={doc.verificationTone} />
+        </Box>
+
         <Box
           sx={{
             p: 4,
@@ -121,14 +143,14 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
         >
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
             <Box>
-              <Typography variant="body2">Document reference</Typography>
+              <Typography variant="body2">{t('docReferenceLabel')}</Typography>
               <Typography variant="subtitle1" className="tabular-nums">
                 {doc.documentId}
               </Typography>
             </Box>
             {doc.issuedAt && (
               <Box>
-                <Typography variant="body2">Recorded timestamp</Typography>
+                <Typography variant="body2">{t('docRecordedTimestampLabel')}</Typography>
                 <Typography variant="subtitle1" className="tabular-nums">
                   {doc.issuedAt}
                 </Typography>
@@ -136,14 +158,13 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
             )}
             {doc.contentHash && (
               <Box>
-                <Typography variant="body2">Content digest</Typography>
+                <Typography variant="body2">{t('docContentDigestLabel')}</Typography>
                 <Typography variant="subtitle2" className="tabular-nums">
                   {doc.contentHash}
                 </Typography>
               </Box>
             )}
           </Box>
-          <OwStatusChip label={doc.verificationLabel} tone={doc.verificationTone} />
         </Box>
 
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

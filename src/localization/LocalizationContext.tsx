@@ -1,6 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import type { AppLocale } from '../design-system/tokens/ow09Tokens';
-import { getTranslation, type TranslationKey } from './translations';
+import { I18nextProvider, useTranslation } from 'react-i18next';
+import {
+  normalizeLocale,
+  SUPPORTED_LOCALES,
+  type AppLocale,
+} from '../design-system/tokens/ow09Tokens';
+import i18n, { LOCALE_STORAGE_KEY, readPersistedLocale } from './i18n';
+import type { TranslationKey } from './translations';
 import {
   formatBdtAmount,
   formatCount,
@@ -10,7 +16,7 @@ import {
 
 export interface LocalizationContextValue {
   locale: AppLocale;
-  setLocale: (locale: AppLocale) => void;
+  setLocale: (locale: AppLocale | string) => void;
   toggleLocale: () => void;
   t: (key: TranslationKey) => string;
   formatBdt: (amount: number) => string;
@@ -21,36 +27,38 @@ export interface LocalizationContextValue {
 
 const LocalizationContext = createContext<LocalizationContextValue | null>(null);
 
-const LOCALE_PREF_KEY = 'owbd_ui_locale';
-
-export const LocalizationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [locale, setLocaleState] = useState<AppLocale>(() => {
-    try {
-      const saved = window.localStorage.getItem(LOCALE_PREF_KEY);
-      return saved === 'bn' ? 'bn' : 'en';
-    } catch {
-      return 'en';
-    }
-  });
+const LocalizationBridge: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { t: i18nT, i18n: activeI18n } = useTranslation();
+  const [locale, setLocaleState] = useState<AppLocale>(() => readPersistedLocale());
 
   useEffect(() => {
-    document.documentElement.lang = locale;
+    if (activeI18n.language !== locale) {
+      void activeI18n.changeLanguage(locale);
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = locale;
+    }
     try {
-      window.localStorage.setItem(LOCALE_PREF_KEY, locale);
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
     } catch {
       // Ignore storage errors in restricted contexts
     }
-  }, [locale]);
+  }, [activeI18n, locale]);
 
-  const setLocale = useCallback((next: AppLocale) => {
-    setLocaleState(next);
+  const setLocale = useCallback((next: AppLocale | string) => {
+    const normalized = normalizeLocale(next);
+    setLocaleState(normalized);
   }, []);
 
   const toggleLocale = useCallback(() => {
-    setLocaleState((prev) => (prev === 'en' ? 'bn' : 'en'));
+    setLocaleState((prev) => {
+      const idx = SUPPORTED_LOCALES.findIndex((item) => item.code === prev);
+      const nextIdx = (idx + 1) % SUPPORTED_LOCALES.length;
+      return SUPPORTED_LOCALES[nextIdx].code;
+    });
   }, []);
 
-  const t = useCallback((key: TranslationKey) => getTranslation(locale, key), [locale]);
+  const t = useCallback((key: TranslationKey) => i18nT(key), [i18nT]);
   const formatBdt = useCallback((amount: number) => formatBdtAmount(amount, locale), [locale]);
   const formatNumber = useCallback((value: number) => formatCount(value, locale), [locale]);
   const formatDateTime = useCallback(
@@ -79,6 +87,14 @@ export const LocalizationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   );
 
   return <LocalizationContext.Provider value={value}>{children}</LocalizationContext.Provider>;
+};
+
+export const LocalizationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  return (
+    <I18nextProvider i18n={i18n}>
+      <LocalizationBridge>{children}</LocalizationBridge>
+    </I18nextProvider>
+  );
 };
 
 export function useLocalization(): LocalizationContextValue {
