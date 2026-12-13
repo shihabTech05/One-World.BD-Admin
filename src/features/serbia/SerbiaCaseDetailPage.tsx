@@ -8,7 +8,11 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
-import type { DecisionOutcome, InspectionCriterionRecord } from '../../api/contracts/types';
+import type {
+  DecisionOutcome,
+  InspectionCriterionRecord,
+  SiteRecord,
+} from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwEmptyState } from '../../design-system/components/OwEmptyState';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
@@ -24,6 +28,7 @@ import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
+import { OwDialog } from '../../shared/overlays/OwDialog';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
@@ -53,6 +58,14 @@ export const SerbiaCaseDetailPage: React.FC = () => {
 
   const [vetoOpen, setVetoOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [reinspectOpen, setReinspectOpen] = useState(false);
+  const [siteModalOpen, setSiteModalOpen] = useState(false);
+  const [siteType, setSiteType] = useState<SiteRecord['siteType']>('WORKPLACE');
+  const [siteAddress, setSiteAddress] = useState('');
+  const [siteMunicipality, setSiteMunicipality] = useState('');
+  const [siteCapacity, setSiteCapacity] = useState('24');
+  const [siteAccess, setSiteAccess] = useState<SiteRecord['accessStatus']>('CONFIRMED');
+  const [siteError, setSiteError] = useState<string | null>(null);
   const [previewDoc, setPreviewDoc] = useState<DocumentPreviewMetadata | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -107,6 +120,50 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       notify('Inspection locked (A40). Ready for individual decision.', 'success');
     },
     onError: (err) => notify(err instanceof Error ? err.message : 'Lock failed.', 'error'),
+  });
+
+  const addSiteMutation = useMutation({
+    mutationFn: () => {
+      if (!record || !session) throw new Error('Missing record or session');
+      return adminApi.addSerbiaSiteRecord({
+        caseId: record.caseId,
+        expectedRevision: record.revision,
+        siteType,
+        address: siteAddress,
+        municipality: siteMunicipality,
+        capacityCount: Number(siteCapacity),
+        accessStatus: siteAccess,
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      setSiteModalOpen(false);
+      setSiteAddress('');
+      setSiteMunicipality('');
+      setSiteError(null);
+      queryClient.invalidateQueries({ queryKey: ['serbia-case', caseId] });
+      notify('Separate versioned site record added (A35).', 'success');
+    },
+    onError: (err) => setSiteError(err instanceof Error ? err.message : 'Unable to add site.'),
+  });
+
+  const reinspectMutation = useMutation({
+    mutationFn: (reason: string) => {
+      if (!record || !session) throw new Error('Missing record or session');
+      return adminApi.initiateReinspection({
+        caseId: record.caseId,
+        expectedRevision: record.revision,
+        reason,
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      setReinspectOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['serbia-case', caseId] });
+      queryClient.invalidateQueries({ queryKey: ['serbia-queue'] });
+      notify('Authorized reinspection attempt opened (A41).', 'info');
+    },
+    onError: (err) => notify(err instanceof Error ? err.message : 'Reinspection failed.', 'error'),
   });
 
   const decisionMutation = useMutation({
@@ -282,7 +339,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
     <Box>
       <OwPageHeader
         title={record.clientReference}
-        subtitle={`Serbia Office verification case · ${getAgingLabel(record.agingBand, record.ageDays)}`}
+        subtitle={`Serbia Office verification case · ${getAgingLabel(record.agingBand, record.ageDays, locale)}`}
         backLabel={t('back')}
         onBack={() => navigate('/serbia')}
         breadcrumbs={[
@@ -292,7 +349,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
         ]}
         actions={
           <OwStatusChip
-            label={getAgingLabel(record.agingBand, record.ageDays)}
+            label={getAgingLabel(record.agingBand, record.ageDays, locale)}
             tone={getAgingTone(record.agingBand)}
           />
         }
@@ -339,6 +396,19 @@ export const SerbiaCaseDetailPage: React.FC = () => {
         <OwSurfaceCard
           title="Workplace and accommodation site records (SC28 / A35–A36)"
           subtitle="Workplace and accommodation sites are maintained as separate versioned records and cannot be overwritten after inspection lock."
+          headerActions={
+            !record.inspectionLocked && Boolean(canLockInspection) ? (
+              <OwButton
+                intent="secondary"
+                onClick={() => {
+                  setSiteError(null);
+                  setSiteModalOpen(true);
+                }}
+              >
+                {t('rsAddSiteAction')} (A35)
+              </OwButton>
+            ) : undefined
+          }
         >
           {record.sites.length === 0 ? (
             <Typography variant="body2">
@@ -400,11 +470,13 @@ export const SerbiaCaseDetailPage: React.FC = () => {
           attemptNumber={record.inspectionAttempt}
           canEdit={Boolean(canEditInspection)}
           canLock={Boolean(canLockInspection)}
+          canReinspect={Boolean(canLockInspection)}
           saving={saveInspectionMutation.isPending}
           locking={lockInspectionMutation.isPending}
           onChangeCriteria={setCriteriaDraft}
           onSaveDraft={() => saveInspectionMutation.mutate()}
           onLockInspection={() => lockInspectionMutation.mutate()}
+          onRequestReinspection={() => setReinspectOpen(true)}
         />
       )}
 
@@ -658,6 +730,96 @@ export const SerbiaCaseDetailPage: React.FC = () => {
         reasonLabel="Mandatory withdrawal reason (A48)"
         loading={reportReleaseMutation.isPending}
       />
+
+      <OwConfirmDialog
+        open={reinspectOpen}
+        onClose={() => setReinspectOpen(false)}
+        onConfirm={async (reason) => {
+          await reinspectMutation.mutateAsync(reason);
+        }}
+        title={`${t('rsStartReinspection')} (A41)`}
+        description="Opening a reinspection creates a new numbered inspection attempt while preserving prior locked findings in the audit ledger."
+        confirmLabel={t('confirm')}
+        cancelLabel={t('cancel')}
+        requireReason
+        reasonLabel="Mandatory reinspection reason (A41)"
+        revisionLabel={`Expected record revision: ${record.revision}`}
+        loading={reinspectMutation.isPending}
+      />
+
+      <OwDialog
+        open={siteModalOpen}
+        onClose={() => setSiteModalOpen(false)}
+        title={`${t('rsAddSiteAction')} (A35 / SC28)`}
+        subtitle={`${record.clientReference} · Workplace and accommodation records remain strictly separate`}
+        size="standard"
+        actions={
+          <>
+            <OwButton intent="secondary" onClick={() => setSiteModalOpen(false)}>
+              {t('cancel')}
+            </OwButton>
+            <OwButton
+              intent="primary"
+              loading={addSiteMutation.isPending}
+              onClick={() => addSiteMutation.mutate()}
+            >
+              {t('submit')}
+            </OwButton>
+          </>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {siteError && <Alert severity="error">{siteError}</Alert>}
+          <OwSelectField
+            id="a35-site-type"
+            label="Site category"
+            value={siteType}
+            onChange={(val) => setSiteType(val as SiteRecord['siteType'])}
+            required
+            options={[
+              { value: 'WORKPLACE', label: 'Workplace site' },
+              { value: 'ACCOMMODATION', label: 'Accommodation site' },
+            ]}
+          />
+          <OwTextField
+            id="a35-site-address"
+            label="Street address"
+            value={siteAddress}
+            onChange={(e) => setSiteAddress(e.target.value)}
+            placeholder="e.g. Industrijska zona bb, Hall 4"
+            required
+          />
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+            <OwTextField
+              id="a35-site-municipality"
+              label="Municipality"
+              value={siteMunicipality}
+              onChange={(e) => setSiteMunicipality(e.target.value)}
+              placeholder="e.g. Pančevo"
+              required
+            />
+            <OwTextField
+              id="a35-site-capacity"
+              label="Recorded capacity"
+              type="number"
+              value={siteCapacity}
+              onChange={(e) => setSiteCapacity(e.target.value)}
+              required
+            />
+          </Box>
+          <OwSelectField
+            id="a35-site-access"
+            label="FM19 — Site access status"
+            value={siteAccess}
+            onChange={(val) => setSiteAccess(val as SiteRecord['accessStatus'])}
+            options={[
+              { value: 'CONFIRMED', label: 'Confirmed access' },
+              { value: 'UNCONFIRMED', label: 'Unconfirmed' },
+              { value: 'DENIED', label: 'Access denied (non-passing)' },
+            ]}
+          />
+        </Box>
+      </OwDialog>
 
       <OwDocumentPreview
         open={Boolean(previewDoc)}

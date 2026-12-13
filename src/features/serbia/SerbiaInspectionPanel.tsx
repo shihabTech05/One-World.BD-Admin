@@ -28,11 +28,13 @@ export interface SerbiaInspectionPanelProps {
   attemptNumber: number;
   canEdit: boolean;
   canLock: boolean;
+  canReinspect?: boolean;
   saving: boolean;
   locking: boolean;
   onChangeCriteria: (next: InspectionCriterionRecord[]) => void;
   onSaveDraft: () => void;
   onLockInspection: () => void;
+  onRequestReinspection?: () => void;
 }
 
 /**
@@ -45,11 +47,13 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
   attemptNumber,
   canEdit,
   canLock,
+  canReinspect = false,
   saving,
   locking,
   onChangeCriteria,
   onSaveDraft,
   onLockInspection,
+  onRequestReinspection,
 }) => {
   const { t, locale } = useLocalization();
   const [activeArea, setActiveArea] = useState<InspectionAreaId>('EMPLOYER');
@@ -104,6 +108,11 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
                 onClick={onLockInspection}
               >
                 {t('rsLockInspection')} (A40)
+              </OwButton>
+            )}
+            {locked && canReinspect && onRequestReinspection && (
+              <OwButton intent="secondary" onClick={onRequestReinspection}>
+                {t('rsStartReinspection')} (A41)
               </OwButton>
             )}
           </Box>

@@ -33,6 +33,7 @@ import type {
   ReferenceDatasetRecord,
   SerbiaCaseRecord,
   SerbiaDashboardMetrics,
+  SiteRecord,
   StaffAccountRecord,
   StaffRole,
   StaffSession,
@@ -349,6 +350,60 @@ export const adminApi = {
     });
 
     return createFixtureEnvelope('A01', { ...created });
+  },
+
+  /** A22 — Assign Bangladesh review officer (FM14) */
+  async assignBangladeshReviewer(params: {
+    caseId: string;
+    assigneeId: string;
+    assigneeName: string;
+    expectedRevision: number;
+    note?: string;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A22',
+        method: 'POST',
+        path: `/bangladesh/applications/${params.caseId}/assign`,
+        expectedRevision: params.expectedRevision,
+        body: {
+          assigneeId: params.assigneeId,
+          note: params.note,
+        },
+      });
+    }
+
+    const target = devStore.bangladeshApps.find((item) => item.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A22', code: 'NOT_FOUND', message: 'Case not found.' });
+    }
+    if (target.revision !== params.expectedRevision) {
+      throw new OwbdApiError({
+        operationId: 'A22',
+        code: 'STALE_REVISION',
+        message: 'Case revision changed on the server. Reload before assigning.',
+      });
+    }
+
+    target.assigneeId = params.assigneeId;
+    target.assigneeName = params.assigneeName;
+    if (target.reviewStatus === 'PENDING_REVIEW') {
+      target.reviewStatus = 'IN_REVIEW';
+    }
+    target.revision += 1;
+
+    appendAudit({
+      category: 'REVIEW',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Assigned Bangladesh review officer (A22 / FM14)',
+      targetReference: target.reference,
+      summary: `Assigned to ${params.assigneeName}.${params.note?.trim() ? ` Note: ${params.note.trim()}` : ''}`,
+      revisionLabel: `Rev ${target.revision}`,
+    });
+
+    return createFixtureEnvelope('A22', { ...target });
   },
 
   /** A24 — Save Bangladesh review checks (FM09-FM12) */
@@ -676,6 +731,75 @@ export const adminApi = {
     return createFixtureEnvelope('A32', { ...target });
   },
 
+  /** A35 — Create separate versioned workplace or accommodation site record (SC28) */
+  async addSerbiaSiteRecord(params: {
+    caseId: string;
+    expectedRevision: number;
+    siteType: SiteRecord['siteType'];
+    address: string;
+    municipality: string;
+    capacityCount: number;
+    accessStatus: SiteRecord['accessStatus'];
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A35',
+        method: 'POST',
+        path: `/serbia/cases/${params.caseId}/sites`,
+        expectedRevision: params.expectedRevision,
+        body: params,
+      });
+    }
+
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A35', code: 'NOT_FOUND', message: 'Case not found.' });
+    }
+    if (target.inspectionLocked) {
+      throw new OwbdApiError({
+        operationId: 'A35',
+        code: 'LOCKED_INSPECTION',
+        message: 'Site records cannot be modified after inspection lock. Initiate reinspection (A41) first.',
+      });
+    }
+    if (!params.address.trim() || !params.municipality.trim() || params.capacityCount <= 0) {
+      throw new OwbdApiError({
+        operationId: 'A35',
+        code: 'VALIDATION_ERROR',
+        message: 'Enter a valid street address, municipality, and positive capacity.',
+      });
+    }
+
+    const existingSameType = target.sites.filter((s) => s.siteType === params.siteType);
+    const nextVersion = existingSameType.length + 1;
+    const newSite: SiteRecord = {
+      siteId: `site-${Date.now().toString(36)}`,
+      siteType: params.siteType,
+      version: nextVersion,
+      lockedByInspection: false,
+      address: params.address.trim(),
+      municipality: params.municipality.trim(),
+      capacityCount: params.capacityCount,
+      accessStatus: params.accessStatus,
+      updatedAt: new Date().toISOString(),
+    };
+    target.sites.push(newSite);
+    target.revision += 1;
+
+    appendAudit({
+      category: 'INSPECTION',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: `Added separate ${params.siteType.toLowerCase()} site record (A35)`,
+      targetReference: target.clientReference,
+      summary: `${params.siteType} v${nextVersion} at ${newSite.address}, ${newSite.municipality}.`,
+      revisionLabel: `Rev ${target.revision}`,
+    });
+
+    return createFixtureEnvelope('A35', { ...target });
+  },
+
   /** A38 — Save 30-criterion inspection draft */
   async saveInspectionCriteria(params: {
     caseId: string;
@@ -764,6 +888,58 @@ export const adminApi = {
     });
 
     return createFixtureEnvelope('A40', { ...target });
+  },
+
+  /** A41 — Initiate authorized reinspection attempt (SC34) */
+  async initiateReinspection(params: {
+    caseId: string;
+    expectedRevision: number;
+    reason: string;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A41',
+        method: 'POST',
+        path: `/serbia/cases/${params.caseId}/inspection/reopen`,
+        expectedRevision: params.expectedRevision,
+        body: { reason: params.reason },
+      });
+    }
+
+    const reasonErr = validateMandatoryReason(params.reason, 10);
+    if (reasonErr) {
+      throw new OwbdApiError({ operationId: 'A41', code: 'VALIDATION_ERROR', message: reasonErr });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A41', code: 'NOT_FOUND', message: 'Case not found.' });
+    }
+    if (!target.inspectionLocked) {
+      throw new OwbdApiError({
+        operationId: 'A41',
+        code: 'NOT_LOCKED',
+        message: 'Reinspection can only be initiated after an attempt has been locked.',
+      });
+    }
+
+    target.inspectionAttempt += 1;
+    target.inspectionLocked = false;
+    target.status = 'INSPECTION_IN_PROGRESS';
+    target.sites = target.sites.map((s) => ({ ...s, lockedByInspection: false }));
+    target.revision += 1;
+
+    appendAudit({
+      category: 'INSPECTION',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Initiated authorized reinspection (A41)',
+      targetReference: target.clientReference,
+      summary: `Opened inspection attempt #${target.inspectionAttempt}. Reason: ${params.reason.trim()}`,
+      revisionLabel: `Rev ${target.revision}`,
+    });
+
+    return createFixtureEnvelope('A41', { ...target });
   },
 
   /** A42 — Submit individual case decision */

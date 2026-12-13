@@ -14,8 +14,9 @@ import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwDialog } from '../../shared/overlays/OwDialog';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
-import { formatStatusLabel } from '../../utilities/formatters';
+import { formatStatusLabel, toLocaleDigits } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
+import type { AppLocale } from '../../design-system/tokens/ow09Tokens';
 
 export function getAgingTone(band: AgingBand): OwStatusTone {
   switch (band) {
@@ -31,18 +32,37 @@ export function getAgingTone(band: AgingBand): OwStatusTone {
   }
 }
 
-export function getAgingLabel(band: AgingBand, ageDays: number): string {
+export function getAgingLabel(
+  band: AgingBand,
+  ageDays: number,
+  locale: AppLocale = 'en',
+): string {
+  const daysText = toLocaleDigits(String(ageDays), locale);
+  if (locale === 'bn') {
+    switch (band) {
+      case 'ESCALATED_31_PLUS':
+        return `দিন ${daysText} · এসকালেটেড`;
+      case 'RED_15_30':
+        return `দিন ${daysText} · লাল`;
+      case 'ORANGE_10_14':
+        return `দিন ${daysText} · কমলা`;
+      case 'YELLOW_1_9':
+        return `দিন ${daysText} · হলুদ`;
+      default:
+        return `দিন ${daysText}`;
+    }
+  }
   switch (band) {
     case 'ESCALATED_31_PLUS':
-      return `Day ${ageDays} · Escalated`;
+      return `Day ${daysText} · Escalated`;
     case 'RED_15_30':
-      return `Day ${ageDays} · Red`;
+      return `Day ${daysText} · Red`;
     case 'ORANGE_10_14':
-      return `Day ${ageDays} · Orange`;
+      return `Day ${daysText} · Orange`;
     case 'YELLOW_1_9':
-      return `Day ${ageDays} · Yellow`;
+      return `Day ${daysText} · Yellow`;
     default:
-      return `Day ${ageDays}`;
+      return `Day ${daysText}`;
   }
 }
 
@@ -143,7 +163,7 @@ export const SerbiaDashboardPage: React.FC = () => {
         minWidth: 126,
         render: (row) => (
           <OwStatusChip
-            label={getAgingLabel(row.agingBand, row.ageDays)}
+            label={getAgingLabel(row.agingBand, row.ageDays, locale)}
             tone={getAgingTone(row.agingBand)}
             size="compact"
           />
@@ -316,6 +336,7 @@ export const SerbiaDashboardPage: React.FC = () => {
           setSearch(val);
           setPage(0);
         }}
+        searchLabel={t('searchLabel')}
         searchPlaceholder={t('searchPlaceholder')}
         loading={isLoading}
         error={error instanceof Error ? error.message : null}

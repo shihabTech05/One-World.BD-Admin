@@ -121,6 +121,7 @@ export const ActivityAuditPage: React.FC = () => {
           setSearch(val);
           setPage(0);
         }}
+        searchLabel={t('searchLabel')}
         searchPlaceholder="Search actor, target reference, or operation"
         loading={isLoading}
         error={error instanceof Error ? error.message : null}

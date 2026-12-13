@@ -56,6 +56,11 @@ export const BangladeshCaseDetailPage: React.FC = () => {
   // Transfer confirmation (SC23 / FM13)
   const [transferOpen, setTransferOpen] = useState(false);
 
+  // Assign reviewer modal (A22 / FM14)
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assigneeId, setAssigneeId] = useState('stf-bd-lead-01');
+  const [assignNote, setAssignNote] = useState('');
+
   // Shared receipt preview (CMP-DOC-01)
   const [previewDoc, setPreviewDoc] = useState<DocumentPreviewMetadata | null>(null);
 
@@ -141,6 +146,37 @@ export const BangladeshCaseDetailPage: React.FC = () => {
     },
   });
 
+  const BD_REVIEWERS = [
+    { id: 'stf-bd-lead-01', name: 'Farhana Rahman (BD_LEAD)' },
+    { id: 'stf-bd-rev-05', name: 'Tariqul Islam (BD_REVIEWER)' },
+    { id: 'stf-bd-intake-02', name: 'Mahmudul Hasan (BD_INTAKE)' },
+  ];
+
+  const assignMutation = useMutation({
+    mutationFn: () => {
+      if (!record || !session) throw new Error('Missing case or session');
+      const selected = BD_REVIEWERS.find((r) => r.id === assigneeId) ?? BD_REVIEWERS[0];
+      return adminApi.assignBangladeshReviewer({
+        caseId: record.caseId,
+        assigneeId: selected.id,
+        assigneeName: selected.name.split(' (')[0],
+        expectedRevision: record.revision,
+        note: assignNote,
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      setAssignOpen(false);
+      setAssignNote('');
+      queryClient.invalidateQueries({ queryKey: ['bangladesh-case', caseId] });
+      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      notify('Review officer assigned with audit record (A22 / FM14).', 'success');
+    },
+    onError: (err) => {
+      notify(err instanceof Error ? err.message : 'Assignment failed.', 'error');
+    },
+  });
+
   if (isLoading) {
     return (
       <OwSurfaceCard>
@@ -178,6 +214,14 @@ export const BangladeshCaseDetailPage: React.FC = () => {
     recordAllowedActions: record.allowedActions,
   });
 
+  const canAssign =
+    canPerformAction({
+      session,
+      action: 'BD_ASSIGN_REVIEWER',
+      requiredOffice: 'BD',
+      recordAllowedActions: record.allowedActions,
+    }) || session?.activeRole === 'BD_LEAD';
+
   const canTransfer = canPerformAction({
     session,
     action: 'BD_TRANSFER_TO_SERBIA',
@@ -206,6 +250,19 @@ export const BangladeshCaseDetailPage: React.FC = () => {
           { label: t('navBdDashboard'), to: '/bangladesh' },
           { label: record.reference },
         ]}
+        actions={
+          canAssign && !record.transferReference ? (
+            <OwButton
+              intent="secondary"
+              onClick={() => {
+                setAssigneeId(record.assigneeId ?? BD_REVIEWERS[0].id);
+                setAssignOpen(true);
+              }}
+            >
+              {t('bdAssignAction')} (A22)
+            </OwButton>
+          ) : undefined
+        }
       />
 
       <OwCaseSummaryHeader
@@ -609,6 +666,49 @@ export const BangladeshCaseDetailPage: React.FC = () => {
         revisionLabel={`Expected record revision: ${record.revision}`}
         loading={transferMutation.isPending}
       />
+
+      {/* FM14 Assign Review Officer Modal (A22) */}
+      <OwDialog
+        open={assignOpen}
+        onClose={() => setAssignOpen(false)}
+        title={`${t('bdAssignAction')} (A22 / FM14)`}
+        subtitle={`${record.reference} · Expected revision ${record.revision}`}
+        size="standard"
+        actions={
+          <>
+            <OwButton intent="secondary" onClick={() => setAssignOpen(false)}>
+              {t('cancel')}
+            </OwButton>
+            <OwButton
+              intent="primary"
+              loading={assignMutation.isPending}
+              onClick={() => assignMutation.mutate()}
+            >
+              {t('confirm')}
+            </OwButton>
+          </>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <OwSelectField
+            id="fm14-assignee"
+            label="Bangladesh Office officer"
+            value={assigneeId}
+            onChange={setAssigneeId}
+            required
+            options={BD_REVIEWERS.map((r) => ({ value: r.id, label: r.name }))}
+          />
+          <OwTextField
+            id="fm14-note"
+            label="Assignment handoff note (optional)"
+            value={assignNote}
+            onChange={(e) => setAssignNote(e.target.value)}
+            multiline
+            minRows={2}
+            placeholder="Specify priority review focus or evidence handoff context"
+          />
+        </Box>
+      </OwDialog>
 
       <OwDocumentPreview
         open={Boolean(previewDoc)}

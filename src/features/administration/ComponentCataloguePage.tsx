@@ -260,6 +260,7 @@ export const ComponentCataloguePage: React.FC = () => {
           onPageChange={() => undefined}
           searchValue={search}
           onSearchChange={setSearch}
+          searchLabel={t('searchLabel')}
           searchPlaceholder="Search component ID, name, or family"
         />
       ) : (
@@ -273,6 +274,7 @@ export const ComponentCataloguePage: React.FC = () => {
           onPageChange={() => undefined}
           searchValue={search}
           onSearchChange={setSearch}
+          searchLabel={t('searchLabel')}
           searchPlaceholder="Search operation ID, route, or screen"
         />
       )}

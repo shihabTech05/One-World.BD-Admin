@@ -313,6 +313,7 @@ export const BangladeshDashboardPage: React.FC = () => {
           setSearch(val);
           setPage(0);
         }}
+        searchLabel={t('searchLabel')}
         searchPlaceholder={t('searchPlaceholder')}
         loading={isLoading}
         error={error instanceof Error ? error.message : null}

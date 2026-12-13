@@ -113,6 +113,7 @@ export const SerbiaEmployersPage: React.FC = () => {
         onPageChange={setPage}
         searchValue={search}
         onSearchChange={setSearch}
+        searchLabel={t('searchLabel')}
         searchPlaceholder="Search verified Serbian employer or registry code"
         loading={isLoading}
         error={error instanceof Error ? error.message : null}

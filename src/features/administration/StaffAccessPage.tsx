@@ -277,6 +277,7 @@ export const StaffAccessPage: React.FC = () => {
           onPageChange={() => undefined}
           searchValue={search}
           onSearchChange={setSearch}
+          searchLabel={t('searchLabel')}
           searchPlaceholder="Search staff name, email, or role"
           loading={isLoading}
           error={error instanceof Error ? error.message : null}

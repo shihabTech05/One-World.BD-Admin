@@ -57,7 +57,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
         minWidth: 200,
         render: (row) => (
           <OwStatusChip
-            label={getAgingLabel(row.agingBand, row.ageDays)}
+            label={getAgingLabel(row.agingBand, row.ageDays, locale)}
             tone={getAgingTone(row.agingBand)}
             size="compact"
           />

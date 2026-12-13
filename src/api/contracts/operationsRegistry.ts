@@ -162,6 +162,16 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     status: 'CONTRACT_READY_DEV_FIXTURE',
   },
   {
+    operationId: 'A41',
+    screenIds: ['SC34'],
+    formIds: [],
+    method: 'POST',
+    route: '/serbia/cases/:caseId/inspection/reopen',
+    roles: ['RS_LEAD', 'RS_DECIDER'],
+    summary: 'Initiate authorized reinspection attempt incrementing attempt version with mandatory reason',
+    status: 'CONTRACT_READY_DEV_FIXTURE',
+  },
+  {
     operationId: 'A42',
     screenIds: ['SC36'],
     formIds: ['FM20'],
