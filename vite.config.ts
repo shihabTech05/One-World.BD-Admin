@@ -4,9 +4,10 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({command, isPreview, mode}) => {
+  const usePagesBase = command === 'build' || Boolean(isPreview) || mode === 'production';
   return {
-    base: '/One-World.BD-Admin/',
+    base: usePagesBase ? '/One-World.BD-Admin/' : '/',
     plugins: [
       react(),
       tailwindcss(),

@@ -74,7 +74,7 @@ export type ReportRecipientCategory =
 
 export type DeliveryStatus = 'QUEUED' | 'DELIVERED_SIMULATED' | 'FAILED' | 'WITHDRAWN';
 
-export type StaffLifecycleStatus = 'PENDING' | 'ACTIVE' | 'REVOKED';
+export type StaffLifecycleStatus = 'PENDING' | 'ACTIVE' | 'INACTIVE' | 'SUSPENDED' | 'REVOKED';
 
 export type PolicyLifecycleStatus = 'STAGED' | 'VALIDATED' | 'ACTIVE' | 'RETIRED';
 

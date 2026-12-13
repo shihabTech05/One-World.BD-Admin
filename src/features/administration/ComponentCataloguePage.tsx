@@ -8,6 +8,7 @@ import {
   ADM_ACCEPTANCE_MATRIX,
   type AcceptanceBatchId,
   type AdmAcceptanceItem,
+  type EvidenceBasedStatus,
 } from '../../api/contracts/acceptanceMatrix';
 import {
   ADMIN_OPERATIONS_REGISTRY,
@@ -315,21 +316,36 @@ export const ComponentCataloguePage: React.FC = () => {
     {
       id: 'fe',
       label: 'Frontend status',
-      minWidth: 140,
-      render: (row) => (
-        <OwStatusChip
-          label={formatStatusLabel(row.frontendStatus, locale)}
-          tone="success"
-          size="compact"
-        />
-      ),
+      minWidth: 160,
+      render: (row) => {
+        const toneForStatus = (
+          status: EvidenceBasedStatus,
+        ): 'success' | 'warning' | 'danger' | 'neutral' => {
+          if (status === 'VERIFIED FRONTEND' || status === 'VERIFIED CONNECTED') return 'success';
+          if (status === 'IMPLEMENTED') return 'neutral';
+          if (status === 'PARTIAL') return 'warning';
+          if (status === 'FAILED') return 'danger';
+          return 'neutral';
+        };
+        return (
+          <OwStatusChip
+            label={formatStatusLabel(row.frontendStatus, locale)}
+            tone={toneForStatus(row.frontendStatus)}
+            size="compact"
+          />
+        );
+      },
     },
     {
       id: 'api',
       label: 'Connected API',
-      minWidth: 180,
-      render: () => (
-        <OwStatusChip label="Pending live backend" tone="warning" size="compact" />
+      minWidth: 160,
+      render: (row) => (
+        <OwStatusChip
+          label={formatStatusLabel(row.connectedApiStatus, locale)}
+          tone={row.connectedApiStatus === 'VERIFIED CONNECTED' ? 'success' : 'warning'}
+          size="compact"
+        />
       ),
     },
   ];
@@ -400,12 +416,12 @@ export const ComponentCataloguePage: React.FC = () => {
       {tab === 2 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <Alert severity="info">
-            Frontend implementation and unit/browser verification are tracked separately from live connected backend acceptance, which requires deployed API credentials and release owner sign-off.
+            Evidence-based status discipline: frontend verification is tracked separately from live connected API execution, which remains unverified without live authenticated staff credentials.
           </Alert>
           <Box
             sx={{
               display: 'grid',
-              gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
+              gridTemplateColumns: { xs: '1fr', sm: 'repeat(4, 1fr)' },
               gap: 4,
             }}
           >
@@ -415,15 +431,26 @@ export const ComponentCataloguePage: React.FC = () => {
               tone="primary"
             />
             <OwMetricCard
-              label="Frontend implemented"
+              label="Verified frontend"
               value={formatNumber(
-                ADM_ACCEPTANCE_MATRIX.filter((i) => i.frontendStatus === 'IMPLEMENTED').length,
+                ADM_ACCEPTANCE_MATRIX.filter((i) => i.frontendStatus === 'VERIFIED FRONTEND')
+                  .length,
               )}
               tone="success"
             />
             <OwMetricCard
-              label="Live connected API acceptance"
-              value="Pending backend"
+              label="Implemented (code only)"
+              value={formatNumber(
+                ADM_ACCEPTANCE_MATRIX.filter((i) => i.frontendStatus === 'IMPLEMENTED').length,
+              )}
+              tone="default"
+            />
+            <OwMetricCard
+              label="Connected API verified"
+              value={formatNumber(
+                ADM_ACCEPTANCE_MATRIX.filter((i) => i.connectedApiStatus === 'VERIFIED CONNECTED')
+                  .length,
+              )}
               tone="warning"
             />
           </Box>

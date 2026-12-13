@@ -58,8 +58,8 @@ export const UnauthorizedPage: React.FC = () => {
           )}
           <OwButton
             intent="secondary"
-            onClick={() => {
-              signOut();
+            onClick={async () => {
+              await signOut();
               navigate('/login', { replace: true });
             }}
           >

@@ -70,7 +70,9 @@ import {
   validateTransferPrerequisites,
   type AssistedIntakeDraft,
 } from '../../utilities/validation';
-import { isSelfEscalationAttempt } from '../../features/authentication/permissions';
+import { getRoleOffice, getRoleWorkspace, isSelfEscalationAttempt } from '../../features/authentication/permissions';
+import { validateAuthenticatedStaffSession } from '../../features/authentication/sessionSecurity';
+import type { AdminWorkspaceId } from '../contracts/types';
 
 /**
  * In-memory synthetic fixture store used ONLY when VITE_OWBD_DATA_MODE !== 'connected' in dev mode.
@@ -109,6 +111,11 @@ const devStore: DevFixtureStore = {
 function isFixtureMode(): boolean {
   const env = getAppEnvironment();
   return !env.isProductionBuild && env.dataMode === 'fixtures';
+}
+
+function stripActorPayload<T extends { actor?: unknown }>(params: T): Omit<T, 'actor'> {
+  const { actor: _omittedActor, ...payload } = params;
+  return payload;
 }
 
 function appendAudit(entry: Omit<AuditActivityRecord, 'activityId' | 'timestamp'>): void {
@@ -183,53 +190,264 @@ export const adminApi = {
   // B01 — Authentication & Managed Session (A74, A76, A77, A78)
   // =========================================================================
 
-  /** A74 — Staff managed verified sign-in */
-  async loginStaff(email: string, password: string): Promise<ApiEnvelope<StaffSession>> {
+  /** A74 — Staff managed verified sign-in (with strict token & status validation) */
+  async loginStaff(
+    email: string,
+    password: string,
+    signal?: AbortSignal,
+  ): Promise<ApiEnvelope<StaffSession>> {
     if (!isFixtureMode()) {
-      return executeConnectedRequest<StaffSession>({
+      const response = await executeConnectedRequest<StaffSession>({
         operationId: 'A74',
         method: 'POST',
         path: '/auth/staff/sign-in',
-        body: { email, password },
+        body: { email: email.trim(), password },
+        signal,
+        requiresAuth: false,
         skipAuthFailureHandler: true,
       });
+      const validated = validateAuthenticatedStaffSession(response.data);
+      if (!validated.valid || !validated.session) {
+        const status = response.data?.status;
+        const code =
+          validated.failureCode === 'MISSING_TOKEN' || validated.failureCode === 'TOKEN_IS_SESSION_ID'
+            ? 'INVALID_TOKEN_RESPONSE'
+            : validated.failureCode === 'SESSION_EXPIRED'
+              ? 'SESSION_EXPIRED'
+              : status === 'SUSPENDED'
+                ? 'ACCOUNT_SUSPENDED'
+                : status === 'INACTIVE' || status === 'PENDING'
+                  ? 'ACCOUNT_INACTIVE'
+                  : validated.failureCode === 'NO_AUTHORIZED_ROLES' ||
+                      validated.failureCode === 'NO_AUTHORIZED_WORKSPACES' ||
+                      validated.failureCode === 'ROLE_NOT_AUTHORIZED'
+                    ? 'UNAUTHORIZED_STAFF'
+                    : 'SESSION_REVOKED';
+        throw new OwbdApiError({
+          operationId: 'A74',
+          status: code === 'ACCOUNT_SUSPENDED' || code === 'ACCOUNT_INACTIVE' || code === 'UNAUTHORIZED_STAFF' ? 403 : 401,
+          code,
+          message:
+            code === 'INVALID_TOKEN_RESPONSE'
+              ? 'Authentication response did not include a valid managed access token.'
+              : code === 'ACCOUNT_SUSPENDED'
+                ? 'Staff account is suspended. Contact your Super Admin or Office Lead.'
+                : code === 'ACCOUNT_INACTIVE'
+                  ? 'Staff account is inactive or pending activation.'
+                  : code === 'UNAUTHORIZED_STAFF'
+                    ? 'Staff account has no active authorized workspace or role.'
+                    : 'Staff session is inactive, expired, or has been revoked.',
+        });
+      }
+      return { ...response, data: validated.session };
     }
 
     if (!email.trim() || password.trim().length < 6) {
       throw new OwbdApiError({
         operationId: 'A74',
+        status: 400,
         code: 'INVALID_CREDENTIALS',
         message: 'Enter a valid staff email address and password (minimum 6 characters).',
       });
     }
 
-    const matched =
-      DEV_STAFF_PROFILES.find((p) => p.email.toLowerCase() === email.trim().toLowerCase()) ??
-      DEV_STAFF_PROFILES[0];
+    const matched = DEV_STAFF_PROFILES.find(
+      (p) => p.email.toLowerCase() === email.trim().toLowerCase(),
+    );
+    if (!matched) {
+      throw new OwbdApiError({
+        operationId: 'A74',
+        status: 401,
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid staff email address or password.',
+      });
+    }
+
+    const accountState = devStore.staffAccounts.find(
+      (acc) => acc.email.toLowerCase() === matched.email.toLowerCase(),
+    );
+    if (accountState && accountState.status !== 'ACTIVE') {
+      const code =
+        accountState.status === 'SUSPENDED'
+          ? 'ACCOUNT_SUSPENDED'
+          : accountState.status === 'INACTIVE' || accountState.status === 'PENDING'
+            ? 'ACCOUNT_INACTIVE'
+            : 'SESSION_REVOKED';
+      throw new OwbdApiError({
+        operationId: 'A74',
+        status: 403,
+        code,
+        message:
+          code === 'ACCOUNT_SUSPENDED'
+            ? 'Staff account is suspended. Contact your Super Admin or Office Lead.'
+            : 'Staff account is pending activation, inactive, or has been revoked.',
+      });
+    }
+
+    const validated = validateAuthenticatedStaffSession({ ...matched });
+    if (!validated.valid || !validated.session) {
+      throw new OwbdApiError({
+        operationId: 'A74',
+        status: 401,
+        code: 'INVALID_TOKEN_RESPONSE',
+        message: 'Authentication did not produce an active authorized staff session.',
+      });
+    }
 
     appendAudit({
       category: 'AUTH',
-      actorName: matched.fullName,
-      actorRole: matched.activeRole,
+      actorName: validated.session.fullName,
+      actorRole: validated.session.activeRole,
       action: 'Staff managed sign-in verified',
-      targetReference: matched.staffId,
-      summary: `Authorized workspaces: ${matched.authorizedWorkspaces.join(', ')}.`,
+      targetReference: validated.session.staffId,
+      summary: `Authorized workspaces: ${validated.session.authorizedWorkspaces.join(', ')}.`,
       purposeScope: 'SESSION_ACCESS',
     });
 
-    return createFixtureEnvelope('A74', { ...matched });
+    return createFixtureEnvelope('A74', validated.session);
+  },
+
+  /** A76 — Validate and reconcile active staff role, office, and workspace session scope */
+  async validateStaffSessionScope(params: {
+    accessToken: string;
+    workspace: AdminWorkspaceId;
+    role: StaffRole;
+    actor?: StaffSession | null;
+    signal?: AbortSignal;
+  }): Promise<ApiEnvelope<StaffSession>> {
+    if (!params.accessToken.trim()) {
+      throw new OwbdApiError({
+        operationId: 'A76',
+        status: 401,
+        code: 'UNAUTHENTICATED',
+        message: 'Managed bearer token is required.',
+      });
+    }
+
+    if (!isFixtureMode()) {
+      const response = await executeConnectedRequest<StaffSession>({
+        operationId: 'A76',
+        method: 'POST',
+        path: '/auth/staff/session',
+        accessToken: params.accessToken,
+        body: {
+          workspace: params.workspace,
+          role: params.role,
+          office: getRoleOffice(params.role),
+        },
+        signal: params.signal,
+      });
+      const merged: StaffSession | undefined = response.data
+        ? {
+            ...response.data,
+            accessToken: response.data.accessToken ?? params.accessToken,
+          }
+        : undefined;
+      const validated = validateAuthenticatedStaffSession(merged, params.workspace);
+      if (!validated.valid || !validated.session) {
+        throw new OwbdApiError({
+          operationId: 'A76',
+          status: 403,
+          code: 'FORBIDDEN',
+          message: 'Workspace or role scope rejected by authoritative session service.',
+        });
+      }
+      if (getRoleWorkspace(validated.session.activeRole) !== params.workspace) {
+        throw new OwbdApiError({
+          operationId: 'A76',
+          status: 403,
+          code: 'FORBIDDEN',
+          message: 'Authoritative session does not permit the requested workspace.',
+        });
+      }
+      return { ...response, data: validated.session };
+    }
+
+    const profile =
+      DEV_STAFF_PROFILES.find((p) => p.accessToken === params.accessToken) ??
+      (params.actor && params.actor.accessToken === params.accessToken ? params.actor : undefined);
+    if (!profile) {
+      throw new OwbdApiError({
+        operationId: 'A76',
+        status: 401,
+        code: 'UNAUTHENTICATED',
+        message: 'Session token is no longer valid.',
+      });
+    }
+
+    const accountState = devStore.staffAccounts.find(
+      (acc) => acc.email.toLowerCase() === profile.email.toLowerCase(),
+    );
+    if (accountState && accountState.status !== 'ACTIVE') {
+      throw new OwbdApiError({
+        operationId: 'A76',
+        status: 401,
+        code: 'SESSION_REVOKED',
+        message: 'Staff session was revoked.',
+      });
+    }
+
+    if (
+      !profile.authorizedWorkspaces.includes(params.workspace) ||
+      !profile.authorizedRoles.includes(params.role) ||
+      getRoleWorkspace(params.role) !== params.workspace
+    ) {
+      throw new OwbdApiError({
+        operationId: 'A76',
+        status: 403,
+        code: 'FORBIDDEN',
+        message: 'Requested workspace or role is outside staff authorization scope.',
+      });
+    }
+
+    const nextSession: StaffSession = {
+      ...profile,
+      activeRole: params.role,
+      office: getRoleOffice(params.role),
+    };
+    const validated = validateAuthenticatedStaffSession(nextSession, params.workspace);
+    if (!validated.valid || !validated.session) {
+      throw new OwbdApiError({
+        operationId: 'A76',
+        status: 403,
+        code: 'FORBIDDEN',
+        message: 'Session scope validation failed.',
+      });
+    }
+
+    return createFixtureEnvelope('A76', validated.session);
   },
 
   /** A78 — Restore and verify active staff session on app boot / reload */
-  async restoreStaffSession(accessToken: string): Promise<ApiEnvelope<StaffSession>> {
+  async restoreStaffSession(
+    accessToken: string,
+    signal?: AbortSignal,
+  ): Promise<ApiEnvelope<StaffSession>> {
     if (!isFixtureMode()) {
-      return executeConnectedRequest<StaffSession>({
+      const response = await executeConnectedRequest<StaffSession>({
         operationId: 'A78',
         method: 'GET',
         path: '/session/access',
         accessToken,
+        signal,
         skipAuthFailureHandler: true,
       });
+      const merged: StaffSession | undefined = response.data
+        ? {
+            ...response.data,
+            accessToken: response.data.accessToken ?? accessToken,
+          }
+        : undefined;
+      const validated = validateAuthenticatedStaffSession(merged);
+      if (!validated.valid || !validated.session) {
+        throw new OwbdApiError({
+          operationId: 'A78',
+          status: 401,
+          code: validated.failureCode === 'INACTIVE_STATUS' ? 'SESSION_REVOKED' : 'UNAUTHENTICATED',
+          message: 'Session expired or invalid. Sign in again.',
+        });
+      }
+      return { ...response, data: validated.session };
     }
 
     const matched = DEV_STAFF_PROFILES.find((p) => p.accessToken === accessToken);
@@ -241,16 +459,47 @@ export const adminApi = {
         message: 'Session expired or invalid. Sign in again.',
       });
     }
-    return createFixtureEnvelope('A78', { ...matched });
+    const accountState = devStore.staffAccounts.find(
+      (acc) => acc.email.toLowerCase() === matched.email.toLowerCase(),
+    );
+    if (accountState && accountState.status !== 'ACTIVE') {
+      throw new OwbdApiError({
+        operationId: 'A78',
+        status: 401,
+        code: 'SESSION_REVOKED',
+        message: 'Your staff session or role authorization was revoked.',
+      });
+    }
+    const validated = validateAuthenticatedStaffSession({ ...matched });
+    if (!validated.valid || !validated.session) {
+      throw new OwbdApiError({
+        operationId: 'A78',
+        status: 401,
+        code: 'UNAUTHENTICATED',
+        message: 'Session expired or invalid. Sign in again.',
+      });
+    }
+    return createFixtureEnvelope('A78', validated.session);
   },
 
   /** A77 — Authoritative managed sign-out */
   async logoutStaff(actor?: StaffSession | null): Promise<ApiEnvelope<{ signedOut: boolean }>> {
     if (!isFixtureMode()) {
+      const token = actor?.accessToken?.trim() ?? '';
+      if (!token) {
+        return {
+          ok: true,
+          operationId: 'A77',
+          requestId: generateRequestKey('signout-local'),
+          timestamp: new Date().toISOString(),
+          data: { signedOut: true },
+        };
+      }
       return executeConnectedRequest({
         operationId: 'A77',
         method: 'POST',
         path: '/auth/sign-out',
+        accessToken: token,
         skipAuthFailureHandler: true,
       });
     }
@@ -635,6 +884,7 @@ export const adminApi = {
   /** A03 — Cancel eligible assisted draft (FM32) */
   async cancelAssistedDraft(params: {
     caseId: string;
+    expectedRevision?: number;
     reason?: string;
     actor: StaffSession;
   }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
@@ -643,6 +893,7 @@ export const adminApi = {
         operationId: 'A03',
         method: 'POST',
         path: `/cases/${params.caseId}/cancel`,
+        expectedRevision: params.expectedRevision,
         body: { reason: params.reason },
       });
     }
@@ -676,6 +927,7 @@ export const adminApi = {
   /** A08 — Finalize and lock assisted application version (FM06 + K01 consent) */
   async finalizeAssistedApplication(params: {
     caseId?: string;
+    expectedRevision?: number;
     snapshot: ApplicationIntakeSnapshot;
     documents: UploadedFileSlotRecord[];
     consentAccepted: boolean;
@@ -695,6 +947,7 @@ export const adminApi = {
         operationId: 'A08',
         method: 'POST',
         path: `/cases/${targetCaseId}/finalize`,
+        expectedRevision: params.expectedRevision,
         idempotencyKey: generateRequestKey('finalize'),
         body: { consentAccepted: params.consentAccepted, snapshot: params.snapshot },
       });
@@ -1046,7 +1299,7 @@ export const adminApi = {
         method: 'POST',
         path: `/reviews/${reviewId}/checks`,
         expectedRevision: params.expectedRevision,
-        body: params,
+        body: stripActorPayload(params),
       });
     }
 
@@ -1594,6 +1847,7 @@ export const adminApi = {
   async linkVerifiedEmployer(params: {
     caseId: string;
     employerId: string;
+    expectedRevision?: number;
     employerCheckId?: string;
     registryAuthority?: string;
     registryCode?: string;
@@ -1604,6 +1858,7 @@ export const adminApi = {
         operationId: 'A32',
         method: 'POST',
         path: `/rs/cases/${params.caseId}/link-employer`,
+        expectedRevision: params.expectedRevision,
         body: {
           employerId: params.employerId,
           employerCheckId: params.employerCheckId,
@@ -1770,7 +2025,7 @@ export const adminApi = {
         method: 'POST',
         path: `/rs/cases/${params.caseId}/sites`,
         expectedRevision: params.expectedRevision,
-        body: params,
+        body: stripActorPayload(params),
       });
     }
 
@@ -1848,7 +2103,7 @@ export const adminApi = {
         method: 'POST',
         path: `/rs/cases/${params.caseId}/sites/${params.siteId}/revise`,
         expectedRevision: params.expectedRevision,
-        body: params,
+        body: stripActorPayload(params),
       });
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
@@ -2183,7 +2438,7 @@ export const adminApi = {
         method: 'POST',
         path: '/decisions',
         expectedRevision: params.expectedRevision,
-        body: params,
+        body: stripActorPayload(params),
       });
     }
 
@@ -2249,6 +2504,7 @@ export const adminApi = {
   /** A44 — Veto positive-only automated approval evaluation */
   async vetoAutoApproval(params: {
     caseId: string;
+    expectedRevision?: number;
     reason: string;
     actor: StaffSession;
   }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
@@ -2257,6 +2513,7 @@ export const adminApi = {
         operationId: 'A44',
         method: 'POST',
         path: `/decisions/${params.caseId}/veto`,
+        expectedRevision: params.expectedRevision,
         body: { reason: params.reason },
       });
     }
@@ -2290,6 +2547,7 @@ export const adminApi = {
   /** A45 — Trigger backend rendering of canonical EN/BN verification report */
   async renderSerbiaReport(params: {
     caseId: string;
+    expectedRevision?: number;
     actor: StaffSession;
   }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
     if (!isFixtureMode()) {
@@ -2297,6 +2555,7 @@ export const adminApi = {
         operationId: 'A45',
         method: 'POST',
         path: '/reports/render',
+        expectedRevision: params.expectedRevision,
         body: { caseId: params.caseId },
       });
     }
@@ -2333,10 +2592,11 @@ export const adminApi = {
     return createFixtureEnvelope('A45', cloneSerbiaCase(target));
   },
 
-  /** A47 / A48 — Release or withdraw canonical verification report */
+  /** A47 / A48 — Release (idempotent) or withdraw canonical verification report */
   async setReportReleaseState(params: {
     caseId: string;
     reportId?: string;
+    expectedRevision?: number;
     release: boolean;
     reason: string;
     actor: StaffSession;
@@ -2344,10 +2604,21 @@ export const adminApi = {
     const operationId = params.release ? 'A47' : 'A48';
     const reportId = params.reportId ?? params.caseId;
     if (!isFixtureMode()) {
+      if (params.release) {
+        return executeConnectedRequest({
+          operationId: 'A47',
+          method: 'POST',
+          path: `/reports/${reportId}/release`,
+          expectedRevision: params.expectedRevision,
+          idempotencyKey: `release-${reportId}-rev-${params.expectedRevision ?? 0}`,
+          body: { reason: params.reason },
+        });
+      }
       return executeConnectedRequest({
-        operationId,
+        operationId: 'A48',
         method: 'POST',
-        path: `/reports/${reportId}/${params.release ? 'release' : 'withdraw'}`,
+        path: `/reports/${reportId}/withdraw`,
+        expectedRevision: params.expectedRevision,
         body: { reason: params.reason },
       });
     }
@@ -2643,7 +2914,7 @@ export const adminApi = {
         operationId: 'A58',
         method: 'POST',
         path: '/admin/access/new',
-        body: params,
+        body: stripActorPayload(params),
       });
     }
     const reasonErr = validateMandatoryReason(params.reason, 10);
@@ -2696,7 +2967,7 @@ export const adminApi = {
         method: 'POST',
         path: `/admin/access/${params.staffId}`,
         expectedRevision: params.expectedRevision,
-        body: params,
+        body: stripActorPayload(params),
       });
     }
 
@@ -2756,7 +3027,7 @@ export const adminApi = {
         method: 'POST',
         path: `/companies/${companyId}/membership/action`,
         expectedRevision: params.expectedRevision,
-        body: params,
+        body: stripActorPayload(params),
       });
     }
 
@@ -2933,7 +3204,7 @@ export const adminApi = {
         method: 'POST',
         path: `/admin/corrections/${recordId}/revise`,
         expectedRevision: params.expectedRevision,
-        body: params,
+        body: stripActorPayload(params),
       });
     }
 
@@ -3043,7 +3314,7 @@ export const adminApi = {
         operationId: 'A59',
         method: 'POST',
         path: '/admin/policies/new/version',
-        body: params,
+        body: stripActorPayload(params),
       });
     }
     if (!params.nameEn.trim() || !params.version.trim() || !params.effectiveDate.trim()) {
@@ -3130,7 +3401,7 @@ export const adminApi = {
         operationId: 'A59',
         method: 'POST',
         path: `/admin/policies/${params.calendarId}/version`,
-        body: params,
+        body: stripActorPayload(params),
       });
     }
     const target = devStore.calendars.find((c) => c.calendarId === params.calendarId);
@@ -3191,7 +3462,7 @@ export const adminApi = {
         operationId: 'A64',
         method: 'POST',
         path: '/admin/reference',
-        body: params,
+        body: stripActorPayload(params),
       });
     }
     if (params.datasetId) {
@@ -3258,7 +3529,7 @@ export const adminApi = {
         operationId: 'A63',
         method: 'POST',
         path: '/admin/content',
-        body: params,
+        body: stripActorPayload(params),
       });
     }
 
@@ -3369,5 +3640,231 @@ export const adminApi = {
       );
     }
     return createFixtureEnvelope('A60', items);
+  },
+
+  // =========================================================================
+  // Reconciled Granular Contract Operations (ADM-09 — 68/68 Coverage)
+  // =========================================================================
+
+  /** A07 — Load canonical read-only application snapshot preview before lock */
+  async getApplicationPreview(caseId: string): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A07',
+        method: 'GET',
+        path: `/cases/${caseId}/preview`,
+      });
+    }
+    return adminApi.getBangladeshCase(caseId);
+  },
+
+  /** A12 — Retrieve authoritative payment order and settlement status */
+  async getPaymentOrderStatus(orderId: string): Promise<ApiEnvelope<{ orderId: string; status: string }>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A12',
+        method: 'GET',
+        path: `/orders/${orderId}/status`,
+      });
+    }
+    const found = devStore.bangladeshApps
+      .flatMap((a) => a.paymentHistory)
+      .find((p) => p.paymentOrderId === orderId);
+    return createFixtureEnvelope('A12', {
+      orderId,
+      status: found?.status ?? 'PENDING',
+    });
+  },
+
+  /** A14 — Retrieve committed read-only payment receipt artifact */
+  async getCasePaymentReceipt(caseId: string): Promise<ApiEnvelope<{ receiptReference: string | null; amountBdt: number }>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A14',
+        method: 'GET',
+        path: `/cases/${caseId}/receipt`,
+      });
+    }
+    const found = devStore.bangladeshApps.find((a) => a.caseId === caseId);
+    const paid = found?.paymentHistory.find((p) => p.status === 'PAID');
+    return createFixtureEnvelope('A14', {
+      receiptReference: paid?.receiptReference ?? null,
+      amountBdt: paid?.amountBdt ?? found?.amountBdt ?? 0,
+    });
+  },
+
+  /** A23 — Record structured 10-category evidence review verification item */
+  async recordEvidenceReviewItem(params: {
+    reviewId: string;
+    expectedRevision: number;
+    item: DocumentReviewItem;
+  }): Promise<ApiEnvelope<DocumentReviewItem>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A23',
+        method: 'POST',
+        path: `/reviews/${params.reviewId}/evidence`,
+        expectedRevision: params.expectedRevision,
+        body: params.item,
+      });
+    }
+    return createFixtureEnvelope('A23', params.item);
+  },
+
+  /** A68 — Fetch assigned office review details, evidence checks, and requests */
+  async getOfficeReview(reviewId: string): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A68',
+        method: 'GET',
+        path: `/reviews/${reviewId}`,
+      });
+    }
+    const found = devStore.bangladeshApps.find((a) => a.reviewId === reviewId);
+    if (!found) {
+      throw new OwbdApiError({ operationId: 'A68', code: 'NOT_FOUND', message: 'Review not found.' });
+    }
+    return createFixtureEnvelope('A68', cloneBangladeshCase(found));
+  },
+
+  /** A70 — List structured action requests and applicant responses for scoped case */
+  async listCaseRequests(caseId: string): Promise<ApiEnvelope<BangladeshApplicationRecord['evidenceRequests']>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A70',
+        method: 'GET',
+        path: `/cases/${caseId}/requests`,
+      });
+    }
+    const bd = devStore.bangladeshApps.find((a) => a.caseId === caseId);
+    const rs = devStore.serbiaCases.find((c) => c.caseId === caseId);
+    return createFixtureEnvelope('A70', [...(bd?.evidenceRequests ?? rs?.evidenceRequests ?? [])]);
+  },
+
+  /** A83 — Read-only committed payment attempts, orders, and receipts for Bangladesh case */
+  async getBangladeshCasePayments(caseId: string): Promise<ApiEnvelope<BangladeshApplicationRecord['paymentHistory']>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A83',
+        method: 'GET',
+        path: `/bd/cases/${caseId}/payments`,
+      });
+    }
+    const bd = devStore.bangladeshApps.find((a) => a.caseId === caseId);
+    return createFixtureEnvelope('A83', [...(bd?.paymentHistory ?? [])]);
+  },
+
+  /** A36 — List versioned workplace and accommodation sites for case and verified employer */
+  async listSerbiaCaseSites(caseId: string): Promise<ApiEnvelope<SiteRecord[]>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A36',
+        method: 'GET',
+        path: `/rs/cases/${caseId}/sites`,
+      });
+    }
+    const rs = devStore.serbiaCases.find((c) => c.caseId === caseId);
+    return createFixtureEnvelope('A36', [...(rs?.sites ?? [])]);
+  },
+
+  /** A39 — Retrieve authoritative inspection validation summary and historical attempt preview */
+  async getInspectionPreview(attemptId: string): Promise<ApiEnvelope<{ attemptId: string; canLock: boolean }>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A39',
+        method: 'GET',
+        path: `/inspections/${attemptId}/preview`,
+      });
+    }
+    const rs = devStore.serbiaCases.find((c) => c.inspectionAttemptId === attemptId);
+    const readiness = rs
+      ? evaluateInspectionLockReadiness(rs.inspectionCriteria, rs.inspectionAccessEvents)
+      : { canLock: false };
+    return createFixtureEnvelope('A39', { attemptId, canLock: readiness.canLock });
+  },
+
+  /** A69 — Retrieve staff-only decision context and automated positive-only evaluation */
+  async getDecisionContext(caseId: string): Promise<ApiEnvelope<{ autoApprovalEligible: boolean; ruleVersion: string }>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A69',
+        method: 'GET',
+        path: `/cases/${caseId}/decision`,
+      });
+    }
+    const rs = devStore.serbiaCases.find((c) => c.caseId === caseId);
+    return createFixtureEnvelope('A69', {
+      autoApprovalEligible: Boolean(rs?.autoApprovalEligible),
+      ruleVersion: rs?.autoApprovalRuleVersion ?? 'AUTO-v1.0',
+    });
+  },
+
+  /** A46 — Preview private backend-rendered report artifact before release */
+  async getReportPreview(reportId: string): Promise<ApiEnvelope<{ reportId: string; reportReference: string | null }>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A46',
+        method: 'GET',
+        path: `/reports/${reportId}/preview`,
+      });
+    }
+    const rs = devStore.serbiaCases.find((c) => c.reportId === reportId || c.caseId === reportId);
+    return createFixtureEnvelope('A46', {
+      reportId,
+      reportReference: rs?.reportReference ?? null,
+    });
+  },
+
+  /** A86 — Retrieve draft EN/BN publishable explanation context for release verification */
+  async getReportPreviewContext(caseId: string): Promise<ApiEnvelope<{ explanationEn: string; explanationBn: string }>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A86',
+        method: 'GET',
+        path: `/cases/${caseId}/report-preview-context`,
+      });
+    }
+    const rs = devStore.serbiaCases.find((c) => c.caseId === caseId);
+    return createFixtureEnvelope('A86', {
+      explanationEn: rs?.reportPublishableExplanationEn ?? '',
+      explanationBn: rs?.reportPublishableExplanationBn ?? '',
+    });
+  },
+
+  /** A71 — Redeem session-bound opaque grant to stream authorized document or report bytes */
+  async redeemFileGrant(opaqueToken: string): Promise<ApiEnvelope<{ redeemed: boolean }>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A71',
+        method: 'GET',
+        path: `/files/grants/${opaqueToken}`,
+      });
+    }
+    return createFixtureEnvelope('A71', { redeemed: Boolean(opaqueToken) });
+  },
+
+  /** A51 — Read six-category report distribution ledger from authoritative delivery events */
+  async getCaseDistribution(caseId: string): Promise<ApiEnvelope<SerbiaCaseRecord['distributions']>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A51',
+        method: 'GET',
+        path: `/cases/${caseId}/distribution`,
+      });
+    }
+    const rs = devStore.serbiaCases.find((c) => c.caseId === caseId);
+    return createFixtureEnvelope('A51', [...(rs?.distributions ?? [])]);
+  },
+
+  /** A62 — Read published bilingual reference datasets */
+  async getReferenceDataset(setName: string): Promise<ApiEnvelope<ReferenceDatasetRecord[]>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'A62',
+        method: 'GET',
+        path: `/reference/${setName}`,
+      });
+    }
+    return createFixtureEnvelope('A62', devStore.referenceDatasets.filter((d) => d.status === 'PUBLISHED'));
   },
 };

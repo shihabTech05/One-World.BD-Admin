@@ -197,7 +197,12 @@ export const AssistedIntakePage: React.FC = () => {
   const cancelDraftMutation = useMutation({
     mutationFn: (reason: string) => {
       if (!session || !draftCaseId) throw new Error('Draft record required.');
-      return adminApi.cancelAssistedDraft({ caseId: draftCaseId, reason, actor: session });
+      return adminApi.cancelAssistedDraft({
+        caseId: draftCaseId,
+        expectedRevision: draftRecord?.revision,
+        reason,
+        actor: session,
+      });
     },
     onSuccess: () => {
       setCancelDraftOpen(false);
@@ -215,6 +220,7 @@ export const AssistedIntakePage: React.FC = () => {
       if (!session) throw new Error('Authorized staff session required.');
       return adminApi.finalizeAssistedApplication({
         caseId: draftCaseId,
+        expectedRevision: draftRecord?.revision,
         snapshot,
         documents,
         consentAccepted,

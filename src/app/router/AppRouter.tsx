@@ -1,18 +1,22 @@
-import React, { Suspense, useEffect } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import type { AdminWorkspaceId } from '../../api/contracts/types';
+import type { AdminWorkspaceId, OfficeCode, ServerActionCode } from '../../api/contracts/types';
 import { DEV_STAFF_PROFILES } from '../../api/client/fixtures';
 import { getAppEnvironment } from '../configuration/env';
 import { AdminShell } from '../layouts/AdminShell';
 import { useAuth } from '../../features/authentication/AuthContext';
 import { LoginPage } from '../../features/authentication/LoginPage';
+import { NotFoundPage } from '../../features/authentication/NotFoundPage';
 import { UnauthorizedPage } from '../../features/authentication/UnauthorizedPage';
 import {
   canAccessWorkspace,
+  canPerformAction,
   getDefaultWorkspaceRoute,
+  getRoleWorkspace,
 } from '../../features/authentication/permissions';
+import { resolveRouterBasename } from '../../features/authentication/sessionSecurity';
 import { OwErrorBoundary } from '../../shared/feedback/OwErrorBoundary';
 
 // Route-level code splitting (FINAL R3 Section 10 & 47)
@@ -99,27 +103,80 @@ const WorkspaceGuard: React.FC<{
   workspace: AdminWorkspaceId;
   children: React.ReactNode;
 }> = ({ workspace, children }) => {
-  const { session, initializing, activeWorkspace, switchWorkspace } = useAuth();
+  const {
+    session,
+    initializing,
+    activeWorkspace,
+    workspaceTransitioning,
+    switchWorkspace,
+  } = useAuth();
   const location = useLocation();
+  const [transitionDenied, setTransitionDenied] = useState(false);
+
+  const scopeAligned = Boolean(
+    session &&
+      activeWorkspace === workspace &&
+      getRoleWorkspace(session.activeRole) === workspace,
+  );
 
   useEffect(() => {
-    if (session && canAccessWorkspace(session, workspace) && activeWorkspace !== workspace) {
-      switchWorkspace(workspace);
+    setTransitionDenied(false);
+  }, [workspace, session?.staffId, session?.activeRole]);
+
+  useEffect(() => {
+    let active = true;
+    if (
+      !initializing &&
+      session &&
+      canAccessWorkspace(session, workspace) &&
+      !scopeAligned
+    ) {
+      void switchWorkspace(workspace).then((authorized) => {
+        if (active && !authorized) {
+          setTransitionDenied(true);
+        }
+      });
     }
-  }, [activeWorkspace, session, switchWorkspace, workspace]);
+    return () => {
+      active = false;
+    };
+  }, [initializing, scopeAligned, session, switchWorkspace, workspace]);
 
   if (initializing) {
     return <RouteLoadingFallback />;
   }
 
   if (!session) {
-    return <Navigate to="/login" state={{ from: location.pathname + location.search + location.hash }} replace />;
+    return (
+      <Navigate
+        to="/login"
+        state={{ from: location.pathname + location.search + location.hash }}
+        replace
+      />
+    );
   }
 
-  if (!canAccessWorkspace(session, workspace)) {
+  if (!canAccessWorkspace(session, workspace) || transitionDenied) {
     return <Navigate to="/unauthorized" replace />;
   }
 
+  // Block destination workspace rendering until authoritative A76 scope reconciliation completes
+  if (workspaceTransitioning || !scopeAligned) {
+    return <RouteLoadingFallback />;
+  }
+
+  return <>{children}</>;
+};
+
+const ActionGuard: React.FC<{
+  action: ServerActionCode;
+  requiredOffice?: OfficeCode;
+  children: React.ReactNode;
+}> = ({ action, requiredOffice, children }) => {
+  const { session } = useAuth();
+  if (!canPerformAction({ session, action, requiredOffice })) {
+    return <Navigate to="/unauthorized" replace />;
+  }
   return <>{children}</>;
 };
 
@@ -151,9 +208,25 @@ const RootRedirect: React.FC = () => {
   return <Navigate to={getDefaultWorkspaceRoute(session)} replace />;
 };
 
+const CatchAllRoute: React.FC = () => {
+  const { session, initializing } = useAuth();
+
+  if (initializing) {
+    return <RouteLoadingFallback />;
+  }
+
+  if (!session) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <NotFoundPage />;
+};
+
 export const AppRouter: React.FC = () => {
+  const basename = resolveRouterBasename(import.meta.env.BASE_URL);
+
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL}>
+    <BrowserRouter basename={basename}>
       <OwErrorBoundary>
         <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>
@@ -171,8 +244,22 @@ export const AppRouter: React.FC = () => {
               }
             >
               <Route index element={<BangladeshDashboardPage />} />
-              <Route path="assisted-intake" element={<AssistedIntakePage />} />
-              <Route path="assisted-intake/:caseId" element={<AssistedIntakePage />} />
+              <Route
+                path="assisted-intake"
+                element={
+                  <ActionGuard action="BD_ASSISTED_CREATE" requiredOffice="BD">
+                    <AssistedIntakePage />
+                  </ActionGuard>
+                }
+              />
+              <Route
+                path="assisted-intake/:caseId"
+                element={
+                  <ActionGuard action="BD_ASSISTED_CREATE" requiredOffice="BD">
+                    <AssistedIntakePage />
+                  </ActionGuard>
+                }
+              />
               <Route path="cases/:caseId" element={<BangladeshCaseDetailPage />} />
             </Route>
 
@@ -208,7 +295,7 @@ export const AppRouter: React.FC = () => {
               <Route path="catalogue" element={<ComponentCataloguePage />} />
             </Route>
 
-            <Route path="*" element={<RootRedirect />} />
+            <Route path="*" element={<CatchAllRoute />} />
           </Routes>
         </Suspense>
       </OwErrorBoundary>

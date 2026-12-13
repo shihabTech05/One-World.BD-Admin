@@ -32,6 +32,7 @@ export interface ApiRequestOptions {
   idempotencyKey?: string;
   signal?: AbortSignal;
   accessToken?: string | null;
+  requiresAuth?: boolean;
   skipAuthFailureHandler?: boolean;
 }
 
@@ -79,15 +80,28 @@ export async function executeConnectedRequest<T>(options: ApiRequestOptions): Pr
     });
   }
 
+  const requiresAuth = options.requiresAuth !== false;
   const url = `${env.apiBaseUrl.replace(/\/$/, '')}${options.path}`;
-  const token = options.accessToken !== undefined ? options.accessToken : registeredTokenProvider();
+  const rawToken = options.accessToken !== undefined ? options.accessToken : registeredTokenProvider();
+  const token = typeof rawToken === 'string' ? rawToken.trim() : '';
+
+  if (requiresAuth && !token) {
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      status: 401,
+      code: 'UNAUTHENTICATED',
+      message: `Active managed bearer token is required for operation ${options.operationId}.`,
+    });
+  }
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    'Content-Type': 'application/json',
     'X-OWBD-Operation-Id': options.operationId,
   };
 
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
@@ -107,6 +121,13 @@ export async function executeConnectedRequest<T>(options: ApiRequestOptions): Pr
       signal: options.signal,
     });
   } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new OwbdApiError({
+        operationId: options.operationId,
+        code: 'ABORTED',
+        message: `Request ${options.operationId} was cancelled.`,
+      });
+    }
     throw new OwbdApiError({
       operationId: options.operationId,
       code: 'NETWORK_UNAVAILABLE',
@@ -115,6 +136,16 @@ export async function executeConnectedRequest<T>(options: ApiRequestOptions): Pr
           ? `Authoritative API unavailable (${options.operationId}): ${err.message}`
           : `Authoritative API unavailable (${options.operationId}).`,
     });
+  }
+
+  if (response.status === 204) {
+    return {
+      ok: true,
+      operationId: options.operationId,
+      requestId: response.headers.get('x-request-id') ?? generateRequestKey('http'),
+      timestamp: new Date().toISOString(),
+      data: undefined as T,
+    };
   }
 
   let parsed: ApiEnvelope<T> | null = null;
@@ -128,6 +159,7 @@ export async function executeConnectedRequest<T>(options: ApiRequestOptions): Pr
     !options.skipAuthFailureHandler &&
     (response.status === 401 ||
       parsed?.error?.code === 'UNAUTHENTICATED' ||
+      parsed?.error?.code === 'SESSION_EXPIRED' ||
       parsed?.error?.code === 'SESSION_REVOKED')
   ) {
     registeredAuthFailureHandler?.(

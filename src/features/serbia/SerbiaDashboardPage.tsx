@@ -164,6 +164,7 @@ export const SerbiaDashboardPage: React.FC = () => {
       const chosen = employers.find((e) => e.employerId === selectedEmployerId);
       return adminApi.linkVerifiedEmployer({
         caseId: linkCase.caseId,
+        expectedRevision: linkCase.revision,
         employerId: selectedEmployerId,
         employerCheckId: employerCheckId.trim() || undefined,
         registryAuthority: chosen?.registryAuthority,

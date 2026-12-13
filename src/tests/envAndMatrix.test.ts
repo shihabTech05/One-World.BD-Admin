@@ -36,11 +36,29 @@ test('ADM-08/09: production build fails closed when API base URL is missing or c
 
   const validProd = resolveAppEnvironment({
     PROD: true,
-    VITE_OWBD_API_BASE_URL: 'https://api.oneworldbd.org/v1',
+    VITE_OWBD_API_BASE_URL: 'https://api.oneworldbd.org/v1/',
   });
   assert.equal(validProd.configurationError, null);
   assert.equal(validProd.dataMode, 'connected');
   assert.equal(validProd.apiBaseUrl, 'https://api.oneworldbd.org/v1');
+
+  const insecureHttp = resolveAppEnvironment({
+    PROD: true,
+    VITE_OWBD_API_BASE_URL: 'http://api.oneworldbd.org/v1',
+  });
+  assert.ok(insecureHttp.configurationError?.includes('HTTPS'));
+
+  const embeddedCreds = resolveAppEnvironment({
+    PROD: true,
+    VITE_OWBD_API_BASE_URL: 'https://user:pass@api.oneworldbd.org/v1',
+  });
+  assert.ok(embeddedCreds.configurationError?.includes('credentials'));
+
+  const withQuery = resolveAppEnvironment({
+    PROD: true,
+    VITE_OWBD_API_BASE_URL: 'https://api.oneworldbd.org/v1?debug=1',
+  });
+  assert.ok(withQuery.configurationError?.includes('query'));
 });
 
 test('ADM-46–48: exact 30 inspection criteria IDs (EM01–EM10, WO01–WO10, AC01–AC10) exist with bilingual labels', () => {
@@ -196,7 +214,7 @@ test('ADM-15/17/18: validateFullApplicationIntake enforces F-0017, conditional P
   assert.equal(validFile, null);
 });
 
-test('ADM-117 & ADM-99: ADM_ACCEPTANCE_MATRIX has all 122 unique items (ADM-01–ADM-122) and non-empty operations registry', () => {
+test('ADM-117 & ADM-99: ADM_ACCEPTANCE_MATRIX has all 122 unique items (ADM-01–ADM-122), original B01 definitions, and honest statuses', () => {
   assert.equal(ADM_ACCEPTANCE_MATRIX.length, 122);
   const ids = new Set(ADM_ACCEPTANCE_MATRIX.map((i) => i.itemId));
   assert.equal(ids.size, 122);
@@ -204,5 +222,41 @@ test('ADM-117 & ADM-99: ADM_ACCEPTANCE_MATRIX has all 122 unique items (ADM-01�
     const key = `ADM-${String(i).padStart(2, '0')}`;
     assert.ok(ids.has(key), `Missing audit item ${key}`);
   }
-  assert.ok(ADMIN_OPERATIONS_REGISTRY.length >= 45, 'Operations registry must enumerate individual A01–A86 operations');
+  const b01Areas = ADM_ACCEPTANCE_MATRIX.filter((i) => i.batch === 'B01').map((i) => [
+    i.itemId,
+    i.area,
+  ]);
+  assert.deepEqual(b01Areas, [
+    ['ADM-01', 'Managed authentication'],
+    ['ADM-02', 'Bearer token integration'],
+    ['ADM-03', 'Session restoration'],
+    ['ADM-04', 'Session expiry and revocation'],
+    ['ADM-05', 'Authoritative logout'],
+    ['ADM-06', 'Workspace authorization'],
+    ['ADM-07', 'Production login safety'],
+    ['ADM-08', 'Production API configuration'],
+    ['ADM-09', 'API contract reconciliation'],
+    ['ADM-10', 'Routing and refresh'],
+  ]);
+  const allowedStatuses = new Set([
+    'PARTIAL',
+    'IMPLEMENTED',
+    'VERIFIED FRONTEND',
+    'VERIFIED CONNECTED',
+    'FAILED',
+    'UNVERIFIED',
+  ]);
+  for (const row of ADM_ACCEPTANCE_MATRIX) {
+    assert.ok(allowedStatuses.has(row.frontendStatus), `Invalid frontendStatus on ${row.itemId}`);
+    assert.ok(
+      allowedStatuses.has(row.connectedApiStatus),
+      `Invalid connectedApiStatus on ${row.itemId}`,
+    );
+    assert.notEqual(
+      row.connectedApiStatus,
+      'VERIFIED CONNECTED',
+      `${row.itemId} cannot claim VERIFIED CONNECTED without live authenticated test evidence`,
+    );
+  }
+  assert.equal(ADMIN_OPERATIONS_REGISTRY.length, 68, 'Operations registry must enumerate all 68 Admin operations');
 });

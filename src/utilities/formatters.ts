@@ -139,7 +139,13 @@ const ENUM_LABELS: Record<string, { en: string; bn: string }> = {
   REPORT: { en: 'Report & distribution', bn: 'প্রতিবেদন ও বিতরণ' },
   GOVERNANCE: { en: 'Governance', bn: 'প্রশাসন ও নীতি' },
   API_INTEGRATED: { en: 'API integrated', bn: 'এপিআই সংযুক্ত' },
+  CONTRACT_READY_DEV_FIXTURE: { en: 'Contract ready (dev fixture)', bn: 'চুক্তি প্রস্তুত (ডেভ ফিক্সচার)' },
   TYPED_CONTRACT_READY: { en: 'Typed contract ready', bn: 'টাইপড চুক্তি প্রস্তুত' },
+  'VERIFIED FRONTEND': { en: 'Verified frontend', bn: 'যাচাইকৃত ফ্রন্টএন্ড' },
+  'VERIFIED CONNECTED': { en: 'Verified connected', bn: 'যাচাইকৃত সংযুক্ত' },
+  IMPLEMENTED: { en: 'Implemented', bn: 'বাস্তবায়িত' },
+  PARTIAL: { en: 'Partial', bn: 'আংশিক' },
+  UNVERIFIED: { en: 'Unverified', bn: 'অযাচাইকৃত' },
 };
 
 /**

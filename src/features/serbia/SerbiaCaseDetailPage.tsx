@@ -402,6 +402,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       if (!record || !session) throw new Error('Missing record or session');
       return adminApi.vetoAutoApproval({
         caseId: record.caseId,
+        expectedRevision: record.revision,
         reason,
         actor: session,
       });
@@ -417,7 +418,11 @@ export const SerbiaCaseDetailPage: React.FC = () => {
   const renderReportMutation = useMutation({
     mutationFn: () => {
       if (!record || !session) throw new Error('Missing record or session');
-      return adminApi.renderSerbiaReport({ caseId: record.caseId, actor: session });
+      return adminApi.renderSerbiaReport({
+        caseId: record.caseId,
+        expectedRevision: record.revision,
+        actor: session,
+      });
     },
     onSuccess: () => {
       invalidateCase();
@@ -431,6 +436,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       if (!record || !session) throw new Error('Missing record or session');
       return adminApi.setReportReleaseState({
         caseId: record.caseId,
+        expectedRevision: record.revision,
         reportId: record.reportId ?? undefined,
         release: params.release,
         reason: params.reason,

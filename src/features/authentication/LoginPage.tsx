@@ -1,20 +1,28 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { OwbdApiError } from '../../api/client/apiClient';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { OwTextField } from '../../shared/forms/OwTextField';
 import { useLocalization } from '../../localization/LocalizationContext';
+import type { TranslationKey } from '../../localization/translations';
 import { useAuth } from './AuthContext';
 import { getDefaultWorkspaceRoute } from './permissions';
+import { resolveSafeLoginReturnPath } from './sessionSecurity';
 import { DEV_STAFF_PROFILES } from '../../api/client/fixtures';
 import { getAppEnvironment } from '../../app/configuration/env';
 import type { StaffSession } from '../../api/contracts/types';
+
+interface LocalizedAuthErrorState {
+  key?: TranslationKey;
+  message?: string;
+}
 
 /**
  * SC20 — Staff Login Screen (FINAL R3 — ADM-01, ADM-07, ADM-08).
@@ -23,7 +31,18 @@ import type { StaffSession } from '../../api/contracts/types';
  */
 export const LoginPage: React.FC = () => {
   const { t, locale, toggleLocale } = useLocalization();
-  const { signIn, signInWithFixtureProfile, sessionNotice, clearSessionNotice } = useAuth();
+  const {
+    session,
+    initializing,
+    signIn,
+    signInWithFixtureProfile,
+    sessionNotice,
+    restoreError,
+    hasPendingRestore,
+    retrySessionRestore,
+    signOut,
+    clearSessionNotice,
+  } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const env = getAppEnvironment();
@@ -33,27 +52,76 @@ export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<LocalizedAuthErrorState | null>(null);
+
+  const error = errorState
+    ? errorState.key
+      ? t(errorState.key)
+      : errorState.message ?? null
+    : null;
+
+  const locationFrom = (location.state as { from?: string } | null)?.from;
+
+  useEffect(() => {
+    if (!initializing && session) {
+      const safeTarget = resolveSafeLoginReturnPath(
+        locationFrom,
+        getDefaultWorkspaceRoute(session),
+      );
+      navigate(safeTarget, { replace: true });
+    }
+  }, [initializing, locationFrom, navigate, session]);
 
   const redirectAfterLogin = (nextSession: StaffSession) => {
-    const state = location.state as { from?: string } | null;
-    if (state?.from && state.from !== '/login') {
-      navigate(state.from, { replace: true });
-      return;
+    const safeTarget = resolveSafeLoginReturnPath(
+      locationFrom,
+      getDefaultWorkspaceRoute(nextSession),
+    );
+    navigate(safeTarget, { replace: true });
+  };
+
+  const resolveLocalizedAuthError = (err: unknown): LocalizedAuthErrorState => {
+    if (err instanceof OwbdApiError) {
+      switch (err.code) {
+        case 'INVALID_CREDENTIALS':
+        case 'UNAUTHENTICATED':
+          return { key: 'authInvalidCredentials' };
+        case 'SESSION_REVOKED':
+        case 'STAFF_REVOKED':
+          return { key: 'authSessionRevoked' };
+        case 'SESSION_EXPIRED':
+          return { key: 'authSessionExpired' };
+        case 'ACCOUNT_SUSPENDED':
+        case 'STAFF_SUSPENDED':
+          return { key: 'authAccountSuspended' };
+        case 'ACCOUNT_INACTIVE':
+        case 'ACCOUNT_PENDING':
+        case 'FORBIDDEN':
+          return { key: 'authAccountInactive' };
+        case 'UNAUTHORIZED_STAFF':
+          return { key: 'authUnauthorizedStaff' };
+        case 'INVALID_TOKEN_RESPONSE':
+          return { key: 'authInvalidTokenResponse' };
+        case 'NETWORK_UNAVAILABLE':
+          return { key: 'authNetworkUnavailable' };
+        default:
+          return err.message ? { message: err.message } : { key: 'authSignInFailed' };
+      }
     }
-    navigate(getDefaultWorkspaceRoute(nextSession), { replace: true });
+    return err instanceof Error ? { message: err.message } : { key: 'authSignInFailed' };
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setError(null);
+    if (loading) return;
+    setErrorState(null);
     clearSessionNotice();
     if (env.configurationError) {
-      setError(env.configurationError);
+      setErrorState({ message: env.configurationError });
       return;
     }
     if (!email.trim() || password.trim().length < 6) {
-      setError('Enter a valid staff email address and password (minimum 6 characters).');
+      setErrorState({ key: 'authValidationMissingCredentials' });
       return;
     }
     setLoading(true);
@@ -61,7 +129,7 @@ export const LoginPage: React.FC = () => {
       const nextSession = await signIn(email, password);
       redirectAfterLogin(nextSession);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to sign in.');
+      setErrorState(resolveLocalizedAuthError(err));
     } finally {
       setLoading(false);
     }
@@ -69,9 +137,14 @@ export const LoginPage: React.FC = () => {
 
   const handleQuickProfile = (profile: StaffSession) => {
     if (!showDevFixtures) return;
+    setErrorState(null);
     clearSessionNotice();
-    signInWithFixtureProfile(profile);
-    redirectAfterLogin(profile);
+    try {
+      const validated = signInWithFixtureProfile(profile);
+      redirectAfterLogin(validated);
+    } catch (err) {
+      setErrorState(resolveLocalizedAuthError(err));
+    }
   };
 
   return (
@@ -122,6 +195,7 @@ export const LoginPage: React.FC = () => {
           intent="secondary"
           onClick={toggleLocale}
           aria-label={t('languageLabel')}
+          data-testid="language-toggle-button"
           sx={{ minWidth: 88 }}
         >
           {locale === 'en' ? t('bengali') : t('english')}
@@ -176,6 +250,31 @@ export const LoginPage: React.FC = () => {
               <Alert severity="error">{env.configurationError}</Alert>
             )}
 
+            {restoreError && hasPendingRestore && (
+              <Alert
+                severity="warning"
+                action={
+                  <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                    <OwButton
+                      intent="secondary"
+                      onClick={() => void retrySessionRestore()}
+                      loading={initializing}
+                    >
+                      {t('authRetryVerification')}
+                    </OwButton>
+                    <OwButton
+                      intent="text"
+                      onClick={() => void signOut()}
+                    >
+                      {t('signOut')}
+                    </OwButton>
+                  </Box>
+                }
+              >
+                {restoreError}
+              </Alert>
+            )}
+
             {sessionNotice && <Alert severity="warning">{sessionNotice}</Alert>}
 
             {error && <Alert severity="error">{error}</Alert>}
@@ -211,9 +310,14 @@ export const LoginPage: React.FC = () => {
               {t('loginButton')}
             </OwButton>
 
-            <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
-              {t('loginPolicyNote')}
-            </Typography>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+              <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                {t('loginPolicyNote')}
+              </Typography>
+              <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                {t('loginRecoveryNote')}
+              </Typography>
+            </Box>
           </Box>
 
           {showDevFixtures && (

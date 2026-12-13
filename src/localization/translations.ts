@@ -61,11 +61,38 @@ export const TRANSLATIONS = {
       'Development testing only. Workspace access and allowed actions reflect each authorized staff session.',
     loginPolicyNote:
       'Managed verified login with active role and office authorization. No mandatory device or network gate.',
+    loginRecoveryNote:
+      'Need account activation or password recovery? Contact your Office Lead or Super Admin to manage verified staff access.',
+    authValidationMissingCredentials:
+      'Enter a valid staff email address and password (minimum 6 characters).',
+    authInvalidCredentials: 'Invalid staff email address or password.',
+    authAccountInactive: 'Your staff account is inactive, pending activation, or has been revoked.',
+    authAccountSuspended:
+      'Your staff account is currently suspended. Contact your Office Lead or Super Admin.',
+    authUnauthorizedStaff:
+      'Your account is not assigned an active authorized Admin workspace or staff role.',
+    authInvalidTokenResponse:
+      'Authentication response did not include a valid managed access token.',
+    authSessionExpired: 'Your session expired. Sign in again to continue.',
+    authSessionRevoked:
+      'Your staff session or role authorization was revoked. Sign in again to continue.',
+    authSessionInactive: 'Your staff session is no longer active. Sign in again.',
+    authNetworkUnavailable:
+      'Unable to reach the authentication service. Check your network connection and try again.',
+    authRestoreNetworkError:
+      'Temporary network error while verifying your saved session. Workspace access remains locked until verified.',
+    authRetryVerification: 'Retry session verification',
+    authWorkspaceDenied:
+      'Workspace transition denied by active role and office authorization.',
+    authSignInFailed: 'Unable to sign in.',
 
-    // Unauthorized
+    // Unauthorized & Not Found
     unauthorizedTitle: 'Workspace access denied',
     unauthorizedDescription:
       'Your active staff role and office scope do not authorize access to this route. Return to an authorized workspace or sign in with an authorized account.',
+    notFoundTitle: 'Page not available',
+    notFoundDescription:
+      'The requested Admin route does not exist or is unavailable in this workspace. Return to your authorized workspace.',
     returnToWorkspace: 'Return to authorized workspace',
 
     // Bangladesh Office
@@ -253,11 +280,38 @@ export const TRANSLATIONS = {
       'শুধুমাত্র ডেভেলপমেন্ট পরীক্ষার জন্য। প্রতিটি প্রোফাইল তার অনুমোদিত ওয়ার্কস্পেস ও অনুমতি প্রতিফলিত করে।',
     loginPolicyNote:
       'পরিচালিত যাচাইকৃত লগইন, সক্রিয় ভূমিকা এবং অফিস অনুমোদন। বাধ্যতামূলক ডিভাইস বা নেটওয়ার্ক শর্ত নেই।',
+    loginRecoveryNote:
+      'অ্যাকাউন্ট সক্রিয়করণ বা পাসওয়ার্ড পুনরুদ্ধারের প্রয়োজন? যাচাইকৃত স্টাফ অ্যাক্সেসের জন্য আপনার অফিস লিড বা সুপার অ্যাডমিনের সাথে যোগাযোগ করুন।',
+    authValidationMissingCredentials:
+      'অনুগ্রহ করে বৈধ স্টাফ ইমেইল ঠিকানা এবং পাসওয়ার্ড (সর্বনিম্ন ৬ অক্ষর) লিখুন।',
+    authInvalidCredentials: 'স্টাফ ইমেইল ঠিকানা বা পাসওয়ার্ড সঠিক নয়।',
+    authAccountInactive: 'আপনার স্টাফ অ্যাকাউন্টটি নিষ্ক্রিয়, অপেক্ষমাণ বা বাতিল করা হয়েছে।',
+    authAccountSuspended:
+      'আপনার স্টাফ অ্যাকাউন্টটি বর্তমানে স্থগিত রয়েছে। অফিস লিড বা সুপার অ্যাডমিনের সাথে যোগাযোগ করুন।',
+    authUnauthorizedStaff:
+      'আপনার অ্যাকাউন্টে কোনো সক্রিয় অনুমোদিত অ্যাডমিন ওয়ার্কস্পেস বা স্টাফ ভূমিকা নির্ধারিত নেই।',
+    authInvalidTokenResponse:
+      'প্রমাণীকরণ প্রতিক্রিয়ায় বৈধ পরিচালিত অ্যাক্সেস টোকেন পাওয়া যায়নি।',
+    authSessionExpired: 'আপনার সেশনের মেয়াদ শেষ হয়েছে। চালিয়ে যেতে পুনরায় সাইন ইন করুন।',
+    authSessionRevoked:
+      'আপনার স্টাফ সেশন বা ভূমিকার অনুমোদন বাতিল করা হয়েছে। চালিয়ে যেতে পুনরায় সাইন ইন করুন।',
+    authSessionInactive: 'আপনার স্টাফ সেশনটি আর সক্রিয় নেই। পুনরায় সাইন ইন করুন।',
+    authNetworkUnavailable:
+      'প্রমাণীকরণ সেবার সাথে সংযোগ স্থাপন করা যায়নি। নেটওয়ার্ক পরীক্ষা করে আবার চেষ্টা করুন।',
+    authRestoreNetworkError:
+      'সংরক্ষিত সেশন যাচাই করার সময় সাময়িক নেটওয়ার্ক ত্রুটি হয়েছে। যাচাই সম্পন্ন না হওয়া পর্যন্ত ওয়ার্কস্পেস লক থাকবে।',
+    authRetryVerification: 'সেশন পুনরায় যাচাই করুন',
+    authWorkspaceDenied:
+      'আপনার সক্রিয় ভূমিকা ও অফিস অনুমোদন অনুযায়ী এই ওয়ার্কস্পেসে পরিবর্তন অনুমোদিত নয়।',
+    authSignInFailed: 'সাইন ইন করা সম্ভব হয়নি।',
 
-    // Unauthorized
+    // Unauthorized & Not Found
     unauthorizedTitle: 'ওয়ার্কস্পেস অ্যাক্সেস অনুমোদিত নয়',
     unauthorizedDescription:
       'আপনার বর্তমান ভূমিকা ও অফিস সীমা এই পৃষ্ঠায় প্রবেশের অনুমতি দেয় না। অনুমোদিত ওয়ার্কস্পেসে ফিরে যান।',
+    notFoundTitle: 'পৃষ্ঠাটি উপলব্ধ নয়',
+    notFoundDescription:
+      'অনুরোধকৃত অ্যাডমিন ঠিকানাটি বিদ্যমান নয় বা এই ওয়ার্কস্পেসে উপলব্ধ নয়। আপনার অনুমোদিত ওয়ার্কস্পেসে ফিরে যান।',
     returnToWorkspace: 'অনুমোদিত ওয়ার্কস্পেসে ফিরুন',
 
     // Bangladesh Office
