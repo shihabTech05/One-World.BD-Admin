@@ -46,6 +46,46 @@ export function validateApiEnvelope<T>(
     };
   }
 
+  // FINAL R3 HTTP envelope returned by the Supabase backend:
+  // { data, meta: { contractVersion, requestId, serverTime } }
+  // or { error, meta }. Adapt to the existing UI-facing envelope without
+  // manufacturing server metadata or accepting an ambiguous success/error.
+  if ('meta' in raw) {
+    const meta = raw.meta;
+    const hasData = Object.hasOwn(raw, 'data');
+    const hasError = Object.hasOwn(raw, 'error');
+    if (
+      !isPlainRecord(meta) || meta.contractVersion !== '1.1' ||
+      typeof meta.requestId !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(meta.requestId) ||
+      typeof meta.serverTime !== 'string' || !Number.isFinite(Date.parse(meta.serverTime)) ||
+      hasData === hasError || Object.keys(raw).length !== 2
+    ) {
+      return { valid: false, reason: 'Invalid FINAL R3 response envelope.' };
+    }
+    const common = { operationId: expectedOperationId, requestId: meta.requestId, timestamp: meta.serverTime };
+    if (hasData) {
+      if (raw.data === undefined) return { valid: false, reason: 'Missing response data.' };
+      return { valid: true, envelope: { ...common, ok: true, data: raw.data as T } };
+    }
+    const err = raw.error;
+    if (
+      !isPlainRecord(err) || typeof err.code !== 'string' || !err.code.trim() ||
+      typeof err.messageKey !== 'string' || !err.messageKey.trim() ||
+      typeof err.retryable !== 'boolean' || !Array.isArray(err.fieldErrors) ||
+      !err.fieldErrors.every(item => isPlainRecord(item) && typeof item.key === 'string' && item.key.trim() &&
+        (item.fieldId === undefined || typeof item.fieldId === 'string'))
+    ) {
+      return { valid: false, reason: 'Invalid FINAL R3 error envelope.' };
+    }
+    const details: ApiErrorDetail[] = err.fieldErrors.map(item => ({
+      field: typeof item.fieldId === 'string' ? item.fieldId : undefined,
+      code: item.key,
+      message: item.key,
+    }));
+    return { valid: true, envelope: { ...common, ok: false, error: { code: err.code, message: err.messageKey, details } } };
+  }
+
   if (typeof raw.ok !== 'boolean') {
     return {
       valid: false,
@@ -53,20 +93,19 @@ export function validateApiEnvelope<T>(
     };
   }
 
-  const operationId =
-    typeof raw.operationId === 'string' && raw.operationId.trim()
-      ? raw.operationId.trim()
-      : expectedOperationId;
-
-  const requestId =
-    typeof raw.requestId === 'string' && raw.requestId.trim()
-      ? raw.requestId.trim()
-      : 'untracked';
-
-  const timestamp =
-    typeof raw.timestamp === 'string' && raw.timestamp.trim()
-      ? raw.timestamp.trim()
-      : new Date().toISOString();
+  // Retain the existing legacy gateway/fixture shape only when its
+  // operation identity and server-provided metadata are present.
+  if (
+    raw.operationId !== expectedOperationId ||
+    typeof raw.requestId !== 'string' || !raw.requestId.trim() ||
+    typeof raw.timestamp !== 'string' || !Number.isFinite(Date.parse(raw.timestamp)) ||
+    (raw.ok ? (!Object.hasOwn(raw, 'data') || Object.hasOwn(raw, 'error')) : Object.hasOwn(raw, 'data'))
+  ) {
+    return { valid: false, reason: 'Invalid legacy response identity or metadata.' };
+  }
+  const operationId = raw.operationId;
+  const requestId = raw.requestId;
+  const timestamp = raw.timestamp;
 
   if (raw.ok === false) {
     if (raw.error !== undefined && !isPlainRecord(raw.error)) {
