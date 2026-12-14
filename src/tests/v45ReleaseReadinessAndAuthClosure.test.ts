@@ -394,12 +394,18 @@ test('V4.5 P04-03 & P04-08: D10 workflow downloads admin-dist, verifies provenan
       authVerified: true,
       functionalPassed: true,
       sourceCommit: commitSha,
-      frontendVersion: 'v4.5',
-      backendVersion: 'owbd-api-live',
+      frontendVersion: 'v4.6',
+      backendVersion: 'owbd-api-live-r29',
       approvedEndpoint: PROD_API_URL,
       executionId: 'run-49267507189',
       executedAt: new Date().toISOString(),
-      testResults: [{ id: 'J01', status: 'PASS' }],
+      testResults: HOSTED_ACCEPTANCE_JOURNEYS.map((j: { id: string; name: string }) => ({
+        id: j.id,
+        name: j.name,
+        status: 'PASS',
+        detail: `Verified live execution of ${j.id} with canonical envelope and scope.`,
+        executedAt: new Date().toISOString(),
+      })),
     };
 
     // Missing dist/version.json when EXPECTED_SOURCE_COMMIT is set -> FAIL

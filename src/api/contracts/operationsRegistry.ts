@@ -27,9 +27,13 @@ export interface ApiOperationSpec {
   paginated?: boolean;
   requestSchema?: string;
   responseSchema?: string;
+  requestDtoVerifiedAgainstBackend?: boolean;
+  responseDtoVerifiedAgainstBackend?: boolean;
   errorEnvelope?: string;
   cacheInvalidation?: string;
   sqlDependency?: string;
+  backendHandoffDependency?: string;
+  connectedAcceptanceEvidence?: string;
   localVerification?: LocalVerificationStatus;
   runtimeValidated?: boolean;
   revisionGuarded?: boolean;
@@ -201,10 +205,10 @@ const RAW_OPERATIONS_REGISTRY: readonly Omit<
     operationId: 'A76',
     screenIds: ['SC20'],
     formIds: [],
-    method: 'POST',
-    route: '/auth/staff/session',
+    method: 'GET',
+    route: '/session/access',
     roles: ALL_STAFF_ROLES,
-    summary: 'Validate active managed staff role, office, and session scope (gateway /auth/staff/session pending live confirmation; authoritative session verified via A78)',
+    summary: 'Validate active managed staff role, office, and session scope via authoritative GET /session/access projection (dedicated multi-role scope route dependency recorded for backend owner)',
     status: 'API_INTEGRATED',
   },
   {
@@ -1021,10 +1025,20 @@ const REQUEST_SCHEMA_MAP: Readonly<Record<string, string>> = {
 
 const PROVIDER_ENDPOINT_MAP: Readonly<Record<string, string>> = {
   A74: 'POST /auth/v1/token?grant_type=password + GET /session/access (A78)',
-  A76: 'POST /auth/staff/session (pending live gateway confirmation; scope verified via A78)',
+  A76: 'GET /session/access (resolved via authoritative A78 projection; dedicated POST /auth/staff/session gateway not assumed)',
   A77: 'POST /session/revoke-file-grants ({}) + POST /auth/v1/logout?scope=local',
   A78: 'GET /session/access',
 };
+
+const BACKEND_HANDOFF_DEPENDENCY_MAP: Readonly<Record<string, string>> = {
+  A74: 'BACKEND_CONFIRMATION_REQUIRED: Verify live Supabase password grant + A78 GET /session/access projection with authorized synthetic staff accounts.',
+  A76: 'BACKEND_CONFIRMATION_REQUIRED: Frontend resolves A76 via A78 GET /session/access projection without inventing a gateway; backend owner must confirm whether multi-role scope switching requires a dedicated server-side A76 route.',
+  A77: 'BACKEND_CONFIRMATION_REQUIRED: Verify live POST /session/revoke-file-grants ({} -> { accepted: boolean }) and persistent SQL file-grant invalidation.',
+  A78: 'BACKEND_CONFIRMATION_REQUIRED: Verify live GET /session/access DTO fields (activeRole, office, authorizedRoles, authorizedWorkspaces, expiresAt) against deployed owbd-api.',
+};
+
+const DEFAULT_BACKEND_HANDOFF_DEPENDENCY =
+  'BACKEND_SOURCE_AND_LIVE_ACCEPTANCE_REQUIRED: Verify exact request/response DTO compatibility, SQL/RPC dependency, and connected acceptance against deployed /functions/v1/owbd-api.';
 
 const GATEWAY_ROUTE_UNCONFIRMED_OPS = new Set(['A74', 'A76']);
 
@@ -1078,10 +1092,16 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] =
       paginated: PAGINATED_OPS.has(spec.operationId),
       requestSchema: REQUEST_SCHEMA_MAP[spec.operationId] ?? 'UNSPECIFIED_REQUEST_DTO',
       responseSchema: validatorName ?? 'UNVALIDATED_ENVELOPE_ONLY',
+      // F04: Structured DTO names alone are not proof of exact backend DTO compatibility until verified against live backend source
+      requestDtoVerifiedAgainstBackend: false,
+      responseDtoVerifiedAgainstBackend: false,
       errorEnvelope: 'OwbdErrorEnvelope(code,message,requestId,details)',
       cacheInvalidation: inferCacheInvalidation(spec),
-      // D21: Never infer SQL table or RPC names from operationId; backend Edge Function source is unavailable locally
+      // D21 / F04: Never infer SQL table or RPC names from operationId; backend Edge Function source is unavailable locally
       sqlDependency: 'UNRESOLVED_BACKEND_SOURCE_UNAVAILABLE',
+      backendHandoffDependency:
+        BACKEND_HANDOFF_DEPENDENCY_MAP[spec.operationId] ?? DEFAULT_BACKEND_HANDOFF_DEPENDENCY,
+      connectedAcceptanceEvidence: 'UNVERIFIED_PENDING_LIVE_OWBD_API',
       localVerification: spec.status === 'API_INTEGRATED' ? 'PASS' : 'IMPLEMENTED',
       runtimeValidated: isRuntimeValidated,
       revisionGuarded: REVISION_GUARDED_OPS.has(spec.operationId),

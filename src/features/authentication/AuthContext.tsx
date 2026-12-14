@@ -118,7 +118,7 @@ function readSessionDescriptor(): StoredSessionDescriptor | null {
  * Managed Staff Authentication & Workspace Session Context (ADM-01–ADM-06).
  * - Validates managed bearer accessToken (never substitutes sessionId).
  * - Restores & verifies active session on reload via A78 GET /session/access.
- * - Reconciles workspace transitions authoritatively via A76 POST /auth/staff/session.
+ * - Reconciles workspace transitions authoritatively via A76 GET /session/access session projection.
  * - Supports proactive token refresh, visibility re-verification, and cross-tab auth sync.
  * - Preserves pending restore token on transient network outage while keeping UI locked.
  * - Cancels in-flight requests and clears private caches across transitions/revocation/logout.

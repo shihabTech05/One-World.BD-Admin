@@ -7,7 +7,7 @@ for(const [,path] of html.matchAll(/(?:href|src)="(\/[^"]+)"/g)){
   assert(readFileSync('dist/'+path.slice('/One-World.BD-Admin/'.length)).length)
 }
 for(const file of readdirSync('dist',{recursive:true})){
-  assert(!/(^|\/)\.env|node_modules|\.(tsx?|map)$/.test(file), file)
+  assert(!/(^|\/)(\.env|node_modules|package-lock\.json|\.playwright-cli|.*hosted-acceptance.*\.json|.*evidence.*\.json)|\.(tsx?|map|zip|bundle|bak|log)$/i.test(file), file)
   if(file.endsWith('.js'))assert(!/sb_secret_|-----BEGIN PRIVATE KEY-----/.test(readFileSync('dist/'+file,'utf8')))
 }
 writeFileSync('dist/404.html',html)

@@ -565,16 +565,13 @@ export const adminApi = {
     }
 
     if (!isFixtureMode()) {
+      // F01: Resolve A76 strictly via authoritative GET /session/access projection;
+      // do not assume or invent an unconfirmed POST /auth/staff/session gateway route.
       const response = await executeConnectedRequest<StaffSession>({
         operationId: 'A76',
-        method: 'POST',
-        path: '/auth/staff/session',
+        method: 'GET',
+        path: '/session/access',
         accessToken: params.accessToken,
-        body: {
-          workspace: params.workspace,
-          role: params.role,
-          office: getRoleOffice(params.role),
-        },
         signal: params.signal,
         responseValidator: (raw) =>
           validateStaffSessionPayload(raw, { allowFallbackToken: true }),
@@ -591,18 +588,23 @@ export const adminApi = {
           operationId: 'A76',
           status: 403,
           code: 'FORBIDDEN',
-          message: 'Workspace or role scope rejected by authoritative session service.',
+          message: 'Workspace or role scope rejected by authoritative session projection.',
         });
       }
-      if (getRoleWorkspace(validated.session.activeRole) !== params.workspace) {
+      if (
+        getRoleWorkspace(validated.session.activeRole) !== params.workspace ||
+        !validated.session.authorizedRoles.includes(params.role) ||
+        validated.session.activeRole !== params.role ||
+        validated.session.office !== getRoleOffice(params.role)
+      ) {
         throw new OwbdApiError({
           operationId: 'A76',
           status: 403,
           code: 'FORBIDDEN',
-          message: 'Authoritative session does not permit the requested workspace.',
+          message: 'Authoritative session projection does not permit the requested role or workspace.',
         });
       }
-      return { ...response, data: validated.session };
+      return { ...response, operationId: 'A76', data: validated.session };
     }
 
     const profile =

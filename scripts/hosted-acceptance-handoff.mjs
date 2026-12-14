@@ -1,125 +1,35 @@
 #!/usr/bin/env node
 /**
- * ADM-121 Hosted Connected Acceptance Handoff Runner (FINAL V1.3 R3 / V4.5).
+ * ADM-121 Hosted Connected Acceptance Handoff Runner (FINAL V1.3 R3 / V4.6).
  *
  * Strictly fail-closed live acceptance harness for execution ONLY after the canonical
  * production Edge Function `/functions/v1/owbd-api` is deployed and authorized synthetic
  * staff test accounts are provisioned.
  *
- * Rules enforced:
+ * Rules enforced (F02 / F03):
+ * - Uses the single shared canonical 16-journey registry (`scripts/hosted-acceptance-registry.mjs`).
  * - Never executes against fixtures, candidate/staging/dev/test URLs, or unapproved hosts.
  * - Never embeds real or hardcoded credentials; requires authorized synthetic env vars.
- * - Never fabricates passing evidence when live endpoints return HTTP 404 or any step fails.
- * - Emits commit-bound, endpoint-bound hosted acceptance evidence compatible with
- *   `scripts/release-gate.mjs` only when live execution genuinely succeeds.
+ * - Directly executes 7 journeys (J01–J06, J15) validating canonical FINAL R3 envelopes,
+ *   authoritative response DTO schemas, and exact BD/RS/SUPER_ADMIN actor scopes (not mere HTTP 200).
+ * - Remaining 9 journeys (J07–J14, J16) require separately verified hosted execution evidence
+ *   supplied by the backend acceptance owner; NEVER fabricates supplemental journey results.
+ * - Never emits a passing evidence file unless all 16 mandatory journeys genuinely pass and
+ *   satisfy `validateHostedAcceptanceEvidence(...)`.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import {
+  MANDATORY_HOSTED_JOURNEYS,
+} from './hosted-acceptance-registry.mjs';
 import {
   APPROVED_SUPABASE_HOST,
   isApprovedProductionOrigin,
   validateHostedAcceptanceEvidence,
 } from './release-gate.mjs';
 
-export const HOSTED_ACCEPTANCE_JOURNEYS = [
-  {
-    id: 'J01_MANAGED_STAFF_SIGN_IN',
-    name: 'Managed staff sign-in (A74 password grant + A78 /session/access)',
-    operations: ['A74', 'A78'],
-    automatedByRunner: true,
-  },
-  {
-    id: 'J02_BD_WORKSPACE_ACCESS',
-    name: 'Bangladesh Office authorized workspace access',
-    operations: ['A78', 'A21'],
-    automatedByRunner: true,
-  },
-  {
-    id: 'J03_RS_WORKSPACE_ACCESS',
-    name: 'Serbia Office authorized workspace access',
-    operations: ['A78', 'A31'],
-    automatedByRunner: true,
-  },
-  {
-    id: 'J04_SUPER_ADMIN_ACCESS',
-    name: 'Super Admin authorized workspace access',
-    operations: ['A78', 'A67'],
-    automatedByRunner: true,
-  },
-  {
-    id: 'J05_WRONG_OFFICE_DENIAL',
-    name: 'Wrong-office workspace denial (HTTP 403 FORBIDDEN)',
-    operations: ['A21', 'A31', 'A67'],
-    automatedByRunner: true,
-  },
-  {
-    id: 'J06_AUTHORITATIVE_QUEUES',
-    name: 'Authoritative Bangladesh and Serbia queue retrieval',
-    operations: ['A21', 'A31'],
-    automatedByRunner: true,
-  },
-  {
-    id: 'J07_ASSISTED_APPLICATION',
-    name: 'Staff-created Bangladesh assisted application draft, preview, and finalize',
-    operations: ['A01', 'A02', 'A07', 'A08'],
-    automatedByRunner: false,
-  },
-  {
-    id: 'J08_PRIVATE_DOCUMENT_LIFECYCLE',
-    name: 'Private document binary upload (SHA-256) and opaque grant streaming',
-    operations: ['A04', 'A05', 'A50', 'A71'],
-    automatedByRunner: false,
-  },
-  {
-    id: 'J09_SIMULATED_PAYMENTS',
-    name: 'Approved simulated payment order, attempt, settlement, and receipt',
-    operations: ['A09', 'A10', 'A12', 'A14'],
-    automatedByRunner: false,
-  },
-  {
-    id: 'J10_EVIDENCE_REQUEST_RESOLUTION',
-    name: 'Structured FM15 evidence request issuance and response resolution',
-    operations: ['A26', 'A28'],
-    automatedByRunner: false,
-  },
-  {
-    id: 'J11_CROSS_OFFICE_TRANSFER',
-    name: 'Bangladesh-to-Serbia transfer handoff and Serbia receipt acknowledgement',
-    operations: ['A29', 'A30'],
-    automatedByRunner: false,
-  },
-  {
-    id: 'J12_SERBIA_INSPECTION_DECISION',
-    name: 'Serbia employer linking, 30-criterion inspection, FM19 access, lock, and decision',
-    operations: ['A32', 'A34', 'A35', 'A37', 'A38', 'A40', 'A42'],
-    automatedByRunner: false,
-  },
-  {
-    id: 'J13_REPORT_RELEASE_DISTRIBUTION',
-    name: 'Canonical EN/BN verification report render, preview, release, and distribution',
-    operations: ['A45', 'A46', 'A47', 'A51'],
-    automatedByRunner: false,
-  },
-  {
-    id: 'J14_CITIZEN_VISIBILITY_SYNC',
-    name: 'Released report visibility and withdrawal status synchronization',
-    operations: ['A80', 'A48'],
-    automatedByRunner: false,
-  },
-  {
-    id: 'J15_LOGOUT_AND_GRANT_REVOCATION',
-    name: 'Authoritative A77 file-grant revocation ({} -> { accepted: true }) and provider sign-out',
-    operations: ['A77', 'A50', 'A71'],
-    automatedByRunner: true,
-  },
-  {
-    id: 'J16_PERSISTENT_SQL_VERIFICATION',
-    name: 'Persistent PostgreSQL relational state verification for committed workflow records',
-    operations: ['A60'],
-    automatedByRunner: false,
-  },
-];
+export const HOSTED_ACCEPTANCE_JOURNEYS = MANDATORY_HOSTED_JOURNEYS;
 
 const REQUIRED_SYNTHETIC_CREDENTIAL_VARS = [
   'OWBD_TEST_BD_EMAIL',
@@ -129,6 +39,89 @@ const REQUIRED_SYNTHETIC_CREDENTIAL_VARS = [
   'OWBD_TEST_ADMIN_EMAIL',
   'OWBD_TEST_ADMIN_PASSWORD',
 ];
+
+const FORBIDDEN_SUPPLEMENTAL_EVIDENCE =
+  /\b(not yet executed|unexecuted|mock|fixture|placeholder|fabricated|manual pass|manual override|todo|skipped|stub|simulated offline)\b/i;
+
+function isCanonicalApiEnvelope(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  if ('error' in raw && raw.error !== undefined) return false;
+  const meta = raw.meta;
+  if (
+    !meta ||
+    typeof meta !== 'object' ||
+    Array.isArray(meta) ||
+    meta.contractVersion !== '1.1' ||
+    typeof meta.requestId !== 'string' ||
+    meta.requestId.trim().length === 0 ||
+    typeof meta.serverTime !== 'string' ||
+    !Number.isFinite(Date.parse(meta.serverTime))
+  ) {
+    return false;
+  }
+  return raw.data !== null && typeof raw.data === 'object';
+}
+
+function isStructuredErrorEnvelope(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const err = raw.error;
+  return Boolean(
+    err &&
+      typeof err === 'object' &&
+      typeof err.code === 'string' &&
+      err.code.trim().length > 0,
+  );
+}
+
+function validateStaffAccessProjection(json, expected) {
+  if (!isCanonicalApiEnvelope(json)) {
+    return { ok: false, reason: 'non-canonical A78 envelope' };
+  }
+  const d = json.data;
+  const status = String(d.status ?? '').toUpperCase();
+  const accountType = String(d.accountType ?? d.actorType ?? '').toUpperCase();
+  if (accountType === 'CITIZEN' || accountType === 'APPLICANT' || d.isStaff === false) {
+    return { ok: false, reason: 'citizen/non-staff identity returned' };
+  }
+  if (status && status !== 'ACTIVE') {
+    return { ok: false, reason: `inactive staff status (${status})` };
+  }
+  const expiresAt = typeof d.expiresAt === 'string' ? d.expiresAt : '';
+  if (!expiresAt || !Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now()) {
+    return { ok: false, reason: 'missing or expired expiresAt' };
+  }
+  const office = String(d.office ?? '').toUpperCase();
+  const activeRole = String(d.activeRole ?? d.role ?? '').toUpperCase();
+  const workspaces = Array.isArray(d.authorizedWorkspaces)
+    ? d.authorizedWorkspaces.map((w) => String(w).toLowerCase())
+    : [];
+
+  if (office !== expected.office) {
+    return { ok: false, reason: `expected office=${expected.office}, received=${office || 'missing'}` };
+  }
+  if (!activeRole.startsWith(expected.rolePrefix)) {
+    return { ok: false, reason: `expected role prefix ${expected.rolePrefix}, received=${activeRole || 'missing'}` };
+  }
+  if (!workspaces.includes(expected.workspace)) {
+    return { ok: false, reason: `missing authorized workspace=${expected.workspace}` };
+  }
+  return { ok: true, office, activeRole, requestId: json.meta.requestId };
+}
+
+function validateQueueCollectionPayload(json) {
+  if (!isCanonicalApiEnvelope(json)) {
+    return { ok: false, reason: 'non-canonical queue envelope' };
+  }
+  const list = Array.isArray(json.data.items)
+    ? json.data.items
+    : Array.isArray(json.data.cases)
+      ? json.data.cases
+      : null;
+  if (!list) {
+    return { ok: false, reason: 'queue payload missing items/cases array' };
+  }
+  return { ok: true, count: list.length, requestId: json.meta.requestId };
+}
 
 export function validateHostedHandoffConfig(env = process.env) {
   /** @type {string[]} */
@@ -187,8 +180,8 @@ export function validateHostedHandoffConfig(env = process.env) {
             supabaseUrl: authOriginCheck.normalized.replace(/\/auth\/v1$/i, ''),
             anonKey,
             sourceCommit,
-            frontendVersion: String(env.OWBD_FRONTEND_VERSION ?? 'v4.5').trim(),
-            backendVersion: String(env.OWBD_BACKEND_VERSION ?? 'owbd-api-live').trim(),
+            frontendVersion: String(env.OWBD_FRONTEND_VERSION ?? 'v4.6').trim(),
+            backendVersion: String(env.OWBD_BACKEND_VERSION ?? '').trim(),
             credentials: {
               bd: {
                 email: String(env.OWBD_TEST_BD_EMAIL).trim(),
@@ -220,10 +213,12 @@ async function signInManagedAccount(supabaseUrl, anonKey, email, password, fetch
     body: JSON.stringify({ email, password }),
   });
   const body = await response.json().catch(() => null);
-  if (!response.ok || !body || typeof body.access_token !== 'string' || !body.access_token.trim()) {
-    throw new Error(`Managed sign-in failed for ${email}: HTTP ${response.status}`);
+  const accessToken = typeof body?.access_token === 'string' ? body.access_token.trim() : '';
+  const subjectId = typeof body?.user?.id === 'string' ? body.user.id.trim() : '';
+  if (!response.ok || !accessToken || !subjectId) {
+    throw new Error(`Managed sign-in failed or lacked verified subject identity for ${email}: HTTP ${response.status}`);
   }
-  return body.access_token.trim();
+  return { accessToken, subjectId };
 }
 
 async function callApi(apiBaseUrl, anonKey, accessToken, method, route, body, fetchImpl) {
@@ -242,13 +237,31 @@ async function callApi(apiBaseUrl, anonKey, accessToken, method, route, body, fe
   return { status: response.status, json };
 }
 
+function loadSupplementalResults(options, env) {
+  if (Array.isArray(options.supplementalJourneyResults)) {
+    return options.supplementalJourneyResults;
+  }
+  const filePath = String(env.OWBD_SUPPLEMENTAL_JOURNEY_EVIDENCE_PATH ?? '').trim();
+  if (!filePath || !fs.existsSync(path.resolve(filePath))) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.resolve(filePath), 'utf8'));
+    return Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.testResults)
+        ? parsed.testResults
+        : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function runHostedAcceptanceHandoff(options = {}) {
   const env = options.env ?? process.env;
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const outputPath = options.outputPath ?? env.OWBD_HOSTED_ACCEPTANCE_OUTPUT_PATH ?? '';
-  const supplementalJourneyResults = Array.isArray(options.supplementalJourneyResults)
-    ? options.supplementalJourneyResults
-    : [];
+  const supplementalJourneyResults = loadSupplementalResults(options, env);
 
   const validation = validateHostedHandoffConfig(env);
   if (!validation.ok || !validation.config) {
@@ -261,9 +274,10 @@ export async function runHostedAcceptanceHandoff(options = {}) {
   }
 
   const cfg = validation.config;
-  /** @type {Map<string, { id: string; name: string; status: 'PASS' | 'FAIL' | 'BLOCKED'; detail: string }>} */
+  const journeyMetaById = new Map(MANDATORY_HOSTED_JOURNEYS.map((j) => [j.id, j]));
+  /** @type {Map<string, { id: string; name: string; status: 'PASS' | 'FAIL' | 'BLOCKED'; detail: string; executedAt?: string }>} */
   const results = new Map(
-    HOSTED_ACCEPTANCE_JOURNEYS.map((j) => [
+    MANDATORY_HOSTED_JOURNEYS.map((j) => [
       j.id,
       {
         id: j.id,
@@ -271,45 +285,69 @@ export async function runHostedAcceptanceHandoff(options = {}) {
         status: 'BLOCKED',
         detail: j.automatedByRunner
           ? 'Not yet executed.'
-          : 'Requires live workflow execution against deployed owbd-api & persistent SQL verification.',
+          : 'Requires separately verified hosted backend acceptance evidence.',
       },
     ]),
   );
 
+  // Accept ONLY validated non-runner supplemental evidence; never fabricate or overwrite runner-owned checks
   for (const item of supplementalJourneyResults) {
-    if (item && typeof item.id === 'string' && results.has(item.id)) {
-      results.set(item.id, {
-        id: item.id,
-        name: results.get(item.id).name,
-        status: item.status === 'PASS' ? 'PASS' : item.status === 'FAIL' ? 'FAIL' : 'BLOCKED',
-        detail: String(item.detail ?? ''),
-      });
-    }
+    if (!item || typeof item !== 'object' || typeof item.id !== 'string') continue;
+    const meta = journeyMetaById.get(item.id);
+    if (!meta || meta.automatedByRunner) continue;
+    const detailText =
+      typeof item.evidence === 'string' && item.evidence.trim()
+        ? item.evidence.trim()
+        : typeof item.detail === 'string'
+          ? item.detail.trim()
+          : '';
+    const validTs =
+      typeof item.executedAt === 'string' && Number.isFinite(Date.parse(item.executedAt));
+    const validPass =
+      item.status === 'PASS' &&
+      item.passed !== false &&
+      item.blocked !== true &&
+      detailText.length >= 8 &&
+      !FORBIDDEN_SUPPLEMENTAL_EVIDENCE.test(detailText) &&
+      validTs;
+    results.set(item.id, {
+      id: item.id,
+      name: meta.name,
+      status: validPass ? 'PASS' : item.status === 'FAIL' ? 'FAIL' : 'BLOCKED',
+      detail: validPass
+        ? detailText
+        : `Supplemental evidence for ${item.id} rejected (explicit PASS, real execution detail, and valid executedAt required).`,
+      ...(validTs ? { executedAt: item.executedAt } : {}),
+    });
   }
 
+  const nowIso = () => new Date().toISOString();
   const tokens = { bd: '', rs: '', admin: '' };
   try {
-    tokens.bd = await signInManagedAccount(
+    const bdSign = await signInManagedAccount(
       cfg.supabaseUrl,
       cfg.anonKey,
       cfg.credentials.bd.email,
       cfg.credentials.bd.password,
       fetchImpl,
     );
-    tokens.rs = await signInManagedAccount(
+    const rsSign = await signInManagedAccount(
       cfg.supabaseUrl,
       cfg.anonKey,
       cfg.credentials.rs.email,
       cfg.credentials.rs.password,
       fetchImpl,
     );
-    tokens.admin = await signInManagedAccount(
+    const adminSign = await signInManagedAccount(
       cfg.supabaseUrl,
       cfg.anonKey,
       cfg.credentials.admin.email,
       cfg.credentials.admin.password,
       fetchImpl,
     );
+    tokens.bd = bdSign.accessToken;
+    tokens.rs = rsSign.accessToken;
+    tokens.admin = adminSign.accessToken;
 
     const [bdAccess, rsAccess, adminAccess] = await Promise.all([
       callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', '/session/access', undefined, fetchImpl),
@@ -317,55 +355,108 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.admin, 'GET', '/session/access', undefined, fetchImpl),
     ]);
 
-    const authOk = bdAccess.status === 200 && rsAccess.status === 200 && adminAccess.status === 200;
+    const bdScope =
+      bdAccess.status === 200
+        ? validateStaffAccessProjection(bdAccess.json, { office: 'BD', rolePrefix: 'BD_', workspace: 'bangladesh' })
+        : { ok: false, reason: `HTTP ${bdAccess.status}` };
+    const rsScope =
+      rsAccess.status === 200
+        ? validateStaffAccessProjection(rsAccess.json, { office: 'RS', rolePrefix: 'RS_', workspace: 'serbia' })
+        : { ok: false, reason: `HTTP ${rsAccess.status}` };
+    const adminScope =
+      adminAccess.status === 200
+        ? validateStaffAccessProjection(adminAccess.json, { office: 'GLOBAL', rolePrefix: 'SUPER_ADMIN', workspace: 'administration' })
+        : { ok: false, reason: `HTTP ${adminAccess.status}` };
+
+    const authOk = bdScope.ok && rsScope.ok && adminScope.ok;
     results.set('J01_MANAGED_STAFF_SIGN_IN', {
       id: 'J01_MANAGED_STAFF_SIGN_IN',
-      name: results.get('J01_MANAGED_STAFF_SIGN_IN').name,
+      name: journeyMetaById.get('J01_MANAGED_STAFF_SIGN_IN').name,
       status: authOk ? 'PASS' : 'FAIL',
-      detail: `A78 statuses: bd=${bdAccess.status}, rs=${rsAccess.status}, admin=${adminAccess.status}`,
+      detail: authOk
+        ? `Verified A74+A78 canonical envelopes and scopes: BD(${bdScope.activeRole}, req=${bdScope.requestId}), RS(${rsScope.activeRole}, req=${rsScope.requestId}), ADMIN(${adminScope.activeRole}, req=${adminScope.requestId}).`
+        : `A78 validation failed: bd=${bdScope.ok ? 'ok' : bdScope.reason}; rs=${rsScope.ok ? 'ok' : rsScope.reason}; admin=${adminScope.ok ? 'ok' : adminScope.reason}.`,
+      executedAt: nowIso(),
     });
 
     if (authOk) {
-      const [bdQueue, rsQueue, adminConfig, wrongOfficeRs] = await Promise.all([
-        callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', '/bd/queue', undefined, fetchImpl),
-        callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.rs, 'GET', '/rs/queue', undefined, fetchImpl),
-        callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.admin, 'GET', '/admin/config/overview', undefined, fetchImpl),
-        callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', '/rs/queue', undefined, fetchImpl),
-      ]);
+      const [bdQueue, rsQueue, adminConfig, wrongBdToRs, wrongRsToBd, wrongBdToAdmin] =
+        await Promise.all([
+          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', '/bd/queue', undefined, fetchImpl),
+          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.rs, 'GET', '/rs/queue', undefined, fetchImpl),
+          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.admin, 'GET', '/admin/config/overview', undefined, fetchImpl),
+          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', '/rs/queue', undefined, fetchImpl),
+          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.rs, 'GET', '/bd/queue', undefined, fetchImpl),
+          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', '/admin/config/overview', undefined, fetchImpl),
+        ]);
+
+      const bdQueueCheck =
+        bdQueue.status === 200
+          ? validateQueueCollectionPayload(bdQueue.json)
+          : { ok: false, reason: `HTTP ${bdQueue.status}` };
+      const rsQueueCheck =
+        rsQueue.status === 200
+          ? validateQueueCollectionPayload(rsQueue.json)
+          : { ok: false, reason: `HTTP ${rsQueue.status}` };
+      const adminOverviewOk =
+        adminConfig.status === 200 && isCanonicalApiEnvelope(adminConfig.json);
 
       results.set('J02_BD_WORKSPACE_ACCESS', {
         id: 'J02_BD_WORKSPACE_ACCESS',
-        name: results.get('J02_BD_WORKSPACE_ACCESS').name,
-        status: bdQueue.status === 200 ? 'PASS' : 'FAIL',
-        detail: `GET /bd/queue -> HTTP ${bdQueue.status}`,
+        name: journeyMetaById.get('J02_BD_WORKSPACE_ACCESS').name,
+        status: bdQueueCheck.ok ? 'PASS' : 'FAIL',
+        detail: bdQueueCheck.ok
+          ? `GET /bd/queue HTTP 200 canonical envelope verified (${bdQueueCheck.count} records, req=${bdQueueCheck.requestId}).`
+          : `GET /bd/queue schema/status check failed (${bdQueueCheck.reason}).`,
+        executedAt: nowIso(),
       });
       results.set('J03_RS_WORKSPACE_ACCESS', {
         id: 'J03_RS_WORKSPACE_ACCESS',
-        name: results.get('J03_RS_WORKSPACE_ACCESS').name,
-        status: rsQueue.status === 200 ? 'PASS' : 'FAIL',
-        detail: `GET /rs/queue -> HTTP ${rsQueue.status}`,
+        name: journeyMetaById.get('J03_RS_WORKSPACE_ACCESS').name,
+        status: rsQueueCheck.ok ? 'PASS' : 'FAIL',
+        detail: rsQueueCheck.ok
+          ? `GET /rs/queue HTTP 200 canonical envelope verified (${rsQueueCheck.count} records, req=${rsQueueCheck.requestId}).`
+          : `GET /rs/queue schema/status check failed (${rsQueueCheck.reason}).`,
+        executedAt: nowIso(),
       });
       results.set('J04_SUPER_ADMIN_ACCESS', {
         id: 'J04_SUPER_ADMIN_ACCESS',
-        name: results.get('J04_SUPER_ADMIN_ACCESS').name,
-        status: adminConfig.status === 200 ? 'PASS' : 'FAIL',
-        detail: `GET /admin/config/overview -> HTTP ${adminConfig.status}`,
+        name: journeyMetaById.get('J04_SUPER_ADMIN_ACCESS').name,
+        status: adminOverviewOk ? 'PASS' : 'FAIL',
+        detail: adminOverviewOk
+          ? `GET /admin/config/overview HTTP 200 canonical envelope verified (req=${adminConfig.json.meta.requestId}).`
+          : `GET /admin/config/overview failed (HTTP ${adminConfig.status}, canonical envelope required).`,
+        executedAt: nowIso(),
       });
+
+      const denialOk =
+        wrongBdToRs.status === 403 &&
+        isStructuredErrorEnvelope(wrongBdToRs.json) &&
+        wrongRsToBd.status === 403 &&
+        isStructuredErrorEnvelope(wrongRsToBd.json) &&
+        wrongBdToAdmin.status === 403 &&
+        isStructuredErrorEnvelope(wrongBdToAdmin.json);
       results.set('J05_WRONG_OFFICE_DENIAL', {
         id: 'J05_WRONG_OFFICE_DENIAL',
-        name: results.get('J05_WRONG_OFFICE_DENIAL').name,
-        status: wrongOfficeRs.status === 403 ? 'PASS' : 'FAIL',
-        detail: `BD actor GET /rs/queue -> HTTP ${wrongOfficeRs.status} (expected 403)`,
+        name: journeyMetaById.get('J05_WRONG_OFFICE_DENIAL').name,
+        status: denialOk ? 'PASS' : 'FAIL',
+        detail: `Cross-office denial checks: BD->RS HTTP ${wrongBdToRs.status} (${wrongBdToRs.json?.error?.code ?? 'no-code'}), RS->BD HTTP ${wrongRsToBd.status} (${wrongRsToBd.json?.error?.code ?? 'no-code'}), BD->ADMIN HTTP ${wrongBdToAdmin.status} (${wrongBdToAdmin.json?.error?.code ?? 'no-code'}).`,
+        executedAt: nowIso(),
       });
+
       results.set('J06_AUTHORITATIVE_QUEUES', {
         id: 'J06_AUTHORITATIVE_QUEUES',
-        name: results.get('J06_AUTHORITATIVE_QUEUES').name,
-        status: bdQueue.status === 200 && rsQueue.status === 200 ? 'PASS' : 'FAIL',
-        detail: `BD queue=${bdQueue.status}, RS queue=${rsQueue.status}`,
+        name: journeyMetaById.get('J06_AUTHORITATIVE_QUEUES').name,
+        status: bdQueueCheck.ok && rsQueueCheck.ok ? 'PASS' : 'FAIL',
+        detail:
+          bdQueueCheck.ok && rsQueueCheck.ok
+            ? `Authoritative queues verified: BD(${bdQueueCheck.count} items), RS(${rsQueueCheck.count} items) with canonical FINAL R3 envelopes.`
+            : `Queue verification failed: bd=${bdQueueCheck.ok ? 'ok' : bdQueueCheck.reason}, rs=${rsQueueCheck.ok ? 'ok' : rsQueueCheck.reason}.`,
+        executedAt: nowIso(),
       });
     }
 
-    // J15: Canonical A77 file-grant revocation ({} -> { accepted: true }) + provider logout
+    // J15: Canonical A77 file-grant revocation ({} -> { data: { accepted: true }, meta }) + managed provider logout
     const revokeRes = await callApi(
       cfg.apiBaseUrl,
       cfg.anonKey,
@@ -383,14 +474,17 @@ export async function runHostedAcceptanceHandoff(options = {}) {
         Authorization: `Bearer ${tokens.bd}`,
       },
     });
-    const acceptedFlag = revokeRes.json?.data?.accepted === true;
-    const logoutOk =
-      revokeRes.status === 200 && acceptedFlag && providerLogoutRes.ok;
+    const a77Canonical =
+      revokeRes.status === 200 &&
+      isCanonicalApiEnvelope(revokeRes.json) &&
+      revokeRes.json.data.accepted === true;
+    const logoutOk = a77Canonical && providerLogoutRes.ok;
     results.set('J15_LOGOUT_AND_GRANT_REVOCATION', {
       id: 'J15_LOGOUT_AND_GRANT_REVOCATION',
-      name: results.get('J15_LOGOUT_AND_GRANT_REVOCATION').name,
+      name: journeyMetaById.get('J15_LOGOUT_AND_GRANT_REVOCATION').name,
       status: logoutOk ? 'PASS' : 'FAIL',
-      detail: `A77 status=${revokeRes.status}, accepted=${String(acceptedFlag)}, providerLogout=${providerLogoutRes.status}`,
+      detail: `A77 POST /session/revoke-file-grants HTTP ${revokeRes.status}, canonicalAccepted=${String(a77Canonical)}, providerLogout HTTP ${providerLogoutRes.status}.`,
+      executedAt: nowIso(),
     });
   } catch (err) {
     return {
@@ -408,17 +502,20 @@ export async function runHostedAcceptanceHandoff(options = {}) {
   const evidence = {
     sourceCommit: cfg.sourceCommit,
     frontendVersion: cfg.frontendVersion,
-    backendVersion: cfg.backendVersion,
+    backendVersion: cfg.backendVersion || 'UNCONFIRMED_BACKEND_VERSION',
     approvedEndpoint: cfg.apiBaseUrl,
     executionId: `adm121-${Date.now()}`,
-    executedAt: new Date().toISOString(),
+    executedAt: nowIso(),
     authVerified,
     functionalPassed: allPassed,
     testResults,
   };
 
-  if (allPassed && outputPath) {
-    const check = validateHostedAcceptanceEvidence(evidence, cfg.apiBaseUrl, cfg.sourceCommit);
+  if (allPassed) {
+    const check = validateHostedAcceptanceEvidence(evidence, cfg.apiBaseUrl, cfg.sourceCommit, {
+      expectedFrontendVersion: cfg.frontendVersion,
+      expectedBackendVersion: cfg.backendVersion,
+    });
     if (!check.ok) {
       return {
         passed: false,
@@ -427,8 +524,10 @@ export async function runHostedAcceptanceHandoff(options = {}) {
         evidence,
       };
     }
-    fs.mkdirSync(path.dirname(path.resolve(outputPath)), { recursive: true });
-    fs.writeFileSync(path.resolve(outputPath), JSON.stringify(evidence, null, 2), 'utf8');
+    if (outputPath) {
+      fs.mkdirSync(path.dirname(path.resolve(outputPath)), { recursive: true });
+      fs.writeFileSync(path.resolve(outputPath), JSON.stringify(evidence, null, 2), 'utf8');
+    }
   }
 
   return {
@@ -455,7 +554,7 @@ if (isDirectExecution) {
         }
         process.exit(1);
       }
-      console.log('ADM-121 Hosted Acceptance PASSED (16/16 journeys verified live).');
+      console.log('ADM-121 Hosted Acceptance PASSED (16/16 mandatory journeys verified live).');
     })
     .catch((err) => {
       console.error(`ADM-121 Hosted Acceptance crashed: ${err instanceof Error ? err.message : String(err)}`);

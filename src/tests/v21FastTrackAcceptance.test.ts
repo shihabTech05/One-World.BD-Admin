@@ -28,7 +28,7 @@ import { computeSha256HexSync } from '../utilities/documentCrypto';
 import { EN_TRANSLATIONS } from '../localization/locales/en';
 import { BN_BD_TRANSLATIONS } from '../localization/locales/bn-BD';
 import { SR_CYRL_RS_TRANSLATIONS } from '../localization/locales/sr-Cyrl-RS';
-import { runReleaseGate } from '../../scripts/release-gate.mjs';
+import { runReleaseGate, MANDATORY_HOSTED_JOURNEYS } from '../../scripts/release-gate.mjs';
 
 const ROOT = process.cwd();
 
@@ -423,10 +423,13 @@ test('V2.1 D10: all 16 mandatory release-gate scenarios pass/fail with strict co
         approvedEndpoint: VALID_API_URL,
         executionId: 'exec-v22-verified-001',
         executedAt: new Date().toISOString(),
-        testResults: [
-          { id: 'AUTH-01', name: 'Staff managed sign-in', status: 'PASS' },
-          { id: 'BD-INTAKE-01', name: 'Assisted intake + payment + handoff', status: 'PASS' },
-        ],
+        testResults: MANDATORY_HOSTED_JOURNEYS.map((j: { id: string; name: string }) => ({
+          id: j.id,
+          name: j.name,
+          status: 'PASS',
+          detail: `Verified live execution of ${j.id} against deployed owbd-api.`,
+          executedAt: new Date().toISOString(),
+        })),
       },
       fetchImpl: async () => makeCanonicalOkResponse(),
     });

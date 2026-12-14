@@ -18,6 +18,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import {
+  MANDATORY_HOSTED_JOURNEYS,
+  MANDATORY_HOSTED_JOURNEY_IDS,
+  MANDATORY_HOSTED_JOURNEY_SET,
+} from './hosted-acceptance-registry.mjs';
+
+export { MANDATORY_HOSTED_JOURNEYS, MANDATORY_HOSTED_JOURNEY_IDS };
 
 export const APPROVED_SUPABASE_HOST = 'kxnwyeqyutuedowmrjll.supabase.co';
 export const APPROVED_SUPABASE_FUNCTION_PATH = '/functions/v1/owbd-api';
@@ -143,10 +150,15 @@ function isCanonicalConnectivityEnvelope(raw) {
   return { ok: true };
 }
 
+const FORBIDDEN_PLACEHOLDER_VERSION = /^(unknown|tbd|todo|none|n\/a|placeholder|mock|fixture|manual|test-only|unconfirmed.*|pending.*)$/i;
+const FORBIDDEN_PLACEHOLDER_EVIDENCE =
+  /\b(not yet executed|unexecuted|mock|fixture|placeholder|fabricated|manual pass|manual override|todo|skipped|stub|simulated offline)\b/i;
+
 export function validateHostedAcceptanceEvidence(
   evidence,
   expectedEndpoint,
   expectedSourceCommit = '',
+  options = {},
 ) {
   if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) {
     return {
@@ -155,6 +167,22 @@ export function validateHostedAcceptanceEvidence(
         'HOSTED_ACCEPTANCE_BLOCKED: Authenticated hosted staff sign-in and functional acceptance evidence is missing.',
     };
   }
+
+  // Reject contradictory top-level status flags or manual override markers
+  if (
+    evidence.passed === false ||
+    evidence.blocked === true ||
+    evidence.manualPass === true ||
+    evidence.manualOverride === true ||
+    (typeof evidence.status === 'string' && evidence.status.trim().toUpperCase() !== 'PASS')
+  ) {
+    return {
+      ok: false,
+      reason:
+        'CONTRADICTORY_ACCEPTANCE_EVIDENCE: Hosted acceptance evidence contains contradictory failure/blocked/manual-override status fields.',
+    };
+  }
+
   if (evidence.authVerified !== true) {
     return {
       ok: false,
@@ -185,8 +213,11 @@ export function validateHostedAcceptanceEvidence(
   if (
     !/^[0-9a-f]{7,40}$/i.test(commit) ||
     !frontendVersion ||
+    FORBIDDEN_PLACEHOLDER_VERSION.test(frontendVersion) ||
     !backendVersion ||
-    !executionId ||
+    FORBIDDEN_PLACEHOLDER_VERSION.test(backendVersion) ||
+    executionId.length < 6 ||
+    FORBIDDEN_PLACEHOLDER_VERSION.test(executionId) ||
     !Number.isFinite(Date.parse(executedAt)) ||
     !Array.isArray(evidence.testResults) ||
     evidence.testResults.length === 0
@@ -194,7 +225,25 @@ export function validateHostedAcceptanceEvidence(
     return {
       ok: false,
       reason:
-        'UNVERIFIED_ACCEPTANCE_EVIDENCE: Hosted acceptance cannot rely on boolean flags; bound commit, versions, executionId, executedAt, and non-empty testResults are mandatory.',
+        'UNVERIFIED_ACCEPTANCE_EVIDENCE: Hosted acceptance cannot rely on boolean flags or placeholders; bound commit, frontend/backend versions, traceable executionId, executedAt, and complete mandatory testResults are mandatory.',
+    };
+  }
+
+  const expectedFrontendVersion =
+    typeof options.expectedFrontendVersion === 'string' ? options.expectedFrontendVersion.trim() : '';
+  if (expectedFrontendVersion && frontendVersion !== expectedFrontendVersion) {
+    return {
+      ok: false,
+      reason: `UNVERIFIED_ACCEPTANCE_EVIDENCE: Hosted acceptance frontendVersion (${frontendVersion}) does not match release frontendVersion (${expectedFrontendVersion}).`,
+    };
+  }
+
+  const expectedBackendVersion =
+    typeof options.expectedBackendVersion === 'string' ? options.expectedBackendVersion.trim() : '';
+  if (expectedBackendVersion && backendVersion !== expectedBackendVersion) {
+    return {
+      ok: false,
+      reason: `UNVERIFIED_ACCEPTANCE_EVIDENCE: Hosted acceptance backendVersion (${backendVersion}) does not match deployed backendVersion (${expectedBackendVersion}).`,
     };
   }
 
@@ -214,25 +263,72 @@ export function validateHostedAcceptanceEvidence(
     }
   }
 
-  if (!approvedEndpoint || (expectedEndpoint && approvedEndpoint !== expectedEndpoint)) {
+  const endpointValidity = isApprovedProductionOrigin(approvedEndpoint, 'api');
+  if (!approvedEndpoint || !endpointValidity.ok || (expectedEndpoint && approvedEndpoint !== expectedEndpoint)) {
     return {
       ok: false,
       reason: `UNVERIFIED_ACCEPTANCE_EVIDENCE: Hosted acceptance approvedEndpoint (${approvedEndpoint || 'missing'}) does not match ${expectedEndpoint || 'approved API URL'}.`,
     };
   }
 
+  // F02: Require ALL 16 unique canonical mandatory ADM-121 journeys with explicit PASS and real execution evidence
+  const seenIds = new Set();
   for (const item of evidence.testResults) {
-    if (
-      !item ||
-      typeof item !== 'object' ||
-      (typeof item.id !== 'string' && typeof item.name !== 'string') ||
-      (item.status !== 'PASS' && item.passed !== true)
-    ) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
       return {
         ok: false,
-        reason: 'UNVERIFIED_ACCEPTANCE_EVIDENCE: Every bound hosted testResult must explicitly report PASS.',
+        reason: 'UNVERIFIED_ACCEPTANCE_EVIDENCE: Every hosted testResult entry must be an object.',
       };
     }
+    const id = typeof item.id === 'string' ? item.id.trim() : '';
+    if (!id || !MANDATORY_HOSTED_JOURNEY_SET.has(id)) {
+      return {
+        ok: false,
+        reason: `UNKNOWN_JOURNEY_ID: Hosted acceptance testResult contains unapproved or unknown journey ID (${id || 'missing'}).`,
+      };
+    }
+    if (seenIds.has(id)) {
+      return {
+        ok: false,
+        reason: `DUPLICATE_JOURNEY_ID: Hosted acceptance testResults contains duplicate mandatory journey ID (${id}).`,
+      };
+    }
+    seenIds.add(id);
+
+    if (item.status !== 'PASS' || item.passed === false || item.blocked === true) {
+      return {
+        ok: false,
+        reason: `JOURNEY_NOT_PASSED: Mandatory hosted journey ${id} must explicitly report status PASS without contradictory failure flags (received status=${String(item.status)}, passed=${String(item.passed)}).`,
+      };
+    }
+
+    const evidenceText =
+      typeof item.evidence === 'string' && item.evidence.trim().length > 0
+        ? item.evidence.trim()
+        : typeof item.detail === 'string'
+          ? item.detail.trim()
+          : '';
+    if (evidenceText.length < 8 || FORBIDDEN_PLACEHOLDER_EVIDENCE.test(evidenceText)) {
+      return {
+        ok: false,
+        reason: `MISSING_EXECUTION_EVIDENCE: Mandatory hosted journey ${id} lacks actual execution evidence (detail/evidence required; placeholders and manual passes are rejected).`,
+      };
+    }
+
+    if (item.executedAt !== undefined && !Number.isFinite(Date.parse(String(item.executedAt)))) {
+      return {
+        ok: false,
+        reason: `INVALID_JOURNEY_TIMESTAMP: Mandatory hosted journey ${id} has an invalid executedAt timestamp.`,
+      };
+    }
+  }
+
+  const missingIds = MANDATORY_HOSTED_JOURNEY_IDS.filter((id) => !seenIds.has(id));
+  if (missingIds.length > 0) {
+    return {
+      ok: false,
+      reason: `INCOMPLETE_ACCEPTANCE_EVIDENCE: Missing ${missingIds.length} of ${MANDATORY_HOSTED_JOURNEY_IDS.length} mandatory ADM-121 hosted journeys (${missingIds.join(', ')}).`,
+    };
   }
 
   return { ok: true };
@@ -265,6 +361,12 @@ export async function runReleaseGate(options = {}) {
   ).trim();
   const expectedRunId = String(
     options.expectedRunId ?? env.EXPECTED_RUN_ID ?? env.GITHUB_RUN_ID ?? '',
+  ).trim();
+  const expectedFrontendVersion = String(
+    options.expectedFrontendVersion ?? env.EXPECTED_FRONTEND_VERSION ?? '',
+  ).trim();
+  const expectedBackendVersion = String(
+    options.expectedBackendVersion ?? env.EXPECTED_BACKEND_VERSION ?? '',
   ).trim();
   // D22: Never invent an unverified /health route by default; probe base URL directly unless a contract route is passed
   const probePath = typeof options.probePath === 'string' ? options.probePath : '';
@@ -446,12 +548,16 @@ export async function runReleaseGate(options = {}) {
     }
   }
 
-  // 6. Mandatory Hosted Auth & Functional Acceptance Gate (D10 / D23)
+  // 6. Mandatory Hosted Auth & Functional Acceptance Gate (D10 / D23 / F02)
   if (requireHostedAcceptance) {
     let evidence = hostedAcceptanceEvidence;
     if (!evidence && env.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH) {
       const evidencePath = path.resolve(rootDir, env.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH);
-      if (fs.existsSync(evidencePath)) {
+      if (!fs.existsSync(evidencePath)) {
+        failures.push(
+          `HOSTED_ACCEPTANCE_FILE_MISSING: Configured OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH does not exist (${env.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH}).`,
+        );
+      } else {
         try {
           evidence = JSON.parse(fs.readFileSync(evidencePath, 'utf8'));
         } catch {
@@ -464,13 +570,16 @@ export async function runReleaseGate(options = {}) {
       evidence,
       apiOriginCheck.ok ? apiOriginCheck.normalized : '',
       expectedSourceCommit,
+      { expectedFrontendVersion, expectedBackendVersion },
     );
     if (!evidenceCheck.ok) {
       failures.push(
         evidenceCheck.reason ?? 'UNVERIFIED_ACCEPTANCE_EVIDENCE: Hosted acceptance evidence rejected.',
       );
     } else {
-      checks.push('Hosted staff authentication and bound functional acceptance evidence verified PASS.');
+      checks.push(
+        `Hosted staff authentication and all ${MANDATORY_HOSTED_JOURNEY_IDS.length}/${MANDATORY_HOSTED_JOURNEY_IDS.length} mandatory ADM-121 functional journeys verified PASS.`,
+      );
     }
   }
 

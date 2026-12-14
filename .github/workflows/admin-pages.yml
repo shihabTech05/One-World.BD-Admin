@@ -5,6 +5,19 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      hosted_acceptance_evidence_path:
+        description: 'Authorized repo-relative path to commit-bound 16-journey ADM-121 hosted acceptance evidence JSON'
+        required: false
+        type: string
+      expected_frontend_version:
+        description: 'Expected frontend release version bound in hosted acceptance evidence'
+        required: false
+        type: string
+      expected_backend_version:
+        description: 'Expected deployed owbd-api backend version bound in hosted acceptance evidence'
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -162,9 +175,11 @@ jobs:
           VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL }}
           VITE_OWBD_SUPABASE_URL: ${{ vars.VITE_OWBD_SUPABASE_URL }}
           VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY }}
-          OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH: ${{ vars.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH }}
+          OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH: ${{ inputs.hosted_acceptance_evidence_path || vars.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH }}
           EXPECTED_SOURCE_COMMIT: ${{ github.sha }}
           EXPECTED_RUN_ID: ${{ github.run_id }}
+          EXPECTED_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION }}
+          EXPECTED_BACKEND_VERSION: ${{ inputs.expected_backend_version || vars.EXPECTED_BACKEND_VERSION }}
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [build, browser-dev-login, browser-prod-compiled, release-gate]
