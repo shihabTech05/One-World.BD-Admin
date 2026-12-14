@@ -788,6 +788,8 @@ export const adminApi = {
 
   /** A04 + Binary Upload + A05 — Stage real file, upload actual bytes, and attach to exact slot */
   async stageAndAttachFile(params: {
+    parentType?: 'CASE' | 'REVIEW' | 'INSPECTION';
+    parentId?: string;
     caseId?: string;
     attemptId?: string;
     fieldId: string;
@@ -797,6 +799,9 @@ export const adminApi = {
     mimeType: string;
     sizeBytes: number;
     sha256: string;
+    expectedVersion?: number;
+    expectedRevision?: number;
+    requestKey?: string;
     file?: File | Blob;
     actor: StaffSession;
     signal?: AbortSignal;
@@ -869,18 +874,30 @@ export const adminApi = {
         });
       }
       const env = getAppEnvironment();
+      const parentType = params.parentType ?? (params.attemptId ? 'INSPECTION' : 'CASE');
+      const parentId = params.parentId ?? params.attemptId ?? params.caseId ?? undefined;
+      const effectiveExpectedVersion = params.expectedVersion ?? params.expectedRevision;
+      const stageRequestKey = params.requestKey ?? generateRequestKey('stage');
       const staged = await executeConnectedRequest({
         operationId: 'A04',
         method: 'POST',
         path: '/uploads/stage',
-        idempotencyKey: generateRequestKey('stage'),
+        expectedRevision: effectiveExpectedVersion,
+        idempotencyKey: stageRequestKey,
         signal: params.signal,
         body: {
+          parentType,
+          ...(parentId ? { parentId } : {}),
           fieldId: params.fieldId,
+          filename: params.fileName,
           fileName: params.fileName,
-          mimeType: params.mimeType,
+          mimeType: normalizedMime,
           sizeBytes: params.sizeBytes,
           sha256: normalizedSha,
+          ...(typeof effectiveExpectedVersion === 'number'
+            ? { expectedVersion: effectiveExpectedVersion }
+            : {}),
+          requestKey: stageRequestKey,
         },
         responseValidator: (raw) =>
           validateUploadStagePayload(raw, { requireUploadUrl: true }),
@@ -982,18 +999,27 @@ export const adminApi = {
         });
       }
 
+      const attachRequestKey = generateRequestKey('attach');
       return executeConnectedRequest<UploadedFileSlotRecord>({
         operationId: 'A05',
         method: 'POST',
         path: `/uploads/${stageData.stageId}/attach`,
-        idempotencyKey: generateRequestKey('attach'),
+        expectedRevision: effectiveExpectedVersion,
+        idempotencyKey: attachRequestKey,
         signal: params.signal,
         body: {
+          stageId: stageData.stageId,
+          parentType,
+          ...(parentId ? { parentId } : {}),
           caseId: params.caseId,
           attemptId: params.attemptId,
           fieldId: params.fieldId,
           sha256: normalizedSha,
           sizeBytes: params.sizeBytes,
+          ...(typeof effectiveExpectedVersion === 'number'
+            ? { expectedVersion: effectiveExpectedVersion }
+            : {}),
+          requestKey: attachRequestKey,
         },
         responseValidator: validateUploadedFileSlotPayload<UploadedFileSlotRecord>,
       });
@@ -1028,12 +1054,27 @@ export const adminApi = {
   },
 
   /** A06 — Remove editable file link */
-  async removeFileLink(linkId: string): Promise<ApiEnvelope<{ removed: boolean }>> {
+  async removeFileLink(
+    linkId: string,
+    options?: { expectedVersion?: number; expectedRevision?: number; requestKey?: string },
+  ): Promise<ApiEnvelope<{ removed: boolean }>> {
     if (!isFixtureMode()) {
+      const expectedVersion = options?.expectedVersion ?? options?.expectedRevision;
+      const requestKey = options?.requestKey ?? generateRequestKey('remove-link');
       return executeConnectedRequest({
         operationId: 'A06',
         method: 'DELETE',
         path: `/uploads/${linkId}`,
+        expectedRevision: expectedVersion,
+        idempotencyKey: requestKey,
+        ...(typeof expectedVersion === 'number' || options?.requestKey
+          ? {
+              body: {
+                ...(typeof expectedVersion === 'number' ? { expectedVersion } : {}),
+                requestKey,
+              },
+            }
+          : {}),
         responseValidator: validateDocumentRemovePayload,
       });
     }

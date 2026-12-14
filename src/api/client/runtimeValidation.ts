@@ -769,11 +769,17 @@ export function validateFileGrantPayload(
     }
   }
 
+  const hasGrantId = isNonEmptyString(raw.grantId);
+  if (!hasToken && !(isNonEmptyString(validatedUrl) && hasGrantId)) {
+    return {
+      valid: false,
+      reason: 'File grant response must include authoritative "opaqueToken" or "grantId" with "grantUrl".',
+    };
+  }
+
   const opaqueToken = hasToken
     ? (raw.opaqueToken as string).trim()
-    : isNonEmptyString(raw.grantId)
-      ? raw.grantId.trim()
-      : `grant-${Date.now().toString(36)}`;
+    : (raw.grantId as string).trim();
 
   return {
     valid: true,

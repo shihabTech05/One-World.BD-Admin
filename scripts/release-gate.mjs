@@ -1,27 +1,26 @@
 #!/usr/bin/env node
 /**
- * Mandatory Hosted Production Release Gate (D10 / ADM-08 / ADM-121 / ADM-122 — V2.1 FINAL).
+ * Mandatory Hosted Production Release Gate (D10 / D22 / D23 / D24 / ADM-08 / ADM-121 / ADM-122 — V2.2 FINAL).
  *
  * Fails with non-zero exit code unless ALL production safety conditions hold:
  * 1. Single authoritative reproducible dependency lockfile (bun.lock) exists without competing lockfiles.
  * 2. Production API base URL is configured, uses HTTPS on standard port 443, targets an exact approved
- *    production host (no arbitrary wildcard subdomains or wrong Supabase projects), and rejects
- *    candidate, acceptance, staging, dev, or test slugs.
+ *    production host AND exact approved Edge Function path (/functions/v1/owbd-api on kxnwyeqyutuedowmrjll.supabase.co),
+ *    and rejects candidate, acceptance, staging, dev, test, or unrelated Edge Functions (D24).
  * 3. No private/service-role secret keys or dev fixture tokens exist in env vars or built dist/ bundle.
- * 4. Unless --skip-live-probe is explicitly passed for offline local checks, probing the production API:
- *    - Rejects redirects (3xx or response.redirected or cross-origin response.url)
- *    - Rejects HTTP 401, 403, 404, 429, 5xx, and any non-200 status (NEVER falsely passes on 401/403/429!)
- *    - Requires HTTP 200 with a valid canonical JSON envelope ({ ok: true, ... } or FINAL R3 { data, meta }).
- * 5. Hosted functional acceptance verification:
- *    - When requireHostedAcceptance is enabled (default unless explicitly disabled for connectivity-only test),
- *      requires verified authenticated hosted acceptance evidence with zero failures; otherwise blocks release
- *      honestly with HOSTED_ACCEPTANCE_BLOCKED.
+ * 4. Probing the production API never skips cleanly for release certification, never assumes /health,
+ *    rejects redirects, HTTP 401/403/404/429/5xx, HTTP 200 JSON null, { data: null }, and bare { ok: true }
+ *    responses without a valid canonical FINAL R3 { data, meta } envelope (D22).
+ * 5. Hosted acceptance verification rejects unsupported boolean flags and requires evidence bound to
+ *    sourceCommit, frontendVersion, backendVersion, approvedEndpoint, executionId, executedAt, and
+ *    passing testResults (D23).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
 export const APPROVED_SUPABASE_HOST = 'kxnwyeqyutuedowmrjll.supabase.co';
+export const APPROVED_SUPABASE_FUNCTION_PATH = '/functions/v1/owbd-api';
 export const APPROVED_PRODUCTION_HOSTS = [
   APPROVED_SUPABASE_HOST,
   'api.oneworldbd.org',
@@ -29,6 +28,9 @@ export const APPROVED_PRODUCTION_HOSTS = [
   'api.oneworld.bd',
   'oneworld.bd',
 ];
+
+const APPROVED_CUSTOM_API_PATH_PREFIXES = ['', '/', '/v1', '/api', APPROVED_SUPABASE_FUNCTION_PATH];
+const APPROVED_SUPABASE_AUTH_PATHS = ['', '/', '/auth/v1'];
 
 const FORBIDDEN_NON_PRODUCTION_SLUGS =
   /owbd-api-(candidate|acceptance|staging|dev|test)\b/i;
@@ -39,7 +41,7 @@ const FORBIDDEN_PATTERNS = [
   { label: 'Dev fixture bearer token', pattern: /dev-jwt-[a-z0-9-]+/i },
 ];
 
-export function isApprovedProductionOrigin(rawUrl) {
+export function isApprovedProductionOrigin(rawUrl, kind = 'api') {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
     return { ok: false, reason: 'Production URL is missing or empty.' };
   }
@@ -78,6 +80,29 @@ export function isApprovedProductionOrigin(rawUrl) {
       reason: 'Production API URL cannot reference candidate, acceptance, staging, dev, or test endpoints.',
     };
   }
+
+  const cleanPath = parsed.pathname.replace(/\/+$/, '');
+  if (host === APPROVED_SUPABASE_HOST) {
+    if (kind === 'auth') {
+      if (!APPROVED_SUPABASE_AUTH_PATHS.includes(cleanPath)) {
+        return {
+          ok: false,
+          reason: `Unapproved Supabase Auth path (${cleanPath || '/'}). Expected root origin or /auth/v1.`,
+        };
+      }
+    } else if (cleanPath !== APPROVED_SUPABASE_FUNCTION_PATH) {
+      return {
+        ok: false,
+        reason: `Unapproved Supabase function path (${cleanPath || '/'}). Exact ${APPROVED_SUPABASE_FUNCTION_PATH} is required.`,
+      };
+    }
+  } else if (!APPROVED_CUSTOM_API_PATH_PREFIXES.includes(cleanPath)) {
+    return {
+      ok: false,
+      reason: `Unapproved API path (${cleanPath || '/'}) on ${host}.`,
+    };
+  }
+
   return { ok: true, normalized: trimmed.replace(/\/+$/, ''), origin: parsed.origin };
 }
 
@@ -85,37 +110,112 @@ function isCanonicalConnectivityEnvelope(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { ok: false, reason: 'HTTP 200 response body is not a JSON object.' };
   }
-  // Canonical FINAL R3 envelope: { data, meta: { contractVersion: '1.1', requestId, serverTime } }
-  if ('meta' in raw) {
-    const meta = raw.meta;
-    const hasData = Object.prototype.hasOwnProperty.call(raw, 'data');
-    const hasError = Object.prototype.hasOwnProperty.call(raw, 'error');
+  // D22: Bare { ok: true } without canonical FINAL R3 meta + non-null data is rejected
+  if (!('meta' in raw)) {
+    return {
+      ok: false,
+      reason: 'HTTP 200 response lacks canonical FINAL R3 meta envelope (unsupported bare { ok: true } rejected).',
+    };
+  }
+
+  const meta = raw.meta;
+  const hasData = Object.prototype.hasOwnProperty.call(raw, 'data');
+  const hasError = Object.prototype.hasOwnProperty.call(raw, 'error');
+  if (
+    !meta ||
+    typeof meta !== 'object' ||
+    Array.isArray(meta) ||
+    meta.contractVersion !== '1.1' ||
+    typeof meta.requestId !== 'string' ||
+    meta.requestId.trim().length === 0 ||
+    typeof meta.serverTime !== 'string' ||
+    !Number.isFinite(Date.parse(meta.serverTime))
+  ) {
+    return { ok: false, reason: 'HTTP 200 FINAL R3 meta header is missing or malformed.' };
+  }
+  if (hasError) {
+    return { ok: false, reason: 'HTTP 200 FINAL R3 response unexpectedly contains an error payload.' };
+  }
+  if (!hasData || raw.data === null || raw.data === undefined || typeof raw.data !== 'object') {
+    return { ok: false, reason: 'HTTP 200 FINAL R3 response has null or non-object data.' };
+  }
+
+  return { ok: true };
+}
+
+function validateHostedAcceptanceEvidence(evidence, expectedEndpoint) {
+  if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) {
+    return {
+      ok: false,
+      reason:
+        'HOSTED_ACCEPTANCE_BLOCKED: Authenticated hosted staff sign-in and functional acceptance evidence is missing.',
+    };
+  }
+  if (evidence.authVerified !== true) {
+    return {
+      ok: false,
+      reason: 'HOSTED_AUTH_FAILED: Hosted staff authentication acceptance did not pass.',
+    };
+  }
+  if (evidence.functionalPassed !== true) {
+    return {
+      ok: false,
+      reason: 'HOSTED_FUNCTIONAL_ACCEPTANCE_FAILED: Hosted end-to-end functional acceptance did not pass.',
+    };
+  }
+
+  const commit = typeof evidence.sourceCommit === 'string' ? evidence.sourceCommit.trim() : '';
+  const frontendVersion =
+    typeof evidence.frontendVersion === 'string' ? evidence.frontendVersion.trim() : '';
+  const backendVersion =
+    typeof evidence.backendVersion === 'string' ? evidence.backendVersion.trim() : '';
+  const approvedEndpoint =
+    typeof evidence.approvedEndpoint === 'string'
+      ? evidence.approvedEndpoint.trim().replace(/\/+$/, '')
+      : '';
+  const executionId =
+    typeof evidence.executionId === 'string' ? evidence.executionId.trim() : '';
+  const executedAt =
+    typeof evidence.executedAt === 'string' ? evidence.executedAt.trim() : '';
+
+  if (
+    !/^[0-9a-f]{7,40}$/i.test(commit) ||
+    !frontendVersion ||
+    !backendVersion ||
+    !executionId ||
+    !Number.isFinite(Date.parse(executedAt)) ||
+    !Array.isArray(evidence.testResults) ||
+    evidence.testResults.length === 0
+  ) {
+    return {
+      ok: false,
+      reason:
+        'UNVERIFIED_ACCEPTANCE_EVIDENCE: Hosted acceptance cannot rely on boolean flags; bound commit, versions, executionId, executedAt, and non-empty testResults are mandatory.',
+    };
+  }
+
+  if (!approvedEndpoint || (expectedEndpoint && approvedEndpoint !== expectedEndpoint)) {
+    return {
+      ok: false,
+      reason: `UNVERIFIED_ACCEPTANCE_EVIDENCE: Hosted acceptance approvedEndpoint (${approvedEndpoint || 'missing'}) does not match ${expectedEndpoint || 'approved API URL'}.`,
+    };
+  }
+
+  for (const item of evidence.testResults) {
     if (
-      meta &&
-      typeof meta === 'object' &&
-      !Array.isArray(meta) &&
-      meta.contractVersion === '1.1' &&
-      typeof meta.requestId === 'string' &&
-      meta.requestId.trim().length > 0 &&
-      typeof meta.serverTime === 'string' &&
-      Number.isFinite(Date.parse(meta.serverTime)) &&
-      hasData &&
-      !hasError
+      !item ||
+      typeof item !== 'object' ||
+      (typeof item.id !== 'string' && typeof item.name !== 'string') ||
+      (item.status !== 'PASS' && item.passed !== true)
     ) {
-      return { ok: true };
+      return {
+        ok: false,
+        reason: 'UNVERIFIED_ACCEPTANCE_EVIDENCE: Every bound hosted testResult must explicitly report PASS.',
+      };
     }
-    return { ok: false, reason: 'HTTP 200 FINAL R3 envelope is malformed or carries an error.' };
   }
 
-  // Strict legacy/health envelope: { ok: true, ... }
-  if (raw.ok === true && !raw.error) {
-    return { ok: true };
-  }
-
-  return {
-    ok: false,
-    reason: 'HTTP 200 response does not match canonical FINAL R3 or { ok: true } envelope.',
-  };
+  return { ok: true };
 }
 
 function collectFilesRecursively(dirPath) {
@@ -140,8 +240,11 @@ export async function runReleaseGate(options = {}) {
   const requireHostedAcceptance = Boolean(options.requireHostedAcceptance);
   const hostedAcceptanceEvidence = options.hostedAcceptanceEvidence ?? null;
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-  const probePath = options.probePath ?? '/health';
+  // D22: Never invent an unverified /health route by default; probe base URL directly unless a contract route is passed
+  const probePath = typeof options.probePath === 'string' ? options.probePath : '';
+  /** @type {string[]} */
   const failures = [];
+  /** @type {string[]} */
   const checks = [];
 
   // 1. Reproducible lockfile check (D11)
@@ -155,9 +258,9 @@ export async function runReleaseGate(options = {}) {
     checks.push(`Lockfile verified (${hasBunLock ? 'bun.lock' : 'package-lock.json'}).`);
   }
 
-  // 2. Production API base URL validation (D05 / D10)
+  // 2. Production API base URL validation (D05 / D10 / D24)
   const apiBaseUrl = (env.VITE_OWBD_API_BASE_URL ?? '').trim();
-  const apiOriginCheck = isApprovedProductionOrigin(apiBaseUrl);
+  const apiOriginCheck = isApprovedProductionOrigin(apiBaseUrl, 'api');
   if (!apiBaseUrl) {
     failures.push('VITE_OWBD_API_BASE_URL is required for hosted production deployment.');
   } else if (!apiOriginCheck.ok) {
@@ -173,7 +276,7 @@ export async function runReleaseGate(options = {}) {
   }
   const supabaseUrl = (env.VITE_OWBD_SUPABASE_URL ?? '').trim();
   if (supabaseUrl) {
-    const authOriginCheck = isApprovedProductionOrigin(supabaseUrl);
+    const authOriginCheck = isApprovedProductionOrigin(supabaseUrl, 'auth');
     if (!authOriginCheck.ok) {
       failures.push(`VITE_OWBD_SUPABASE_URL rejected: ${authOriginCheck.reason}`);
     } else {
@@ -206,10 +309,18 @@ export async function runReleaseGate(options = {}) {
     }
   }
 
-  // 5. Strict live production API connectivity probe (D10)
-  // Rejects redirects, 401, 403, 404, 429, 5xx, and malformed HTTP 200 payloads!
-  if (!skipLiveProbe && apiOriginCheck.ok) {
-    const normalizedPath = probePath.startsWith('/') ? probePath : `/${probePath}`;
+  // 5. Strict live production API connectivity probe (D10 / D22)
+  // Rejects skipped probes, redirects, 401/403/404/429/5xx, null JSON, and bare { ok: true }!
+  if (skipLiveProbe) {
+    failures.push(
+      'LIVE_PROBE_SKIPPED: Skipping the live production API probe cannot certify release readiness.',
+    );
+  } else if (apiOriginCheck.ok) {
+    const normalizedPath = probePath
+      ? probePath.startsWith('/')
+        ? probePath
+        : `/${probePath}`
+      : '';
     const probeUrl = `${apiOriginCheck.normalized}${normalizedPath}`;
     try {
       const response = await fetchImpl(probeUrl, {
@@ -217,7 +328,7 @@ export async function runReleaseGate(options = {}) {
         redirect: 'error',
         headers: {
           Accept: 'application/json',
-          'x-client-info': 'owbd-admin-release-gate/2.1',
+          'x-client-info': 'owbd-admin-release-gate/2.2',
           ...(anonKey ? { apikey: anonKey } : {}),
         },
       });
@@ -241,18 +352,20 @@ export async function runReleaseGate(options = {}) {
 
       if (response.status !== 200) {
         failures.push(
-          `Production API readiness probe failed: ${probeUrl} returned HTTP ${response.status} (HTTP 200 with canonical JSON envelope required; 401/403/404/429/5xx are never PASS).`,
+          `Production API readiness probe failed: ${probeUrl} returned HTTP ${response.status} (HTTP 200 with canonical FINAL R3 JSON envelope required).`,
         );
       } else {
-        let parsedBody = null;
+        let parsedBody;
+        let parseOk = true;
         try {
           parsedBody = await response.json();
         } catch {
+          parseOk = false;
           failures.push(
             `Production API readiness probe failed: ${probeUrl} returned HTTP 200 with non-JSON/malformed body.`,
           );
         }
-        if (parsedBody !== null) {
+        if (parseOk) {
           const envelopeCheck = isCanonicalConnectivityEnvelope(parsedBody);
           if (!envelopeCheck.ok) {
             failures.push(
@@ -260,7 +373,7 @@ export async function runReleaseGate(options = {}) {
             );
           } else {
             checks.push(
-              `Live production API connectivity probe passed (${probeUrl} -> HTTP 200 canonical JSON).`,
+              `Live production API connectivity probe passed (${probeUrl} -> HTTP 200 canonical FINAL R3 JSON).`,
             );
           }
         }
@@ -270,11 +383,9 @@ export async function runReleaseGate(options = {}) {
         `Production API readiness probe unreachable for ${probeUrl}: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
-  } else if (skipLiveProbe) {
-    checks.push('Live production API probe skipped via --skip-live-probe.');
   }
 
-  // 6. Mandatory Hosted Auth & Functional Acceptance Gate (D10)
+  // 6. Mandatory Hosted Auth & Functional Acceptance Gate (D10 / D23)
   if (requireHostedAcceptance) {
     let evidence = hostedAcceptanceEvidence;
     if (!evidence && env.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH) {
@@ -288,20 +399,16 @@ export async function runReleaseGate(options = {}) {
       }
     }
 
-    if (!evidence || typeof evidence !== 'object') {
+    const evidenceCheck = validateHostedAcceptanceEvidence(
+      evidence,
+      apiOriginCheck.ok ? apiOriginCheck.normalized : '',
+    );
+    if (!evidenceCheck.ok) {
       failures.push(
-        'HOSTED_ACCEPTANCE_BLOCKED: Authenticated hosted staff sign-in and functional acceptance evidence is missing.',
-      );
-    } else if (evidence.authVerified !== true) {
-      failures.push(
-        'HOSTED_AUTH_FAILED: Hosted staff authentication acceptance did not pass.',
-      );
-    } else if (evidence.functionalPassed !== true) {
-      failures.push(
-        'HOSTED_FUNCTIONAL_ACCEPTANCE_FAILED: Hosted end-to-end functional acceptance did not pass.',
+        evidenceCheck.reason ?? 'UNVERIFIED_ACCEPTANCE_EVIDENCE: Hosted acceptance evidence rejected.',
       );
     } else {
-      checks.push('Hosted staff authentication and functional acceptance evidence verified PASS.');
+      checks.push('Hosted staff authentication and bound functional acceptance evidence verified PASS.');
     }
   }
 

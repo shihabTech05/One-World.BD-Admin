@@ -49,10 +49,19 @@ export interface RawEnvInput {
   VITE_OWBD_CORS_SAFE_HEADERS?: string;
 }
 
+export const APPROVED_SUPABASE_FUNCTION_PATH = '/functions/v1/owbd-api';
+const APPROVED_SUPABASE_ORIGIN_PATH_PREFIXES = [
+  '/',
+  '/auth/v1',
+  '/storage/v1',
+  '/functions/v1/owbd-api',
+];
+const APPROVED_CUSTOM_API_PATH_PREFIXES = ['', '/', '/v1', '/api', '/functions/v1/owbd-api'];
+
 /**
  * Verifies that an API, Auth, or storage endpoint URL belongs to an exact approved
- * One World.BD or project-scoped Supabase origin with standard HTTPS port (D05).
- * Arbitrary wildcard subdomains and nonstandard ports are rejected in production.
+ * One World.BD or project-scoped Supabase origin with standard HTTPS port and
+ * approved endpoint path (D05 / D24). Unrelated functions and nonstandard ports are rejected.
  */
 export function isApprovedEndpointOrigin(
   rawUrl: string,
@@ -79,7 +88,41 @@ export function isApprovedEndpointOrigin(
       return false;
     }
 
-    return APPROVED_PRODUCTION_HOSTS.includes(host);
+    if (!APPROVED_PRODUCTION_HOSTS.includes(host)) {
+      return false;
+    }
+
+    if (isProductionBuild && host === APPROVED_SUPABASE_HOST) {
+      const cleanPath = parsed.pathname.replace(/\/+$/, '') || '/';
+      return APPROVED_SUPABASE_ORIGIN_PATH_PREFIXES.some(
+        (prefix) =>
+          cleanPath === prefix ||
+          (prefix !== '/' && cleanPath.startsWith(`${prefix}/`)),
+      );
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Verifies full approved production API base URL including exact Edge Function path (D24).
+ */
+export function isApprovedProductionApiUrl(
+  rawUrl: string,
+  isProductionBuild = true,
+): boolean {
+  if (!isApprovedEndpointOrigin(rawUrl, isProductionBuild)) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase();
+    const cleanPath = parsed.pathname.replace(/\/+$/, '');
+    if (host === APPROVED_SUPABASE_HOST) {
+      return cleanPath === APPROVED_SUPABASE_FUNCTION_PATH;
+    }
+    return APPROVED_CUSTOM_API_PATH_PREFIXES.includes(cleanPath);
   } catch {
     return false;
   }
@@ -257,6 +300,15 @@ function validateApiBaseUrl(
       url: '',
       error:
         'Production VITE_OWBD_API_BASE_URL must target an exact approved One World.BD or authorized Supabase origin.',
+      code: 'UNAPPROVED_API_ORIGIN',
+    };
+  }
+
+  if (isProductionBuild && !isApprovedProductionApiUrl(trimmed, true)) {
+    return {
+      url: '',
+      error:
+        'Production VITE_OWBD_API_BASE_URL must target the exact approved /functions/v1/owbd-api function path.',
       code: 'UNAPPROVED_API_ORIGIN',
     };
   }

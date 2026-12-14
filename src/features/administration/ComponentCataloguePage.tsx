@@ -362,6 +362,11 @@ export const ComponentCataloguePage: React.FC = () => {
         <Box>
           <Typography variant="subtitle2">{row.area}</Typography>
           <Typography variant="body2">{row.requirement}</Typography>
+          {row.evidenceRef && (
+            <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, mt: 0.5 }}>
+              Evidence: {row.evidenceRef}
+            </Typography>
+          )}
         </Box>
       ),
     },

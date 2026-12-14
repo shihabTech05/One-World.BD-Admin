@@ -836,6 +836,42 @@ const RAW_OPERATIONS_REGISTRY: readonly Omit<
   },
 ] as const;
 
+const VALIDATOR_NAME_MAP: Readonly<Record<string, string>> = {
+  A74: 'validateManagedProviderSessionPayload',
+  A76: 'validateStaffSessionPayload',
+  A77: 'validateLogoutPayload',
+  A78: 'validateStaffSessionPayload',
+  A01: 'validateCaseRecordPayload',
+  A02: 'validateCaseRecordPayload',
+  A03: 'validateCaseRecordPayload',
+  A04: 'validateUploadStagePayload(requireUploadUrl=true)',
+  A05: 'validateUploadedFileSlotPayload',
+  A06: 'validateDocumentRemovePayload',
+  A07: 'validateCaseRecordPayload',
+  A08: 'validateCaseRecordPayload',
+  A09: 'validatePaymentInitiationPayload',
+  A10: 'validatePaymentInitiationPayload',
+  A11: 'validatePaymentInitiationPayload',
+  A12: 'validatePaymentReceiptPayload',
+  A14: 'validatePaymentReceiptPayload',
+  A17: 'validateCaseRecordPayload',
+  A21: 'validateBangladeshQueuePayload',
+  A22: 'validateCaseRecordPayload',
+  A23: 'validateCaseRecordPayload',
+  A24: 'validateCaseRecordPayload',
+  A25: 'validateCaseRecordPayload',
+  A26: 'validateCaseRecordPayload',
+  A28: 'validateCaseRecordPayload',
+  A29: 'validateCaseRecordPayload',
+  A50: 'validateFileGrantPayload',
+  A62: 'validateReferenceDatasetPayload',
+  A68: 'validateCaseRecordPayload',
+  A70: 'validateCaseRecordPayload',
+  A71: 'verifyDocumentBytesIntegrity(binaryStream)',
+  A80: 'validateReleasedReportPayload',
+  A83: 'validatePaymentReceiptPayload',
+};
+
 function inferTransportType(operationId: string): OperationTransportType {
   if (operationId === 'A74') return 'MANAGED_AUTH';
   if (operationId === 'A71') return 'BINARY_STREAM';
@@ -852,37 +888,18 @@ function inferOfficeScope(roles: StaffRole[]): OperationOfficeScope {
   return 'GLOBAL';
 }
 
-function inferSqlDependency(operationId: string): string {
-  if (['A74', 'A76', 'A77', 'A78'].includes(operationId)) {
-    return 'auth.users + staff_accounts + staff_sessions + file_grants';
-  }
-  if (['A04', 'A05', 'A06', 'A50', 'A71'].includes(operationId)) {
-    return 'private_storage_objects + case_file_links + file_grants';
-  }
-  if (['A09', 'A10', 'A11', 'A12', 'A14', 'A83'].includes(operationId)) {
-    return 'payment_orders + payment_attempts + payment_receipts + fee_schedules';
-  }
-  if (['A62', 'A64'].includes(operationId)) {
-    return 'reference_datasets + reference_dataset_versions';
-  }
-  if (['A58', 'A59', 'A60', 'A63', 'A67', 'OW13-A10'].includes(operationId)) {
-    return 'governance_policies + working_calendars + audit_activity_ledger + cms_articles';
-  }
-  return 'cases + case_revisions + reviews + inspections + reports + audit_events';
-}
-
 export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] =
   RAW_OPERATIONS_REGISTRY.map((spec) => {
     const isRuntimeValidated = RUNTIME_VALIDATED_OPS.has(spec.operationId);
+    const validatorName = VALIDATOR_NAME_MAP[spec.operationId];
     return {
       ...spec,
       transportType: inferTransportType(spec.operationId),
       officeScope: inferOfficeScope(spec.roles),
-      requestSchema: `${spec.operationId}:${spec.method}:${spec.route}`,
-      responseSchema: isRuntimeValidated
-        ? `runtimeValidation:${spec.operationId}`
-        : `ApiEnvelope:${spec.operationId}`,
-      sqlDependency: inferSqlDependency(spec.operationId),
+      requestSchema: `${spec.method} ${spec.route}`,
+      responseSchema: validatorName ?? 'UNVALIDATED_ENVELOPE_ONLY',
+      // D21: Never infer SQL table or RPC names from operationId; backend Edge Function source is unavailable locally
+      sqlDependency: 'UNRESOLVED_BACKEND_SOURCE_UNAVAILABLE',
       localVerification: spec.status === 'API_INTEGRATED' ? 'PASS' : 'IMPLEMENTED',
       runtimeValidated: isRuntimeValidated,
       revisionGuarded: REVISION_GUARDED_OPS.has(spec.operationId),

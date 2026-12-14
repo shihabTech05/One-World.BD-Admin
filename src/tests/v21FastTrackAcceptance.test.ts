@@ -409,15 +409,28 @@ test('V2.1 D10: all 16 mandatory release-gate scenarios pass/fail with strict co
     });
     assert.equal(s13.passed, false, 'Scenario 13: HTTP 200 malformed body must fail');
 
-    // 14. HTTP 200 valid + full hosted acceptance PASS -> PASS
+    // 14. HTTP 200 valid + bound full hosted acceptance PASS -> PASS (D23)
     const s14 = await runReleaseGate({
       rootDir: tmpDir,
       env: { VITE_OWBD_API_BASE_URL: VALID_API_URL },
       requireHostedAcceptance: true,
-      hostedAcceptanceEvidence: { authVerified: true, functionalPassed: true },
+      hostedAcceptanceEvidence: {
+        authVerified: true,
+        functionalPassed: true,
+        sourceCommit: '387aa89',
+        frontendVersion: '2.2.0',
+        backendVersion: 'rev29',
+        approvedEndpoint: VALID_API_URL,
+        executionId: 'exec-v22-verified-001',
+        executedAt: new Date().toISOString(),
+        testResults: [
+          { id: 'AUTH-01', name: 'Staff managed sign-in', status: 'PASS' },
+          { id: 'BD-INTAKE-01', name: 'Assisted intake + payment + handoff', status: 'PASS' },
+        ],
+      },
       fetchImpl: async () => makeCanonicalOkResponse(),
     });
-    assert.equal(s14.passed, true, 'Scenario 14: HTTP 200 valid + verified hosted acceptance should pass');
+    assert.equal(s14.passed, true, 'Scenario 14: HTTP 200 valid + bound hosted acceptance should pass');
 
     // 15. Hosted auth failure -> FAIL
     const s15 = await runReleaseGate({
@@ -429,7 +442,7 @@ test('V2.1 D10: all 16 mandatory release-gate scenarios pass/fail with strict co
     });
     assert.equal(s15.passed, false, 'Scenario 15: hosted auth failure must fail');
 
-    // 16. Hosted functional acceptance failure (or missing evidence) -> FAIL
+    // 16. Hosted functional acceptance failure (or missing/unverified evidence) -> FAIL
     const s16 = await runReleaseGate({
       rootDir: tmpDir,
       env: { VITE_OWBD_API_BASE_URL: VALID_API_URL },
