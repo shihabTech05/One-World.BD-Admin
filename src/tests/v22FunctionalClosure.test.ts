@@ -337,6 +337,7 @@ test('V2.2 D22, D23 & D24: release-gate rejects unrelated function paths, null/o
 test('V2.2 F04 & F06–F07 Connected Intake Journey: A62 catalog -> A01/A02 draft -> Rev29 A04/binary PUT/A05/A06 docs -> A08 finalize -> A09/A10/A12/A14/A83 payment & receipt -> A50/A71 download', async () => {
   const originalFetch = globalThis.fetch;
   const trace: Array<{ method: string; url: string; body?: Record<string, unknown>; idempotencyKey?: string; expectedRevision?: string }> = [];
+  let draftRevision = 1;
   const sampleBytes = new TextEncoder().encode('%PDF-1.4 intake-doc-v22');
   const sampleSha = computeSha256HexSync(sampleBytes);
   const sampleFile = new File([sampleBytes], 'passport.pdf', { type: 'application/pdf' });
@@ -429,10 +430,12 @@ test('V2.2 F04 & F06–F07 Connected Intake Journey: A62 catalog -> A01/A02 draf
         return makeEnvelope('A01', makeCase({ revision: 1 }));
       }
       if (method === 'PATCH' && url.endsWith('/cases/case-v22-100/draft')) {
-        return makeEnvelope('A02', makeCase({ revision: 2 }));
+        assert.equal(parsedBody?.expectedVersion, draftRevision);
+        draftRevision += 1;
+        return makeEnvelope('A02', makeCase({ revision: draftRevision }));
       }
       if (method === 'GET' && url.endsWith('/cases/case-v22-100')) {
-        return makeEnvelope('A17', makeCase({ revision: 2 }));
+        return makeEnvelope('A17', makeCase({ revision: draftRevision }));
       }
       if (method === 'POST' && url.endsWith('/uploads/stage')) {
         return makeEnvelope('A04', {
@@ -468,7 +471,7 @@ test('V2.2 F04 & F06–F07 Connected Intake Journey: A62 catalog -> A01/A02 draf
         return makeEnvelope('A06', { removed: true });
       }
       if (method === 'POST' && url.endsWith('/cases/case-v22-100/finalize')) {
-        return makeEnvelope('A08', makeCase({ locked: true, reviewStatus: 'AWAITING_PAYMENT', revision: 3 }));
+        return makeEnvelope('A08', makeCase({ locked: true, reviewStatus: 'AWAITING_PAYMENT', revision: draftRevision + 1 }));
       }
       if (method === 'POST' && url.endsWith('/payments/case-v22-100/order')) {
         return makeEnvelope('A09', { orderId: 'ord-v22-1', amountBdt: 5500, status: 'INITIATED' });
@@ -480,7 +483,7 @@ test('V2.2 F04 & F06–F07 Connected Intake Journey: A62 catalog -> A01/A02 draf
             locked: true,
             paidStatus: 'PAID',
             reviewStatus: 'PENDING_REVIEW',
-            revision: 4,
+            revision: draftRevision + 2,
             paymentHistory: [
               {
                 paymentOrderId: 'ord-v22-1',
@@ -565,7 +568,12 @@ test('V2.2 F04 & F06–F07 Connected Intake Journey: A62 catalog -> A01/A02 draf
       documents: [],
       actor: BD_LEAD_ACTOR,
     });
-    assert.equal(updated.data?.revision, 2);
+    assert.equal(updated.data?.revision, 5);
+    const draftWrites = trace.filter((entry) => entry.method === 'PATCH' && entry.url.endsWith('/cases/case-v22-100/draft'));
+    assert.equal(draftWrites.length, 4);
+    assert.deepEqual(draftWrites.map((entry) => entry.body?.formId), ['FM02', 'FM03', 'FM04', 'FM05']);
+    assert.deepEqual(draftWrites.map((entry) => entry.expectedRevision), ['1', '2', '3', '4']);
+    assert.ok(draftWrites.every((entry) => !JSON.stringify(entry.body).includes('R7X01')));
 
     const reopened = await adminApi.getBangladeshCase('case-v22-100');
     assert.equal(reopened.data?.caseId, 'case-v22-100');
@@ -583,7 +591,7 @@ test('V2.2 F04 & F06–F07 Connected Intake Journey: A62 catalog -> A01/A02 draf
       mimeType: 'application/pdf',
       sizeBytes: sampleBytes.byteLength,
       sha256: sampleSha,
-      expectedVersion: 2,
+      expectedVersion: updated.data!.revision,
       requestKey: 'req-v22-stage-01',
       actor: BD_LEAD_ACTOR,
     });
@@ -593,19 +601,19 @@ test('V2.2 F04 & F06–F07 Connected Intake Journey: A62 catalog -> A01/A02 draf
     assert.equal(stageReq?.body?.parentType, 'CASE');
     assert.equal(stageReq?.body?.parentId, 'case-v22-100');
     assert.equal(stageReq?.body?.filename, 'passport.pdf');
-    assert.equal(stageReq?.body?.expectedVersion, 2);
+    assert.equal(stageReq?.body?.expectedVersion, updated.data!.revision);
     assert.equal(stageReq?.body?.requestKey, 'req-v22-stage-01');
 
     const attachReq = trace.find((t) => t.url.endsWith('/uploads/stg-v22-01/attach'));
     assert.equal(attachReq?.body?.stageId, 'stg-v22-01');
     assert.equal(attachReq?.body?.parentId, 'case-v22-100');
-    assert.equal(attachReq?.body?.expectedVersion, 2);
+    assert.equal(attachReq?.body?.expectedVersion, updated.data!.revision);
     assert.ok(typeof attachReq?.body?.requestKey === 'string');
 
     // 4. A08 Finalize -> A09/A10 Payment -> A12 Status -> A14 Receipt -> A83 Payments -> A50/A71 Download -> A06 Remove
     const locked = await adminApi.finalizeAssistedApplication({
       caseId: 'case-v22-100',
-      expectedRevision: 2,
+      expectedRevision: updated.data!.revision,
       snapshot: BASE_SNAPSHOT,
       documents: [attached.data!],
       consentAccepted: true,
