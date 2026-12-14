@@ -74,6 +74,9 @@ jobs:
           VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL }}
           VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY }}
           VITE_OWBD_CORS_SAFE_HEADERS: ${{ vars.VITE_OWBD_CORS_SAFE_HEADERS }}
+          VITE_OWBD_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
       - uses: actions/upload-artifact@v4
         with:
           name: admin-dist
@@ -168,7 +171,20 @@ jobs:
       - name: Verify downloaded build artifact provenance
         run: |
           test -f dist/version.json
-          jq -e '.sha == env.GITHUB_SHA and .build == env.GITHUB_RUN_ID' dist/version.json
+          jq -e '.sha == env.GITHUB_SHA and .build == env.GITHUB_RUN_ID and (.frontendVersion | type == "string" and length > 0)' dist/version.json
+      - name: Verify hosted acceptance evidence file transport
+        env:
+          OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH: ${{ inputs.hosted_acceptance_evidence_path || vars.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH }}
+        run: |
+          if [ -z "$OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH" ]; then
+            echo "::error::OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH is empty; release gate will fail closed."
+            exit 1
+          fi
+          if [ ! -s "$OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH" ]; then
+            echo "::error::Hosted acceptance evidence file was not transported or is empty: $OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH"
+            exit 1
+          fi
+          jq -e '.sourceCommit == env.GITHUB_SHA and (.testResults | type == "array" and length == 16)' "$OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH"
       - name: Mandatory hosted production release gate (D10)
         run: node scripts/release-gate.mjs
         env:

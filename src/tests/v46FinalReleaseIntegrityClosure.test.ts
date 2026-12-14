@@ -309,6 +309,7 @@ test('V4.6 F03: Hosted acceptance runner validates authoritative envelopes/actor
   assert.equal(j01Bare?.status, 'FAIL');
 
   // Helper simulating valid live responses for the 7 runner-executed journeys
+  let bdRevoked = false;
   const validLiveFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const headers = new Headers(init?.headers);
@@ -316,6 +317,7 @@ test('V4.6 F03: Hosted acceptance runner validates authoritative envelopes/actor
     if (url.includes('/auth/v1/token')) {
       const body = JSON.parse(String(init?.body ?? '{}'));
       if (body.email.startsWith('bd-')) {
+        bdRevoked = false;
         return new Response(JSON.stringify({ access_token: 'jwt-bd', user: { id: 'sub-bd' } }), { status: 200 });
       }
       if (body.email.startsWith('rs-')) {
@@ -325,6 +327,9 @@ test('V4.6 F03: Hosted acceptance runner validates authoritative envelopes/actor
     }
     if (url.endsWith('/session/access')) {
       if (auth === 'Bearer jwt-bd') {
+        if (bdRevoked) {
+          return new Response(JSON.stringify({ error: { code: 'UNAUTHENTICATED', message: 'Revoked' } }), { status: 401 });
+        }
         return new Response(
           JSON.stringify(
             makeEnvelope({
@@ -384,9 +389,11 @@ test('V4.6 F03: Hosted acceptance runner validates authoritative envelopes/actor
       return new Response(JSON.stringify(makeEnvelope({ totalCases: 0 })), { status: 200 });
     }
     if (url.endsWith('/session/revoke-file-grants')) {
+      bdRevoked = true;
       return new Response(JSON.stringify(makeEnvelope({ accepted: true })), { status: 200 });
     }
     if (url.includes('/auth/v1/logout?scope=local')) {
+      bdRevoked = true;
       return new Response(null, { status: 204 });
     }
     return new Response(JSON.stringify({ error: { code: 'NOT_FOUND' } }), { status: 404 });

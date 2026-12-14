@@ -251,14 +251,10 @@ export function validateHostedAcceptanceEvidence(
     typeof expectedSourceCommit === 'string' ? expectedSourceCommit.trim().toLowerCase() : '';
   if (normalizedExpectedCommit) {
     const normalizedEvidenceCommit = commit.toLowerCase();
-    const commitMatches =
-      normalizedExpectedCommit === normalizedEvidenceCommit ||
-      normalizedExpectedCommit.startsWith(normalizedEvidenceCommit) ||
-      normalizedEvidenceCommit.startsWith(normalizedExpectedCommit);
-    if (!commitMatches) {
+    if (normalizedExpectedCommit !== normalizedEvidenceCommit) {
       return {
         ok: false,
-        reason: `UNVERIFIED_ACCEPTANCE_EVIDENCE: Hosted acceptance sourceCommit (${commit}) does not match release commit (${expectedSourceCommit}).`,
+        reason: `UNVERIFIED_ACCEPTANCE_EVIDENCE: Hosted acceptance sourceCommit (${commit}) does not exactly match release commit (${expectedSourceCommit}).`,
       };
     }
   }
@@ -315,7 +311,15 @@ export function validateHostedAcceptanceEvidence(
       };
     }
 
-    if (item.executedAt !== undefined && !Number.isFinite(Date.parse(String(item.executedAt)))) {
+    const journeyExecutedAt =
+      typeof item.executedAt === 'string' ? item.executedAt.trim() : '';
+    if (!journeyExecutedAt) {
+      return {
+        ok: false,
+        reason: `MISSING_JOURNEY_TIMESTAMP: Mandatory hosted journey ${id} is missing an executedAt timestamp.`,
+      };
+    }
+    if (!Number.isFinite(Date.parse(journeyExecutedAt))) {
       return {
         ok: false,
         reason: `INVALID_JOURNEY_TIMESTAMP: Mandatory hosted journey ${id} has an invalid executedAt timestamp.`,
@@ -412,8 +416,9 @@ export async function runReleaseGate(options = {}) {
     }
   }
 
-  // 4. Scan built dist/ artifacts for leaked secrets or dev tokens
+  // 4. Scan built dist/ artifacts for leaked secrets or dev tokens & verify provenance
   const distDir = path.join(rootDir, 'dist');
+  let artifactFrontendVersion = '';
   if (!fs.existsSync(distDir)) {
     failures.push('Built dist/ directory is missing. Run build before release gate.');
   } else {
@@ -436,44 +441,68 @@ export async function runReleaseGate(options = {}) {
       checks.push(`Scanned ${distFiles.length} built dist/ files with zero leaked secrets.`);
     }
 
-    if (expectedSourceCommit || expectedRunId) {
-      const versionFile = path.join(distDir, 'version.json');
-      if (!fs.existsSync(versionFile)) {
-        failures.push(
-          'ARTIFACT_PROVENANCE_MISSING: Built dist/version.json is missing for commit/run provenance verification.',
-        );
-      } else {
-        try {
-          const versionMeta = JSON.parse(fs.readFileSync(versionFile, 'utf8'));
-          const actualSha = typeof versionMeta?.sha === 'string' ? versionMeta.sha.trim() : '';
-          const actualBuild = String(versionMeta?.build ?? versionMeta?.runId ?? '').trim();
-          if (expectedSourceCommit && actualSha.toLowerCase() !== expectedSourceCommit.toLowerCase()) {
+    const versionFile = path.join(distDir, 'version.json');
+    if (fs.existsSync(versionFile)) {
+      try {
+        const versionMeta = JSON.parse(fs.readFileSync(versionFile, 'utf8'));
+        const actualSha = typeof versionMeta?.sha === 'string' ? versionMeta.sha.trim() : '';
+        const actualBuild = String(versionMeta?.build ?? versionMeta?.runId ?? '').trim();
+        const actualFrontendVersion =
+          typeof versionMeta?.frontendVersion === 'string'
+            ? versionMeta.frontendVersion.trim()
+            : '';
+
+        if (actualFrontendVersion) {
+          if (FORBIDDEN_PLACEHOLDER_VERSION.test(actualFrontendVersion)) {
             failures.push(
-              `ARTIFACT_COMMIT_MISMATCH: dist/version.json sha (${actualSha || 'missing'}) does not match expected commit (${expectedSourceCommit}).`,
+              `ARTIFACT_VERSION_INVALID: dist/version.json frontendVersion (${actualFrontendVersion}) cannot use placeholder values.`,
             );
+          } else {
+            artifactFrontendVersion = actualFrontendVersion;
           }
-          if (expectedRunId && actualBuild !== expectedRunId) {
-            failures.push(
-              `ARTIFACT_RUN_MISMATCH: dist/version.json build (${actualBuild || 'missing'}) does not match expected workflow run (${expectedRunId}).`,
-            );
-          }
-          if (
-            (!expectedSourceCommit || actualSha.toLowerCase() === expectedSourceCommit.toLowerCase()) &&
-            (!expectedRunId || actualBuild === expectedRunId)
-          ) {
-            checks.push(
-              `Built artifact provenance verified (sha=${actualSha || 'n/a'}, build=${actualBuild || 'n/a'}).`,
-            );
-          }
-        } catch {
-          failures.push('ARTIFACT_PROVENANCE_INVALID: Built dist/version.json is not valid JSON.');
         }
+
+        if (expectedSourceCommit && actualSha.toLowerCase() !== expectedSourceCommit.toLowerCase()) {
+          failures.push(
+            `ARTIFACT_COMMIT_MISMATCH: dist/version.json sha (${actualSha || 'missing'}) does not match expected commit (${expectedSourceCommit}).`,
+          );
+        }
+        if (expectedRunId && actualBuild !== expectedRunId) {
+          failures.push(
+            `ARTIFACT_RUN_MISMATCH: dist/version.json build (${actualBuild || 'missing'}) does not match expected workflow run (${expectedRunId}).`,
+          );
+        }
+        if (
+          expectedFrontendVersion &&
+          actualFrontendVersion &&
+          actualFrontendVersion !== expectedFrontendVersion
+        ) {
+          failures.push(
+            `ARTIFACT_VERSION_MISMATCH: dist/version.json frontendVersion (${actualFrontendVersion}) does not match expected version (${expectedFrontendVersion}).`,
+          );
+        }
+        if (
+          (!expectedSourceCommit || actualSha.toLowerCase() === expectedSourceCommit.toLowerCase()) &&
+          (!expectedRunId || actualBuild === expectedRunId) &&
+          (!expectedFrontendVersion || !actualFrontendVersion || actualFrontendVersion === expectedFrontendVersion)
+        ) {
+          checks.push(
+            `Built artifact provenance verified (sha=${actualSha || 'n/a'}, build=${actualBuild || 'n/a'}${actualFrontendVersion ? `, frontendVersion=${actualFrontendVersion}` : ''}).`,
+          );
+        }
+      } catch {
+        failures.push('ARTIFACT_PROVENANCE_INVALID: Built dist/version.json is not valid JSON.');
       }
+    } else if (expectedSourceCommit || expectedRunId) {
+      failures.push(
+        'ARTIFACT_PROVENANCE_MISSING: Built dist/version.json is missing for commit/run provenance verification.',
+      );
     }
   }
 
   // 5. Strict live production API connectivity probe (D10 / D22)
   // Rejects skipped probes, redirects, 401/403/404/429/5xx, null JSON, and bare { ok: true }!
+  let liveBackendVersion = '';
   if (skipLiveProbe) {
     failures.push(
       'LIVE_PROBE_SKIPPED: Skipping the live production API probe cannot certify release readiness.',
@@ -535,9 +564,29 @@ export async function runReleaseGate(options = {}) {
               `Production API readiness probe failed: ${envelopeCheck.reason}`,
             );
           } else {
-            checks.push(
-              `Live production API connectivity probe passed (${probeUrl} -> HTTP 200 canonical FINAL R3 JSON).`,
-            );
+            const candidateBackendVersion =
+              parsedBody?.meta?.backendVersion ??
+              parsedBody?.data?.backendVersion ??
+              parsedBody?.data?.version;
+            if (typeof candidateBackendVersion === 'string' && candidateBackendVersion.trim()) {
+              const trimmedVer = candidateBackendVersion.trim();
+              if (!FORBIDDEN_PLACEHOLDER_VERSION.test(trimmedVer)) {
+                liveBackendVersion = trimmedVer;
+              }
+            }
+            if (
+              liveBackendVersion &&
+              expectedBackendVersion &&
+              liveBackendVersion !== expectedBackendVersion
+            ) {
+              failures.push(
+                `BACKEND_VERSION_MISMATCH: Live API backendVersion (${liveBackendVersion}) does not match expected backendVersion (${expectedBackendVersion}).`,
+              );
+            } else {
+              checks.push(
+                `Live production API connectivity probe passed (${probeUrl} -> HTTP 200 canonical FINAL R3 JSON${liveBackendVersion ? `, backendVersion=${liveBackendVersion}` : ''}).`,
+              );
+            }
           }
         }
       }
@@ -553,9 +602,13 @@ export async function runReleaseGate(options = {}) {
     let evidence = hostedAcceptanceEvidence;
     if (!evidence && env.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH) {
       const evidencePath = path.resolve(rootDir, env.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH);
-      if (!fs.existsSync(evidencePath)) {
+      if (
+        !fs.existsSync(evidencePath) ||
+        !fs.statSync(evidencePath).isFile() ||
+        fs.statSync(evidencePath).size === 0
+      ) {
         failures.push(
-          `HOSTED_ACCEPTANCE_FILE_MISSING: Configured OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH does not exist (${env.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH}).`,
+          `HOSTED_ACCEPTANCE_FILE_MISSING: Configured OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH does not exist or is empty (${env.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH}).`,
         );
       } else {
         try {
@@ -566,11 +619,17 @@ export async function runReleaseGate(options = {}) {
       }
     }
 
+    const resolvedExpectedFrontendVersion = expectedFrontendVersion || artifactFrontendVersion;
+    const resolvedExpectedBackendVersion = expectedBackendVersion || liveBackendVersion;
+
     const evidenceCheck = validateHostedAcceptanceEvidence(
       evidence,
       apiOriginCheck.ok ? apiOriginCheck.normalized : '',
       expectedSourceCommit,
-      { expectedFrontendVersion, expectedBackendVersion },
+      {
+        expectedFrontendVersion: resolvedExpectedFrontendVersion,
+        expectedBackendVersion: resolvedExpectedBackendVersion,
+      },
     );
     if (!evidenceCheck.ok) {
       failures.push(

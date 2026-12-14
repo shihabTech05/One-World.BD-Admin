@@ -43,6 +43,9 @@ const REQUIRED_SYNTHETIC_CREDENTIAL_VARS = [
 const FORBIDDEN_SUPPLEMENTAL_EVIDENCE =
   /\b(not yet executed|unexecuted|mock|fixture|placeholder|fabricated|manual pass|manual override|todo|skipped|stub|simulated offline)\b/i;
 
+const FORBIDDEN_VERSION_VALUES =
+  /^(unknown|tbd|todo|none|n\/a|placeholder|mock|fixture|manual|test-only|unconfirmed.*|pending.*)$/i;
+
 function isCanonicalApiEnvelope(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
   if ('error' in raw && raw.error !== undefined) return false;
@@ -180,8 +183,9 @@ export function validateHostedHandoffConfig(env = process.env) {
             supabaseUrl: authOriginCheck.normalized.replace(/\/auth\/v1$/i, ''),
             anonKey,
             sourceCommit,
-            frontendVersion: String(env.OWBD_FRONTEND_VERSION ?? 'v4.6').trim(),
+            frontendVersion: String(env.OWBD_FRONTEND_VERSION ?? 'v4.7.0').trim(),
             backendVersion: String(env.OWBD_BACKEND_VERSION ?? '').trim(),
+            testFileId: String(env.OWBD_TEST_FILE_ID ?? '').trim(),
             credentials: {
               bd: {
                 email: String(env.OWBD_TEST_BD_EMAIL).trim(),
@@ -239,29 +243,127 @@ async function callApi(apiBaseUrl, anonKey, accessToken, method, route, body, fe
 
 function loadSupplementalResults(options, env) {
   if (Array.isArray(options.supplementalJourneyResults)) {
-    return options.supplementalJourneyResults;
+    return {
+      ok: true,
+      results: options.supplementalJourneyResults,
+      metadata: null,
+    };
+  }
+  if (options.supplementalEvidenceBundle !== undefined) {
+    const bundle = options.supplementalEvidenceBundle;
+    if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle)) {
+      return {
+        ok: false,
+        error: 'SUPPLEMENTAL_EVIDENCE_INVALID_FORMAT: supplementalEvidenceBundle must be a JSON object.',
+      };
+    }
+    return {
+      ok: true,
+      results: Array.isArray(bundle.testResults) ? bundle.testResults : null,
+      metadata: bundle,
+    };
   }
   const filePath = String(env.OWBD_SUPPLEMENTAL_JOURNEY_EVIDENCE_PATH ?? '').trim();
-  if (!filePath || !fs.existsSync(path.resolve(filePath))) {
-    return [];
+  if (!filePath) {
+    return { ok: true, results: [], metadata: null };
+  }
+  const resolved = path.resolve(filePath);
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile() || fs.statSync(resolved).size === 0) {
+    return {
+      ok: false,
+      error: `SUPPLEMENTAL_EVIDENCE_FILE_MISSING: Configured OWBD_SUPPLEMENTAL_JOURNEY_EVIDENCE_PATH does not exist or is empty (${filePath}).`,
+    };
   }
   try {
-    const parsed = JSON.parse(fs.readFileSync(path.resolve(filePath), 'utf8'));
-    return Array.isArray(parsed)
-      ? parsed
-      : Array.isArray(parsed?.testResults)
-        ? parsed.testResults
-        : [];
+    const parsed = JSON.parse(fs.readFileSync(resolved, 'utf8'));
+    if (Array.isArray(parsed)) {
+      return { ok: true, results: parsed, metadata: null };
+    }
+    if (parsed && typeof parsed === 'object') {
+      return {
+        ok: true,
+        results: Array.isArray(parsed.testResults) ? parsed.testResults : null,
+        metadata: parsed,
+      };
+    }
+    return {
+      ok: false,
+      error: 'SUPPLEMENTAL_EVIDENCE_INVALID_FORMAT: Supplemental evidence file must contain a JSON array or bound evidence bundle object.',
+    };
   } catch {
-    return [];
+    return {
+      ok: false,
+      error: `SUPPLEMENTAL_EVIDENCE_INVALID_JSON: Malformed JSON in OWBD_SUPPLEMENTAL_JOURNEY_EVIDENCE_PATH (${filePath}).`,
+    };
   }
+}
+
+function validateSupplementalBundleMetadata(metadata, cfg) {
+  const errors = [];
+  if (!metadata) return errors;
+
+  if (
+    metadata.passed === false ||
+    metadata.blocked === true ||
+    metadata.manualPass === true ||
+    metadata.manualOverride === true ||
+    (typeof metadata.status === 'string' && metadata.status.trim().toUpperCase() !== 'PASS')
+  ) {
+    errors.push(
+      'SUPPLEMENTAL_CONTRADICTORY_STATUS: Supplemental evidence bundle contains failure, blocked, or manual-override flags.',
+    );
+  }
+
+  const commit = typeof metadata.sourceCommit === 'string' ? metadata.sourceCommit.trim() : '';
+  if (!commit || commit.toLowerCase() !== cfg.sourceCommit.toLowerCase()) {
+    errors.push(
+      `SUPPLEMENTAL_COMMIT_MISMATCH: Supplemental bundle sourceCommit (${commit || 'missing'}) does not match expected commit (${cfg.sourceCommit}).`,
+    );
+  }
+
+  const endpoint =
+    typeof metadata.approvedEndpoint === 'string'
+      ? metadata.approvedEndpoint.trim().replace(/\/+$/, '')
+      : '';
+  if (!endpoint || endpoint !== cfg.apiBaseUrl) {
+    errors.push(
+      `SUPPLEMENTAL_ENDPOINT_MISMATCH: Supplemental bundle approvedEndpoint (${endpoint || 'missing'}) does not match ${cfg.apiBaseUrl}.`,
+    );
+  }
+
+  const bundleBackendVersion =
+    typeof metadata.backendVersion === 'string' ? metadata.backendVersion.trim() : '';
+  if (!bundleBackendVersion || FORBIDDEN_VERSION_VALUES.test(bundleBackendVersion)) {
+    errors.push(
+      'SUPPLEMENTAL_BACKEND_VERSION_MISSING: Supplemental bundle must specify a valid non-placeholder backendVersion.',
+    );
+  } else if (cfg.backendVersion && bundleBackendVersion !== cfg.backendVersion) {
+    errors.push(
+      `SUPPLEMENTAL_BACKEND_VERSION_MISMATCH: Supplemental bundle backendVersion (${bundleBackendVersion}) does not match expected backendVersion (${cfg.backendVersion}).`,
+    );
+  }
+
+  const executionId = typeof metadata.executionId === 'string' ? metadata.executionId.trim() : '';
+  if (executionId.length < 6 || FORBIDDEN_VERSION_VALUES.test(executionId)) {
+    errors.push('SUPPLEMENTAL_EXECUTION_ID_INVALID: Supplemental bundle requires a valid executionId.');
+  }
+
+  const executedAt = typeof metadata.executedAt === 'string' ? metadata.executedAt.trim() : '';
+  if (!executedAt || !Number.isFinite(Date.parse(executedAt))) {
+    errors.push('SUPPLEMENTAL_TIMESTAMP_INVALID: Supplemental bundle requires a valid executedAt timestamp.');
+  }
+
+  if (!Array.isArray(metadata.testResults) || metadata.testResults.length === 0) {
+    errors.push('SUPPLEMENTAL_TEST_RESULTS_MISSING: Supplemental bundle object must contain a non-empty testResults array.');
+  }
+
+  return errors;
 }
 
 export async function runHostedAcceptanceHandoff(options = {}) {
   const env = options.env ?? process.env;
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const outputPath = options.outputPath ?? env.OWBD_HOSTED_ACCEPTANCE_OUTPUT_PATH ?? '';
-  const supplementalJourneyResults = loadSupplementalResults(options, env);
 
   const validation = validateHostedHandoffConfig(env);
   if (!validation.ok || !validation.config) {
@@ -274,6 +376,27 @@ export async function runHostedAcceptanceHandoff(options = {}) {
   }
 
   const cfg = validation.config;
+  const loadedSupplemental = loadSupplementalResults(options, env);
+  if (!loadedSupplemental.ok) {
+    return {
+      passed: false,
+      blocked: true,
+      errors: [loadedSupplemental.error],
+      evidence: null,
+    };
+  }
+
+  const bundleErrors = validateSupplementalBundleMetadata(loadedSupplemental.metadata, cfg);
+  if (bundleErrors.length > 0) {
+    return {
+      passed: false,
+      blocked: true,
+      errors: bundleErrors,
+      evidence: null,
+    };
+  }
+
+  const supplementalJourneyResults = loadedSupplemental.results ?? [];
   const journeyMetaById = new Map(MANDATORY_HOSTED_JOURNEYS.map((j) => [j.id, j]));
   /** @type {Map<string, { id: string; name: string; status: 'PASS' | 'FAIL' | 'BLOCKED'; detail: string; executedAt?: string }>} */
   const results = new Map(
@@ -290,11 +413,44 @@ export async function runHostedAcceptanceHandoff(options = {}) {
     ]),
   );
 
-  // Accept ONLY validated non-runner supplemental evidence; never fabricate or overwrite runner-owned checks
+  // Accept ONLY validated non-runner supplemental evidence; reject duplicates, unknown IDs, or runner overrides
+  const seenSupplementalIds = new Set();
+  const supplementalItemErrors = [];
   for (const item of supplementalJourneyResults) {
-    if (!item || typeof item !== 'object' || typeof item.id !== 'string') continue;
-    const meta = journeyMetaById.get(item.id);
-    if (!meta || meta.automatedByRunner) continue;
+    if (!item || typeof item !== 'object' || Array.isArray(item) || typeof item.id !== 'string') {
+      supplementalItemErrors.push(
+        'SUPPLEMENTAL_INVALID_ENTRY: Every supplemental journey entry must be an object with a string id.',
+      );
+      continue;
+    }
+    const id = item.id.trim();
+    const meta = journeyMetaById.get(id);
+    if (!meta) {
+      supplementalItemErrors.push(
+        `SUPPLEMENTAL_UNKNOWN_JOURNEY_ID: Supplemental evidence references unknown journey ID (${id || 'missing'}).`,
+      );
+      continue;
+    }
+    if (meta.automatedByRunner) {
+      supplementalItemErrors.push(
+        `SUPPLEMENTAL_RUNNER_JOURNEY_FORBIDDEN: Runner-owned journey ${id} cannot be supplied via supplemental evidence.`,
+      );
+      continue;
+    }
+    if (seenSupplementalIds.has(id)) {
+      supplementalItemErrors.push(
+        `SUPPLEMENTAL_DUPLICATE_JOURNEY_ID: Duplicate supplemental journey ID (${id}) rejected.`,
+      );
+      results.set(id, {
+        id,
+        name: meta.name,
+        status: 'FAIL',
+        detail: `Duplicate supplemental evidence entry detected for ${id}.`,
+      });
+      continue;
+    }
+    seenSupplementalIds.add(id);
+
     const detailText =
       typeof item.evidence === 'string' && item.evidence.trim()
         ? item.evidence.trim()
@@ -310,15 +466,24 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       detailText.length >= 8 &&
       !FORBIDDEN_SUPPLEMENTAL_EVIDENCE.test(detailText) &&
       validTs;
-    results.set(item.id, {
-      id: item.id,
+    results.set(id, {
+      id,
       name: meta.name,
       status: validPass ? 'PASS' : item.status === 'FAIL' ? 'FAIL' : 'BLOCKED',
       detail: validPass
         ? detailText
-        : `Supplemental evidence for ${item.id} rejected (explicit PASS, real execution detail, and valid executedAt required).`,
+        : `Supplemental evidence for ${id} rejected (explicit PASS, real execution detail, and valid executedAt required).`,
       ...(validTs ? { executedAt: item.executedAt } : {}),
     });
+  }
+
+  if (supplementalItemErrors.length > 0) {
+    return {
+      passed: false,
+      blocked: true,
+      errors: supplementalItemErrors,
+      evidence: null,
+    };
   }
 
   const nowIso = () => new Date().toISOString();
@@ -456,7 +621,30 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       });
     }
 
-    // J15: Canonical A77 file-grant revocation ({} -> { data: { accepted: true }, meta }) + managed provider logout
+    // J15: Canonical A77 file-grant revocation ({} -> { data: { accepted: true }, meta }) + provider sign-out + post-revocation denial check
+    let issuedGrantRoute = '';
+    let preRevokeGrantOk = true;
+    if (cfg.testFileId) {
+      const grantRes = await callApi(
+        cfg.apiBaseUrl,
+        cfg.anonKey,
+        tokens.bd,
+        'POST',
+        `/files/${encodeURIComponent(cfg.testFileId)}/grant`,
+        {},
+        fetchImpl,
+      );
+      const tokenVal =
+        typeof grantRes.json?.data?.opaqueToken === 'string'
+          ? grantRes.json.data.opaqueToken.trim()
+          : '';
+      if (grantRes.status === 200 && isCanonicalApiEnvelope(grantRes.json) && tokenVal) {
+        issuedGrantRoute = `/files/grants/${encodeURIComponent(tokenVal)}`;
+      } else {
+        preRevokeGrantOk = false;
+      }
+    }
+
     const revokeRes = await callApi(
       cfg.apiBaseUrl,
       cfg.anonKey,
@@ -478,12 +666,47 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       revokeRes.status === 200 &&
       isCanonicalApiEnvelope(revokeRes.json) &&
       revokeRes.json.data.accepted === true;
-    const logoutOk = a77Canonical && providerLogoutRes.ok;
+
+    // Post-revocation denial check: revoked token must be rejected (401/403) on protected endpoint AND any issued file grant must be denied (401/403/404/410)
+    const postRevokeSessionRes = await callApi(
+      cfg.apiBaseUrl,
+      cfg.anonKey,
+      tokens.bd,
+      'GET',
+      '/session/access',
+      undefined,
+      fetchImpl,
+    );
+    const postRevokeSessionDenied =
+      postRevokeSessionRes.status === 401 || postRevokeSessionRes.status === 403;
+
+    let postRevokeGrantStatus = 'not-configured';
+    let postRevokeGrantDenied = true;
+    if (issuedGrantRoute) {
+      const grantAfterRes = await callApi(
+        cfg.apiBaseUrl,
+        cfg.anonKey,
+        tokens.bd,
+        'GET',
+        issuedGrantRoute,
+        undefined,
+        fetchImpl,
+      );
+      postRevokeGrantStatus = String(grantAfterRes.status);
+      postRevokeGrantDenied = [401, 403, 404, 410].includes(grantAfterRes.status);
+    }
+
+    const logoutOk =
+      preRevokeGrantOk &&
+      a77Canonical &&
+      providerLogoutRes.ok &&
+      postRevokeSessionDenied &&
+      postRevokeGrantDenied;
     results.set('J15_LOGOUT_AND_GRANT_REVOCATION', {
       id: 'J15_LOGOUT_AND_GRANT_REVOCATION',
       name: journeyMetaById.get('J15_LOGOUT_AND_GRANT_REVOCATION').name,
       status: logoutOk ? 'PASS' : 'FAIL',
-      detail: `A77 POST /session/revoke-file-grants HTTP ${revokeRes.status}, canonicalAccepted=${String(a77Canonical)}, providerLogout HTTP ${providerLogoutRes.status}.`,
+      detail: `A77 POST /session/revoke-file-grants HTTP ${revokeRes.status}, canonicalAccepted=${String(a77Canonical)}, providerLogout HTTP ${providerLogoutRes.status}, postRevokeSession HTTP ${postRevokeSessionRes.status} (denied=${String(postRevokeSessionDenied)}), postRevokeGrant=${postRevokeGrantStatus} (denied=${String(postRevokeGrantDenied)}).`,
       executedAt: nowIso(),
     });
   } catch (err) {
