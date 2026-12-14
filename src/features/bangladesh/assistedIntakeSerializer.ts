@@ -113,7 +113,7 @@ function textOrNull(value: string): string | null {
 function referenceCode(value: string, aliases: Record<string, string>): string | null {
   const valueText = textOrNull(value);
   if (!valueText) return null;
-  const key = valueText.toLocaleLowerCase().replace(/\\s+/g, ' ');
+  const key = valueText.toLocaleLowerCase().replace(/\s+/g, ' ');
   return aliases[key] ?? valueText;
 }
 
