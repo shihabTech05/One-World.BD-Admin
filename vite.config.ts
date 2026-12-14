@@ -56,6 +56,8 @@ export default defineConfig(() => {
       },
     },
     optimizeDeps: {
+      // The source HTML intentionally has no module entry; scan actual source before serving lazy routes.
+      entries: ['src/main.tsx', 'src/features/**/*.tsx'],
       include: [
         'react',
         'react-dom',
