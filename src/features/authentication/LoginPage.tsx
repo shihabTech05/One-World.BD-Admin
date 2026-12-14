@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
@@ -75,6 +75,7 @@ export const LoginPage: React.FC = () => {
   const [devProfiles, setDevProfiles] = useState<DevLoginProfileOption[]>([]);
   const [draft, setDraft] = useState<LoginCredentialsDraftState>(INITIAL_DRAFT_STATE);
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
   const [errorState, setErrorState] = useState<LocalizedAuthErrorState | null>(null);
 
   useEffect(() => {
@@ -163,7 +164,7 @@ export const LoginPage: React.FC = () => {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (loading) return;
+    if (submittingRef.current || loading) return;
     setErrorState(null);
     clearSessionNotice();
     if (env.configurationError) {
@@ -174,6 +175,7 @@ export const LoginPage: React.FC = () => {
       setErrorState({ key: 'authValidationMissingCredentials' });
       return;
     }
+    submittingRef.current = true;
     setLoading(true);
     try {
       const nextSession = await signIn(draft.email, draft.password);
@@ -181,6 +183,7 @@ export const LoginPage: React.FC = () => {
     } catch (err) {
       setErrorState(resolveLocalizedAuthError(err));
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -213,10 +216,10 @@ export const LoginPage: React.FC = () => {
         backgroundColor: OW09_COLORS.pageBackground,
         display: 'flex',
         flexDirection: 'column',
-        justifyContent: 'center',
+        justifyContent: { xs: 'flex-start', sm: 'center' },
         alignItems: 'center',
         px: { xs: 2, sm: 4, md: 6 },
-        py: { xs: 3, sm: 5, md: 6 },
+        py: { xs: 2, sm: 4, md: 6 },
       }}
     >
       <Box
@@ -235,22 +238,25 @@ export const LoginPage: React.FC = () => {
       >
         {/* Left Panel — Institutional Branding & Cross-Office Overview */}
         <Box
+          data-testid="login-branding-panel"
           sx={{
             position: 'relative',
             overflow: 'hidden',
             backgroundColor: OW09_COLORS.primary,
             color: '#FFFFFF',
-            p: { xs: 4, sm: 5, md: 6, lg: 7 },
+            px: { xs: 3, sm: 4, md: 6, lg: 7 },
+            py: { xs: 2.5, sm: 3.5, md: 6, lg: 7 },
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
-            gap: { xs: 3, md: 5 },
+            gap: { xs: 1.5, md: 5 },
           }}
         >
-          {/* Restrained geometric architectural shapes */}
+          {/* Restrained geometric architectural shapes (desktop/tablet only) */}
           <Box
             aria-hidden="true"
             sx={{
+              display: { xs: 'none', md: 'block' },
               position: 'absolute',
               top: -72,
               right: -72,
@@ -265,6 +271,7 @@ export const LoginPage: React.FC = () => {
           <Box
             aria-hidden="true"
             sx={{
+              display: { xs: 'none', md: 'block' },
               position: 'absolute',
               bottom: -96,
               left: -56,
@@ -276,15 +283,23 @@ export const LoginPage: React.FC = () => {
             }}
           />
 
-          <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', gap: { xs: 3, md: 4.5 } }}>
+          <Box
+            sx={{
+              position: 'relative',
+              zIndex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: { xs: 1.5, sm: 2, md: 4.5 },
+            }}
+          >
             <Box
               sx={{
                 display: 'inline-flex',
                 alignSelf: 'flex-start',
                 maxWidth: '100%',
                 backgroundColor: OW09_COLORS.surface,
-                px: 3,
-                py: 1.75,
+                px: { xs: 2, md: 3 },
+                py: { xs: 1, md: 1.75 },
                 borderRadius: '6px',
                 boxShadow: '0 2px 10px rgba(0, 0, 0, 0.12)',
               }}
@@ -298,8 +313,8 @@ export const LoginPage: React.FC = () => {
                 component="h2"
                 sx={{
                   color: '#FFFFFF',
-                  fontSize: { xs: '1.375rem', sm: '1.5rem', lg: '1.75rem' },
-                  lineHeight: { xs: '1.875rem', sm: '2rem', lg: '2.25rem' },
+                  fontSize: { xs: '0.9375rem', sm: '1.125rem', md: '1.5rem', lg: '1.75rem' },
+                  lineHeight: { xs: '1.35rem', sm: '1.5rem', md: '2rem', lg: '2.25rem' },
                   fontWeight: 600,
                 }}
               >
@@ -308,9 +323,10 @@ export const LoginPage: React.FC = () => {
               <Typography
                 variant="body2"
                 sx={{
+                  display: { xs: 'none', md: 'block' },
                   mt: 1.5,
                   color: 'rgba(255, 255, 255, 0.86)',
-                  fontSize: { xs: '0.875rem', lg: '0.9375rem' },
+                  fontSize: { md: '0.875rem', lg: '0.9375rem' },
                   lineHeight: 1.55,
                 }}
               >
@@ -483,14 +499,15 @@ export const LoginPage: React.FC = () => {
           onSubmit={handleSubmit}
           noValidate
           sx={{
-            p: { xs: 4, sm: 6, md: 6, lg: 8 },
+            px: { xs: 3.5, sm: 5, md: 6, lg: 8 },
+            py: { xs: 3.5, sm: 5, md: 6, lg: 8 },
             minWidth: 0,
             overflowWrap: 'anywhere',
             backgroundColor: OW09_COLORS.surface,
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'center',
-            gap: 4.5,
+            gap: { xs: 2.75, sm: 3.5, md: 4.5 },
           }}
         >
           <Box
@@ -508,7 +525,7 @@ export const LoginPage: React.FC = () => {
             <Typography variant="h1" component="h1">
               {t('loginTitle')}
             </Typography>
-            <Typography variant="body2" sx={{ mt: 1.5, color: OW09_COLORS.secondaryText }}>
+            <Typography variant="body2" sx={{ mt: { xs: 0.75, md: 1.5 }, color: OW09_COLORS.secondaryText }}>
               {t('loginSubtitle')}
             </Typography>
           </Box>
@@ -546,7 +563,7 @@ export const LoginPage: React.FC = () => {
 
           {error && <Alert severity="error">{error}</Alert>}
 
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 2.5, md: 4 } }}>
             {showDevFixtures && devProfiles.length > 0 ? (
               <LoginEmailAutocomplete
                 id="staff-login-email"

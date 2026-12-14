@@ -47,6 +47,13 @@ const FORM_TO_CATEGORY: Record<PolicyRecord['formId'], PolicyRecord['category']>
   FM31: 'SETTINGS',
 };
 
+const FORM_DEFAULT_PARAMS: Record<PolicyRecord['formId'], { paramA: string; paramB: string }> = {
+  FM23: { paramA: '15000', paramB: 'BDT' },
+  FM24: { paramA: '30', paramB: '24' },
+  FM30: { paramA: '2555', paramB: 'ALL_CASE_DOCUMENTS' },
+  FM31: { paramA: 'EMAIL_SMS', paramB: 'STRICT_ALLOWED_ACTIONS' },
+};
+
 /**
  * SC46 Policies (FM23/24/30/31), SC47 Working Calendar (FM25),
  * SC48 Reference Data (FM28), and SC49 Content & Wellbeing (FM29).
@@ -612,6 +619,9 @@ export const PoliciesCalendarPage: React.FC = () => {
               intent="primary"
               startIcon={<AddOutlinedIcon />}
               onClick={() => {
+                setPolFormId('FM23');
+                setPolParamA(FORM_DEFAULT_PARAMS.FM23.paramA);
+                setPolParamB(FORM_DEFAULT_PARAMS.FM23.paramB);
                 setStagePolicyOpen(true);
                 setPolError(null);
               }}
@@ -777,7 +787,12 @@ export const PoliciesCalendarPage: React.FC = () => {
             id="stage-pol-form"
             label="Policy domain & form"
             value={polFormId}
-            onChange={(val) => setPolFormId(val as PolicyRecord['formId'])}
+            onChange={(val) => {
+              const nextForm = val as PolicyRecord['formId'];
+              setPolFormId(nextForm);
+              setPolParamA(FORM_DEFAULT_PARAMS[nextForm].paramA);
+              setPolParamB(FORM_DEFAULT_PARAMS[nextForm].paramB);
+            }}
             options={[
               { value: 'FM23', label: 'FM23 — Fee Schedule Policy' },
               { value: 'FM24', label: 'FM24 — Automated Approval Rule (Positive-only)' },

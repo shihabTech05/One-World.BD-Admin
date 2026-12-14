@@ -205,8 +205,9 @@ export const LoginEmailAutocomplete: React.FC<LoginEmailAutocompleteProps> = ({
               if (!disabled) setOpen(true);
             }}
             sx={{
-              '& .MuiOutlinedInput-root': {
+              '& .MuiOutlinedInput-root.MuiAutocomplete-inputRoot': {
                 minHeight: 50,
+                py: '4px',
               },
             }}
             slotProps={{
