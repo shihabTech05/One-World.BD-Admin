@@ -18,6 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import { HOSTED_ACCEPTANCE_JOURNEYS } from './hosted-acceptance-journeys.mjs';
 
 export const APPROVED_SUPABASE_HOST = 'kxnwyeqyutuedowmrjll.supabase.co';
 export const APPROVED_SUPABASE_FUNCTION_PATH = '/functions/v1/owbd-api';
@@ -221,18 +222,28 @@ export function validateHostedAcceptanceEvidence(
     };
   }
 
+  const requiredIds = new Set(HOSTED_ACCEPTANCE_JOURNEYS.map((journey) => journey.id));
+  const observedIds = new Set();
   for (const item of evidence.testResults) {
     if (
-      !item ||
-      typeof item !== 'object' ||
-      (typeof item.id !== 'string' && typeof item.name !== 'string') ||
-      (item.status !== 'PASS' && item.passed !== true)
+      !item || typeof item !== 'object' ||
+      !requiredIds.has(item.id) || observedIds.has(item.id) ||
+      item.status !== 'PASS' ||
+      (item.passed !== undefined && item.passed !== true) ||
+      typeof item.detail !== 'string' || !item.detail.trim()
     ) {
       return {
         ok: false,
-        reason: 'UNVERIFIED_ACCEPTANCE_EVIDENCE: Every bound hosted testResult must explicitly report PASS.',
+        reason: 'UNVERIFIED_ACCEPTANCE_EVIDENCE: Each mandatory journey must have a unique canonical ID, explicit PASS, and non-empty execution detail without contradictory status.',
       };
     }
+    observedIds.add(item.id);
+  }
+  if (observedIds.size !== requiredIds.size) {
+    return {
+      ok: false,
+      reason: 'UNVERIFIED_ACCEPTANCE_EVIDENCE: All 16 mandatory hosted journeys are required.',
+    };
   }
 
   return { ok: true };
