@@ -399,7 +399,7 @@ test('V4.5 P04-03 & P04-08: D10 workflow downloads admin-dist, verifies provenan
       approvedEndpoint: PROD_API_URL,
       executionId: 'run-49267507189',
       executedAt: new Date().toISOString(),
-      testResults: [{ id: 'J01', status: 'PASS' }],
+      testResults: HOSTED_ACCEPTANCE_JOURNEYS.map((j) => ({ id: j.id, status: 'PASS', detail: 'Synthetic unit-test evidence only' })),
     };
 
     // Missing dist/version.json when EXPECTED_SOURCE_COMMIT is set -> FAIL

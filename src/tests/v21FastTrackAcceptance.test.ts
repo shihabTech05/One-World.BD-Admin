@@ -29,6 +29,7 @@ import { EN_TRANSLATIONS } from '../localization/locales/en';
 import { BN_BD_TRANSLATIONS } from '../localization/locales/bn-BD';
 import { SR_CYRL_RS_TRANSLATIONS } from '../localization/locales/sr-Cyrl-RS';
 import { runReleaseGate } from '../../scripts/release-gate.mjs';
+import { HOSTED_ACCEPTANCE_JOURNEYS } from '../../scripts/hosted-acceptance-journeys.mjs';
 
 const ROOT = process.cwd();
 
@@ -423,10 +424,7 @@ test('V2.1 D10: all 16 mandatory release-gate scenarios pass/fail with strict co
         approvedEndpoint: VALID_API_URL,
         executionId: 'exec-v22-verified-001',
         executedAt: new Date().toISOString(),
-        testResults: [
-          { id: 'AUTH-01', name: 'Staff managed sign-in', status: 'PASS' },
-          { id: 'BD-INTAKE-01', name: 'Assisted intake + payment + handoff', status: 'PASS' },
-        ],
+        testResults: HOSTED_ACCEPTANCE_JOURNEYS.map((j) => ({ id: j.id, status: 'PASS', detail: 'Synthetic unit-test evidence only' })),
       },
       fetchImpl: async () => makeCanonicalOkResponse(),
     });
