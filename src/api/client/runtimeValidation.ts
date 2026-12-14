@@ -524,47 +524,31 @@ export function validateStaffSessionPayload(
 /**
  * Reusable schema validator for authoritative A77 session file-grant revocation responses
  * (`POST /session/revoke-file-grants`).
- * Requires explicit server confirmation (`signedOut`, `revoked`, `grantsRevoked`, or `revokedCount`)
- * — never fabricates confirmation from an empty or malformed object.
+ * Accepts the canonical `{ accepted: boolean }` DTO (reconciled with PR #2) and explicit
+ * `{ signedOut: boolean }` confirmations while rejecting speculative aliases, empty objects,
+ * and non-boolean values.
  */
 export function validateLogoutPayload(
   raw: unknown,
-): PayloadValidationResult<{ signedOut: boolean; revokedCount?: number }> {
+): PayloadValidationResult<{ signedOut: boolean; accepted?: boolean }> {
   if (!isPlainRecord(raw)) {
     return { valid: false, reason: 'Logout response payload must be a JSON object.' };
   }
-  const hasRevokedCount =
-    typeof raw.revokedCount === 'number' &&
-    Number.isInteger(raw.revokedCount) &&
-    raw.revokedCount >= 0;
-  const countField = hasRevokedCount ? { revokedCount: raw.revokedCount as number } : {};
+  if (typeof raw.accepted === 'boolean') {
+    return {
+      valid: true,
+      data: { accepted: raw.accepted, signedOut: raw.accepted },
+    };
+  }
   if (typeof raw.signedOut === 'boolean') {
     return {
       valid: true,
-      data: { signedOut: raw.signedOut, ...countField },
-    };
-  }
-  if (typeof raw.revoked === 'boolean') {
-    return {
-      valid: true,
-      data: { signedOut: raw.revoked, ...countField },
-    };
-  }
-  if (typeof raw.grantsRevoked === 'boolean') {
-    return {
-      valid: true,
-      data: { signedOut: raw.grantsRevoked, ...countField },
-    };
-  }
-  if (hasRevokedCount) {
-    return {
-      valid: true,
-      data: { signedOut: true, revokedCount: raw.revokedCount as number },
+      data: { signedOut: raw.signedOut },
     };
   }
   return {
     valid: false,
-    reason: 'A77 revocation payload must contain boolean signedOut/revoked/grantsRevoked or integer revokedCount.',
+    reason: 'A77 revocation payload must contain boolean "accepted" (canonical) or boolean "signedOut".',
   };
 }
 

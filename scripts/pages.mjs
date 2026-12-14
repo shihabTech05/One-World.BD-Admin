@@ -15,4 +15,13 @@ for(const route of ['login','unauthorized','bangladesh','bangladesh/assisted-int
   mkdirSync('dist/'+route,{recursive:true})
   writeFileSync('dist/'+route+'/index.html',html)
 }
-writeFileSync('dist/version.json',JSON.stringify({sha:process.env.GITHUB_SHA,build:process.env.GITHUB_RUN_ID}))
+writeFileSync(
+  'dist/version.json',
+  JSON.stringify({
+    sha: process.env.GITHUB_SHA,
+    build: process.env.GITHUB_RUN_ID,
+    runId: process.env.GITHUB_RUN_ID,
+    workflow: process.env.GITHUB_WORKFLOW || 'Admin Pages',
+    builtAt: new Date().toISOString(),
+  }),
+)

@@ -284,11 +284,32 @@ export interface SerbiaQueueQuery {
   pageSize: number;
 }
 
-function buildLogoutDetails(grantsRevoked: boolean, providerLogoutConfirmed: boolean) {
-  return [
-    { code: grantsRevoked ? 'GRANTS_REVOKED' : 'GRANTS_REVOCATION_UNCONFIRMED', message: 'A77 grants' },
-    { code: providerLogoutConfirmed ? 'PROVIDER_LOGOUT_CONFIRMED' : 'PROVIDER_LOGOUT_UNCONFIRMED', message: 'Provider logout' },
+function buildLogoutDetails(
+  grantsRevoked: boolean,
+  providerLogoutConfirmed: boolean,
+  providerConfigMissing = false,
+) {
+  const details = [
+    {
+      code: grantsRevoked ? 'GRANTS_REVOKED' : 'GRANTS_REVOCATION_UNCONFIRMED',
+      message: grantsRevoked
+        ? 'Server-side session file grants revoked (A77).'
+        : 'Server-side session file-grant revocation was not confirmed (A77).',
+    },
+    {
+      code: providerLogoutConfirmed ? 'PROVIDER_LOGOUT_CONFIRMED' : 'PROVIDER_LOGOUT_UNCONFIRMED',
+      message: providerLogoutConfirmed
+        ? 'Managed authentication provider logout confirmed.'
+        : 'Managed authentication provider logout was not confirmed.',
+    },
   ];
+  if (providerConfigMissing) {
+    details.push({
+      code: 'PROVIDER_CONFIG_MISSING',
+      message: 'Managed authentication provider URL or anon key is not configured; remote provider logout cannot be confirmed.',
+    });
+  }
+  return details;
 }
 
 export const adminApi = {
@@ -772,41 +793,56 @@ export const adminApi = {
     return this.restoreStaffSession(params.accessToken?.trim() ?? '', params.signal);
   },
 
-  /** A77 — Authoritative managed sign-out */
+  /** A77 — Authoritative managed sign-out (server file-grant revocation + managed provider logout) */
   async logoutStaff(actor?: StaffSession | null): Promise<
-    ApiEnvelope<{ signedOut: boolean; grantsRevoked: boolean; providerLogoutConfirmed: boolean }>
+    ApiEnvelope<{ signedOut: boolean; grantsRevoked: boolean; providerLogoutConfirmed: boolean; remoteSessionTerminated: boolean }>
   > {
     if (!isFixtureMode()) {
+      const unconfirmedCode = 'LOGOUT_REVOCATION_UNCONFIRMED';
       const token = actor?.accessToken?.trim() ?? '';
-      if (!token) {
-        throw new OwbdApiError({ operationId: 'A77', status: 401, code: 'UNAUTHENTICATED', message: 'Bearer token required.' });
-      }
-      const env = getAppEnvironment();
-      let res: ApiEnvelope<{ signedOut: boolean }> | null = null;
+      if (!token) throw new OwbdApiError({ operationId: 'A77', status: 401, code: 'UNAUTHENTICATED', message: 'Bearer token required.' });
+      const { supabaseUrl, supabaseAnonKey } = getAppEnvironment();
+      let res: ApiEnvelope<{ signedOut: boolean; accepted?: boolean }> | null = null;
       let a77Err: unknown = null;
       try {
-        res = await executeConnectedRequest<{ signedOut: boolean }>({ operationId: 'A77', method: 'POST', path: '/session/revoke-file-grants', accessToken: token, skipAuthFailureHandler: true, responseValidator: validateLogoutPayload });
-      } catch (err) {
-        a77Err = err;
+        res = await executeConnectedRequest<{ signedOut: boolean; accepted?: boolean }>({
+          operationId: 'A77', method: 'POST', path: '/session/revoke-file-grants', accessToken: token,
+          body: {}, skipAuthFailureHandler: true, responseValidator: validateLogoutPayload,
+        });
+      } catch (err) { a77Err = err; }
+      const grantsOk = Boolean(!a77Err && res?.ok && (res.data?.accepted === true || res.data?.signedOut === true));
+      const hasCfg = Boolean(supabaseUrl && supabaseAnonKey);
+      const provOk = hasCfg ? (await revokeSupabaseProviderSession({ supabaseUrl: supabaseUrl!, supabaseAnonKey: supabaseAnonKey!, accessToken: token })).revoked : false;
+      const details = buildLogoutDetails(grantsOk, provOk, !hasCfg);
+      if (a77Err instanceof OwbdApiError) throw new OwbdApiError({ ...a77Err, details: [...(a77Err.details ?? []), ...details] });
+      if (a77Err) throw a77Err;
+      if (!grantsOk || !provOk) {
+        const noCfg = !hasCfg && grantsOk;
+        throw new OwbdApiError({
+          operationId: 'A77', status: noCfg ? 503 : 500,
+          code: noCfg ? 'PROVIDER_LOGOUT_UNCONFIGURED' : unconfirmedCode,
+          message: noCfg ? 'Provider logout unconfigured.' : 'Logout revocation unconfirmed.', details,
+        });
       }
-      const grantsRevoked = Boolean(!a77Err && res?.ok && res.data?.signedOut === true);
-      const providerRevoked = env.supabaseUrl && env.supabaseAnonKey
-        ? (await revokeSupabaseProviderSession({ supabaseUrl: env.supabaseUrl, supabaseAnonKey: env.supabaseAnonKey, accessToken: token })).revoked
-        : true;
-      const details = buildLogoutDetails(grantsRevoked, providerRevoked);
-      if (a77Err) {
-        if (a77Err instanceof OwbdApiError) throw new OwbdApiError({ ...a77Err, details: [...(a77Err.details ?? []), ...details] });
-        throw a77Err;
-      }
-      if (!grantsRevoked || !providerRevoked) {
-        throw new OwbdApiError({ operationId: 'A77', status: 500, code: 'LOGOUT_REVOCATION_UNCONFIRMED', message: 'Server-side revocation unconfirmed.', details });
-      }
-      return { ...res!, data: { signedOut: true, grantsRevoked: true, providerLogoutConfirmed: true } };
+      return { ...res!, data: { signedOut: true, grantsRevoked: true, providerLogoutConfirmed: true, remoteSessionTerminated: true } };
     }
     if (actor) {
-      appendAudit({ category: 'AUTH', actorName: actor.fullName, actorRole: actor.activeRole, action: 'Signed out of Admin session', targetReference: actor.staffId, summary: 'Session and active file grants revoked.', purposeScope: 'SESSION_ACCESS' });
+      appendAudit({
+        category: 'AUTH',
+        actorName: actor.fullName,
+        actorRole: actor.activeRole,
+        action: 'Signed out of Admin session',
+        targetReference: actor.staffId,
+        summary: 'Session and active file grants revoked.',
+        purposeScope: 'SESSION_ACCESS',
+      });
     }
-    return createFixtureEnvelope('A77', { signedOut: true, grantsRevoked: true, providerLogoutConfirmed: true });
+    return createFixtureEnvelope('A77', {
+      signedOut: true,
+      grantsRevoked: true,
+      providerLogoutConfirmed: true,
+      remoteSessionTerminated: true,
+    });
   },
 
   // =========================================================================

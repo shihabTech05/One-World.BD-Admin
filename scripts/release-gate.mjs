@@ -143,7 +143,11 @@ function isCanonicalConnectivityEnvelope(raw) {
   return { ok: true };
 }
 
-function validateHostedAcceptanceEvidence(evidence, expectedEndpoint) {
+export function validateHostedAcceptanceEvidence(
+  evidence,
+  expectedEndpoint,
+  expectedSourceCommit = '',
+) {
   if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) {
     return {
       ok: false,
@@ -194,6 +198,22 @@ function validateHostedAcceptanceEvidence(evidence, expectedEndpoint) {
     };
   }
 
+  const normalizedExpectedCommit =
+    typeof expectedSourceCommit === 'string' ? expectedSourceCommit.trim().toLowerCase() : '';
+  if (normalizedExpectedCommit) {
+    const normalizedEvidenceCommit = commit.toLowerCase();
+    const commitMatches =
+      normalizedExpectedCommit === normalizedEvidenceCommit ||
+      normalizedExpectedCommit.startsWith(normalizedEvidenceCommit) ||
+      normalizedEvidenceCommit.startsWith(normalizedExpectedCommit);
+    if (!commitMatches) {
+      return {
+        ok: false,
+        reason: `UNVERIFIED_ACCEPTANCE_EVIDENCE: Hosted acceptance sourceCommit (${commit}) does not match release commit (${expectedSourceCommit}).`,
+      };
+    }
+  }
+
   if (!approvedEndpoint || (expectedEndpoint && approvedEndpoint !== expectedEndpoint)) {
     return {
       ok: false,
@@ -240,6 +260,12 @@ export async function runReleaseGate(options = {}) {
   const requireHostedAcceptance = Boolean(options.requireHostedAcceptance);
   const hostedAcceptanceEvidence = options.hostedAcceptanceEvidence ?? null;
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const expectedSourceCommit = String(
+    options.expectedSourceCommit ?? env.EXPECTED_SOURCE_COMMIT ?? env.GITHUB_SHA ?? '',
+  ).trim();
+  const expectedRunId = String(
+    options.expectedRunId ?? env.EXPECTED_RUN_ID ?? env.GITHUB_RUN_ID ?? '',
+  ).trim();
   // D22: Never invent an unverified /health route by default; probe base URL directly unless a contract route is passed
   const probePath = typeof options.probePath === 'string' ? options.probePath : '';
   /** @type {string[]} */
@@ -306,6 +332,41 @@ export async function runReleaseGate(options = {}) {
         }
       }
       checks.push(`Scanned ${distFiles.length} built dist/ files with zero leaked secrets.`);
+    }
+
+    if (expectedSourceCommit || expectedRunId) {
+      const versionFile = path.join(distDir, 'version.json');
+      if (!fs.existsSync(versionFile)) {
+        failures.push(
+          'ARTIFACT_PROVENANCE_MISSING: Built dist/version.json is missing for commit/run provenance verification.',
+        );
+      } else {
+        try {
+          const versionMeta = JSON.parse(fs.readFileSync(versionFile, 'utf8'));
+          const actualSha = typeof versionMeta?.sha === 'string' ? versionMeta.sha.trim() : '';
+          const actualBuild = String(versionMeta?.build ?? versionMeta?.runId ?? '').trim();
+          if (expectedSourceCommit && actualSha.toLowerCase() !== expectedSourceCommit.toLowerCase()) {
+            failures.push(
+              `ARTIFACT_COMMIT_MISMATCH: dist/version.json sha (${actualSha || 'missing'}) does not match expected commit (${expectedSourceCommit}).`,
+            );
+          }
+          if (expectedRunId && actualBuild !== expectedRunId) {
+            failures.push(
+              `ARTIFACT_RUN_MISMATCH: dist/version.json build (${actualBuild || 'missing'}) does not match expected workflow run (${expectedRunId}).`,
+            );
+          }
+          if (
+            (!expectedSourceCommit || actualSha.toLowerCase() === expectedSourceCommit.toLowerCase()) &&
+            (!expectedRunId || actualBuild === expectedRunId)
+          ) {
+            checks.push(
+              `Built artifact provenance verified (sha=${actualSha || 'n/a'}, build=${actualBuild || 'n/a'}).`,
+            );
+          }
+        } catch {
+          failures.push('ARTIFACT_PROVENANCE_INVALID: Built dist/version.json is not valid JSON.');
+        }
+      }
     }
   }
 
@@ -402,6 +463,7 @@ export async function runReleaseGate(options = {}) {
     const evidenceCheck = validateHostedAcceptanceEvidence(
       evidence,
       apiOriginCheck.ok ? apiOriginCheck.normalized : '',
+      expectedSourceCommit,
     );
     if (!evidenceCheck.ok) {
       failures.push(

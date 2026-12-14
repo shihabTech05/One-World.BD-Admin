@@ -31,26 +31,30 @@ function makeEnvelope(data: unknown) {
 const superAdmin = DEV_STAFF_PROFILES.find((p) => p.activeRole === 'SUPER_ADMIN')!;
 
 test('V4.4 Batch A & B04 Connected Contracts: A77 canonical revoke-file-grants and all 9 Super Admin operations validate DTOs and fail closed', async () => {
-  // Direct unit check on A77 logout / revoke-file-grants validator
+  // Direct unit check on canonical A77 logout / revoke-file-grants validator (P04-01)
+  assert.equal(validateLogoutPayload({ accepted: true }).valid, true);
+  assert.equal(validateLogoutPayload({ accepted: false }).valid, true);
   assert.equal(validateLogoutPayload({ signedOut: true }).valid, true);
-  assert.equal(validateLogoutPayload({ revoked: true }).valid, true);
-  assert.equal(validateLogoutPayload({ grantsRevoked: true }).valid, true);
-  assert.equal(validateLogoutPayload({ revokedCount: 3 }).valid, true);
-  assert.equal(validateLogoutPayload({ revokedCount: 0 }).valid, true);
+  assert.equal(validateLogoutPayload({ revoked: true }).valid, false);
+  assert.equal(validateLogoutPayload({ grantsRevoked: true }).valid, false);
+  assert.equal(validateLogoutPayload({ revokedCount: 3 }).valid, false);
   assert.equal(validateLogoutPayload({}).valid, false);
-  assert.equal(validateLogoutPayload({ revokedCount: -1 }).valid, false);
 
   const originalFetch = globalThis.fetch;
   let captured: { url: string; method: string; headers: Record<string, string>; body: string } | null = null;
   let nextResponseData: unknown = null;
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/auth/v1/logout?scope=local')) {
+      return new Response(null, { status: 204 });
+    }
     const headers: Record<string, string> = {};
     new Headers(init?.headers).forEach((v, k) => {
       headers[k.toLowerCase()] = v;
     });
     captured = {
-      url: String(input),
+      url,
       method: String(init?.method ?? 'GET'),
       headers,
       body: typeof init?.body === 'string' ? init.body : '',
@@ -66,17 +70,22 @@ test('V4.4 Batch A & B04 Connected Contracts: A77 canonical revoke-file-grants a
       resolveAppEnvironment({
         PROD: true,
         VITE_OWBD_API_BASE_URL: PROD_API_URL,
+        VITE_OWBD_SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiJ9.sig',
       }),
     );
     setAuthTokenProvider(() => 'valid-super-admin-bearer-token');
 
-    // Batch A: A77 canonical path POST /session/revoke-file-grants
-    nextResponseData = { grantsRevoked: true, revokedCount: 2 };
+    // Batch A / P04-01: A77 canonical path POST /session/revoke-file-grants with { accepted: true } + provider logout
+    nextResponseData = { accepted: true };
     const revokeRes = await adminApi.logoutStaff(superAdmin);
     assert.equal(revokeRes.ok, true);
     assert.equal(revokeRes.operationId, 'A77');
+    assert.equal(revokeRes.data?.grantsRevoked, true);
+    assert.equal(revokeRes.data?.providerLogoutConfirmed, true);
+    assert.equal(revokeRes.data?.remoteSessionTerminated, true);
     assert.equal(captured!.method, 'POST');
     assert.match(captured!.url, /\/session\/revoke-file-grants$/);
+    assert.equal(captured!.body, '{}');
     assert.equal(captured!.headers['x-owbd-operation-id'], 'A77');
 
     nextResponseData = { unrelated: true };

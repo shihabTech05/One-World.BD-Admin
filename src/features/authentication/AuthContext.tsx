@@ -42,6 +42,7 @@ export interface SignOutResult {
   serverRevoked: boolean;
   grantsRevoked: boolean;
   providerLogoutConfirmed: boolean;
+  remoteSessionTerminated: boolean;
   errorCode?: string;
 }
 
@@ -819,11 +820,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (actorOrToken?.accessToken?.trim()) {
         remoteAttempted = true;
         const res = await adminApi.logoutStaff(actorOrToken);
-        grantsRevoked = Boolean(res.data?.grantsRevoked ?? res.data?.signedOut);
-        providerLogoutConfirmed = Boolean(
-          res.data?.providerLogoutConfirmed ?? res.data?.signedOut,
-        );
-        if (res.ok && res.data?.signedOut === true && grantsRevoked && providerLogoutConfirmed) {
+        grantsRevoked = res.data?.grantsRevoked === true;
+        providerLogoutConfirmed = res.data?.providerLogoutConfirmed === true;
+        if (
+          res.ok &&
+          res.data?.remoteSessionTerminated === true &&
+          grantsRevoked &&
+          providerLogoutConfirmed
+        ) {
           serverRevoked = true;
         } else {
           errorCode = 'LOGOUT_REVOCATION_UNCONFIRMED';
@@ -862,6 +866,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       serverRevoked,
       grantsRevoked,
       providerLogoutConfirmed,
+      remoteSessionTerminated: serverRevoked && grantsRevoked && providerLogoutConfirmed,
       errorCode,
     };
   }, [clearLocalSession, notify, queryClient, restorePendingDescriptor, startAuthGeneration, t]);

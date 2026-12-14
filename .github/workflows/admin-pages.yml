@@ -148,11 +148,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: admin-dist
+          path: dist
+      - name: Verify downloaded build artifact provenance
+        run: |
+          test -f dist/version.json
+          jq -e '.sha == env.GITHUB_SHA and .build == env.GITHUB_RUN_ID' dist/version.json
       - name: Mandatory hosted production release gate (D10)
         run: node scripts/release-gate.mjs
         env:
           VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL }}
+          VITE_OWBD_SUPABASE_URL: ${{ vars.VITE_OWBD_SUPABASE_URL }}
           VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY }}
+          OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH: ${{ vars.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH }}
+          EXPECTED_SOURCE_COMMIT: ${{ github.sha }}
+          EXPECTED_RUN_ID: ${{ github.run_id }}
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [build, browser-dev-login, browser-prod-compiled, release-gate]
@@ -166,18 +178,13 @@ jobs:
       name: github-pages
       url: ${{ steps.release.outputs.page_url }}
     steps:
-      - name: Check Pages source and wait for any concurrent branch publication
+      - name: Enforce GitHub Actions Pages publication source safeguard
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" != workflow ]; then
-            echo "::warning::Repository owner must select GitHub Actions in Pages settings to disable legacy branch publishing."
-            for i in {1..30}; do
-              status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA" --jq '[.workflow_runs[] | select(.path=="dynamic/pages/pages-build-deployment")][0].status')
-              if [ "$status" = completed ]; then break; fi
-              sleep 5
-            done
-            test "$status" = completed
+            echo "::error::GitHub Pages publication source must be set to GitHub Actions (workflow). Legacy branch publishing is forbidden because it bypasses certified release gates."
+            exit 1
           fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
       - uses: actions/deploy-pages@v4

@@ -6,7 +6,7 @@ export type OperationIntegrationStatus =
   | 'BACKEND_PENDING';
 
 export type HostedVerificationStatus = 'BLOCKED_BACKEND_404' | 'UNVERIFIED';
-export type OperationTransportType = 'MANAGED_AUTH' | 'HTTP_API' | 'BINARY_STREAM';
+export type OperationTransportType = 'MANAGED_AUTH' | 'COMPOSITE_AUTH' | 'HTTP_API' | 'BINARY_STREAM';
 export type OperationOfficeScope = 'GLOBAL' | 'BD' | 'RS' | 'BD_RS';
 export type LocalVerificationStatus = 'PASS' | 'IMPLEMENTED';
 
@@ -20,9 +20,15 @@ export interface ApiOperationSpec {
   summary: string;
   status: OperationIntegrationStatus;
   transportType?: OperationTransportType;
+  providerEndpoint?: string;
+  gatewayRouteConfirmed?: boolean;
   officeScope?: OperationOfficeScope;
+  authRequired?: boolean;
+  paginated?: boolean;
   requestSchema?: string;
   responseSchema?: string;
+  errorEnvelope?: string;
+  cacheInvalidation?: string;
   sqlDependency?: string;
   localVerification?: LocalVerificationStatus;
   runtimeValidated?: boolean;
@@ -188,7 +194,7 @@ const RAW_OPERATIONS_REGISTRY: readonly Omit<
     method: 'POST',
     route: '/auth/staff/sign-in',
     roles: ALL_STAFF_ROLES,
-    summary: 'Managed staff sign-in with verified credentials (no mandatory MFA/device/IP gate per FINAL R3)',
+    summary: 'Managed staff sign-in via Supabase password grant + A78 /session/access (gateway /auth/staff/sign-in not assumed deployed; no mandatory MFA/device/IP gate per FINAL R3)',
     status: 'API_INTEGRATED',
   },
   {
@@ -198,7 +204,7 @@ const RAW_OPERATIONS_REGISTRY: readonly Omit<
     method: 'POST',
     route: '/auth/staff/session',
     roles: ALL_STAFF_ROLES,
-    summary: 'Validate active managed staff role, office, and session scope',
+    summary: 'Validate active managed staff role, office, and session scope (gateway /auth/staff/session pending live confirmation; authoritative session verified via A78)',
     status: 'API_INTEGRATED',
   },
   {
@@ -208,7 +214,7 @@ const RAW_OPERATIONS_REGISTRY: readonly Omit<
     method: 'POST',
     route: '/session/revoke-file-grants',
     roles: ALL_STAFF_ROLES,
-    summary: 'Revoke active server-side session file grants via POST /session/revoke-file-grants (paired with managed provider sign-out)',
+    summary: 'Revoke active server-side session file grants via POST /session/revoke-file-grants ({} -> { accepted: boolean }) paired with managed provider sign-out',
     status: 'API_INTEGRATED',
   },
   {
@@ -218,7 +224,7 @@ const RAW_OPERATIONS_REGISTRY: readonly Omit<
     method: 'GET',
     route: '/session/access',
     roles: ALL_STAFF_ROLES,
-    summary: 'Restore and verify current authorized staff session, roles, and workspaces',
+    summary: 'Restore and verify current authorized staff session, activeRole, office, and workspaces via GET /session/access',
     status: 'API_INTEGRATED',
   },
 
@@ -942,10 +948,110 @@ const VALIDATOR_NAME_MAP: Readonly<Record<string, string>> = {
   'OW13-A10': 'validateCompanyRepresentativePayload',
 };
 
+const REQUEST_SCHEMA_MAP: Readonly<Record<string, string>> = {
+  A74: 'ManagedPasswordSignInRequestDto',
+  A76: 'StaffSessionScopeRequestDto',
+  A77: 'RevokeFileGrantsRequestDto(emptyObject)',
+  A78: 'SessionAccessQueryDto(bearerOnly)',
+  A01: 'CreateAssistedDraftRequestDto',
+  A02: 'UpdateAssistedDraftRequestDto',
+  A03: 'CancelAssistedDraftRequestDto',
+  A04: 'StageDocumentUploadRequestDto',
+  A05: 'AttachStagedDocumentRequestDto',
+  A06: 'RemoveDocumentLinkPathDto',
+  A07: 'CasePreviewPathDto',
+  A08: 'FinalizeAssistedCaseRequestDto',
+  A09: 'CreatePaymentOrderRequestDto',
+  A10: 'SimulatePaymentAttemptRequestDto',
+  A11: 'CancelPaymentAttemptRequestDto',
+  A12: 'PaymentOrderStatusPathDto',
+  A14: 'CaseReceiptPathDto',
+  A17: 'CaseDetailPathDto',
+  A21: 'BangladeshQueueFilterQueryDto',
+  A22: 'AssignBangladeshReviewerRequestDto',
+  A23: 'RecordReviewEvidenceRequestDto',
+  A24: 'SaveReviewCheckRequestDto',
+  A25: 'TransitionBangladeshReviewStateRequestDto',
+  A26: 'CreateEvidenceRequestDto',
+  A28: 'ResolveEvidenceRequestDto',
+  A29: 'TransferCaseToSerbiaRequestDto',
+  A30: 'ReceiveSerbiaTransferRequestDto',
+  A31: 'SerbiaQueueFilterQueryDto',
+  A32: 'LinkVerifiedEmployerRequestDto',
+  A33: 'AssignSerbiaOfficerRequestDto',
+  A34: 'StartSerbiaProcessingRequestDto',
+  A35: 'CreateSiteRecordRequestDto',
+  A36: 'CaseSitesPathDto',
+  A37: 'UpdateInspectionAttemptRequestDto',
+  A38: 'RecordSiteAccessEventRequestDto',
+  A39: 'InspectionPreviewPathDto',
+  A40: 'LockInspectionAttemptRequestDto',
+  A41: 'InitiateReinspectionRequestDto',
+  A42: 'SubmitCaseDecisionRequestDto',
+  A44: 'VetoAutomatedApprovalRequestDto',
+  A45: 'RenderVerificationReportRequestDto',
+  A46: 'ReportPreviewPathDto',
+  A47: 'ReleaseVerificationReportRequestDto',
+  A48: 'WithdrawVerificationReportRequestDto',
+  A50: 'IssueFileGrantRequestDto',
+  A51: 'CaseDistributionLedgerPathDto',
+  A52: 'RetryDistributionDeliveryRequestDto',
+  A53: 'EscalationsFilterQueryDto',
+  A54: 'AcknowledgeEscalationRequestDto',
+  A56: 'PreviewCorrectionRequestDto',
+  A57: 'CommitCorrectionRequestDto',
+  A58: 'ManageStaffAccessRequestDto',
+  A59: 'ManagePolicyOrCalendarVersionRequestDto',
+  A60: 'AuditActivityFilterQueryDto',
+  A62: 'ReferenceDatasetPathDto',
+  A63: 'ManageContentArticleRequestDto',
+  A64: 'ManageReferenceDatasetRequestDto',
+  A67: 'AdminConfigKindPathDto',
+  A68: 'ReviewDetailPathDto',
+  A69: 'CaseDecisionContextPathDto',
+  A70: 'CaseEvidenceRequestsPathDto',
+  A71: 'RedeemFileGrantTokenPathDto',
+  A79: 'CaseInspectionPathDto',
+  A80: 'CaseReleasedReportPathDto',
+  A83: 'CasePaymentHistoryPathDto',
+  A84: 'ReviseSiteRecordRequestDto',
+  A86: 'ReportPreviewContextPathDto',
+  'OW13-A10': 'CompanyMembershipActionRequestDto',
+};
+
+const PROVIDER_ENDPOINT_MAP: Readonly<Record<string, string>> = {
+  A74: 'POST /auth/v1/token?grant_type=password + GET /session/access (A78)',
+  A76: 'POST /auth/staff/session (pending live gateway confirmation; scope verified via A78)',
+  A77: 'POST /session/revoke-file-grants ({}) + POST /auth/v1/logout?scope=local',
+  A78: 'GET /session/access',
+};
+
+const GATEWAY_ROUTE_UNCONFIRMED_OPS = new Set(['A74', 'A76']);
+
+const PAGINATED_OPS = new Set(['A21', 'A31', 'A53', 'A60', 'A67']);
+
 function inferTransportType(operationId: string): OperationTransportType {
   if (operationId === 'A74') return 'MANAGED_AUTH';
+  if (operationId === 'A76' || operationId === 'A77') return 'COMPOSITE_AUTH';
   if (operationId === 'A71') return 'BINARY_STREAM';
   return 'HTTP_API';
+}
+
+function inferCacheInvalidation(spec: {
+  operationId: string;
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  route: string;
+}): string {
+  if (spec.method === 'GET') return 'NONE_READ_ONLY';
+  if (spec.operationId === 'A77') return 'CLEAR_ALL_SESSION_QUERIES_AND_REVOKE_BLOB_URLS';
+  if (spec.operationId === 'A74' || spec.operationId === 'A76') return 'SESSION_SCOPE_RESET';
+  if (spec.route.startsWith('/admin/') || spec.route.startsWith('/companies/')) {
+    return 'INVALIDATE_ADMIN_GOVERNANCE_AND_AUDIT';
+  }
+  if (spec.route.startsWith('/rs/') || spec.route.startsWith('/inspections/') || spec.route.startsWith('/decisions') || spec.route.startsWith('/reports') || spec.route.startsWith('/distribution') || spec.route.startsWith('/escalations')) {
+    return 'INVALIDATE_SERBIA_QUEUE_AND_CASE_DETAIL';
+  }
+  return 'INVALIDATE_BANGLADESH_QUEUE_AND_CASE_DETAIL';
 }
 
 function inferOfficeScope(roles: StaffRole[]): OperationOfficeScope {
@@ -965,9 +1071,15 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] =
     return {
       ...spec,
       transportType: inferTransportType(spec.operationId),
+      providerEndpoint: PROVIDER_ENDPOINT_MAP[spec.operationId] ?? `${spec.method} ${spec.route}`,
+      gatewayRouteConfirmed: !GATEWAY_ROUTE_UNCONFIRMED_OPS.has(spec.operationId),
       officeScope: inferOfficeScope(spec.roles),
-      requestSchema: `${spec.method} ${spec.route}`,
+      authRequired: spec.operationId !== 'A74',
+      paginated: PAGINATED_OPS.has(spec.operationId),
+      requestSchema: REQUEST_SCHEMA_MAP[spec.operationId] ?? 'UNSPECIFIED_REQUEST_DTO',
       responseSchema: validatorName ?? 'UNVALIDATED_ENVELOPE_ONLY',
+      errorEnvelope: 'OwbdErrorEnvelope(code,message,requestId,details)',
+      cacheInvalidation: inferCacheInvalidation(spec),
       // D21: Never infer SQL table or RPC names from operationId; backend Edge Function source is unavailable locally
       sqlDependency: 'UNRESOLVED_BACKEND_SOURCE_UNAVAILABLE',
       localVerification: spec.status === 'API_INTEGRATED' ? 'PASS' : 'IMPLEMENTED',
