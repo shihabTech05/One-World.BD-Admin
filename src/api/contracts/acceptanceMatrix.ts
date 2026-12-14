@@ -121,7 +121,7 @@ const RAW_ADM_ACCEPTANCE_MATRIX: readonly AdmAcceptanceItem[] = [
     frontendStatus: 'VERIFIED FRONTEND',
     connectedApiStatus: 'UNVERIFIED',
     linkedOperationIds: ['A77'],
-    evidenceRef: 'v21FastTrackAcceptance.test.ts (A77 route /auth/sign-out pending backend confirmation)',
+    evidenceRef: 'v21FastTrackAcceptance.test.ts (A77 candidate support route reconciled; hosted confirmation pending)',
     defectsTracked: ['D03', 'D14'],
     hostedBlocker: HOSTED_API_BLOCKER,
   },

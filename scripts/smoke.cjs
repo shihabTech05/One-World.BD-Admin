@@ -3,6 +3,7 @@ const assert=require('node:assert/strict')
 
 const args=process.argv.slice(2)
 const devLoginMode=args.includes('--dev-login')
+const expectUnconfigured=args.includes('--expect-unconfigured')
 const urlArg=args.find(a=>!a.startsWith('--'))
 const base=urlArg||(devLoginMode?'http://127.0.0.1:3000/':'http://127.0.0.1:4173/One-World.BD-Admin/')
 
@@ -44,10 +45,23 @@ async function runCompiledProductionSmoke(browser){
  assert.equal(await toggleBtn.getAttribute('aria-pressed'),'false')
  assert.equal(await password.getAttribute('type'),'password')
 
- // Validation error on empty submit
- await page.locator('button[type=submit]').click()
- await page.getByRole('alert').first().waitFor({timeout:5000})
- console.log('PASS production isolation & validation')
+ // Missing production configuration must disable authentication, not bypass it.
+ const submit=page.locator('button[type=submit]')
+ if(expectUnconfigured){
+   await page.getByRole('alert').filter({hasText:'Production API endpoint is not configured. Contact your system administrator.'}).waitFor({timeout:5000})
+   assert.equal(await submit.isDisabled(),true,'Unconfigured production must fail closed')
+   await loginEmail.fill('configuration-check@example.invalid')
+   await password.fill('not-a-real-password')
+   assert.equal(await submit.isDisabled(),true,'Credentials must not bypass missing configuration')
+   await loginEmail.fill('')
+   await password.fill('')
+   console.log('PASS production isolation & unconfigured fail-closed behavior (not hosted acceptance)')
+ }else{
+   assert.equal(await submit.isEnabled(),true,'Configured production must permit validation')
+   await submit.click()
+   await page.getByRole('alert').first().waitFor({timeout:5000})
+   console.log('PASS production isolation & validation')
+ }
 
  // Zero horizontal overflow across all 7 required viewports
  for(const [width,height] of [[360,800],[390,844],[768,900],[1024,900],[1280,900],[1440,900],[1920,1080]]){

@@ -586,17 +586,18 @@ test('Task 05/06: runtime envelope validation, contract alignment, error sanitiz
 });
 
 test('V1.4 Task 01 (ADM-05): strict A77 logout never fabricates signedOut and requires authoritative server confirmation', async () => {
-  // Payload validator rejects empty, non-boolean, and false/missing signedOut shapes
+  // Canonical AcceptedView is distinct from local/provider sign-out confirmation
   assert.equal(validateLogoutPayload(null).valid, false);
   assert.equal(validateLogoutPayload({}).valid, false);
-  assert.equal(validateLogoutPayload({ signedOut: 'true' }).valid, false);
-  assert.deepEqual(validateLogoutPayload({ signedOut: false }), {
+  assert.equal(validateLogoutPayload({ accepted: 'true' }).valid, false);
+  assert.equal(validateLogoutPayload({ signedOut: true }).valid, false);
+  assert.deepEqual(validateLogoutPayload({ accepted: false }), {
     valid: true,
-    data: { signedOut: false },
+    data: { accepted: false },
   });
-  assert.deepEqual(validateLogoutPayload({ signedOut: true }), {
+  assert.deepEqual(validateLogoutPayload({ accepted: true }), {
     valid: true,
-    data: { signedOut: true },
+    data: { accepted: true },
   });
 
   // Verify A77 source contract: never fabricates { signedOut: true } when token missing,
@@ -611,7 +612,7 @@ test('V1.4 Task 01 (ADM-05): strict A77 logout never fabricates signedOut and re
   assert.match(authSrc, /let serverRevoked = false;/);
   assert.match(authSrc, /localCleared: true/);
 
-  // Connected A77 execution rejects missing token locally, rejects malformed {}, and accepts { signedOut: true }
+  // Connected A77 execution rejects missing token locally, rejects malformed {}, and accepts { accepted: true }
   const originalFetch = globalThis.fetch;
   setAuthTokenProvider(() => null);
   try {
@@ -620,7 +621,7 @@ test('V1.4 Task 01 (ADM-05): strict A77 logout never fabricates signedOut and re
         executeConnectedRequest({
           operationId: 'A77',
           method: 'POST',
-          path: '/auth/sign-out',
+          path: '/session/revoke-file-grants',
           responseValidator: validateLogoutPayload,
         }),
       (err: unknown) => err instanceof OwbdApiError && err.code === 'UNAUTHENTICATED' && err.status === 401,
@@ -644,7 +645,7 @@ test('V1.4 Task 01 (ADM-05): strict A77 logout never fabricates signedOut and re
         executeConnectedRequest({
           operationId: 'A77',
           method: 'POST',
-          path: '/auth/sign-out',
+          path: '/session/revoke-file-grants',
           responseValidator: validateLogoutPayload,
         }),
       (err: unknown) => err instanceof OwbdApiError && err.code === 'INVALID_RESPONSE_SCHEMA',
@@ -657,7 +658,7 @@ test('V1.4 Task 01 (ADM-05): strict A77 logout never fabricates signedOut and re
           operationId: 'A77',
           requestId: 'req-a77-ok',
           timestamp: '2026-12-13T10:00:00Z',
-          data: { signedOut: true },
+          data: { accepted: true },
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       )) as typeof fetch;
@@ -665,11 +666,11 @@ test('V1.4 Task 01 (ADM-05): strict A77 logout never fabricates signedOut and re
     const confirmed = await executeConnectedRequest({
       operationId: 'A77',
       method: 'POST',
-      path: '/auth/sign-out',
+      path: '/session/revoke-file-grants',
       responseValidator: validateLogoutPayload,
     });
     assert.equal(confirmed.ok, true);
-    assert.equal(confirmed.data?.signedOut, true);
+    assert.equal(confirmed.data?.accepted, true);
   } finally {
     globalThis.fetch = originalFetch;
     setAuthTokenProvider(() => null);
