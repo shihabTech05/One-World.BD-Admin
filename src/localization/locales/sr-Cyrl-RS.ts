@@ -318,4 +318,8 @@ export const SR_CYRL_RS_TRANSLATIONS: TranslationDictionary = {
   paidUnpaid: 'Неплаћено',
   paidPending: 'На чекању',
   paidFailed: 'Неуспешно',
+  showPassword: 'Прикажи лозинку',
+  hidePassword: 'Сакриј лозинку',
+  loadingOptions: 'Учитавање опција…',
+  unresolvedReferenceValue: 'сачувана вредност — неразрешена референца',
 };

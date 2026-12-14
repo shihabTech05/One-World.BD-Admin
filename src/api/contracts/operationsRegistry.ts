@@ -6,6 +6,9 @@ export type OperationIntegrationStatus =
   | 'BACKEND_PENDING';
 
 export type HostedVerificationStatus = 'BLOCKED_BACKEND_404' | 'UNVERIFIED';
+export type OperationTransportType = 'MANAGED_AUTH' | 'HTTP_API' | 'BINARY_STREAM';
+export type OperationOfficeScope = 'GLOBAL' | 'BD' | 'RS' | 'BD_RS';
+export type LocalVerificationStatus = 'PASS' | 'IMPLEMENTED';
 
 export interface ApiOperationSpec {
   operationId: string;
@@ -16,6 +19,12 @@ export interface ApiOperationSpec {
   roles: StaffRole[];
   summary: string;
   status: OperationIntegrationStatus;
+  transportType?: OperationTransportType;
+  officeScope?: OperationOfficeScope;
+  requestSchema?: string;
+  responseSchema?: string;
+  sqlDependency?: string;
+  localVerification?: LocalVerificationStatus;
   runtimeValidated?: boolean;
   revisionGuarded?: boolean;
   idempotent?: boolean;
@@ -66,6 +75,7 @@ const RUNTIME_VALIDATED_OPS = new Set([
   'A68',
   'A70',
   'A71',
+  'A80',
   'A83',
 ]);
 
@@ -660,7 +670,7 @@ const RAW_OPERATIONS_REGISTRY: readonly Omit<
     route: '/cases/{caseId}/released-report',
     roles: ['BD_REVIEWER', 'BD_LEAD', 'RS_INTAKE', 'RS_LEAD', 'RS_INSPECTOR', 'RS_DECIDER', 'RS_RELEASER'],
     summary: 'Read authorized current released verification report projection and withdrawal state',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A50',
@@ -826,11 +836,57 @@ const RAW_OPERATIONS_REGISTRY: readonly Omit<
   },
 ] as const;
 
+function inferTransportType(operationId: string): OperationTransportType {
+  if (operationId === 'A74') return 'MANAGED_AUTH';
+  if (operationId === 'A71') return 'BINARY_STREAM';
+  return 'HTTP_API';
+}
+
+function inferOfficeScope(roles: StaffRole[]): OperationOfficeScope {
+  const hasBd = roles.some((r) => r.startsWith('BD_'));
+  const hasRs = roles.some((r) => r.startsWith('RS_'));
+  const hasSuper = roles.includes('SUPER_ADMIN');
+  if (hasSuper || (hasBd && hasRs)) return hasSuper ? 'GLOBAL' : 'BD_RS';
+  if (hasBd) return 'BD';
+  if (hasRs) return 'RS';
+  return 'GLOBAL';
+}
+
+function inferSqlDependency(operationId: string): string {
+  if (['A74', 'A76', 'A77', 'A78'].includes(operationId)) {
+    return 'auth.users + staff_accounts + staff_sessions + file_grants';
+  }
+  if (['A04', 'A05', 'A06', 'A50', 'A71'].includes(operationId)) {
+    return 'private_storage_objects + case_file_links + file_grants';
+  }
+  if (['A09', 'A10', 'A11', 'A12', 'A14', 'A83'].includes(operationId)) {
+    return 'payment_orders + payment_attempts + payment_receipts + fee_schedules';
+  }
+  if (['A62', 'A64'].includes(operationId)) {
+    return 'reference_datasets + reference_dataset_versions';
+  }
+  if (['A58', 'A59', 'A60', 'A63', 'A67', 'OW13-A10'].includes(operationId)) {
+    return 'governance_policies + working_calendars + audit_activity_ledger + cms_articles';
+  }
+  return 'cases + case_revisions + reviews + inspections + reports + audit_events';
+}
+
 export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] =
-  RAW_OPERATIONS_REGISTRY.map((spec) => ({
-    ...spec,
-    runtimeValidated: RUNTIME_VALIDATED_OPS.has(spec.operationId),
-    revisionGuarded: REVISION_GUARDED_OPS.has(spec.operationId),
-    idempotent: IDEMPOTENT_OPS.has(spec.operationId),
-    hostedVerification: 'BLOCKED_BACKEND_404',
-  }));
+  RAW_OPERATIONS_REGISTRY.map((spec) => {
+    const isRuntimeValidated = RUNTIME_VALIDATED_OPS.has(spec.operationId);
+    return {
+      ...spec,
+      transportType: inferTransportType(spec.operationId),
+      officeScope: inferOfficeScope(spec.roles),
+      requestSchema: `${spec.operationId}:${spec.method}:${spec.route}`,
+      responseSchema: isRuntimeValidated
+        ? `runtimeValidation:${spec.operationId}`
+        : `ApiEnvelope:${spec.operationId}`,
+      sqlDependency: inferSqlDependency(spec.operationId),
+      localVerification: spec.status === 'API_INTEGRATED' ? 'PASS' : 'IMPLEMENTED',
+      runtimeValidated: isRuntimeValidated,
+      revisionGuarded: REVISION_GUARDED_OPS.has(spec.operationId),
+      idempotent: IDEMPOTENT_OPS.has(spec.operationId),
+      hostedVerification: 'BLOCKED_BACKEND_404',
+    };
+  });

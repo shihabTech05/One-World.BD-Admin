@@ -29,14 +29,17 @@ export interface OwSelectFieldProps {
   readOnly?: boolean;
   loading?: boolean;
   emptyOptionsLabel?: string;
+  loadingText?: string;
+  unresolvedValueLabel?: string;
   fullWidth?: boolean;
   minWidth?: number;
 }
 
 /**
- * Shared Select Control (CMP-SEL-01 / ADM-89).
+ * Shared Select Control (CMP-SEL-01 / ADM-89 / D17).
  * Uses official MUI FormControl + Select with external accessible label,
- * 44px minimum height, loading indicator, and 4px radius.
+ * 44px minimum height, loading indicator, 4px radius, and non-destructive
+ * saved-value preservation during async option loading or retired reference codes.
  */
 export const OwSelectField: React.FC<OwSelectFieldProps> = ({
   id,
@@ -52,6 +55,8 @@ export const OwSelectField: React.FC<OwSelectFieldProps> = ({
   readOnly = false,
   loading = false,
   emptyOptionsLabel,
+  loadingText = 'Loading options…',
+  unresolvedValueLabel = 'saved value — unresolved reference',
   fullWidth = true,
   minWidth,
 }) => {
@@ -64,7 +69,9 @@ export const OwSelectField: React.FC<OwSelectFieldProps> = ({
   };
 
   const optionValues = new Set(options.map((opt) => opt.value));
-  const safeValue = value === '' || optionValues.has(value) ? value : '';
+  const hasUnresolvedSavedValue = value !== '' && !optionValues.has(value);
+  // D17: Never silently erase a persisted non-empty value while reference options load or if retired
+  const safeValue = value;
 
   return (
     <Box sx={{ width: fullWidth ? '100%' : 'auto', minWidth }}>
@@ -112,7 +119,14 @@ export const OwSelectField: React.FC<OwSelectFieldProps> = ({
               </Box>
             </MenuItem>
           )}
-          {options.length === 0 && emptyOptionsLabel && (
+          {hasUnresolvedSavedValue && (
+            <MenuItem value={value} disabled>
+              <Box component="span" sx={{ color: OW09_COLORS.secondaryText }}>
+                {loading ? `${value} (${loadingText})` : `${value} (${unresolvedValueLabel})`}
+              </Box>
+            </MenuItem>
+          )}
+          {options.length === 0 && emptyOptionsLabel && !hasUnresolvedSavedValue && (
             <MenuItem value="" disabled>
               <Box component="span" sx={{ color: OW09_COLORS.secondaryText }}>
                 {emptyOptionsLabel}

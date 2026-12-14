@@ -318,4 +318,8 @@ export const BN_BD_TRANSLATIONS: TranslationDictionary = {
   paidUnpaid: 'অপরিশোধিত',
   paidPending: 'অপেক্ষমাণ',
   paidFailed: 'ব্যর্থ',
+  showPassword: 'পাসওয়ার্ড দেখুন',
+  hidePassword: 'পাসওয়ার্ড লুকান',
+  loadingOptions: 'তালিকা লোড হচ্ছে…',
+  unresolvedReferenceValue: 'সংরক্ষিত মান — অমীমাংসিত রেফারেন্স',
 };

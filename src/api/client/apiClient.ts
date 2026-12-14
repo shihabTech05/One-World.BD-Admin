@@ -1,4 +1,4 @@
-import { getAppEnvironment } from '../../app/configuration/env';
+import { getAppEnvironment, isApprovedEndpointOrigin } from '../../app/configuration/env';
 import type { ApiEnvelope, ApiErrorDetail } from '../contracts/types';
 import {
   extractStructuredApiError,
@@ -401,7 +401,15 @@ async function performConnectedRequest<T>(options: ApiRequestOptions<T>): Promis
     });
   }
 
-  // D05: Reject unexpected cross-origin responses/redirects on credentialed calls
+  // D05: Reject unexpected cross-origin responses or redirects on credentialed calls
+  if (response.redirected) {
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      status: 403,
+      code: 'UNAPPROVED_REDIRECT_ORIGIN',
+      message: 'Unexpected redirect rejected on authorized One World.BD request.',
+    });
+  }
   if (response.url) {
     try {
       const actualOrigin = new URL(response.url).origin;
@@ -592,15 +600,24 @@ export async function executeConnectedBinaryFetch(
   try {
     const parsedTarget = new URL(targetUrl);
     const apiOrigin = new URL(baseUrl).origin;
-    if (isAbsolute && parsedTarget.origin !== apiOrigin) {
-      if (parsedTarget.protocol !== 'https:') {
-        throw new OwbdApiError({
-          operationId: options.operationId,
-          status: 403,
-          code: 'UNAPPROVED_API_ORIGIN',
-          message: 'Document grant URL must use HTTPS.',
-        });
-      }
+    if (parsedTarget.username || parsedTarget.password) {
+      throw new OwbdApiError({
+        operationId: options.operationId,
+        status: 403,
+        code: 'UNAPPROVED_API_ORIGIN',
+        message: 'Document grant URL must not contain embedded credentials.',
+      });
+    }
+    if (
+      parsedTarget.origin !== apiOrigin &&
+      !isApprovedEndpointOrigin(parsedTarget.toString(), env.isProductionBuild)
+    ) {
+      throw new OwbdApiError({
+        operationId: options.operationId,
+        status: 403,
+        code: 'UNAPPROVED_API_ORIGIN',
+        message: 'Document grant URL does not belong to an approved One World.BD origin.',
+      });
     }
     expectedOrigin = parsedTarget.origin;
   } catch (err) {
@@ -644,6 +661,14 @@ export async function executeConnectedBinaryFetch(
     });
   }
 
+  if (response.redirected) {
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      status: 403,
+      code: 'UNAPPROVED_REDIRECT_ORIGIN',
+      message: 'Document download redirect was rejected.',
+    });
+  }
   if (response.url) {
     try {
       if (new URL(response.url).origin !== expectedOrigin) {

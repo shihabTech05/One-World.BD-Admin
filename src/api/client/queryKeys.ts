@@ -20,8 +20,9 @@ export function createScopedQueryKey(
 ): readonly unknown[] {
   const actorKey = session?.staffId?.trim() || 'anon';
   const sessionKey = session?.sessionId?.trim() || 'no-session';
+  const officeKey = session?.office?.trim() || 'no-office';
   const roleKey = session?.activeRole?.trim() || 'no-role';
-  return ['owbd', workspace, actorKey, sessionKey, roleKey, resource, ...segments] as const;
+  return ['owbd', workspace, actorKey, sessionKey, officeKey, roleKey, resource, ...segments] as const;
 }
 
 /**

@@ -267,6 +267,8 @@ export const LoginPage: React.FC = () => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
+              showPasswordLabel={t('showPassword')}
+              hidePasswordLabel={t('hidePassword')}
               required
             />
 

@@ -32,9 +32,24 @@ export default defineConfig(() => {
       },
     ],
     resolve: {
+      dedupe: ['react', 'react-dom', '@emotion/react', '@emotion/styled'],
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        '@emotion/react',
+        '@emotion/styled',
+        '@mui/material',
+        '@mui/material/RadioGroup',
+        '@mui/material/Radio',
+        '@mui/material/Autocomplete',
+        '@mui/material/Select',
+        '@mui/material/TextField',
+      ],
     },
     server: {
       host: '0.0.0.0',

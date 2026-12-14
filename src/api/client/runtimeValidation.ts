@@ -548,40 +548,60 @@ export interface ValidatedUploadStagePayload {
   expiresAt?: string;
   maxSizeBytes?: number;
   storageKey?: string;
+  allowedMimeTypes?: string[];
 }
 
 /**
  * Operation-specific runtime validator for A04 upload staging payloads (D06, D09).
- * Validates stageId and full signed upload descriptor fields when provided by the backend.
+ * Supports both canonical `uploadHeaders`/`maxSizeBytes` and backend aliases `requiredHeaders`/`maxBytes`.
+ * When `requireUploadUrl` is true (connected upload pipeline), fails closed if no valid HTTPS uploadUrl is returned.
  */
 export function validateUploadStagePayload(
   raw: unknown,
-  nowMs = Date.now(),
+  nowMsOrOptions: number | { nowMs?: number; requireUploadUrl?: boolean } = Date.now(),
 ): PayloadValidationResult<ValidatedUploadStagePayload> {
+  const nowMs =
+    typeof nowMsOrOptions === 'number'
+      ? nowMsOrOptions
+      : (nowMsOrOptions.nowMs ?? Date.now());
+  const requireUploadUrl =
+    typeof nowMsOrOptions === 'object' && Boolean(nowMsOrOptions.requireUploadUrl);
+
   if (!isPlainRecord(raw) || !isNonEmptyString(raw.stageId)) {
     return { valid: false, reason: 'Upload stage response must contain non-empty "stageId".' };
   }
 
   let uploadUrl: string | undefined;
-  if (raw.uploadUrl !== undefined && raw.uploadUrl !== null) {
-    if (!isNonEmptyString(raw.uploadUrl)) {
+  const rawUploadUrl = raw.uploadUrl ?? raw.signedUploadUrl;
+  if (rawUploadUrl !== undefined && rawUploadUrl !== null) {
+    if (!isNonEmptyString(rawUploadUrl)) {
       return { valid: false, reason: 'Upload stage "uploadUrl" must be a non-empty string when present.' };
     }
-    try {
-      const parsed = new URL(raw.uploadUrl.trim());
-      const isLocalHttp =
-        parsed.protocol === 'http:' &&
-        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
-      if (parsed.protocol !== 'https:' && !isLocalHttp) {
-        return { valid: false, reason: 'Upload stage "uploadUrl" must use HTTPS.' };
+    const trimmedUrl = rawUploadUrl.trim();
+    if (trimmedUrl.startsWith('/uploads/')) {
+      uploadUrl = trimmedUrl;
+    } else {
+      try {
+        const parsed = new URL(trimmedUrl);
+        const isLocalHttp =
+          parsed.protocol === 'http:' &&
+          (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+        if (parsed.protocol !== 'https:' && !isLocalHttp) {
+          return { valid: false, reason: 'Upload stage "uploadUrl" must use HTTPS.' };
+        }
+        if (parsed.username || parsed.password) {
+          return { valid: false, reason: 'Upload stage "uploadUrl" must not contain embedded credentials.' };
+        }
+        uploadUrl = parsed.toString();
+      } catch {
+        return { valid: false, reason: 'Upload stage "uploadUrl" must be a valid absolute URL or /uploads/ path.' };
       }
-      if (parsed.username || parsed.password) {
-        return { valid: false, reason: 'Upload stage "uploadUrl" must not contain embedded credentials.' };
-      }
-      uploadUrl = parsed.toString();
-    } catch {
-      return { valid: false, reason: 'Upload stage "uploadUrl" must be a valid absolute URL.' };
     }
+  } else if (requireUploadUrl) {
+    return {
+      valid: false,
+      reason: 'Upload stage response must include an authorized "uploadUrl" for binary transfer.',
+    };
   }
 
   let uploadMethod: 'PUT' | 'POST' | undefined;
@@ -593,14 +613,15 @@ export function validateUploadStagePayload(
   }
 
   let uploadHeaders: Record<string, string> | undefined;
-  if (raw.uploadHeaders !== undefined && raw.uploadHeaders !== null) {
-    if (!isPlainRecord(raw.uploadHeaders)) {
-      return { valid: false, reason: 'Upload stage "uploadHeaders" must be an object when present.' };
+  const rawHeaders = raw.uploadHeaders ?? raw.requiredHeaders;
+  if (rawHeaders !== undefined && rawHeaders !== null) {
+    if (!isPlainRecord(rawHeaders)) {
+      return { valid: false, reason: 'Upload stage headers must be an object when present.' };
     }
     const cleanHeaders: Record<string, string> = {};
-    for (const [k, v] of Object.entries(raw.uploadHeaders)) {
+    for (const [k, v] of Object.entries(rawHeaders)) {
       if (typeof v !== 'string') {
-        return { valid: false, reason: 'Upload stage "uploadHeaders" values must be strings.' };
+        return { valid: false, reason: 'Upload stage header values must be strings.' };
       }
       cleanHeaders[k] = v;
     }
@@ -619,15 +640,22 @@ export function validateUploadStagePayload(
   }
 
   let maxSizeBytes: number | undefined;
-  if (raw.maxSizeBytes !== undefined && raw.maxSizeBytes !== null) {
+  const rawMaxBytes = raw.maxSizeBytes ?? raw.maxBytes;
+  if (rawMaxBytes !== undefined && rawMaxBytes !== null) {
     if (
-      typeof raw.maxSizeBytes !== 'number' ||
-      !Number.isInteger(raw.maxSizeBytes) ||
-      raw.maxSizeBytes <= 0
+      typeof rawMaxBytes !== 'number' ||
+      !Number.isInteger(rawMaxBytes) ||
+      rawMaxBytes <= 0
     ) {
       return { valid: false, reason: 'Upload stage "maxSizeBytes" must be a positive integer.' };
     }
-    maxSizeBytes = raw.maxSizeBytes;
+    maxSizeBytes = rawMaxBytes;
+  }
+
+  let allowedMimeTypes: string[] | undefined;
+  if (Array.isArray(raw.allowedMimeTypes)) {
+    const cleanMimes = raw.allowedMimeTypes.filter((m): m is string => isNonEmptyString(m)).map((m) => m.trim().toLowerCase());
+    if (cleanMimes.length > 0) allowedMimeTypes = cleanMimes;
   }
 
   return {
@@ -640,6 +668,7 @@ export function validateUploadStagePayload(
       expiresAt,
       maxSizeBytes,
       storageKey: isNonEmptyString(raw.storageKey) ? raw.storageKey.trim() : undefined,
+      allowedMimeTypes,
     },
   };
 }
@@ -679,7 +708,10 @@ export function validateUploadedFileSlotPayload<T = Record<string, unknown>>(
 
 export interface ValidatedFileGrantPayload {
   opaqueToken: string;
+  grantId?: string;
+  fileId?: string;
   expiresAt: string;
+  grantUrl?: string;
   redeemUrl?: string;
   mimeType?: string;
   sizeBytes?: number;
@@ -688,6 +720,8 @@ export interface ValidatedFileGrantPayload {
 
 /**
  * Operation-specific runtime validator for A50 session-bound opaque file grant payloads (D08, D09).
+ * Accepts canonical `opaqueToken`, `grantUrl`, and `redeemUrl`, enforces HTTPS/no-credentials on absolute URLs,
+ * and rejects expired grants.
  */
 export function validateFileGrantPayload(
   raw: unknown,
@@ -696,8 +730,10 @@ export function validateFileGrantPayload(
   if (!isPlainRecord(raw)) {
     return { valid: false, reason: 'File grant response must be a JSON object.' };
   }
-  if (!isNonEmptyString(raw.opaqueToken)) {
-    return { valid: false, reason: 'File grant response must include non-empty "opaqueToken".' };
+  const rawUrl = raw.grantUrl ?? raw.redeemUrl;
+  const hasToken = isNonEmptyString(raw.opaqueToken);
+  if (!hasToken && !isNonEmptyString(rawUrl)) {
+    return { valid: false, reason: 'File grant response must include non-empty "opaqueToken" or "grantUrl".' };
   }
   if (!isValidIsoTimestamp(raw.expiresAt)) {
     return { valid: false, reason: 'File grant response must include valid ISO "expiresAt".' };
@@ -705,20 +741,80 @@ export function validateFileGrantPayload(
   if (Date.parse(raw.expiresAt as string) <= nowMs) {
     return { valid: false, reason: 'File grant response is already expired.' };
   }
-  if (raw.redeemUrl !== undefined && raw.redeemUrl !== null && !isNonEmptyString(raw.redeemUrl)) {
-    return { valid: false, reason: 'File grant "redeemUrl" must be a non-empty string when present.' };
+
+  let validatedUrl: string | undefined;
+  if (rawUrl !== undefined && rawUrl !== null) {
+    if (!isNonEmptyString(rawUrl)) {
+      return { valid: false, reason: 'File grant URL must be a non-empty string when present.' };
+    }
+    const trimmedUrl = rawUrl.trim();
+    if (trimmedUrl.startsWith('/files/grants/')) {
+      validatedUrl = trimmedUrl;
+    } else {
+      try {
+        const parsed = new URL(trimmedUrl);
+        const isLocalHttp =
+          parsed.protocol === 'http:' &&
+          (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+        if (parsed.protocol !== 'https:' && !isLocalHttp) {
+          return { valid: false, reason: 'File grant URL must use HTTPS.' };
+        }
+        if (parsed.username || parsed.password) {
+          return { valid: false, reason: 'File grant URL must not embed credentials.' };
+        }
+        validatedUrl = parsed.toString();
+      } catch {
+        return { valid: false, reason: 'File grant URL must be a valid absolute URL or /files/grants/ path.' };
+      }
+    }
   }
+
+  const opaqueToken = hasToken
+    ? (raw.opaqueToken as string).trim()
+    : isNonEmptyString(raw.grantId)
+      ? raw.grantId.trim()
+      : `grant-${Date.now().toString(36)}`;
+
   return {
     valid: true,
     data: {
-      opaqueToken: raw.opaqueToken.trim(),
+      opaqueToken,
+      grantId: isNonEmptyString(raw.grantId) ? raw.grantId.trim() : undefined,
+      fileId: isNonEmptyString(raw.fileId) ? raw.fileId.trim() : undefined,
       expiresAt: (raw.expiresAt as string).trim(),
-      redeemUrl: isNonEmptyString(raw.redeemUrl) ? raw.redeemUrl.trim() : undefined,
+      grantUrl: validatedUrl,
+      redeemUrl: validatedUrl,
       mimeType: isNonEmptyString(raw.mimeType) ? raw.mimeType.trim() : undefined,
       sizeBytes: typeof raw.sizeBytes === 'number' && raw.sizeBytes >= 0 ? raw.sizeBytes : undefined,
       sha256: isNonEmptyString(raw.sha256) ? raw.sha256.trim() : undefined,
     },
   };
+}
+
+/**
+ * Operation-specific runtime validator for A80 released verification report projections (D12).
+ */
+export function validateReleasedReportPayload<T = Record<string, unknown> | null>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (raw === null) {
+    return { valid: true, data: null as T };
+  }
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Released report payload must be a JSON object or null.' };
+  }
+  if (
+    !isNonEmptyString(raw.reportId) ||
+    !isNonEmptyString(raw.reportReference) ||
+    typeof raw.version !== 'number' ||
+    !isValidIsoTimestamp(raw.releasedAt)
+  ) {
+    return {
+      valid: false,
+      reason: 'Released report payload is missing reportId, reportReference, version, or releasedAt.',
+    };
+  }
+  return { valid: true, data: raw as T };
 }
 
 /**

@@ -47,7 +47,7 @@ export const OwRadioGroupField: React.FC<OwRadioGroupFieldProps> = ({
   const messageId = `${id}-message`;
 
   return (
-    <FormControl error={hasError} disabled={disabled} required={required} component="fieldset">
+    <FormControl id={id} error={hasError} disabled={disabled} required={required} component="fieldset">
       <FormLabel
         id={labelId}
         sx={{

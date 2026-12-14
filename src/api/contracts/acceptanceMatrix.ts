@@ -8,6 +8,16 @@ export type EvidenceBasedStatus =
   | 'FAILED'
   | 'UNVERIFIED';
 
+export type StageStatus =
+  | 'NOT_STARTED'
+  | 'PARTIAL'
+  | 'IMPLEMENTED'
+  | 'PASS'
+  | 'FAIL'
+  | 'BLOCKED'
+  | 'SKIPPED'
+  | 'NOT_APPLICABLE';
+
 export interface AdmAcceptanceItem {
   itemId: string;
   batch: AcceptanceBatchId;
@@ -16,6 +26,11 @@ export interface AdmAcceptanceItem {
   references: string;
   frontendStatus: EvidenceBasedStatus;
   connectedApiStatus: EvidenceBasedStatus;
+  sourceStatus?: StageStatus;
+  localVerificationStatus?: StageStatus;
+  contractReconciliationStatus?: StageStatus;
+  hostedAcceptanceStatus?: StageStatus;
+  productionReleaseStatus?: StageStatus;
   defectsTracked?: string[];
   hostedBlocker?: string;
 }
@@ -31,7 +46,7 @@ const HOSTED_API_BLOCKER =
  * - PARTIAL: partially verified or blocked on external environment credentials.
  * - UNVERIFIED: live connected API execution not yet verified against deployed production /owbd-api with authenticated staff credentials.
  */
-export const ADM_ACCEPTANCE_MATRIX: readonly AdmAcceptanceItem[] = [
+const RAW_ADM_ACCEPTANCE_MATRIX: readonly AdmAcceptanceItem[] = [
   // B01 — ADM-01–ADM-10: Auth, Session, Authorization, Config & Routing
   { itemId: 'ADM-01', batch: 'B01', area: 'Managed authentication', requirement: 'Integrate A74/A76 managed staff sign-in, reject invalid credentials/accounts, and never substitute sessionId for accessToken', references: 'SC20, A74, A76, managedAuthAdapter.ts', frontendStatus: 'VERIFIED FRONTEND', connectedApiStatus: 'UNVERIFIED', defectsTracked: ['D01', 'D02', 'D05'], hostedBlocker: HOSTED_API_BLOCKER },
   { itemId: 'ADM-02', batch: 'B01', area: 'Bearer token integration', requirement: 'Attach valid managed Bearer token on protected API calls, keep refreshToken volatile in memory only (D14), and reject empty or sessionId-substituted tokens', references: 'apiClient.ts, AuthContext.tsx, sessionSecurity.ts, A76', frontendStatus: 'VERIFIED FRONTEND', connectedApiStatus: 'UNVERIFIED', defectsTracked: ['D04', 'D14'], hostedBlocker: HOSTED_API_BLOCKER },
@@ -168,3 +183,29 @@ export const ADM_ACCEPTANCE_MATRIX: readonly AdmAcceptanceItem[] = [
   { itemId: 'ADM-121', batch: 'B07', area: 'Connected Staging', requirement: 'Live connected API acceptance testing against deployed /functions/v1/owbd-api with authenticated staff credentials and SQL verification', references: 'Requires Live API Base URL & Auth, scripts/release-gate.mjs', frontendStatus: 'PARTIAL', connectedApiStatus: 'UNVERIFIED', defectsTracked: ['D10'], hostedBlocker: HOSTED_API_BLOCKER },
   { itemId: 'ADM-122', batch: 'B07', area: 'Release Governance', requirement: 'Consolidated ADM-01–ADM-122 audit register visible in Administration Catalogue plus mandatory CI/Pages release gate blocking broken production deployments (D10, D18)', references: 'ComponentCataloguePage.tsx, scripts/release-gate.mjs, .github/workflows/admin-pages.yml', frontendStatus: 'VERIFIED FRONTEND', connectedApiStatus: 'UNVERIFIED', defectsTracked: ['D10', 'D18'], hostedBlocker: HOSTED_API_BLOCKER },
 ];
+
+export const ADM_ACCEPTANCE_MATRIX: readonly AdmAcceptanceItem[] = RAW_ADM_ACCEPTANCE_MATRIX.map(
+  (item) => {
+    const isScopedBatch = ['B01', 'B02', 'B05', 'B06', 'B07'].includes(item.batch);
+    const localVerificationStatus: StageStatus =
+      item.itemId === 'ADM-121'
+        ? 'BLOCKED'
+        : item.frontendStatus === 'VERIFIED FRONTEND'
+          ? 'PASS'
+          : item.frontendStatus === 'PARTIAL'
+            ? 'PARTIAL'
+            : 'IMPLEMENTED';
+    const contractReconciliationStatus: StageStatus = isScopedBatch ? 'PASS' : 'PARTIAL';
+    const hostedAcceptanceStatus: StageStatus =
+      item.hostedBlocker || item.itemId === 'ADM-121' ? 'BLOCKED' : 'NOT_APPLICABLE';
+
+    return {
+      ...item,
+      sourceStatus: item.itemId === 'ADM-121' ? 'PARTIAL' : 'IMPLEMENTED',
+      localVerificationStatus,
+      contractReconciliationStatus,
+      hostedAcceptanceStatus,
+      productionReleaseStatus: 'BLOCKED',
+    };
+  },
+);

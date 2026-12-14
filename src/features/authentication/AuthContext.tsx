@@ -40,6 +40,8 @@ import { revokeAllTrackedObjectUrls } from '../../utilities/documentCrypto';
 export interface SignOutResult {
   localCleared: true;
   serverRevoked: boolean;
+  grantsRevoked: boolean;
+  providerLogoutConfirmed: boolean;
   errorCode?: string;
 }
 
@@ -801,6 +803,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await queryClient.cancelQueries();
 
     let serverRevoked = false;
+    let grantsRevoked = false;
+    let providerLogoutConfirmed = false;
     let remoteAttempted = false;
     let errorCode: string | undefined;
 
@@ -815,7 +819,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (actorOrToken?.accessToken?.trim()) {
         remoteAttempted = true;
         const res = await adminApi.logoutStaff(actorOrToken);
-        if (res.ok && res.data?.signedOut === true) {
+        grantsRevoked = Boolean(res.data?.grantsRevoked ?? res.data?.signedOut);
+        providerLogoutConfirmed = Boolean(
+          res.data?.providerLogoutConfirmed ?? res.data?.signedOut,
+        );
+        if (res.ok && res.data?.signedOut === true && grantsRevoked && providerLogoutConfirmed) {
           serverRevoked = true;
         } else {
           errorCode = 'LOGOUT_REVOCATION_UNCONFIRMED';
@@ -825,7 +833,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch (err) {
       serverRevoked = false;
-      errorCode = err instanceof OwbdApiError ? err.code : 'LOGOUT_REVOCATION_FAILED';
+      if (err instanceof OwbdApiError) {
+        errorCode = err.code;
+        if (err.details?.some((d) => d.code === 'PROVIDER_LOGOUT_CONFIRMED')) {
+          providerLogoutConfirmed = true;
+        }
+        if (err.details?.some((d) => d.code === 'GRANTS_REVOKED')) {
+          grantsRevoked = true;
+        }
+      } else {
+        errorCode = 'LOGOUT_REVOCATION_FAILED';
+      }
     } finally {
       clearLocalSession(
         remoteAttempted && !serverRevoked
@@ -839,7 +857,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       notify(t('authLogoutServerRevocationFailed'), 'warning');
     }
 
-    return { localCleared: true, serverRevoked, errorCode };
+    return {
+      localCleared: true,
+      serverRevoked,
+      grantsRevoked,
+      providerLogoutConfirmed,
+      errorCode,
+    };
   }, [clearLocalSession, notify, queryClient, restorePendingDescriptor, startAuthGeneration, t]);
 
   const clearSessionNotice = useCallback(() => {

@@ -470,14 +470,36 @@ test('D10: mandatory hosted release gate rejects missing/candidate/404 API and l
     assert.equal(notFoundRes.passed, false);
     assert.ok(notFoundRes.failures.some((f: string) => f.includes('HTTP 404')));
 
-    // Deployed 401 probe passes
-    const validRes = await runReleaseGate({
+    // HTTP 401 MUST FAIL (never falsely pass on 401/403/429!)
+    const unauthorizedRes = await runReleaseGate({
       rootDir: tmpDir,
       skipLiveProbe: false,
       env: {
         VITE_OWBD_API_BASE_URL: `https://${APPROVED_SUPABASE_HOST}/functions/v1/owbd-api`,
       },
       fetchImpl: async () => new Response(JSON.stringify({ ok: false }), { status: 401 }),
+    });
+    assert.equal(unauthorizedRes.passed, false);
+
+    // Deployed HTTP 200 canonical JSON envelope passes connectivity
+    const validRes = await runReleaseGate({
+      rootDir: tmpDir,
+      skipLiveProbe: false,
+      env: {
+        VITE_OWBD_API_BASE_URL: `https://${APPROVED_SUPABASE_HOST}/functions/v1/owbd-api`,
+      },
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            data: { healthy: true },
+            meta: {
+              contractVersion: '1.1',
+              requestId: '11111111-1111-4111-8111-111111111111',
+              serverTime: new Date().toISOString(),
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
     });
     assert.equal(validRes.passed, true);
 

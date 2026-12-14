@@ -26,7 +26,9 @@ import {
 } from '../../shared/documents/OwDocumentPreview';
 import { OwDocumentUploader } from '../../shared/documents/OwDocumentUploader';
 import { useNotification } from '../../shared/feedback/NotificationContext';
+import { OwAutocompleteField } from '../../shared/forms/OwAutocompleteField';
 import { OwCheckboxField } from '../../shared/forms/OwCheckboxField';
+import { OwRadioGroupField } from '../../shared/forms/OwRadioGroupField';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
@@ -403,13 +405,19 @@ export const AssistedIntakePage: React.FC = () => {
 
       <Box sx={{ mb: 5 }}>
         <OwSurfaceCard>
-          <Stepper activeStep={activeStep} alternativeLabel>
-            {stepLabels.map((label, idx) => (
-              <Step key={label} completed={idx < activeStep || (idx === 5 && draftRecord?.paidStatus === 'PAID')}>
-                <StepLabel>{label}</StepLabel>
-              </Step>
-            ))}
-          </Stepper>
+          <Box sx={{ overflowX: 'auto', pb: { xs: 1, md: 0 } }}>
+            <Stepper
+              activeStep={activeStep}
+              alternativeLabel
+              sx={{ minWidth: { xs: 680, md: '100%' } }}
+            >
+              {stepLabels.map((label, idx) => (
+                <Step key={label} completed={idx < activeStep || (idx === 5 && draftRecord?.paidStatus === 'PAID')}>
+                  <StepLabel>{label}</StepLabel>
+                </Step>
+              ))}
+            </Stepper>
+          </Box>
         </OwSurfaceCard>
       </Box>
 
@@ -419,7 +427,7 @@ export const AssistedIntakePage: React.FC = () => {
           title={t('bdAssistedStep1')}
           subtitle="Select destination country, verification service, and employment basis."
         >
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 4 }}>
             <OwSelectField
               id="fm02-country"
               label="Destination country"
@@ -441,18 +449,21 @@ export const AssistedIntakePage: React.FC = () => {
                 { value: 'Serbia Skilled Trade Verification', label: 'Serbia Skilled Trade Verification' },
               ]}
             />
-            <OwSelectField
-              id="fm02-employment-basis"
-              label="Employment basis"
-              value={snapshot.employmentBasis}
-              onChange={(val) => updateField('employmentBasis', val)}
-              required
-              errorText={errors.employmentBasis}
-              options={[
-                { value: 'Direct Employer Contract', label: 'Direct Employer Contract' },
-                { value: 'Agency Facilitated Offer', label: 'Agency Facilitated Offer' },
-              ]}
-            />
+            <Box sx={{ gridColumn: { xs: 'auto', md: 'span 2' } }}>
+              <OwRadioGroupField
+                id="fm02-employment-basis"
+                label="Employment basis"
+                row
+                value={snapshot.employmentBasis}
+                onChange={(val) => updateField('employmentBasis', val)}
+                required
+                errorText={errors.employmentBasis}
+                options={[
+                  { value: 'Direct Employer Contract', label: 'Direct Employer Contract' },
+                  { value: 'Agency Facilitated Offer', label: 'Agency Facilitated Offer' },
+                ]}
+              />
+            </Box>
           </Box>
           <Box
             sx={{
@@ -690,15 +701,21 @@ export const AssistedIntakePage: React.FC = () => {
                     value={snapshot.division}
                     onChange={(val) => updateField('division', val)}
                     required
+                    loading={refCatalogLoading}
+                    loadingText={t('loadingOptions')}
+                    unresolvedValueLabel={t('unresolvedReferenceValue')}
                     errorText={errors.division}
                     options={divisions.map((d) => ({ value: d, label: d }))}
                   />
-                  <OwSelectField
+                  <OwAutocompleteField
                     id="fm03-district"
                     label="Bangladesh district"
                     value={snapshot.district}
                     onChange={(val) => updateField('district', val)}
                     required
+                    loading={refCatalogLoading}
+                    loadingText={t('loadingOptions')}
+                    unresolvedValueLabel={t('unresolvedReferenceValue')}
                     errorText={errors.district}
                     options={districts.map((d) => ({ value: d, label: d }))}
                   />
@@ -953,10 +970,11 @@ export const AssistedIntakePage: React.FC = () => {
               </Alert>
             ) : (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
-                  <OwSelectField
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <OwRadioGroupField
                     id="fm07-channel"
                     label="Payment channel"
+                    row
                     value={paymentChannel}
                     onChange={(val) => setPaymentChannel(val as 'ONLINE' | 'BRANCH')}
                     options={[
@@ -964,28 +982,30 @@ export const AssistedIntakePage: React.FC = () => {
                       { value: 'BRANCH', label: 'Dhaka Office counter (Branch)' },
                     ]}
                   />
-                  <OwSelectField
-                    id="fm07-group"
-                    label="Payment method group"
-                    value={paymentGroup}
-                    onChange={(val) => {
-                      const nextGroup = val as 'MOBILE_BANKING' | 'CARD' | 'INTERNET_BANKING';
-                      setPaymentGroup(nextGroup);
-                      setPaymentMethod(PAYMENT_METHODS[nextGroup][0]);
-                    }}
-                    options={[
-                      { value: 'MOBILE_BANKING', label: 'Mobile banking' },
-                      { value: 'CARD', label: 'Debit / Credit card' },
-                      { value: 'INTERNET_BANKING', label: 'Internet banking' },
-                    ]}
-                  />
-                  <OwSelectField
-                    id="fm07-method"
-                    label="Payment method"
-                    value={paymentMethod}
-                    onChange={setPaymentMethod}
-                    options={PAYMENT_METHODS[paymentGroup].map((m) => ({ value: m, label: m }))}
-                  />
+                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 4 }}>
+                    <OwSelectField
+                      id="fm07-group"
+                      label="Payment method group"
+                      value={paymentGroup}
+                      onChange={(val) => {
+                        const nextGroup = val as 'MOBILE_BANKING' | 'CARD' | 'INTERNET_BANKING';
+                        setPaymentGroup(nextGroup);
+                        setPaymentMethod(PAYMENT_METHODS[nextGroup][0]);
+                      }}
+                      options={[
+                        { value: 'MOBILE_BANKING', label: 'Mobile banking' },
+                        { value: 'CARD', label: 'Debit / Credit card' },
+                        { value: 'INTERNET_BANKING', label: 'Internet banking' },
+                      ]}
+                    />
+                    <OwSelectField
+                      id="fm07-method"
+                      label="Payment method"
+                      value={paymentMethod}
+                      onChange={setPaymentMethod}
+                      options={PAYMENT_METHODS[paymentGroup].map((m) => ({ value: m, label: m }))}
+                    />
+                  </Box>
                 </Box>
 
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>

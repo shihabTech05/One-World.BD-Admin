@@ -316,6 +316,10 @@ export const EN_TRANSLATIONS = {
   paidUnpaid: 'Unpaid',
   paidPending: 'Pending',
   paidFailed: 'Failed',
+  showPassword: 'Show password',
+  hidePassword: 'Hide password',
+  loadingOptions: 'Loading options…',
+  unresolvedReferenceValue: 'saved value — unresolved reference',
 } as const;
 
 export type TranslationKey = keyof typeof EN_TRANSLATIONS;

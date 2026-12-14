@@ -18,6 +18,7 @@ import {
   validatePaymentInitiationPayload,
   validatePaymentReceiptPayload,
   validateReferenceDatasetPayload,
+  validateReleasedReportPayload,
   validateStaffSessionPayload,
   validateUploadedFileSlotPayload,
   validateUploadStagePayload,
@@ -263,6 +264,13 @@ export interface SerbiaQueueQuery {
   submittingCompanyId?: string;
   page: number;
   pageSize: number;
+}
+
+function buildLogoutDetails(grantsRevoked: boolean, providerLogoutConfirmed: boolean) {
+  return [
+    { code: grantsRevoked ? 'GRANTS_REVOKED' : 'GRANTS_REVOCATION_UNCONFIRMED', message: 'A77 grants' },
+    { code: providerLogoutConfirmed ? 'PROVIDER_LOGOUT_CONFIRMED' : 'PROVIDER_LOGOUT_UNCONFIRMED', message: 'Provider logout' },
+  ];
 }
 
 export const adminApi = {
@@ -736,68 +744,41 @@ export const adminApi = {
     return this.restoreStaffSession(params.accessToken?.trim() ?? '', params.signal);
   },
 
-  /** A77 — Authoritative managed sign-out (revokes file grants + always attempts provider logout, never fabricates confirmation) */
-  async logoutStaff(actor?: StaffSession | null): Promise<ApiEnvelope<{ signedOut: boolean }>> {
+  /** A77 — Authoritative managed sign-out */
+  async logoutStaff(actor?: StaffSession | null): Promise<
+    ApiEnvelope<{ signedOut: boolean; grantsRevoked: boolean; providerLogoutConfirmed: boolean }>
+  > {
     if (!isFixtureMode()) {
       const token = actor?.accessToken?.trim() ?? '';
       if (!token) {
-        throw new OwbdApiError({
-          operationId: 'A77',
-          status: 401,
-          code: 'UNAUTHENTICATED',
-          message: 'Active managed bearer token is required to confirm server-side logout.',
-        });
+        throw new OwbdApiError({ operationId: 'A77', status: 401, code: 'UNAUTHENTICATED', message: 'Bearer token required.' });
       }
       const env = getAppEnvironment();
       let res: ApiEnvelope<{ signedOut: boolean }> | null = null;
-      let a77Error: unknown = null;
+      let a77Err: unknown = null;
       try {
-        res = await executeConnectedRequest<{ signedOut: boolean }>({
-          operationId: 'A77',
-          method: 'POST',
-          path: '/auth/sign-out',
-          accessToken: token,
-          skipAuthFailureHandler: true,
-          responseValidator: validateLogoutPayload,
-        });
+        res = await executeConnectedRequest<{ signedOut: boolean }>({ operationId: 'A77', method: 'POST', path: '/auth/sign-out', accessToken: token, skipAuthFailureHandler: true, responseValidator: validateLogoutPayload });
       } catch (err) {
-        a77Error = err;
+        a77Err = err;
       }
-
-      const providerRevoked =
-        env.supabaseUrl && env.supabaseAnonKey
-          ? (
-              await revokeSupabaseProviderSession({
-                supabaseUrl: env.supabaseUrl,
-                supabaseAnonKey: env.supabaseAnonKey,
-                accessToken: token,
-              })
-            ).revoked
-          : true;
-
-      if (a77Error) throw a77Error;
-      if (!res || !res.ok || res.data?.signedOut !== true || !providerRevoked) {
-        throw new OwbdApiError({
-          operationId: 'A77',
-          status: 500,
-          code: 'LOGOUT_REVOCATION_UNCONFIRMED',
-          message: 'Server-side session revocation was not confirmed.',
-        });
+      const grantsRevoked = Boolean(!a77Err && res?.ok && res.data?.signedOut === true);
+      const providerRevoked = env.supabaseUrl && env.supabaseAnonKey
+        ? (await revokeSupabaseProviderSession({ supabaseUrl: env.supabaseUrl, supabaseAnonKey: env.supabaseAnonKey, accessToken: token })).revoked
+        : true;
+      const details = buildLogoutDetails(grantsRevoked, providerRevoked);
+      if (a77Err) {
+        if (a77Err instanceof OwbdApiError) throw new OwbdApiError({ ...a77Err, details: [...(a77Err.details ?? []), ...details] });
+        throw a77Err;
       }
-      return { ...res, data: { signedOut: true } };
+      if (!grantsRevoked || !providerRevoked) {
+        throw new OwbdApiError({ operationId: 'A77', status: 500, code: 'LOGOUT_REVOCATION_UNCONFIRMED', message: 'Server-side revocation unconfirmed.', details });
+      }
+      return { ...res!, data: { signedOut: true, grantsRevoked: true, providerLogoutConfirmed: true } };
     }
     if (actor) {
-      appendAudit({
-        category: 'AUTH',
-        actorName: actor.fullName,
-        actorRole: actor.activeRole,
-        action: 'Signed out of Admin session',
-        targetReference: actor.staffId,
-        summary: 'Session and active file grants revoked.',
-        purposeScope: 'SESSION_ACCESS',
-      });
+      appendAudit({ category: 'AUTH', actorName: actor.fullName, actorRole: actor.activeRole, action: 'Signed out of Admin session', targetReference: actor.staffId, summary: 'Session and active file grants revoked.', purposeScope: 'SESSION_ACCESS' });
     }
-    return createFixtureEnvelope('A77', { signedOut: true });
+    return createFixtureEnvelope('A77', { signedOut: true, grantsRevoked: true, providerLogoutConfirmed: true });
   },
 
   // =========================================================================
@@ -861,6 +842,14 @@ export const adminApi = {
     }
 
     if (!isFixtureMode()) {
+      if (!params.file) {
+        throw new OwbdApiError({
+          operationId: 'A04',
+          status: 422,
+          code: 'UPLOAD_BYTES_FAILED',
+          message: 'Actual binary File/Blob content is mandatory for connected document uploads.',
+        });
+      }
       const env = getAppEnvironment();
       const staged = await executeConnectedRequest({
         operationId: 'A04',
@@ -875,14 +864,15 @@ export const adminApi = {
           sizeBytes: params.sizeBytes,
           sha256: normalizedSha,
         },
-        responseValidator: validateUploadStagePayload,
+        responseValidator: (raw) =>
+          validateUploadStagePayload(raw, { requireUploadUrl: true }),
       });
       const stageData = staged.data;
-      if (!stageData?.stageId) {
+      if (!stageData?.stageId || !stageData.uploadUrl) {
         throw new OwbdApiError({
           operationId: 'A04',
-          code: 'INVALID_RESPONSE_SCHEMA',
-          message: 'Upload staging did not return a verified stage identifier.',
+          code: 'UPLOAD_BYTES_FAILED',
+          message: 'Upload staging did not return a verified stageId and authorized uploadUrl.',
         });
       }
       if (
@@ -896,68 +886,82 @@ export const adminApi = {
           message: 'Selected file exceeds the backend maximum staged upload size.',
         });
       }
+      if (
+        stageData.allowedMimeTypes &&
+        !stageData.allowedMimeTypes.includes(params.mimeType.trim().toLowerCase())
+      ) {
+        throw new OwbdApiError({
+          operationId: 'A04',
+          status: 422,
+          code: 'VALIDATION_ERROR',
+          message: 'Selected file MIME type is not permitted by the staging contract.',
+        });
+      }
 
-      // D06: Upload actual binary bytes to signed storage URL before A05 attach.
-      // Fail closed if bytes are missing or byte upload fails — never call A05!
-      if (stageData.uploadUrl) {
-        if (!params.file) {
-          throw new OwbdApiError({
-            operationId: 'A04',
-            status: 422,
-            code: 'UPLOAD_BYTES_FAILED',
-            message: 'Actual file binary content is required to complete staged upload.',
-          });
-        }
-        const apiOrigin = new URL(env.apiBaseUrl).origin;
-        const uploadOrigin = new URL(stageData.uploadUrl).origin;
-        if (
-          uploadOrigin !== apiOrigin &&
-          !isApprovedEndpointOrigin(stageData.uploadUrl, env.isProductionBuild)
-        ) {
-          throw new OwbdApiError({
-            operationId: 'A04',
-            status: 403,
-            code: 'UNAPPROVED_API_ORIGIN',
-            message: 'Staged upload URL does not belong to an approved storage origin.',
-          });
-        }
+      // D06: Mandatory binary byte-transfer gate before A05 attach.
+      // Never allow proceeding to A05 if uploadUrl is unapproved or byte upload fails!
+      const apiBase = env.apiBaseUrl.replace(/\/+$/, '');
+      const resolvedUploadUrl = stageData.uploadUrl.startsWith('/')
+        ? `${apiBase}${stageData.uploadUrl}`
+        : stageData.uploadUrl;
+      const apiOrigin = new URL(apiBase).origin;
+      const uploadOrigin = new URL(resolvedUploadUrl).origin;
+      if (
+        uploadOrigin !== apiOrigin &&
+        !isApprovedEndpointOrigin(resolvedUploadUrl, env.isProductionBuild)
+      ) {
+        throw new OwbdApiError({
+          operationId: 'A04',
+          status: 403,
+          code: 'UNAPPROVED_API_ORIGIN',
+          message: 'Staged upload URL does not belong to an approved storage origin.',
+        });
+      }
 
-        const uploadHeaders: Record<string, string> = {
-          'Content-Type': params.mimeType,
-          ...(stageData.uploadHeaders ?? {}),
-        };
-        let uploadRes: Response;
-        try {
-          uploadRes = await fetch(stageData.uploadUrl, {
-            method: stageData.uploadMethod ?? 'PUT',
-            headers: uploadHeaders,
-            body: params.file,
-            redirect: 'error',
-            signal: params.signal,
-          });
-        } catch (err) {
-          if (err instanceof Error && err.name === 'AbortError') {
-            throw new OwbdApiError({
-              operationId: 'A04',
-              code: 'ABORTED',
-              message: 'Document upload was cancelled.',
-            });
-          }
+      const uploadHeaders: Record<string, string> = {
+        'Content-Type': params.mimeType,
+        ...(stageData.uploadHeaders ?? {}),
+      };
+      let uploadRes: Response;
+      try {
+        uploadRes = await fetch(resolvedUploadUrl, {
+          method: stageData.uploadMethod ?? 'PUT',
+          headers: uploadHeaders,
+          body: params.file,
+          redirect: 'error',
+          signal: params.signal,
+        });
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
           throw new OwbdApiError({
             operationId: 'A04',
-            code: 'UPLOAD_BYTES_FAILED',
-            message: 'Uploading document bytes to private storage failed.',
+            code: 'ABORTED',
+            message: 'Document upload was cancelled.',
           });
         }
+        throw new OwbdApiError({
+          operationId: 'A04',
+          code: 'UPLOAD_BYTES_FAILED',
+          message: 'Uploading document bytes to private storage failed.',
+        });
+      }
 
-        if (!uploadRes.ok) {
-          throw new OwbdApiError({
-            operationId: 'A04',
-            status: uploadRes.status,
-            code: 'UPLOAD_BYTES_FAILED',
-            message: 'Private storage rejected the uploaded document bytes.',
-          });
-        }
+      if (uploadRes.redirected) {
+        throw new OwbdApiError({
+          operationId: 'A04',
+          status: 403,
+          code: 'UNAPPROVED_REDIRECT_ORIGIN',
+          message: 'Unexpected redirect rejected during private document byte upload.',
+        });
+      }
+
+      if (!uploadRes.ok) {
+        throw new OwbdApiError({
+          operationId: 'A04',
+          status: uploadRes.status,
+          code: 'UPLOAD_BYTES_FAILED',
+          message: 'Private storage rejected the uploaded document bytes.',
+        });
       }
 
       return executeConnectedRequest<UploadedFileSlotRecord>({
@@ -1022,8 +1026,11 @@ export const adminApi = {
   async requestFileGrant(fileId: string): Promise<
     ApiEnvelope<{
       opaqueToken: string;
+      grantId?: string;
+      fileId?: string;
       expiresAt: string;
       redeemPath: string;
+      grantUrl?: string;
       redeemUrl?: string;
       mimeType?: string;
       sizeBytes?: number;
@@ -1033,8 +1040,11 @@ export const adminApi = {
     if (!isFixtureMode()) {
       const response = await executeConnectedRequest<{
         opaqueToken: string;
+        grantId?: string;
+        fileId?: string;
         expiresAt: string;
         redeemPath?: string;
+        grantUrl?: string;
         redeemUrl?: string;
         mimeType?: string;
         sizeBytes?: number;
@@ -1062,10 +1072,13 @@ export const adminApi = {
         data: response.data
           ? {
               opaqueToken: response.data.opaqueToken,
+              grantId: response.data.grantId,
+              fileId: response.data.fileId,
               expiresAt: response.data.expiresAt,
               redeemPath:
                 response.data.redeemPath ?? `/files/grants/${response.data.opaqueToken}`,
-              redeemUrl: response.data.redeemUrl,
+              grantUrl: response.data.grantUrl ?? response.data.redeemUrl,
+              redeemUrl: response.data.redeemUrl ?? response.data.grantUrl,
               mimeType: response.data.mimeType,
               sizeBytes: response.data.sizeBytes,
               sha256: response.data.sha256,
@@ -1078,6 +1091,7 @@ export const adminApi = {
     devFileGrantStore.set(token, { fileId, expiresAt });
     return createFixtureEnvelope('A50', {
       opaqueToken: token,
+      fileId,
       expiresAt,
       redeemPath: `/files/grants/${token}`,
     });
@@ -1126,7 +1140,7 @@ export const adminApi = {
     }
 
     if (!isFixtureMode()) {
-      const target = grant.redeemUrl ?? grant.redeemPath;
+      const target = grant.grantUrl ?? grant.redeemUrl ?? grant.redeemPath;
       const fetched = await executeConnectedBinaryFetch({
         operationId: 'A71',
         pathOrUrl: target,
@@ -2290,6 +2304,8 @@ export const adminApi = {
         operationId: 'A80',
         method: 'GET',
         path: `/cases/${caseId}/released-report`,
+        allowNoContent: true,
+        responseValidator: validateReleasedReportPayload<ReleasedReportProjection | null>,
       });
     }
     const bd = devStore.bangladeshApps.find((a) => a.caseId === caseId);

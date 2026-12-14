@@ -25,12 +25,15 @@ export interface OwAutocompleteFieldProps {
   disabled?: boolean;
   loading?: boolean;
   noOptionsText?: string;
+  loadingText?: string;
+  unresolvedValueLabel?: string;
   fullWidth?: boolean;
 }
 
 /**
- * Shared Searchable Select Control (CMP-SEL-03 / ADM-89).
- * Uses official MUI Autocomplete + TextField (variant="outlined") with accessible above-input label.
+ * Shared Searchable Select Control (CMP-SEL-03 / ADM-89 / D17).
+ * Uses official MUI Autocomplete + TextField (variant="outlined") with accessible above-input label
+ * and non-destructive saved-value preservation during async reference loading.
  */
 export const OwAutocompleteField: React.FC<OwAutocompleteFieldProps> = ({
   id,
@@ -45,11 +48,23 @@ export const OwAutocompleteField: React.FC<OwAutocompleteFieldProps> = ({
   disabled = false,
   loading = false,
   noOptionsText = 'No options',
+  loadingText = 'Loading options…',
+  unresolvedValueLabel = 'saved value — unresolved reference',
   fullWidth = true,
 }) => {
   const hasError = Boolean(errorText);
   const messageId = `${id}-message`;
-  const selectedOption = options.find((opt) => opt.value === value) ?? null;
+  const matchedOption = options.find((opt) => opt.value === value) ?? null;
+  const unresolvedFallback: OwAutocompleteOption | null =
+    !matchedOption && value !== ''
+      ? {
+          value,
+          label: loading ? `${value} (${loadingText})` : `${value} (${unresolvedValueLabel})`,
+          disabled: true,
+        }
+      : null;
+  const effectiveOptions = unresolvedFallback ? [unresolvedFallback, ...options] : options;
+  const selectedOption = matchedOption ?? unresolvedFallback;
 
   return (
     <Box sx={{ width: fullWidth ? '100%' : 'auto' }}>
@@ -73,7 +88,8 @@ export const OwAutocompleteField: React.FC<OwAutocompleteFieldProps> = ({
         fullWidth={fullWidth}
         disabled={disabled}
         loading={loading}
-        options={options}
+        loadingText={loadingText}
+        options={effectiveOptions}
         value={selectedOption}
         noOptionsText={noOptionsText}
         getOptionLabel={(opt) => opt.label}

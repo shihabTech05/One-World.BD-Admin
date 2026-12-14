@@ -28,6 +28,16 @@ const DEV_CANDIDATE_API =
 const DEV_PROJECT_REF = 'kxnwyeqyutuedowmrjll';
 
 export const APPROVED_SUPABASE_HOST = 'kxnwyeqyutuedowmrjll.supabase.co';
+export const APPROVED_PRODUCTION_HOSTS: readonly string[] = [
+  APPROVED_SUPABASE_HOST,
+  'api.oneworldbd.org',
+  'oneworldbd.org',
+  'api.oneworld.bd',
+  'oneworld.bd',
+];
+
+const FORBIDDEN_NON_PRODUCTION_SLUGS =
+  /owbd-api-(candidate|acceptance|staging|dev|test)\b/i;
 
 export interface RawEnvInput {
   PROD?: boolean;
@@ -40,8 +50,9 @@ export interface RawEnvInput {
 }
 
 /**
- * Verifies that an API, Auth, or storage endpoint URL belongs to an approved
- * One World.BD or project-scoped Supabase origin (D05).
+ * Verifies that an API, Auth, or storage endpoint URL belongs to an exact approved
+ * One World.BD or project-scoped Supabase origin with standard HTTPS port (D05).
+ * Arbitrary wildcard subdomains and nonstandard ports are rejected in production.
  */
 export function isApprovedEndpointOrigin(
   rawUrl: string,
@@ -63,17 +74,12 @@ export function isApprovedEndpointOrigin(
       return false;
     }
 
-    if (host === APPROVED_SUPABASE_HOST) {
-      return true;
-    }
-    if (host === 'oneworldbd.org' || host.endsWith('.oneworldbd.org')) {
-      return true;
-    }
-    if (host === 'oneworld.bd' || host.endsWith('.oneworld.bd')) {
-      return true;
+    // Standard HTTPS port only (empty or explicit 443)
+    if (parsed.port !== '' && parsed.port !== '443') {
+      return false;
     }
 
-    return false;
+    return APPROVED_PRODUCTION_HOSTS.includes(host);
   } catch {
     return false;
   }
@@ -228,12 +234,21 @@ function validateApiBaseUrl(
     };
   }
 
-  if (isProductionBuild && /owbd-api-candidate/i.test(trimmed)) {
+  if (isProductionBuild && FORBIDDEN_NON_PRODUCTION_SLUGS.test(trimmed)) {
     return {
       url: '',
       error:
-        'Production build cannot target the candidate endpoint. Configure the authorized production API URL.',
+        'Production build cannot target candidate, acceptance, or staging endpoints. Configure the authorized production API URL.',
       code: 'CANDIDATE_ENDPOINT_FORBIDDEN',
+    };
+  }
+
+  if (isProductionBuild && parsed.port !== '' && parsed.port !== '443') {
+    return {
+      url: '',
+      error:
+        'Production VITE_OWBD_API_BASE_URL cannot use a nonstandard port. Standard HTTPS (443) is required.',
+      code: 'UNAPPROVED_API_ORIGIN',
     };
   }
 
@@ -241,7 +256,7 @@ function validateApiBaseUrl(
     return {
       url: '',
       error:
-        'Production VITE_OWBD_API_BASE_URL must target an approved One World.BD or authorized Supabase origin.',
+        'Production VITE_OWBD_API_BASE_URL must target an exact approved One World.BD or authorized Supabase origin.',
       code: 'UNAPPROVED_API_ORIGIN',
     };
   }
