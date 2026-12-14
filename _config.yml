@@ -1,0 +1,14 @@
+# Legacy Jekyll must not publish application source or build tooling.
+# The certified Vite workflow publishes dist/ independently.
+exclude:
+  - src
+  - scripts
+  - public
+  - package.json
+  - package-lock.json
+  - bun.lock
+  - tsconfig.json
+  - vite.config.ts
+  - metadata.json
+  - dist
+  - node_modules

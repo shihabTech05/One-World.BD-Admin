@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
+import { prepareEntryHtml } from './scripts/entry-html.ts';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
@@ -12,6 +13,10 @@ export default defineConfig(() => {
   return {
     base: usePagesBase ? '/One-World.BD-Admin/' : '/',
     plugins: [
+      {
+        name: 'owbd-vite-entry',
+        transformIndexHtml: { order: 'pre', handler: prepareEntryHtml },
+      },
       react(),
       tailwindcss(),
       // Exclude synthetic development login credentials from production bundles.
