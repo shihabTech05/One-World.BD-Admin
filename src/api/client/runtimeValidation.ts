@@ -523,20 +523,20 @@ export function validateStaffSessionPayload(
 
 /**
  * Reusable schema validator for authoritative A77 logout revocation responses.
- * Requires an explicit boolean "signedOut" field — never fabricates confirmation.
+ * Requires the canonical AcceptedView boolean "accepted" — never fabricates confirmation.
  */
 export function validateLogoutPayload(
   raw: unknown,
-): PayloadValidationResult<{ signedOut: boolean }> {
+): PayloadValidationResult<{ accepted: boolean }> {
   if (!isPlainRecord(raw)) {
     return { valid: false, reason: 'Logout response payload must be a JSON object.' };
   }
-  if (typeof raw.signedOut !== 'boolean') {
-    return { valid: false, reason: 'Logout response payload must contain boolean "signedOut".' };
+  if (typeof raw.accepted !== 'boolean') {
+    return { valid: false, reason: 'Logout response payload must contain boolean "accepted".' };
   }
   return {
     valid: true,
-    data: { signedOut: raw.signedOut },
+    data: { accepted: raw.accepted },
   };
 }
 

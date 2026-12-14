@@ -764,17 +764,17 @@ export const adminApi = {
         throw new OwbdApiError({ operationId: 'A77', status: 401, code: 'UNAUTHENTICATED', message: 'Bearer token required.' });
       }
       const env = getAppEnvironment();
-      let res: ApiEnvelope<{ signedOut: boolean }> | null = null;
+      let res: ApiEnvelope<{ accepted: boolean }> | null = null;
       let a77Err: unknown = null;
       try {
-        res = await executeConnectedRequest<{ signedOut: boolean }>({ operationId: 'A77', method: 'POST', path: '/auth/sign-out', accessToken: token, skipAuthFailureHandler: true, responseValidator: validateLogoutPayload });
+        res = await executeConnectedRequest<{ accepted: boolean }>({ operationId: 'A77', method: 'POST', path: '/session/revoke-file-grants', body: {}, accessToken: token, skipAuthFailureHandler: true, responseValidator: validateLogoutPayload });
       } catch (err) {
         a77Err = err;
       }
-      const grantsRevoked = Boolean(!a77Err && res?.ok && res.data?.signedOut === true);
+      const grantsRevoked = Boolean(!a77Err && res?.ok && res.data?.accepted === true);
       const providerRevoked = env.supabaseUrl && env.supabaseAnonKey
         ? (await revokeSupabaseProviderSession({ supabaseUrl: env.supabaseUrl, supabaseAnonKey: env.supabaseAnonKey, accessToken: token })).revoked
-        : true;
+        : false;
       const details = buildLogoutDetails(grantsRevoked, providerRevoked);
       if (a77Err) {
         if (a77Err instanceof OwbdApiError) throw new OwbdApiError({ ...a77Err, details: [...(a77Err.details ?? []), ...details] });

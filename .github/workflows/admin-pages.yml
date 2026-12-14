@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  pages: read
 concurrency:
   group: admin-pages-${{ github.ref }}
   cancel-in-progress: false
@@ -14,6 +15,16 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Read current Pages publication source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.build_type'); then
+            echo "Pages publication source: $source"
+            if [ "$source" != workflow ]; then echo "::warning::Pages Source must be GitHub Actions to prevent legacy branch publication."; fi
+          else
+            echo "::warning::Current Pages source could not be read; verify repository Pages settings."
+          fi
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -61,6 +72,8 @@ jobs:
           VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY }}
           VITE_OWBD_CORS_SAFE_HEADERS: ${{ vars.VITE_OWBD_CORS_SAFE_HEADERS }}
       - name: Check development login autocomplete & compiled routes in Chrome
+        env:
+          VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL }}
         run: |
           npm install --prefix "$RUNNER_TEMP/check" playwright@1.56.1
           export NODE_PATH="$RUNNER_TEMP/check/node_modules"
@@ -75,7 +88,11 @@ jobs:
           PREVIEW_PID=$!
           trap 'kill $PREVIEW_PID 2>/dev/null || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4173/One-World.BD-Admin/ >/dev/null
-          node scripts/smoke.cjs
+          if [ -z "${VITE_OWBD_API_BASE_URL:-}" ]; then
+            node scripts/smoke.cjs --expect-unconfigured
+          else
+            node scripts/smoke.cjs
+          fi
       - name: Mandatory hosted production release gate (D10)
         run: node scripts/release-gate.mjs
         env:
@@ -97,18 +114,15 @@ jobs:
       name: github-pages
       url: ${{ steps.release.outputs.page_url }}
     steps:
-      - name: Check Pages source and wait for any concurrent branch publication
+      - name: Verify GitHub Actions publication source and current Main
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" != workflow ]; then
-            echo "::warning::Repository owner must select GitHub Actions in Pages settings to disable legacy branch publishing."
-            for i in {1..30}; do
-              status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA" --jq '[.workflow_runs[] | select(.path=="dynamic/pages/pages-build-deployment")][0].status')
-              if [ "$status" = completed ]; then break; fi
-              sleep 5
-            done
-            test "$status" = completed
+          set -euo pipefail
+          source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.build_type')
+          if [ "$source" != workflow ]; then
+            echo "::error::Select GitHub Actions under repository Settings > Pages > Source before production deployment."
+            exit 1
           fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
       - uses: actions/deploy-pages@v4

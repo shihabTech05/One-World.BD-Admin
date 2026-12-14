@@ -171,7 +171,7 @@ const RAW_OPERATIONS_REGISTRY: readonly Omit<
     screenIds: ['SC20'],
     formIds: [],
     method: 'POST',
-    route: '/auth/sign-out',
+    route: '/session/revoke-file-grants',
     roles: ALL_STAFF_ROLES,
     summary: 'Authoritative managed sign-out revoking session and active file grants',
     status: 'API_INTEGRATED',

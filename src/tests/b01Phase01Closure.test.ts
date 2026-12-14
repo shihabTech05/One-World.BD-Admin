@@ -238,7 +238,7 @@ test('Task 02 & Task 06: loginStaff with managed Supabase auth binds identity, r
     let providerLogoutCalled = false;
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString();
-      if (url.endsWith('/auth/sign-out')) {
+      if (url.endsWith('/session/revoke-file-grants')) {
         return new Response(
           JSON.stringify({
             meta: makeMeta('12345678-1234-4234-8234-123456789aa3'),
