@@ -170,8 +170,8 @@ export const AssistedIntakePage: React.FC = () => {
       const next = { ...prev, [key]: value };
       if (key === 'division' && typeof value === 'string') {
         const nextDistricts = divisionsDistricts[value] ?? [];
-        if (!nextDistricts.includes(prev.district)) {
-          next.district = nextDistricts[0] ?? '';
+        if (prev.district && !nextDistricts.includes(prev.district)) {
+          next.district = '';
         }
       }
       return next;

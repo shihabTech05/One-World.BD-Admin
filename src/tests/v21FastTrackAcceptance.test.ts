@@ -533,4 +533,97 @@ test('V2.1 D13 & D18: 68-operation reconciliation metadata and 122-requirement m
     assert.ok(allowedStage.has(row.hostedAcceptanceStatus!), `${row.itemId} invalid hostedAcceptanceStatus`);
     assert.equal(row.productionReleaseStatus, 'BLOCKED', `${row.itemId} must remain BLOCKED for production release`);
   }
+
+  const catSrc = readRepoFile('src/features/administration/ComponentCataloguePage.tsx');
+  assert.ok(catSrc.includes('localVerificationStatus'));
+  assert.ok(catSrc.includes('contractReconciliationStatus'));
+  assert.ok(catSrc.includes('hostedAcceptanceStatus'));
+  assert.ok(catSrc.includes('productionReleaseStatus'));
+  assert.ok(catSrc.includes('transportType'));
+
+  const intakeSrc = readRepoFile('src/features/bangladesh/AssistedIntakePage.tsx');
+  assert.ok(intakeSrc.includes("next.district = ''"));
+  assert.equal(intakeSrc.includes('nextDistricts[0]'), false);
 });
+
+test('V2.1 D06 Section 12.6: rejects unsupported MIME, >10 MiB file, wrong byte count, and expired A04 descriptor', async () => {
+  const bytes = new TextEncoder().encode('%PDF-1.4 payload');
+  const hash = computeSha256HexSync(bytes);
+  const actor = {
+    sessionId: 'sess-doc-neg',
+    staffId: 'stf-neg',
+    fullName: 'Intake Officer',
+    email: 'intake@oneworldbd.org',
+    activeRole: 'BD_INTAKE' as const,
+    authorizedRoles: ['BD_INTAKE' as const],
+    office: 'BD' as const,
+    authorizedWorkspaces: ['bangladesh' as const],
+    expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+    status: 'ACTIVE' as const,
+  };
+
+  // Unsupported MIME
+  await assert.rejects(
+    () =>
+      adminApi.stageAndAttachFile({
+        caseId: 'BD-1',
+        fieldId: 'F-0260',
+        labelEn: 'Script',
+        labelBn: 'স্ক্রিপ্ট',
+        file: new File([bytes], 'bad.html', { type: 'text/html' }),
+        fileName: 'bad.html',
+        mimeType: 'text/html',
+        sizeBytes: bytes.byteLength,
+        sha256: hash,
+        actor,
+      }),
+    (err: unknown) => err instanceof OwbdApiError && err.code === 'VALIDATION_ERROR',
+  );
+
+  // Oversized > 10 MiB
+  await assert.rejects(
+    () =>
+      adminApi.stageAndAttachFile({
+        caseId: 'BD-1',
+        fieldId: 'F-0260',
+        labelEn: 'Large',
+        labelBn: 'বড়',
+        fileName: 'huge.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 10 * 1024 * 1024 + 1,
+        sha256: hash,
+        actor,
+      }),
+    (err: unknown) => err instanceof OwbdApiError && err.code === 'VALIDATION_ERROR',
+  );
+
+  // Wrong declared byte count vs actual File bytes
+  await assert.rejects(
+    () =>
+      adminApi.stageAndAttachFile({
+        caseId: 'BD-1',
+        fieldId: 'F-0260',
+        labelEn: 'Mismatch',
+        labelBn: 'অমিল',
+        file: new File([bytes], 'doc.pdf', { type: 'application/pdf' }),
+        fileName: 'doc.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: bytes.byteLength + 10,
+        sha256: hash,
+        actor,
+      }),
+    (err: unknown) => err instanceof OwbdApiError && err.code === 'DOCUMENT_INTEGRITY_FAILED',
+  );
+
+  // Expired A04 descriptor rejected
+  const expiredRes = validateUploadStagePayload(
+    {
+      stageId: 'stg-exp',
+      uploadUrl: `https://${APPROVED_SUPABASE_HOST}/storage/v1/upload/sign/private/1`,
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    },
+    { requireUploadUrl: true },
+  );
+  assert.equal(expiredRes.valid, false);
+});
+

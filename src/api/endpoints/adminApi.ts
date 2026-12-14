@@ -810,12 +810,30 @@ export const adminApi = {
         message: 'Document upload requires a complete 64-character SHA-256 hexadecimal digest.',
       });
     }
+    const ALLOWED_DOCUMENT_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
+    const normalizedMime = params.mimeType.trim().toLowerCase();
+    if (!ALLOWED_DOCUMENT_MIMES.has(normalizedMime)) {
+      throw new OwbdApiError({
+        operationId: 'A04',
+        status: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Unsupported document file type. Only PDF, JPG, and PNG files are permitted.',
+      });
+    }
     if (!Number.isInteger(params.sizeBytes) || params.sizeBytes <= 0) {
       throw new OwbdApiError({
         operationId: 'A04',
         status: 422,
         code: 'VALIDATION_ERROR',
         message: 'Document file must contain non-zero bytes.',
+      });
+    }
+    if (params.sizeBytes > 10 * 1024 * 1024) {
+      throw new OwbdApiError({
+        operationId: 'A04',
+        status: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Document file exceeds the maximum 10 MiB limit.',
       });
     }
 

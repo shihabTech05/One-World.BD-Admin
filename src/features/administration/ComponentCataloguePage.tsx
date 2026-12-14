@@ -9,6 +9,7 @@ import {
   type AcceptanceBatchId,
   type AdmAcceptanceItem,
   type EvidenceBasedStatus,
+  type StageStatus,
 } from '../../api/contracts/acceptanceMatrix';
 import {
   ADMIN_OPERATIONS_REGISTRY,
@@ -308,15 +309,33 @@ export const ComponentCataloguePage: React.FC = () => {
       ),
     },
     {
-      id: 'status',
-      label: 'Integration status',
-      minWidth: 180,
+      id: 'scope',
+      label: 'Transport / Office',
+      minWidth: 150,
+      hideOnMobile: true,
       render: (row) => (
-        <OwStatusChip
-          label={formatStatusLabel(row.status, locale)}
-          tone={row.status === 'API_INTEGRATED' ? 'success' : 'neutral'}
-          size="compact"
-        />
+        <Typography variant="body2">
+          {row.transportType ?? 'HTTP_API'} · {row.officeScope ?? 'GLOBAL'}
+        </Typography>
+      ),
+    },
+    {
+      id: 'status',
+      label: 'Source / Hosted status',
+      minWidth: 200,
+      render: (row) => (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, alignItems: 'flex-start' }}>
+          <OwStatusChip
+            label={formatStatusLabel(row.status, locale)}
+            tone={row.status === 'API_INTEGRATED' ? 'success' : 'neutral'}
+            size="compact"
+          />
+          <OwStatusChip
+            label={formatStatusLabel(row.hostedVerification ?? 'BLOCKED_BACKEND_404', locale)}
+            tone="warning"
+            size="compact"
+          />
+        </Box>
       ),
     },
   ];
@@ -325,7 +344,7 @@ export const ComponentCataloguePage: React.FC = () => {
     {
       id: 'itemId',
       label: 'Audit ID',
-      minWidth: 120,
+      minWidth: 96,
       render: (row) => (
         <Box>
           <Typography variant="subtitle1" className="tabular-nums">
@@ -338,7 +357,7 @@ export const ComponentCataloguePage: React.FC = () => {
     {
       id: 'req',
       label: 'Requirement & area',
-      minWidth: 320,
+      minWidth: 250,
       render: (row) => (
         <Box>
           <Typography variant="subtitle2">{row.area}</Typography>
@@ -349,43 +368,64 @@ export const ComponentCataloguePage: React.FC = () => {
     {
       id: 'refs',
       label: 'Spec / code refs',
-      minWidth: 180,
+      minWidth: 145,
       hideOnMobile: true,
       render: (row) => <Typography variant="body2">{row.references}</Typography>,
     },
     {
       id: 'fe',
-      label: 'Frontend status',
-      minWidth: 160,
+      label: 'Source / Local verify',
+      minWidth: 155,
       render: (row) => {
-        const toneForStatus = (
+        const toneForStage = (
+          status?: StageStatus,
+        ): 'success' | 'warning' | 'danger' | 'neutral' => {
+          if (status === 'PASS') return 'success';
+          if (status === 'PARTIAL' || status === 'BLOCKED' || status === 'SKIPPED') return 'warning';
+          if (status === 'FAIL') return 'danger';
+          return 'neutral';
+        };
+        const toneForLegacy = (
           status: EvidenceBasedStatus,
         ): 'success' | 'warning' | 'danger' | 'neutral' => {
           if (status === 'VERIFIED FRONTEND' || status === 'VERIFIED CONNECTED') return 'success';
-          if (status === 'IMPLEMENTED') return 'neutral';
           if (status === 'PARTIAL') return 'warning';
           if (status === 'FAILED') return 'danger';
           return 'neutral';
         };
         return (
-          <OwStatusChip
-            label={formatStatusLabel(row.frontendStatus, locale)}
-            tone={toneForStatus(row.frontendStatus)}
-            size="compact"
-          />
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, alignItems: 'flex-start' }}>
+            <OwStatusChip
+              label={formatStatusLabel(row.localVerificationStatus ?? row.frontendStatus, locale)}
+              tone={row.localVerificationStatus ? toneForStage(row.localVerificationStatus) : toneForLegacy(row.frontendStatus)}
+              size="compact"
+            />
+            <OwStatusChip
+              label={`Reconcile: ${formatStatusLabel(row.contractReconciliationStatus ?? 'PARTIAL', locale)}`}
+              tone={toneForStage(row.contractReconciliationStatus)}
+              size="compact"
+            />
+          </Box>
         );
       },
     },
     {
       id: 'api',
-      label: 'Connected API',
-      minWidth: 160,
+      label: 'Hosted / Release gate',
+      minWidth: 165,
       render: (row) => (
-        <OwStatusChip
-          label={formatStatusLabel(row.connectedApiStatus, locale)}
-          tone={row.connectedApiStatus === 'VERIFIED CONNECTED' ? 'success' : 'warning'}
-          size="compact"
-        />
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, alignItems: 'flex-start' }}>
+          <OwStatusChip
+            label={`Hosted: ${formatStatusLabel(row.hostedAcceptanceStatus ?? row.connectedApiStatus, locale)}`}
+            tone={row.hostedAcceptanceStatus === 'PASS' ? 'success' : 'warning'}
+            size="compact"
+          />
+          <OwStatusChip
+            label={`Release: ${formatStatusLabel(row.productionReleaseStatus ?? 'BLOCKED', locale)}`}
+            tone={row.productionReleaseStatus === 'PASS' ? 'success' : 'warning'}
+            size="compact"
+          />
+        </Box>
       ),
     },
   ];
@@ -471,25 +511,23 @@ export const ComponentCataloguePage: React.FC = () => {
               tone="primary"
             />
             <OwMetricCard
-              label="Verified frontend"
+              label="Local verification PASS"
               value={formatNumber(
-                ADM_ACCEPTANCE_MATRIX.filter((i) => i.frontendStatus === 'VERIFIED FRONTEND')
-                  .length,
+                ADM_ACCEPTANCE_MATRIX.filter((i) => i.localVerificationStatus === 'PASS').length,
               )}
               tone="success"
             />
             <OwMetricCard
-              label="Implemented (code only)"
+              label="Contract reconciled"
               value={formatNumber(
-                ADM_ACCEPTANCE_MATRIX.filter((i) => i.frontendStatus === 'IMPLEMENTED').length,
+                ADM_ACCEPTANCE_MATRIX.filter((i) => i.contractReconciliationStatus === 'PASS').length,
               )}
               tone="default"
             />
             <OwMetricCard
-              label="Connected API verified"
+              label="Production release ready"
               value={formatNumber(
-                ADM_ACCEPTANCE_MATRIX.filter((i) => i.connectedApiStatus === 'VERIFIED CONNECTED')
-                  .length,
+                ADM_ACCEPTANCE_MATRIX.filter((i) => i.productionReleaseStatus === 'PASS').length,
               )}
               tone="warning"
             />
