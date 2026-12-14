@@ -109,7 +109,7 @@ test('V2.1 D03: A77 logout always attempts provider sign-out even when backend g
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
       called.push(url);
-      if (url.endsWith('/auth/sign-out')) {
+      if (url.endsWith('/session/revoke-file-grants')) {
         return new Response(JSON.stringify({ ok: false, error: { code: 'SERVER_ERROR', message: 'Grant revoke error' } }), {
           status: 500,
           headers: { 'Content-Type': 'application/json' },
@@ -142,7 +142,7 @@ test('V2.1 D03: A77 logout always attempts provider sign-out even when backend g
         Boolean(err.details?.some((d) => d.code === 'PROVIDER_LOGOUT_CONFIRMED')),
     );
 
-    assert.equal(called.some((u) => u.endsWith('/auth/sign-out')), true);
+    assert.equal(called.some((u) => u.endsWith('/session/revoke-file-grants')), true);
     assert.equal(
       called.some((u) => u.includes('/auth/v1/logout')),
       true,

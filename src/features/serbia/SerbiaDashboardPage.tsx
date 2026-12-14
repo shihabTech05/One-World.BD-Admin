@@ -161,6 +161,7 @@ export const SerbiaDashboardPage: React.FC = () => {
       return adminApi.receiveSerbiaTransfer({
         caseId: row.caseId,
         transferId: row.transferId,
+        expectedRevision: row.revision,
         actor: session,
       });
     },

@@ -150,9 +150,36 @@ export const SerbiaCaseDetailPage: React.FC = () => {
     }
   }, [record]);
 
+  const { data: sitesQueryData } = useQuery({
+    queryKey: createScopedQueryKey(session, 'serbia', 'case-sites', caseId),
+    queryFn: () => adminApi.listSerbiaCaseSites(caseId),
+    enabled: Boolean(session) && Boolean(caseId) && activeTab === 0,
+  });
+
+  const { data: decisionContextData } = useQuery({
+    queryKey: createScopedQueryKey(session, 'serbia', 'decision-context', caseId),
+    queryFn: () => adminApi.getDecisionContext(caseId),
+    enabled: Boolean(session) && Boolean(caseId) && activeTab === 3,
+  });
+
+  const { data: distributionQueryData } = useQuery({
+    queryKey: createScopedQueryKey(session, 'serbia', 'case-distribution', caseId),
+    queryFn: () => adminApi.getCaseDistribution(caseId),
+    enabled: Boolean(session) && Boolean(caseId) && activeTab === 4,
+  });
+
   const invalidateCase = () => {
     queryClient.invalidateQueries({
       queryKey: createScopedQueryKey(session, 'serbia', 'case', caseId),
+    });
+    queryClient.invalidateQueries({
+      queryKey: createScopedQueryKey(session, 'serbia', 'case-sites', caseId),
+    });
+    queryClient.invalidateQueries({
+      queryKey: createScopedQueryKey(session, 'serbia', 'decision-context', caseId),
+    });
+    queryClient.invalidateQueries({
+      queryKey: createScopedQueryKey(session, 'serbia', 'case-distribution', caseId),
     });
     queryClient.invalidateQueries({
       queryKey: createScopedQueryPrefix(session, 'serbia', 'queue'),
@@ -165,6 +192,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       return adminApi.receiveSerbiaTransfer({
         caseId: record.caseId,
         transferId: record.transferId,
+        expectedRevision: record.revision,
         actor: session,
       });
     },
@@ -612,9 +640,32 @@ export const SerbiaCaseDetailPage: React.FC = () => {
     recordAllowedActions: record.allowedActions,
   });
 
-  const openReportPreview = () => {
+  const openReportPreview = async () => {
+    let previewRef = record.reportReference ?? `DRAFT-${record.clientReference}`;
+    let previewExplEn = record.reportPublishableExplanationEn;
+    let previewExplBn = record.reportPublishableExplanationBn;
+
+    try {
+      const [previewRes, contextRes] = await Promise.all([
+        adminApi.getReportPreview(record.reportId ?? record.caseId),
+        adminApi.getReportPreviewContext(record.caseId),
+      ]);
+      if (previewRes.data?.reportReference) {
+        previewRef = previewRes.data.reportReference;
+      }
+      if (contextRes.data?.explanationEn) {
+        previewExplEn = contextRes.data.explanationEn;
+      }
+      if (contextRes.data?.explanationBn) {
+        previewExplBn = contextRes.data.explanationBn;
+      }
+    } catch (err) {
+      notify(resolveLocalizedErrorMessage(err, t), 'error');
+      return;
+    }
+
     setPreviewDoc({
-      documentId: record.reportReference ?? `DRAFT-${record.clientReference}`,
+      documentId: previewRef,
       title: `Canonical verification report — ${record.clientReference}`,
       documentType: 'Ten-section EN/BN verification artifact',
       versionLabel: `Report v${record.reportVersion || 1} · Inspection attempt #${record.inspectionAttempt}`,
@@ -632,7 +683,8 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       issuedAt: record.decisionCommittedAt
         ? formatDateTime(record.decisionCommittedAt, 'Europe/Belgrade')
         : undefined,
-      canDownload: record.reportReleased && !record.reportWithdrawn,
+      // Binary report bytes require session-bound A50+A71 grant redemption; never fabricate downloads from metadata.
+      canDownload: false,
       sections: [
         {
           heading: '01. Case & Applicant Identity',
@@ -648,15 +700,22 @@ export const SerbiaCaseDetailPage: React.FC = () => {
         },
         {
           heading: '09. Publishable Explanation (English)',
-          body: record.reportPublishableExplanationEn || 'Pending decision explanation.',
+          body: previewExplEn || 'Pending decision explanation.',
         },
         {
           heading: '10. Publishable Explanation (বাংলা)',
-          body: record.reportPublishableExplanationBn || 'সিদ্ধান্তের ব্যাখ্যা অপেক্ষমাণ।',
+          body: previewExplBn || 'সিদ্ধান্তের ব্যাখ্যা অপেক্ষমাণ।',
         },
       ],
     });
   };
+
+  const activeSites = sitesQueryData?.data ?? record.sites;
+  const effectiveAutoEligible =
+    decisionContextData?.data?.autoApprovalEligible ?? record.autoApprovalEligible;
+  const effectiveAutoRuleVersion =
+    decisionContextData?.data?.ruleVersion ?? record.autoApprovalRuleVersion;
+  const activeDistributions = distributionQueryData?.data ?? record.distributions;
 
   return (
     <Box>
@@ -791,7 +850,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
               ) : undefined
             }
           >
-            {record.sites.length === 0 ? (
+            {activeSites.length === 0 ? (
               <Typography variant="body2">
                 No site records created yet. Link a verified employer before registering sites.
               </Typography>
@@ -803,7 +862,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
                   gap: 4,
                 }}
               >
-                {record.sites.map((site) => (
+                {activeSites.map((site) => (
                   <Box
                     key={site.siteId}
                     sx={{
@@ -985,17 +1044,17 @@ export const SerbiaCaseDetailPage: React.FC = () => {
             >
               <Box>
                 <Typography variant="subtitle1">
-                  Rule version: {record.autoApprovalRuleVersion}
+                  Rule version: {effectiveAutoRuleVersion}
                 </Typography>
                 <Typography variant="body2" sx={{ mt: 0.5 }}>
                   {record.autoApprovalVetoed
                     ? `Vetoed: ${record.autoApprovalVetoReason}`
-                    : record.autoApprovalEligible
+                    : effectiveAutoEligible
                       ? 'Server evaluation flagged positive-only eligibility (30/30 satisfactory locked inspection).'
                       : 'Not eligible for automated positive evaluation; manual review required.'}
                 </Typography>
               </Box>
-              {record.autoApprovalEligible && !record.autoApprovalVetoed && canVeto && (
+              {effectiveAutoEligible && !record.autoApprovalVetoed && canVeto && (
                 <OwButton intent="danger" onClick={() => setVetoOpen(true)}>
                   {t('rsVetoAutoApproval')}
                 </OwButton>
@@ -1148,13 +1207,13 @@ export const SerbiaCaseDetailPage: React.FC = () => {
             title="Six-category report distribution"
             subtitle="Government recipient channels (Ministry, BMET, Embassy Rome) are simulated only."
           >
-            {record.distributions.length === 0 ? (
+            {activeDistributions.length === 0 ? (
               <Typography variant="body2">
                 Distribution ledger will populate once the verification report is released.
               </Typography>
             ) : (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-                {record.distributions.map((dist) => (
+                {activeDistributions.map((dist) => (
                   <Box
                     key={dist.deliveryId}
                     sx={{
@@ -1504,7 +1563,6 @@ export const SerbiaCaseDetailPage: React.FC = () => {
         open={Boolean(previewDoc)}
         onClose={() => setPreviewDoc(null)}
         document={previewDoc}
-        onDownload={(docId) => notify(`Downloaded authorized artifact ${docId}.`, 'info')}
       />
     </Box>
   );

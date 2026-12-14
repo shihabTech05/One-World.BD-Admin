@@ -522,21 +522,49 @@ export function validateStaffSessionPayload(
 }
 
 /**
- * Reusable schema validator for authoritative A77 logout revocation responses.
- * Requires an explicit boolean "signedOut" field — never fabricates confirmation.
+ * Reusable schema validator for authoritative A77 session file-grant revocation responses
+ * (`POST /session/revoke-file-grants`).
+ * Requires explicit server confirmation (`signedOut`, `revoked`, `grantsRevoked`, or `revokedCount`)
+ * — never fabricates confirmation from an empty or malformed object.
  */
 export function validateLogoutPayload(
   raw: unknown,
-): PayloadValidationResult<{ signedOut: boolean }> {
+): PayloadValidationResult<{ signedOut: boolean; revokedCount?: number }> {
   if (!isPlainRecord(raw)) {
     return { valid: false, reason: 'Logout response payload must be a JSON object.' };
   }
-  if (typeof raw.signedOut !== 'boolean') {
-    return { valid: false, reason: 'Logout response payload must contain boolean "signedOut".' };
+  const hasRevokedCount =
+    typeof raw.revokedCount === 'number' &&
+    Number.isInteger(raw.revokedCount) &&
+    raw.revokedCount >= 0;
+  const countField = hasRevokedCount ? { revokedCount: raw.revokedCount as number } : {};
+  if (typeof raw.signedOut === 'boolean') {
+    return {
+      valid: true,
+      data: { signedOut: raw.signedOut, ...countField },
+    };
+  }
+  if (typeof raw.revoked === 'boolean') {
+    return {
+      valid: true,
+      data: { signedOut: raw.revoked, ...countField },
+    };
+  }
+  if (typeof raw.grantsRevoked === 'boolean') {
+    return {
+      valid: true,
+      data: { signedOut: raw.grantsRevoked, ...countField },
+    };
+  }
+  if (hasRevokedCount) {
+    return {
+      valid: true,
+      data: { signedOut: true, revokedCount: raw.revokedCount as number },
+    };
   }
   return {
-    valid: true,
-    data: { signedOut: raw.signedOut },
+    valid: false,
+    reason: 'A77 revocation payload must contain boolean signedOut/revoked/grantsRevoked or integer revokedCount.',
   };
 }
 
@@ -1118,6 +1146,510 @@ export function validatePaginatedPayload<T>(
       pageSize: raw.pageSize,
     },
   };
+}
+
+/**
+ * Operation-specific runtime validator for Serbia Office case payloads
+ * (A30, A32, A33, A34, A35, A37, A38, A40, A41, A42, A44, A45, A47, A48, A52, A79, A84).
+ */
+export function validateSerbiaCasePayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Serbia case payload must be a JSON object.' };
+  }
+  const hasRef = isNonEmptyString(raw.clientReference) || isNonEmptyString(raw.referenceNumber);
+  if (
+    !isNonEmptyString(raw.caseId) ||
+    !hasRef ||
+    !isNonEmptyString(raw.applicantName) ||
+    !isNonEmptyString(raw.status) ||
+    typeof raw.revision !== 'number' ||
+    !Number.isInteger(raw.revision) ||
+    raw.revision < 0
+  ) {
+    return {
+      valid: false,
+      reason: 'Serbia case payload is missing caseId, clientReference, applicantName, status, or revision.',
+    };
+  }
+  if (raw.sites !== undefined && !Array.isArray(raw.sites)) {
+    return { valid: false, reason: 'Serbia case "sites" must be an array when present.' };
+  }
+  if (raw.inspectionCriteria !== undefined && !Array.isArray(raw.inspectionCriteria)) {
+    return { valid: false, reason: 'Serbia case "inspectionCriteria" must be an array when present.' };
+  }
+  if (raw.distributions !== undefined && !Array.isArray(raw.distributions)) {
+    return { valid: false, reason: 'Serbia case "distributions" must be an array when present.' };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Nested item validator for A31 Serbia queue rows.
+ */
+export function isValidSerbiaQueueItem(raw: unknown): boolean {
+  if (!isPlainRecord(raw)) return false;
+  return (
+    isNonEmptyString(raw.caseId) &&
+    (isNonEmptyString(raw.clientReference) || isNonEmptyString(raw.referenceNumber)) &&
+    isNonEmptyString(raw.status) &&
+    typeof raw.revision === 'number' &&
+    Number.isInteger(raw.revision) &&
+    raw.revision >= 0
+  );
+}
+
+/**
+ * Operation-specific runtime validator for A31 Serbia Office queue + verified employer groups.
+ */
+export function validateSerbiaQueuePayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Serbia queue payload must be a JSON object.' };
+  }
+  const metrics = raw.metrics;
+  if (
+    !isPlainRecord(metrics) ||
+    typeof metrics.pending !== 'number' ||
+    typeof metrics.processing !== 'number' ||
+    typeof metrics.escalations !== 'number' ||
+    typeof metrics.unlinkedEmployers !== 'number'
+  ) {
+    return { valid: false, reason: 'Serbia queue payload is missing valid metrics counts.' };
+  }
+  const queueCheck = validatePaginatedPayload(raw.queue, isValidSerbiaQueueItem);
+  if (!queueCheck.valid) {
+    return { valid: false, reason: `Serbia queue pagination invalid: ${queueCheck.reason}` };
+  }
+  if (!Array.isArray(raw.employers) || !Array.isArray(raw.companies)) {
+    return { valid: false, reason: 'Serbia queue payload must include employers and companies arrays.' };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A36 versioned workplace/accommodation site lists.
+ */
+export function validateSiteListPayload<T = unknown[]>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  const list = Array.isArray(raw)
+    ? raw
+    : isPlainRecord(raw) && Array.isArray(raw.items)
+      ? raw.items
+      : null;
+  if (!list) {
+    return { valid: false, reason: 'Site list payload must be an array or { items: [] }.' };
+  }
+  const valid = list.every(
+    (site) =>
+      isPlainRecord(site) &&
+      isNonEmptyString(site.siteId) &&
+      (site.siteType === 'WORKPLACE' || site.siteType === 'ACCOMMODATION') &&
+      typeof site.version === 'number' &&
+      Number.isInteger(site.version) &&
+      site.version >= 1 &&
+      isNonEmptyString(site.address),
+  );
+  if (!valid) {
+    return { valid: false, reason: 'Site list contains malformed site records.' };
+  }
+  return { valid: true, data: list as T };
+}
+
+/**
+ * Operation-specific runtime validator for A39 authoritative inspection validation summary preview.
+ */
+export function validateInspectionPreviewPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Inspection preview payload must be a JSON object.' };
+  }
+  if (!isNonEmptyString(raw.attemptId) || typeof raw.canLock !== 'boolean') {
+    return { valid: false, reason: 'Inspection preview payload must contain attemptId and boolean canLock.' };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A69 staff-only decision & automated positive-only evaluation context.
+ */
+export function validateDecisionContextPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Decision context payload must be a JSON object.' };
+  }
+  if (typeof raw.autoApprovalEligible !== 'boolean' || !isNonEmptyString(raw.ruleVersion)) {
+    return {
+      valid: false,
+      reason: 'Decision context payload must contain boolean autoApprovalEligible and ruleVersion.',
+    };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A46 private report preview artifact descriptors.
+ */
+export function validateReportPreviewPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Report preview payload must be a JSON object.' };
+  }
+  if (
+    !isNonEmptyString(raw.reportId) ||
+    !(raw.reportReference === null || isNonEmptyString(raw.reportReference))
+  ) {
+    return {
+      valid: false,
+      reason: 'Report preview payload must include reportId and nullable reportReference.',
+    };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A86 bilingual publishable explanation context.
+ */
+export function validateReportPreviewContextPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Report preview context payload must be a JSON object.' };
+  }
+  if (typeof raw.explanationEn !== 'string' || typeof raw.explanationBn !== 'string') {
+    return {
+      valid: false,
+      reason: 'Report preview context payload must contain string explanationEn and explanationBn fields.',
+    };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A51 six-category report distribution ledgers.
+ */
+export function validateDistributionLedgerPayload<T = unknown[]>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  const list = Array.isArray(raw)
+    ? raw
+    : isPlainRecord(raw) && Array.isArray(raw.items)
+      ? raw.items
+      : null;
+  if (!list) {
+    return { valid: false, reason: 'Distribution ledger payload must be an array or { items: [] }.' };
+  }
+  const valid = list.every(
+    (entry) =>
+      isPlainRecord(entry) &&
+      isNonEmptyString(entry.deliveryId) &&
+      isNonEmptyString(entry.recipientCategory) &&
+      isNonEmptyString(entry.status),
+  );
+  if (!valid) {
+    return { valid: false, reason: 'Distribution ledger contains invalid delivery entries.' };
+  }
+  return { valid: true, data: list as T };
+}
+
+/**
+ * Operation-specific runtime validator for A53 escalation register lists.
+ */
+export function validateEscalationListPayload<T = unknown[]>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  const list = Array.isArray(raw)
+    ? raw
+    : isPlainRecord(raw) && Array.isArray(raw.items)
+      ? raw.items
+      : null;
+  if (!list || !list.every(isValidEscalationTaskItem)) {
+    return { valid: false, reason: 'Escalations payload must be an array of valid escalation tasks.' };
+  }
+  return { valid: true, data: list as T };
+}
+
+/**
+ * Operation-specific runtime validator for A54 acknowledged escalation task records.
+ */
+export function validateEscalationTaskPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isValidEscalationTaskItem(raw)) {
+    return {
+      valid: false,
+      reason: 'Escalation task response is missing required taskId, caseId, ageDays, or revision.',
+    };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A56 allowlisted correction previews (FM22).
+ */
+export function validateCorrectionPreviewPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Correction preview payload must be a JSON object.' };
+  }
+  if (
+    !isNonEmptyString(raw.recordId) ||
+    !isNonEmptyString(raw.caseReference) ||
+    !isNonEmptyString(raw.previewDigest) ||
+    !isNonEmptyString(raw.fieldId) ||
+    typeof raw.currentRevision !== 'number' ||
+    !Number.isInteger(raw.currentRevision) ||
+    !Array.isArray(raw.serverDerivedImpacts)
+  ) {
+    return {
+      valid: false,
+      reason: 'Correction preview payload is missing recordId, previewDigest, currentRevision, or serverDerivedImpacts.',
+    };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A57 committed correction revisions (FM22).
+ */
+export function validateCorrectionCommitPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Correction commit payload must be a JSON object.' };
+  }
+  if (
+    !isNonEmptyString(raw.caseReference) ||
+    typeof raw.committedRevision !== 'number' ||
+    !Number.isInteger(raw.committedRevision) ||
+    raw.committedRevision < 1
+  ) {
+    return {
+      valid: false,
+      reason: 'Correction commit payload must contain caseReference and positive integer committedRevision.',
+    };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A58 staff account lifecycle records (FM26).
+ */
+export function validateStaffAccountPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Staff account payload must be a JSON object.' };
+  }
+  if (
+    !isNonEmptyString(raw.staffId) ||
+    !isNonEmptyString(raw.fullName) ||
+    !isNonEmptyString(raw.email) ||
+    !isNonEmptyString(raw.office) ||
+    !isNonEmptyString(raw.role) ||
+    !isNonEmptyString(raw.status) ||
+    typeof raw.revision !== 'number' ||
+    !Number.isInteger(raw.revision)
+  ) {
+    return {
+      valid: false,
+      reason: 'Staff account payload is missing staffId, fullName, email, office, role, status, or revision.',
+    };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for OW13-A10 company representative recovery/revocation records.
+ */
+export function validateCompanyRepresentativePayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Company representative payload must be a JSON object.' };
+  }
+  if (
+    !isNonEmptyString(raw.membershipId) ||
+    !isNonEmptyString(raw.companyId) ||
+    !isNonEmptyString(raw.companyName) ||
+    (raw.status !== 'ACTIVE' && raw.status !== 'REVOKED') ||
+    typeof raw.revision !== 'number' ||
+    !Number.isInteger(raw.revision)
+  ) {
+    return {
+      valid: false,
+      reason: 'Company representative payload is missing membershipId, companyId, companyName, status, or revision.',
+    };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A59 typed policy versions (FM23/FM24/FM30/FM31).
+ */
+export function validatePolicyRecordPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Policy record payload must be a JSON object.' };
+  }
+  if (
+    !isNonEmptyString(raw.policyId) ||
+    !isNonEmptyString(raw.category) ||
+    !isNonEmptyString(raw.version) ||
+    !isNonEmptyString(raw.status) ||
+    typeof raw.revision !== 'number' ||
+    !Number.isInteger(raw.revision)
+  ) {
+    return {
+      valid: false,
+      reason: 'Policy record payload is missing policyId, category, version, status, or revision.',
+    };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A59 Serbia working calendar versions (FM25).
+ */
+export function validateWorkingCalendarPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Working calendar payload must be a JSON object.' };
+  }
+  if (
+    !isNonEmptyString(raw.calendarId) ||
+    !isNonEmptyString(raw.version) ||
+    raw.timezone !== 'Europe/Belgrade' ||
+    !Array.isArray(raw.holidays) ||
+    typeof raw.revision !== 'number' ||
+    !Number.isInteger(raw.revision)
+  ) {
+    return {
+      valid: false,
+      reason: 'Working calendar payload must contain calendarId, version, Europe/Belgrade timezone, holidays, and revision.',
+    };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A60 redacted operational audit activity streams.
+ */
+export function validateAuditActivityListPayload<T = unknown[]>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  const list = Array.isArray(raw)
+    ? raw
+    : isPlainRecord(raw) && Array.isArray(raw.items)
+      ? raw.items
+      : null;
+  if (!list || !list.every(isValidAuditActivityItem)) {
+    return { valid: false, reason: 'Audit activity payload must be an array of valid entries.' };
+  }
+  return { valid: true, data: list as T };
+}
+
+/**
+ * Operation-specific runtime validator for A63 bilingual CMS content articles (FM29).
+ */
+export function validateContentArticlePayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Content article payload must be a JSON object.' };
+  }
+  if (
+    !isNonEmptyString(raw.contentId) ||
+    !isNonEmptyString(raw.slug) ||
+    !isNonEmptyString(raw.titleEn) ||
+    !isNonEmptyString(raw.titleBn) ||
+    !isNonEmptyString(raw.status) ||
+    typeof raw.version !== 'number' ||
+    !Number.isInteger(raw.version)
+  ) {
+    return {
+      valid: false,
+      reason: 'Content article payload is missing contentId, slug, titleEn, titleBn, status, or version.',
+    };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A64 governance reference dataset records (FM28).
+ */
+export function validateReferenceDatasetRecordPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Reference dataset record payload must be a JSON object.' };
+  }
+  if (
+    !isNonEmptyString(raw.datasetId) ||
+    !isNonEmptyString(raw.code) ||
+    !isNonEmptyString(raw.version) ||
+    !isNonEmptyString(raw.status) ||
+    typeof raw.revision !== 'number' ||
+    !Number.isInteger(raw.revision)
+  ) {
+    return {
+      valid: false,
+      reason: 'Reference dataset record payload is missing datasetId, code, version, status, or revision.',
+    };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A67 allowlisted governance configuration registers.
+ */
+export function validateAdminConfigPayload<T = Record<string, unknown>>(
+  raw: unknown,
+  kind: 'overview' | 'staff' | 'corrections' | 'governance',
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: `Admin config "${kind}" payload must be a JSON object.` };
+  }
+  if (kind === 'overview') {
+    if (
+      !isPlainRecord(raw.metrics) ||
+      !Array.isArray(raw.escalations) ||
+      !Array.isArray(raw.recentAudit) ||
+      !Array.isArray(raw.failedDeliveries)
+    ) {
+      return { valid: false, reason: 'Admin overview config is missing metrics, escalations, recentAudit, or failedDeliveries.' };
+    }
+  } else if (kind === 'staff') {
+    if (!Array.isArray(raw.staff) || !Array.isArray(raw.companyReps)) {
+      return { valid: false, reason: 'Admin staff config is missing staff or companyReps arrays.' };
+    }
+  } else if (kind === 'corrections') {
+    if (!Array.isArray(raw.lockedCases) || !Array.isArray(raw.history)) {
+      return { valid: false, reason: 'Admin corrections config is missing lockedCases or history arrays.' };
+    }
+  } else if (kind === 'governance') {
+    if (
+      !Array.isArray(raw.policies) ||
+      !Array.isArray(raw.calendars) ||
+      !Array.isArray(raw.referenceDatasets) ||
+      !Array.isArray(raw.contentArticles)
+    ) {
+      return {
+        valid: false,
+        reason: 'Admin governance config is missing policies, calendars, referenceDatasets, or contentArticles arrays.',
+      };
+    }
+  }
+  return { valid: true, data: raw as T };
 }
 
 /**

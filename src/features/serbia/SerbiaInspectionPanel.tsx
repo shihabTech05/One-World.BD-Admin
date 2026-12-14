@@ -6,6 +6,9 @@ import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
+import { useQuery } from '@tanstack/react-query';
+import { adminApi } from '../../api/endpoints/adminApi';
+import { createScopedQueryKey } from '../../api/client/queryKeys';
 import type {
   InspectionAccessEventRecord,
   InspectionAreaId,
@@ -104,6 +107,12 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
   const [activeArea, setActiveArea] = useState<InspectionAreaId>('EMPLOYER');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+
+  const { data: previewQueryData } = useQuery({
+    queryKey: createScopedQueryKey(actor, 'serbia', 'inspection-preview', attemptId),
+    queryFn: () => adminApi.getInspectionPreview(attemptId),
+    enabled: Boolean(attemptId) && previewOpen,
+  });
 
   // Local editable FM19 state per area
   const currentAccess = useMemo<InspectionAccessEventRecord>(() => {
@@ -751,6 +760,16 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
             {readiness.blockingCriteriaIds.length === 0
               ? 'None (Ready to lock)'
               : readiness.blockingCriteriaIds.join(', ')}
+          </Typography>
+          <Typography variant="body2">
+            Authoritative preview check ({attemptId}):{' '}
+            {previewQueryData?.data
+              ? previewQueryData.data.canLock
+                ? 'Ready to lock'
+                : 'Blocked — unresolved criteria or site access'
+              : readiness.canLock
+                ? 'Ready to lock'
+                : 'Blocked — unresolved criteria or site access'}
           </Typography>
         </Box>
       </OwDialog>

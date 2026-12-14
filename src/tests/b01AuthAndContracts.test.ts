@@ -620,7 +620,7 @@ test('V1.4 Task 01 (ADM-05): strict A77 logout never fabricates signedOut and re
         executeConnectedRequest({
           operationId: 'A77',
           method: 'POST',
-          path: '/auth/sign-out',
+          path: '/session/revoke-file-grants',
           responseValidator: validateLogoutPayload,
         }),
       (err: unknown) => err instanceof OwbdApiError && err.code === 'UNAUTHENTICATED' && err.status === 401,
@@ -644,7 +644,7 @@ test('V1.4 Task 01 (ADM-05): strict A77 logout never fabricates signedOut and re
         executeConnectedRequest({
           operationId: 'A77',
           method: 'POST',
-          path: '/auth/sign-out',
+          path: '/session/revoke-file-grants',
           responseValidator: validateLogoutPayload,
         }),
       (err: unknown) => err instanceof OwbdApiError && err.code === 'INVALID_RESPONSE_SCHEMA',
@@ -665,7 +665,7 @@ test('V1.4 Task 01 (ADM-05): strict A77 logout never fabricates signedOut and re
     const confirmed = await executeConnectedRequest({
       operationId: 'A77',
       method: 'POST',
-      path: '/auth/sign-out',
+      path: '/session/revoke-file-grants',
       responseValidator: validateLogoutPayload,
     });
     assert.equal(confirmed.ok, true);

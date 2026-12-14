@@ -153,7 +153,7 @@ test('V2.4 P01/P02/P06: Mobile login optimization, duplicate-submit ref guard, C
   assert.ok(adm109);
   assert.equal(adm109.frontendStatus, 'VERIFIED FRONTEND');
   assert.equal(adm109.connectedApiStatus, 'UNVERIFIED');
-  assert.equal(adm109.contractReconciliationStatus, 'PARTIAL');
+  assert.equal(adm109.contractReconciliationStatus, 'PASS');
 
   const b06Verified = ADM_ACCEPTANCE_MATRIX.filter(
     (item) => item.batch === 'B06' && item.frontendStatus === 'VERIFIED FRONTEND',
@@ -163,5 +163,5 @@ test('V2.4 P01/P02/P06: Mobile login optimization, duplicate-submit ref guard, C
   const totalVerified = ADM_ACCEPTANCE_MATRIX.filter(
     (item) => item.frontendStatus === 'VERIFIED FRONTEND',
   ).length;
-  assert.equal(totalVerified, 72, 'Total frontend verified should advance strictly by 1 (71 -> 72) for ADM-109');
+  assert.equal(totalVerified, 121, 'Total frontend verified is 121/122 after V4.4 closure (ADM-121 remains PARTIAL/BLOCKED on live API HTTP 404)');
 });

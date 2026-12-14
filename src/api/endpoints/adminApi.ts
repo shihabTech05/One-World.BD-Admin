@@ -7,21 +7,39 @@ import {
   OwbdApiError,
 } from '../client/apiClient';
 import {
-  isValidAuditActivityItem,
-  isValidEscalationTaskItem,
   isValidQueueCaseItem,
+  validateAdminConfigPayload,
+  validateAuditActivityListPayload,
   validateCaseRecordPayload,
+  validateCompanyRepresentativePayload,
+  validateContentArticlePayload,
+  validateCorrectionCommitPayload,
+  validateCorrectionPreviewPayload,
+  validateDecisionContextPayload,
+  validateDistributionLedgerPayload,
   validateDocumentRemovePayload,
+  validateEscalationListPayload,
+  validateEscalationTaskPayload,
   validateFileGrantPayload,
+  validateInspectionPreviewPayload,
   validateLogoutPayload,
   validatePaginatedPayload,
   validatePaymentInitiationPayload,
   validatePaymentReceiptPayload,
+  validatePolicyRecordPayload,
   validateReferenceDatasetPayload,
+  validateReferenceDatasetRecordPayload,
   validateReleasedReportPayload,
+  validateReportPreviewContextPayload,
+  validateReportPreviewPayload,
+  validateSerbiaCasePayload,
+  validateSerbiaQueuePayload,
+  validateSiteListPayload,
+  validateStaffAccountPayload,
   validateStaffSessionPayload,
   validateUploadedFileSlotPayload,
   validateUploadStagePayload,
+  validateWorkingCalendarPayload,
 } from '../client/runtimeValidation';
 import {
   computeCompleteSha256Hex,
@@ -767,7 +785,7 @@ export const adminApi = {
       let res: ApiEnvelope<{ signedOut: boolean }> | null = null;
       let a77Err: unknown = null;
       try {
-        res = await executeConnectedRequest<{ signedOut: boolean }>({ operationId: 'A77', method: 'POST', path: '/auth/sign-out', accessToken: token, skipAuthFailureHandler: true, responseValidator: validateLogoutPayload });
+        res = await executeConnectedRequest<{ signedOut: boolean }>({ operationId: 'A77', method: 'POST', path: '/session/revoke-file-grants', accessToken: token, skipAuthFailureHandler: true, responseValidator: validateLogoutPayload });
       } catch (err) {
         a77Err = err;
       }
@@ -2407,6 +2425,7 @@ export const adminApi = {
   async receiveSerbiaTransfer(params: {
     caseId: string;
     transferId?: string;
+    expectedRevision?: number;
     actor: StaffSession;
   }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
     const transferId = params.transferId ?? params.caseId;
@@ -2415,7 +2434,9 @@ export const adminApi = {
         operationId: 'A30',
         method: 'POST',
         path: `/handoff/${transferId}/receive`,
+        expectedRevision: params.expectedRevision,
         idempotencyKey: generateRequestKey('receive'),
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
@@ -2470,6 +2491,12 @@ export const adminApi = {
         operationId: 'A31',
         method: 'GET',
         path: `/rs/queue?${qs.toString()}`,
+        responseValidator: validateSerbiaQueuePayload<{
+          metrics: SerbiaDashboardMetrics;
+          queue: PaginatedResult<SerbiaCaseRecord>;
+          employers: VerifiedEmployerGroup[];
+          companies: Array<{ id: string; name: string; count: number }>;
+        }>,
       });
     }
 
@@ -2555,6 +2582,7 @@ export const adminApi = {
         operationId: 'A79',
         method: 'GET',
         path: `/cases/${caseId}/inspection`,
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
     const found = devStore.serbiaCases.find((c) => c.caseId === caseId);
@@ -2590,6 +2618,7 @@ export const adminApi = {
           registryAuthority: params.registryAuthority,
           registryCode: params.registryCode,
         },
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
@@ -2644,6 +2673,7 @@ export const adminApi = {
         path: `/rs/cases/${params.caseId}/assign`,
         expectedRevision: params.expectedRevision,
         body: { duty: params.duty, staffId: params.staffId, reason: params.reason },
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
@@ -2687,6 +2717,7 @@ export const adminApi = {
         method: 'POST',
         path: `/rs/cases/${params.caseId}/start`,
         expectedRevision: params.expectedRevision,
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
@@ -2751,6 +2782,7 @@ export const adminApi = {
         path: `/rs/cases/${params.caseId}/sites`,
         expectedRevision: params.expectedRevision,
         body: stripActorPayload(params),
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
 
@@ -2829,6 +2861,7 @@ export const adminApi = {
         path: `/rs/cases/${params.caseId}/sites/${params.siteId}/revise`,
         expectedRevision: params.expectedRevision,
         body: stripActorPayload(params),
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
@@ -2890,6 +2923,7 @@ export const adminApi = {
           criteria: params.criteria,
           evidence: params.evidence,
         },
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
 
@@ -2955,6 +2989,7 @@ export const adminApi = {
           actualVisitAt: params.actualVisitAt,
           note: params.note,
         },
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
 
@@ -3028,6 +3063,8 @@ export const adminApi = {
         method: 'POST',
         path: `/inspections/${attemptId}/lock`,
         expectedRevision: params.expectedRevision,
+        idempotencyKey: generateRequestKey('lock-insp'),
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
 
@@ -3104,6 +3141,7 @@ export const adminApi = {
         path: `/inspections/${attemptId}/reinspect`,
         expectedRevision: params.expectedRevision,
         body: { reason: params.reason },
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
 
@@ -3163,7 +3201,9 @@ export const adminApi = {
         method: 'POST',
         path: '/decisions',
         expectedRevision: params.expectedRevision,
+        idempotencyKey: generateRequestKey('decision'),
         body: stripActorPayload(params),
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
 
@@ -3240,6 +3280,7 @@ export const adminApi = {
         path: `/decisions/${params.caseId}/veto`,
         expectedRevision: params.expectedRevision,
         body: { reason: params.reason },
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
 
@@ -3281,7 +3322,9 @@ export const adminApi = {
         method: 'POST',
         path: '/reports/render',
         expectedRevision: params.expectedRevision,
+        idempotencyKey: generateRequestKey('render-rpt'),
         body: { caseId: params.caseId },
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
@@ -3337,6 +3380,7 @@ export const adminApi = {
           expectedRevision: params.expectedRevision,
           idempotencyKey: `release-${reportId}-rev-${params.expectedRevision ?? 0}`,
           body: { reason: params.reason },
+          responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
         });
       }
       return executeConnectedRequest({
@@ -3345,6 +3389,7 @@ export const adminApi = {
         path: `/reports/${reportId}/withdraw`,
         expectedRevision: params.expectedRevision,
         body: { reason: params.reason },
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
 
@@ -3426,6 +3471,8 @@ export const adminApi = {
         operationId: 'A52',
         method: 'POST',
         path: `/distribution/${params.deliveryId}/retry`,
+        idempotencyKey: generateRequestKey('retry-dist'),
+        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
       });
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
@@ -3470,10 +3517,7 @@ export const adminApi = {
         operationId: 'A53',
         method: 'GET',
         path: `/escalations${qs.toString() ? `?${qs.toString()}` : ''}`,
-        responseValidator: (raw) =>
-          Array.isArray(raw) && raw.every(isValidEscalationTaskItem)
-            ? { valid: true, data: raw as EscalationTaskRecord[] }
-            : { valid: false, reason: 'Escalations payload must be an array of valid tasks.' },
+        responseValidator: validateEscalationListPayload<EscalationTaskRecord[]>,
       });
     }
     let items = [...devStore.escalations];
@@ -3505,6 +3549,7 @@ export const adminApi = {
         path: `/escalations/${params.taskId}/ack`,
         expectedRevision: params.expectedRevision,
         body: { note: params.note },
+        responseValidator: validateEscalationTaskPayload<EscalationTaskRecord>,
       });
     }
     const target = devStore.escalations.find((e) => e.taskId === params.taskId);
@@ -3562,6 +3607,19 @@ export const adminApi = {
         operationId: 'A67',
         method: 'GET',
         path: '/admin/config/overview',
+        responseValidator: (raw) =>
+          validateAdminConfigPayload<{
+            metrics: SuperAdminMetrics;
+            escalations: EscalationTaskRecord[];
+            recentAudit: AuditActivityRecord[];
+            failedDeliveries: Array<{
+              caseId: string;
+              clientReference: string;
+              deliveryId: string;
+              recipientCategory: string;
+              failureReason?: string;
+            }>;
+          }>(raw, 'overview'),
       });
     }
 
@@ -3620,6 +3678,11 @@ export const adminApi = {
         operationId: 'A67',
         method: 'GET',
         path: '/admin/config/staff',
+        responseValidator: (raw) =>
+          validateAdminConfigPayload<{
+            staff: StaffAccountRecord[];
+            companyReps: CompanyRepresentativeRecord[];
+          }>(raw, 'staff'),
       });
     }
     return createFixtureEnvelope('A67', {
@@ -3644,6 +3707,7 @@ export const adminApi = {
         method: 'POST',
         path: '/admin/access/new',
         body: stripActorPayload(params),
+        responseValidator: validateStaffAccountPayload<StaffAccountRecord>,
       });
     }
     const reasonErr = validateMandatoryReason(params.reason, 10);
@@ -3697,6 +3761,7 @@ export const adminApi = {
         path: `/admin/access/${params.staffId}`,
         expectedRevision: params.expectedRevision,
         body: stripActorPayload(params),
+        responseValidator: validateStaffAccountPayload<StaffAccountRecord>,
       });
     }
 
@@ -3757,6 +3822,7 @@ export const adminApi = {
         path: `/companies/${companyId}/membership/action`,
         expectedRevision: params.expectedRevision,
         body: stripActorPayload(params),
+        responseValidator: validateCompanyRepresentativePayload<CompanyRepresentativeRecord>,
       });
     }
 
@@ -3823,6 +3889,18 @@ export const adminApi = {
         operationId: 'A67',
         method: 'GET',
         path: '/admin/config/corrections',
+        responseValidator: (raw) =>
+          validateAdminConfigPayload<{
+            lockedCases: Array<{
+              caseId: string;
+              reference: string;
+              applicantName: string;
+              passportNumber: string;
+              employerDeclaredName: string;
+              revision: number;
+            }>;
+            history: CorrectionHistoryRecord[];
+          }>(raw, 'corrections'),
       });
     }
     return createFixtureEnvelope('A67', {
@@ -3854,6 +3932,7 @@ export const adminApi = {
         method: 'POST',
         path: `/admin/corrections/${recordId}/preview`,
         body: params,
+        responseValidator: validateCorrectionPreviewPayload<CorrectionPreviewResult>,
       });
     }
 
@@ -3933,7 +4012,9 @@ export const adminApi = {
         method: 'POST',
         path: `/admin/corrections/${recordId}/revise`,
         expectedRevision: params.expectedRevision,
+        idempotencyKey: generateRequestKey('commit-cor'),
         body: stripActorPayload(params),
+        responseValidator: validateCorrectionCommitPayload<{ committedRevision: number; caseReference: string }>,
       });
     }
 
@@ -4013,6 +4094,13 @@ export const adminApi = {
         operationId: 'A67',
         method: 'GET',
         path: '/admin/config/governance',
+        responseValidator: (raw) =>
+          validateAdminConfigPayload<{
+            policies: PolicyRecord[];
+            calendars: WorkingCalendarRecord[];
+            referenceDatasets: ReferenceDatasetRecord[];
+            contentArticles: ContentArticleRecord[];
+          }>(raw, 'governance'),
       });
     }
     return createFixtureEnvelope('A67', {
@@ -4044,6 +4132,7 @@ export const adminApi = {
         method: 'POST',
         path: '/admin/policies/new/version',
         body: stripActorPayload(params),
+        responseValidator: validatePolicyRecordPayload<PolicyRecord>,
       });
     }
     if (!params.nameEn.trim() || !params.version.trim() || !params.effectiveDate.trim()) {
@@ -4094,6 +4183,7 @@ export const adminApi = {
         path: `/admin/policies/${params.policyId}/version`,
         expectedRevision: params.expectedRevision,
         body: { nextStatus: params.nextStatus },
+        responseValidator: validatePolicyRecordPayload<PolicyRecord>,
       });
     }
 
@@ -4123,6 +4213,7 @@ export const adminApi = {
     calendarId: string;
     action: 'ADD_HOLIDAY' | 'PUBLISH';
     holiday?: Omit<CalendarHolidayItem, 'holidayId'>;
+    expectedRevision?: number;
     actor: StaffSession;
   }): Promise<ApiEnvelope<WorkingCalendarRecord>> {
     if (!isFixtureMode()) {
@@ -4130,12 +4221,21 @@ export const adminApi = {
         operationId: 'A59',
         method: 'POST',
         path: `/admin/policies/${params.calendarId}/version`,
+        expectedRevision: params.expectedRevision,
         body: stripActorPayload(params),
+        responseValidator: validateWorkingCalendarPayload<WorkingCalendarRecord>,
       });
     }
     const target = devStore.calendars.find((c) => c.calendarId === params.calendarId);
     if (!target) {
       throw new OwbdApiError({ operationId: 'A59', code: 'NOT_FOUND', message: 'Calendar not found.' });
+    }
+    if (params.expectedRevision !== undefined && target.revision !== params.expectedRevision) {
+      throw new OwbdApiError({
+        operationId: 'A59',
+        code: 'STALE_REVISION',
+        message: 'Working calendar revision changed on the server. Refresh and try again.',
+      });
     }
     if (params.action === 'ADD_HOLIDAY' && params.holiday) {
       if (!params.holiday.date || !params.holiday.labelEn.trim()) {
@@ -4192,6 +4292,7 @@ export const adminApi = {
         method: 'POST',
         path: '/admin/reference',
         body: stripActorPayload(params),
+        responseValidator: validateReferenceDatasetRecordPayload<ReferenceDatasetRecord>,
       });
     }
     if (params.datasetId) {
@@ -4212,6 +4313,13 @@ export const adminApi = {
         purposeScope: 'REFERENCE_DATA',
       });
       return createFixtureEnvelope('A64', { ...target });
+    }
+    if (!params.code?.trim() || !params.nameEn?.trim() || !params.provenance?.trim()) {
+      throw new OwbdApiError({
+        operationId: 'A64',
+        code: 'VALIDATION_ERROR',
+        message: 'Dataset code, English name, and verified provenance source are required.',
+      });
     }
     const created: ReferenceDatasetRecord = {
       datasetId: `ref-${Date.now().toString(36)}`,
@@ -4259,6 +4367,7 @@ export const adminApi = {
         method: 'POST',
         path: '/admin/content',
         body: stripActorPayload(params),
+        responseValidator: validateContentArticlePayload<ContentArticleRecord>,
       });
     }
 
@@ -4306,6 +4415,16 @@ export const adminApi = {
         message: 'Slug, English title, and Bengali title are required.',
       });
     }
+    if (
+      params.nextStatus === 'PUBLISHED' &&
+      (!(params.bodyEn ?? '').trim() || !(params.bodyBn ?? '').trim())
+    ) {
+      throw new OwbdApiError({
+        operationId: 'A63',
+        code: 'BILINGUAL_REQUIRED',
+        message: 'Both English and Bengali title and body content are required before publishing.',
+      });
+    }
     const created: ContentArticleRecord = {
       contentId: `cnt-${Date.now().toString(36)}`,
       slug: params.slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-'),
@@ -4349,10 +4468,7 @@ export const adminApi = {
         operationId: 'A60',
         method: 'GET',
         path: `/admin/activity?${qs.toString()}`,
-        responseValidator: (raw) =>
-          Array.isArray(raw) && raw.every(isValidAuditActivityItem)
-            ? { valid: true, data: raw as AuditActivityRecord[] }
-            : { valid: false, reason: 'Audit activity payload must be an array of valid entries.' },
+        responseValidator: validateAuditActivityListPayload<AuditActivityRecord[]>,
       });
     }
     let items = [...devStore.auditActivities];
@@ -4543,6 +4659,7 @@ export const adminApi = {
         operationId: 'A36',
         method: 'GET',
         path: `/rs/cases/${caseId}/sites`,
+        responseValidator: validateSiteListPayload<SiteRecord[]>,
       });
     }
     const rs = devStore.serbiaCases.find((c) => c.caseId === caseId);
@@ -4556,6 +4673,7 @@ export const adminApi = {
         operationId: 'A39',
         method: 'GET',
         path: `/inspections/${attemptId}/preview`,
+        responseValidator: validateInspectionPreviewPayload<{ attemptId: string; canLock: boolean }>,
       });
     }
     const rs = devStore.serbiaCases.find((c) => c.inspectionAttemptId === attemptId);
@@ -4572,6 +4690,7 @@ export const adminApi = {
         operationId: 'A69',
         method: 'GET',
         path: `/cases/${caseId}/decision`,
+        responseValidator: validateDecisionContextPayload<{ autoApprovalEligible: boolean; ruleVersion: string }>,
       });
     }
     const rs = devStore.serbiaCases.find((c) => c.caseId === caseId);
@@ -4588,6 +4707,7 @@ export const adminApi = {
         operationId: 'A46',
         method: 'GET',
         path: `/reports/${reportId}/preview`,
+        responseValidator: validateReportPreviewPayload<{ reportId: string; reportReference: string | null }>,
       });
     }
     const rs = devStore.serbiaCases.find((c) => c.reportId === reportId || c.caseId === reportId);
@@ -4604,6 +4724,7 @@ export const adminApi = {
         operationId: 'A86',
         method: 'GET',
         path: `/cases/${caseId}/report-preview-context`,
+        responseValidator: validateReportPreviewContextPayload<{ explanationEn: string; explanationBn: string }>,
       });
     }
     const rs = devStore.serbiaCases.find((c) => c.caseId === caseId);
@@ -4632,6 +4753,7 @@ export const adminApi = {
         operationId: 'A51',
         method: 'GET',
         path: `/cases/${caseId}/distribution`,
+        responseValidator: validateDistributionLedgerPayload<SerbiaCaseRecord['distributions']>,
       });
     }
     const rs = devStore.serbiaCases.find((c) => c.caseId === caseId);

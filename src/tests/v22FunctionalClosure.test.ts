@@ -164,12 +164,12 @@ test('V2.2 D20 & D21: zero automatic batch PASS in acceptanceMatrix and zero inf
 
   // Verified operation-backed items PASS; pending/fixture items remain PARTIAL; UI-only items NOT_APPLICABLE; ADM-121 BLOCKED
   const findItem = (id: string) => ADM_ACCEPTANCE_MATRIX.find((i) => i.itemId === id)!;
-  assert.equal(findItem('ADM-05').contractReconciliationStatus, 'PARTIAL');
+  assert.equal(findItem('ADM-05').contractReconciliationStatus, 'PASS');
   assert.equal(findItem('ADM-06').contractReconciliationStatus, 'PARTIAL');
   assert.equal(findItem('ADM-09').contractReconciliationStatus, 'PARTIAL');
   assert.equal(findItem('ADM-11').contractReconciliationStatus, 'PASS');
-  assert.equal(findItem('ADM-34').contractReconciliationStatus, 'PARTIAL');
-  assert.equal(findItem('ADM-69').contractReconciliationStatus, 'PARTIAL');
+  assert.equal(findItem('ADM-34').contractReconciliationStatus, 'PASS');
+  assert.equal(findItem('ADM-69').contractReconciliationStatus, 'PASS');
   assert.equal(findItem('ADM-87').contractReconciliationStatus, 'NOT_APPLICABLE');
   assert.equal(findItem('ADM-121').contractReconciliationStatus, 'BLOCKED');
 

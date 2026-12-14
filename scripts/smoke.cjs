@@ -106,10 +106,24 @@ async function runCompiledProductionSmoke(browser) {
     assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'false');
     assert.equal(await password.getAttribute('type'), 'password');
 
-    // Validation error on empty submit
-    await page.locator('button[type=submit]').click();
-    await page.getByRole('alert').first().waitFor({ timeout: 5000 });
-    console.log('PASS production isolation & validation');
+    // Production fail-closed guard vs configured empty-submit validation
+    const submitBtn = page.locator('button[type=submit]');
+    const isSubmitDisabled = await submitBtn.isDisabled();
+    if (isSubmitDisabled) {
+      // Unconfigured production build MUST fail closed: submit disabled + visible configuration error alert
+      await page.getByRole('alert').first().waitFor({ timeout: 5000 });
+      const alertText = await page.getByRole('alert').first().innerText();
+      assert.ok(
+        alertText.trim().length > 0,
+        'Unconfigured production build must show a configuration alert',
+      );
+      console.log('PASS production isolation & unconfigured fail-closed guard');
+    } else {
+      // Configured production build: empty submit triggers localized validation error alert
+      await submitBtn.click();
+      await page.getByRole('alert').first().waitFor({ timeout: 5000 });
+      console.log('PASS production isolation & configured validation');
+    }
 
     // Zero horizontal overflow across all 7 required viewports
     for (const [width, height] of [

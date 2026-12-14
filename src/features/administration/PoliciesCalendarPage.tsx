@@ -180,6 +180,7 @@ export const PoliciesCalendarPage: React.FC = () => {
     mutationFn: (params: {
       calendarId: string;
       action: 'ADD_HOLIDAY' | 'PUBLISH';
+      expectedRevision?: number;
       holiday?: {
         date: string;
         active: boolean;
@@ -436,7 +437,13 @@ export const PoliciesCalendarPage: React.FC = () => {
             <OwButton
               intent="primary"
               loading={calendarMutation.isPending}
-              onClick={() => calendarMutation.mutate({ calendarId: row.calendarId, action: 'PUBLISH' })}
+              onClick={() =>
+                calendarMutation.mutate({
+                  calendarId: row.calendarId,
+                  action: 'PUBLISH',
+                  expectedRevision: row.revision,
+                })
+              }
             >
               Publish
             </OwButton>
@@ -922,6 +929,7 @@ export const PoliciesCalendarPage: React.FC = () => {
                 calendarMutation.mutate({
                   calendarId: holidayCalendar.calendarId,
                   action: 'ADD_HOLIDAY',
+                  expectedRevision: holidayCalendar.revision,
                   holiday: {
                     date: holDate,
                     active: true,
