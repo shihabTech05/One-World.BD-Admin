@@ -346,17 +346,73 @@ function isOptionalNullableString(value: unknown): boolean {
   return value === undefined || value === null || typeof value === 'string';
 }
 
+function pickFirstDefined(...values: unknown[]): unknown {
+  for (const v of values) {
+    if (v !== undefined && v !== null) return v;
+  }
+  return undefined;
+}
+
+/**
+ * Normalizes canonical flat camelCase, snake_case, and nested A78 `/session/access`
+ * DTO shapes (`{ staff, session, access }` / `{ user, session, permissions }`) into
+ * a single candidate record for strict fail-closed validation (D01).
+ */
+function normalizeA78CandidateRecord(raw: Record<string, unknown>): Record<string, unknown> {
+  const staff = isPlainRecord(raw.staff)
+    ? raw.staff
+    : isPlainRecord(raw.user)
+      ? raw.user
+      : isPlainRecord(raw.actor)
+        ? raw.actor
+        : null;
+  const sess = isPlainRecord(raw.session) ? raw.session : null;
+  const access = isPlainRecord(raw.access)
+    ? raw.access
+    : isPlainRecord(raw.permissions)
+      ? raw.permissions
+      : null;
+
+  return {
+    isStaff: pickFirstDefined(raw.isStaff, raw.is_staff, staff?.isStaff, staff?.is_staff, access?.isStaff, access?.is_staff),
+    isCitizen: pickFirstDefined(raw.isCitizen, raw.is_citizen, staff?.isCitizen, staff?.is_citizen, access?.isCitizen, access?.is_citizen),
+    accountType: pickFirstDefined(raw.accountType, raw.account_type, staff?.accountType, staff?.account_type),
+    actorType: pickFirstDefined(raw.actorType, raw.actor_type, staff?.actorType, staff?.actor_type, access?.actorType, access?.actor_type),
+    subjectType: pickFirstDefined(raw.subjectType, raw.subject_type, staff?.subjectType, staff?.subject_type),
+    principalType: pickFirstDefined(raw.principalType, raw.principal_type, staff?.principalType, staff?.principal_type),
+    userType: pickFirstDefined(raw.userType, raw.user_type, staff?.userType, staff?.user_type),
+    portalScope: pickFirstDefined(raw.portalScope, raw.portal_scope, access?.portalScope, access?.portal_scope),
+    sessionId: pickFirstDefined(raw.sessionId, raw.session_id, sess?.sessionId, sess?.session_id, sess?.id),
+    staffId: pickFirstDefined(raw.staffId, raw.staff_id, staff?.staffId, staff?.staff_id, staff?.id),
+    authSubjectId: pickFirstDefined(raw.authSubjectId, raw.auth_subject_id, staff?.authSubjectId, staff?.auth_subject_id, sess?.authSubjectId, sess?.auth_subject_id),
+    employeeId: pickFirstDefined(raw.employeeId, raw.employee_id, staff?.employeeId, staff?.employee_id),
+    fullName: pickFirstDefined(raw.fullName, raw.full_name, staff?.fullName, staff?.full_name, staff?.displayName, staff?.display_name),
+    email: pickFirstDefined(raw.email, staff?.email),
+    activeRole: pickFirstDefined(raw.activeRole, raw.active_role, access?.activeRole, access?.active_role, staff?.activeRole, staff?.active_role),
+    authorizedRoles: pickFirstDefined(raw.authorizedRoles, raw.authorized_roles, access?.authorizedRoles, access?.authorized_roles, access?.roles),
+    office: pickFirstDefined(raw.office, raw.office_code, raw.officeCode, access?.office, access?.officeCode, access?.office_code, staff?.office, staff?.office_code),
+    authorizedWorkspaces: pickFirstDefined(raw.authorizedWorkspaces, raw.authorized_workspaces, access?.authorizedWorkspaces, access?.authorized_workspaces, access?.workspaces),
+    status: pickFirstDefined(raw.status, raw.account_status, raw.accountStatus, staff?.status, staff?.account_status, access?.status),
+    expiresAt: pickFirstDefined(raw.expiresAt, raw.expires_at, sess?.expiresAt, sess?.expires_at),
+    accessToken: pickFirstDefined(raw.accessToken, raw.access_token, sess?.accessToken, sess?.access_token),
+    refreshToken: pickFirstDefined(raw.refreshToken, raw.refresh_token, sess?.refreshToken, sess?.refresh_token),
+  };
+}
+
 /**
  * Reusable schema validator for StaffSession payloads returned by A74, A76, and A78.
+ * Supports canonical camelCase, snake_case, and nested A78 `/session/access` projections (D01).
  * Explicitly rejects Citizen/non-staff identities and validates nullable/optional fields.
  */
 export function validateStaffSessionPayload(
-  raw: unknown,
+  rawInput: unknown,
   options?: { allowFallbackToken?: boolean },
 ): PayloadValidationResult<StaffSession> {
-  if (!isPlainRecord(raw)) {
+  if (!isPlainRecord(rawInput)) {
     return { valid: false, reason: 'Staff session payload must be an object.' };
   }
+  const raw = normalizeA78CandidateRecord(rawInput);
+
   if (raw.isStaff === false || raw.isCitizen === true) {
     return { valid: false, reason: 'Citizen or non-staff identities cannot access Admin workspaces.' };
   }
@@ -484,27 +540,159 @@ export function validateLogoutPayload(
   };
 }
 
+export interface ValidatedUploadStagePayload {
+  stageId: string;
+  uploadUrl?: string;
+  uploadMethod?: 'PUT' | 'POST';
+  uploadHeaders?: Record<string, string>;
+  expiresAt?: string;
+  maxSizeBytes?: number;
+  storageKey?: string;
+}
+
 /**
- * Operation-specific runtime validator for A04 upload staging payloads.
+ * Operation-specific runtime validator for A04 upload staging payloads (D06, D09).
+ * Validates stageId and full signed upload descriptor fields when provided by the backend.
  */
 export function validateUploadStagePayload(
   raw: unknown,
-): PayloadValidationResult<{ stageId: string }> {
+  nowMs = Date.now(),
+): PayloadValidationResult<ValidatedUploadStagePayload> {
   if (!isPlainRecord(raw) || !isNonEmptyString(raw.stageId)) {
     return { valid: false, reason: 'Upload stage response must contain non-empty "stageId".' };
   }
+
+  let uploadUrl: string | undefined;
+  if (raw.uploadUrl !== undefined && raw.uploadUrl !== null) {
+    if (!isNonEmptyString(raw.uploadUrl)) {
+      return { valid: false, reason: 'Upload stage "uploadUrl" must be a non-empty string when present.' };
+    }
+    try {
+      const parsed = new URL(raw.uploadUrl.trim());
+      const isLocalHttp =
+        parsed.protocol === 'http:' &&
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+      if (parsed.protocol !== 'https:' && !isLocalHttp) {
+        return { valid: false, reason: 'Upload stage "uploadUrl" must use HTTPS.' };
+      }
+      if (parsed.username || parsed.password) {
+        return { valid: false, reason: 'Upload stage "uploadUrl" must not contain embedded credentials.' };
+      }
+      uploadUrl = parsed.toString();
+    } catch {
+      return { valid: false, reason: 'Upload stage "uploadUrl" must be a valid absolute URL.' };
+    }
+  }
+
+  let uploadMethod: 'PUT' | 'POST' | undefined;
+  if (raw.uploadMethod !== undefined && raw.uploadMethod !== null) {
+    if (raw.uploadMethod !== 'PUT' && raw.uploadMethod !== 'POST') {
+      return { valid: false, reason: 'Upload stage "uploadMethod" must be PUT or POST.' };
+    }
+    uploadMethod = raw.uploadMethod;
+  }
+
+  let uploadHeaders: Record<string, string> | undefined;
+  if (raw.uploadHeaders !== undefined && raw.uploadHeaders !== null) {
+    if (!isPlainRecord(raw.uploadHeaders)) {
+      return { valid: false, reason: 'Upload stage "uploadHeaders" must be an object when present.' };
+    }
+    const cleanHeaders: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw.uploadHeaders)) {
+      if (typeof v !== 'string') {
+        return { valid: false, reason: 'Upload stage "uploadHeaders" values must be strings.' };
+      }
+      cleanHeaders[k] = v;
+    }
+    uploadHeaders = cleanHeaders;
+  }
+
+  let expiresAt: string | undefined;
+  if (raw.expiresAt !== undefined && raw.expiresAt !== null) {
+    if (!isValidIsoTimestamp(raw.expiresAt)) {
+      return { valid: false, reason: 'Upload stage "expiresAt" must be a valid ISO timestamp.' };
+    }
+    if (Date.parse(raw.expiresAt as string) <= nowMs) {
+      return { valid: false, reason: 'Upload stage descriptor is already expired.' };
+    }
+    expiresAt = (raw.expiresAt as string).trim();
+  }
+
+  let maxSizeBytes: number | undefined;
+  if (raw.maxSizeBytes !== undefined && raw.maxSizeBytes !== null) {
+    if (
+      typeof raw.maxSizeBytes !== 'number' ||
+      !Number.isInteger(raw.maxSizeBytes) ||
+      raw.maxSizeBytes <= 0
+    ) {
+      return { valid: false, reason: 'Upload stage "maxSizeBytes" must be a positive integer.' };
+    }
+    maxSizeBytes = raw.maxSizeBytes;
+  }
+
   return {
     valid: true,
-    data: { stageId: raw.stageId.trim() },
+    data: {
+      stageId: raw.stageId.trim(),
+      uploadUrl,
+      uploadMethod,
+      uploadHeaders,
+      expiresAt,
+      maxSizeBytes,
+      storageKey: isNonEmptyString(raw.storageKey) ? raw.storageKey.trim() : undefined,
+    },
   };
 }
 
 /**
- * Operation-specific runtime validator for A50 session-bound opaque file grant payloads.
+ * Operation-specific runtime validator for A05 attached document slot records (D06, D07, D09).
+ */
+export function validateUploadedFileSlotPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Attached document response must be a JSON object.' };
+  }
+  if (
+    !isNonEmptyString(raw.linkId) ||
+    !isNonEmptyString(raw.fileId) ||
+    !isNonEmptyString(raw.fieldId) ||
+    !isNonEmptyString(raw.fileName) ||
+    !isNonEmptyString(raw.mimeType)
+  ) {
+    return { valid: false, reason: 'Attached document response is missing required file metadata.' };
+  }
+  if (
+    typeof raw.sizeBytes !== 'number' ||
+    !Number.isInteger(raw.sizeBytes) ||
+    raw.sizeBytes <= 0
+  ) {
+    return { valid: false, reason: 'Attached document "sizeBytes" must be a positive integer.' };
+  }
+  const sha = typeof raw.sha256 === 'string' ? raw.sha256.trim().toLowerCase() : '';
+  const strippedSha = sha.startsWith('sha256:') ? sha.slice(7) : sha;
+  if (!/^[0-9a-f]{64}$/.test(strippedSha)) {
+    return { valid: false, reason: 'Attached document "sha256" must be a complete 64-char hex digest.' };
+  }
+  return { valid: true, data: raw as T };
+}
+
+export interface ValidatedFileGrantPayload {
+  opaqueToken: string;
+  expiresAt: string;
+  redeemUrl?: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  sha256?: string;
+}
+
+/**
+ * Operation-specific runtime validator for A50 session-bound opaque file grant payloads (D08, D09).
  */
 export function validateFileGrantPayload(
   raw: unknown,
-): PayloadValidationResult<{ opaqueToken: string; expiresAt: string }> {
+  nowMs = Date.now(),
+): PayloadValidationResult<ValidatedFileGrantPayload> {
   if (!isPlainRecord(raw)) {
     return { valid: false, reason: 'File grant response must be a JSON object.' };
   }
@@ -514,13 +702,238 @@ export function validateFileGrantPayload(
   if (!isValidIsoTimestamp(raw.expiresAt)) {
     return { valid: false, reason: 'File grant response must include valid ISO "expiresAt".' };
   }
+  if (Date.parse(raw.expiresAt as string) <= nowMs) {
+    return { valid: false, reason: 'File grant response is already expired.' };
+  }
+  if (raw.redeemUrl !== undefined && raw.redeemUrl !== null && !isNonEmptyString(raw.redeemUrl)) {
+    return { valid: false, reason: 'File grant "redeemUrl" must be a non-empty string when present.' };
+  }
   return {
     valid: true,
     data: {
       opaqueToken: raw.opaqueToken.trim(),
       expiresAt: (raw.expiresAt as string).trim(),
+      redeemUrl: isNonEmptyString(raw.redeemUrl) ? raw.redeemUrl.trim() : undefined,
+      mimeType: isNonEmptyString(raw.mimeType) ? raw.mimeType.trim() : undefined,
+      sizeBytes: typeof raw.sizeBytes === 'number' && raw.sizeBytes >= 0 ? raw.sizeBytes : undefined,
+      sha256: isNonEmptyString(raw.sha256) ? raw.sha256.trim() : undefined,
     },
   };
+}
+
+/**
+ * Operation-specific runtime validator for case record payloads (A01, A02, A03, A08, A10, A11, A17, A22–A29) (D12).
+ */
+export function validateCaseRecordPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Case payload must be a JSON object.' };
+  }
+  const hasRef = isNonEmptyString(raw.referenceNumber) || isNonEmptyString(raw.reference);
+  const hasStatus = isNonEmptyString(raw.status) || isNonEmptyString(raw.reviewStatus);
+  if (
+    !isNonEmptyString(raw.caseId) ||
+    !hasRef ||
+    !hasStatus ||
+    typeof raw.revision !== 'number' ||
+    !Number.isInteger(raw.revision) ||
+    raw.revision < 0
+  ) {
+    return { valid: false, reason: 'Case payload is missing required caseId, reference, status, or revision.' };
+  }
+  const hasApplicant = isPlainRecord(raw.applicant) || isNonEmptyString(raw.applicantName);
+  const hasEmployer = isPlainRecord(raw.employer) || isNonEmptyString(raw.employerDeclaredName);
+  if (!hasApplicant || !hasEmployer) {
+    return { valid: false, reason: 'Case payload must contain applicant and employer data.' };
+  }
+  if (!Array.isArray(raw.documents)) {
+    return { valid: false, reason: 'Case payload must contain a documents array.' };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A14 assisted intake attempt payloads (D12).
+ */
+export function validateAssistedIntakeAttemptPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Assisted intake attempt payload must be a JSON object.' };
+  }
+  if (
+    !isNonEmptyString(raw.attemptId) ||
+    !isNonEmptyString(raw.caseId) ||
+    !isNonEmptyString(raw.status) ||
+    !isValidIsoTimestamp(raw.expiresAt)
+  ) {
+    return { valid: false, reason: 'Assisted intake attempt is missing required attemptId, caseId, status, or expiresAt.' };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A09 payment order/initiation payloads (D12).
+ */
+export function validatePaymentInitiationPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Payment initiation payload must be a JSON object.' };
+  }
+  const hasOrderOrPaymentId = isNonEmptyString(raw.orderId) || isNonEmptyString(raw.paymentId);
+  if (!hasOrderOrPaymentId) {
+    return { valid: false, reason: 'Payment initiation payload is missing orderId or paymentId.' };
+  }
+  if (
+    raw.amountBdt !== undefined &&
+    (typeof raw.amountBdt !== 'number' || !Number.isFinite(raw.amountBdt) || raw.amountBdt < 0)
+  ) {
+    return { valid: false, reason: 'Payment initiation amountBdt must be a non-negative number when present.' };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A10 payment receipt payloads (D12).
+ */
+export function validatePaymentReceiptPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Payment receipt payload must be a JSON object.' };
+  }
+  if (
+    !isNonEmptyString(raw.receiptId) ||
+    !isNonEmptyString(raw.receiptNumber) ||
+    !isNonEmptyString(raw.caseId) ||
+    typeof raw.amountBdt !== 'number' ||
+    !Number.isFinite(raw.amountBdt) ||
+    !isValidIsoTimestamp(raw.issuedAt)
+  ) {
+    return { valid: false, reason: 'Payment receipt payload is missing required receipt metadata.' };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A06 document link removal payloads (D12).
+ */
+export function validateDocumentRemovePayload(
+  raw: unknown,
+): PayloadValidationResult<{ removed: boolean }> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Document removal payload must be a JSON object.' };
+  }
+  if (typeof raw.removed === 'boolean') {
+    return { valid: true, data: { removed: raw.removed } };
+  }
+  if (isNonEmptyString(raw.linkId)) {
+    return { valid: true, data: { removed: true } };
+  }
+  return { valid: false, reason: 'Document removal response must confirm removal.' };
+}
+
+/**
+ * Operation-specific runtime validator for A17/A24 case timeline & audit payloads (D12).
+ */
+export function validateCaseTimelinePayload<T = unknown[]>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  const list = Array.isArray(raw)
+    ? raw
+    : isPlainRecord(raw) && Array.isArray(raw.items)
+      ? raw.items
+      : null;
+  if (!list) {
+    return { valid: false, reason: 'Case timeline payload must be an array of timeline entries.' };
+  }
+  const allValid = list.every(
+    (entry) =>
+      isPlainRecord(entry) &&
+      (isNonEmptyString(entry.activityId) || isNonEmptyString(entry.id)) &&
+      isNonEmptyString(entry.action) &&
+      isValidIsoTimestamp(entry.timestamp),
+  );
+  if (!allValid) {
+    return { valid: false, reason: 'Case timeline payload contains invalid activity entries.' };
+  }
+  return { valid: true, data: list as T };
+}
+
+/**
+ * Operation-specific runtime validator for A62 published reference datasets (D12, D16).
+ */
+export function validateReferenceDatasetPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Reference dataset payload must be a JSON object.' };
+  }
+  if (!isNonEmptyString(raw.datasetKey) || !Array.isArray(raw.items)) {
+    return { valid: false, reason: 'Reference dataset must contain datasetKey and items array.' };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A83 canonical released report payloads (D12).
+ */
+export function validateCaseReportPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Case report payload must be a JSON object.' };
+  }
+  if (
+    !isNonEmptyString(raw.reportId) ||
+    !isNonEmptyString(raw.caseId) ||
+    !isNonEmptyString(raw.contentHash) ||
+    !Array.isArray(raw.sections)
+  ) {
+    return { valid: false, reason: 'Case report payload is missing reportId, caseId, contentHash, or sections.' };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A68/A70 dashboard summary KPI payloads (D12).
+ */
+export function validateDashboardSummaryPayload<T = Record<string, unknown>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Dashboard summary payload must be a JSON object.' };
+  }
+  const numericValues = Object.values(raw).filter((v) => typeof v === 'number');
+  if (numericValues.length === 0 || numericValues.some((v) => !Number.isFinite(v) || v < 0)) {
+    return { valid: false, reason: 'Dashboard summary payload must contain non-negative KPI counts.' };
+  }
+  return { valid: true, data: raw as T };
+}
+
+/**
+ * Operation-specific runtime validator for A80 submitting company lookup payloads (D12).
+ */
+export function validateCompanyLookupPayload<T = Array<{ id: string; name: string }>>(
+  raw: unknown,
+): PayloadValidationResult<T> {
+  const list = Array.isArray(raw)
+    ? raw
+    : isPlainRecord(raw) && Array.isArray(raw.items)
+      ? raw.items
+      : null;
+  if (!list) {
+    return { valid: false, reason: 'Company lookup payload must be an array.' };
+  }
+  const allValid = list.every(
+    (item) => isPlainRecord(item) && isNonEmptyString(item.id) && isNonEmptyString(item.name),
+  );
+  if (!allValid) {
+    return { valid: false, reason: 'Company lookup entries must contain id and name.' };
+  }
+  return { valid: true, data: list as T };
 }
 
 /**

@@ -26,9 +26,13 @@ export const ALL_VALID_WORKSPACES: readonly AdminWorkspaceId[] = [
   'administration',
 ];
 
+/**
+ * Tab-scoped session descriptor persisted in sessionStorage for A78 reload verification (D14).
+ * refreshToken is NEVER persisted to browser storage (localStorage or sessionStorage);
+ * it lives strictly in volatile memory inside AuthContext.
+ */
 export interface StoredSessionDescriptor {
   accessToken: string;
-  refreshToken?: string;
   activeWorkspace?: AdminWorkspaceId;
   expiresAt: string;
 }

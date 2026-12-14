@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type {
   DecisionOutcome,
   InspectionAreaId,
@@ -124,9 +125,9 @@ export const SerbiaCaseDetailPage: React.FC = () => {
   const [previewDoc, setPreviewDoc] = useState<DocumentPreviewMetadata | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['serbia-case', caseId],
+    queryKey: createScopedQueryKey(session, 'serbia', 'case', caseId),
     queryFn: () => adminApi.getSerbiaCase(caseId),
-    enabled: Boolean(caseId),
+    enabled: Boolean(session) && Boolean(caseId),
   });
 
   const record = data?.data;
@@ -149,8 +150,12 @@ export const SerbiaCaseDetailPage: React.FC = () => {
   }, [record]);
 
   const invalidateCase = () => {
-    queryClient.invalidateQueries({ queryKey: ['serbia-case', caseId] });
-    queryClient.invalidateQueries({ queryKey: ['serbia-queue'] });
+    queryClient.invalidateQueries({
+      queryKey: createScopedQueryKey(session, 'serbia', 'case', caseId),
+    });
+    queryClient.invalidateQueries({
+      queryKey: createScopedQueryPrefix(session, 'serbia', 'queue'),
+    });
   };
 
   const receiveMutation = useMutation({

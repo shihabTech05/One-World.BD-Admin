@@ -35,6 +35,7 @@ import {
   createCrossTabAuthSync,
   type CrossTabAuthBroadcaster,
 } from './crossTabSync';
+import { revokeAllTrackedObjectUrls } from '../../utilities/documentCrypto';
 
 export interface SignOutResult {
   localCleared: true;
@@ -73,11 +74,11 @@ function saveSessionDescriptor(descriptor: StoredSessionDescriptor | null): void
       window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
       return;
     }
+    // D14: Never persist refreshToken to browser storage (volatile memory only).
     window.sessionStorage.setItem(
       SESSION_STORAGE_KEY,
       JSON.stringify({
         accessToken: descriptor.accessToken,
-        ...(descriptor.refreshToken ? { refreshToken: descriptor.refreshToken } : {}),
         activeWorkspace: descriptor.activeWorkspace,
         expiresAt: descriptor.expiresAt,
       }),
@@ -102,10 +103,6 @@ function readSessionDescriptor(): StoredSessionDescriptor | null {
     }
     return {
       accessToken: parsed.accessToken!.trim(),
-      refreshToken:
-        typeof parsed.refreshToken === 'string' && parsed.refreshToken.trim()
-          ? parsed.refreshToken.trim()
-          : undefined,
       activeWorkspace: parsed.activeWorkspace,
       expiresAt: parsed.expiresAt.trim(),
     };
@@ -163,6 +160,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       authGenerationRef.current += 1;
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
+
+      // D03/D08: Immediately revoke all active private document Blob Object URLs
+      revokeAllTrackedObjectUrls();
 
       void queryClient.cancelQueries();
       queryClient.clear();
@@ -264,7 +264,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setActiveWorkspace(nextWorkspace);
       saveSessionDescriptor({
         accessToken: validated.accessToken!,
-        refreshToken: validated.refreshToken,
         activeWorkspace: nextWorkspace,
         expiresAt: validated.expiresAt,
       });
@@ -293,10 +292,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
 
+        const inMemoryRefreshToken = sessionRef.current?.refreshToken;
         const restoredWithRefresh: StaffSession = {
           ...res.data,
-          ...(descriptor.refreshToken && !res.data.refreshToken
-            ? { refreshToken: descriptor.refreshToken }
+          ...(inMemoryRefreshToken && !res.data.refreshToken
+            ? { refreshToken: inMemoryRefreshToken }
             : {}),
         };
 
@@ -576,7 +576,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               getRoleWorkspace(current.activeRole);
         const descriptor: StoredSessionDescriptor = {
           accessToken: saved?.accessToken ?? current.accessToken,
-          refreshToken: saved?.refreshToken ?? current.refreshToken,
           activeWorkspace: nextWorkspace,
           expiresAt: saved?.expiresAt ?? current.expiresAt,
         };
@@ -620,7 +619,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (env.dataMode !== 'connected') return;
       void verifySavedSession({
         accessToken: current.accessToken,
-        refreshToken: current.refreshToken,
         activeWorkspace: activeWorkspaceRef.current ?? getRoleWorkspace(current.activeRole),
         expiresAt: current.expiresAt,
       });
@@ -812,7 +810,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         (pendingToken
           ? ({
               accessToken: pendingToken,
-              refreshToken: restorePendingDescriptor?.refreshToken,
             } as StaffSession)
           : null);
       if (actorOrToken?.accessToken?.trim()) {

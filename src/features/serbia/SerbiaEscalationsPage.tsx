@@ -5,6 +5,7 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type { EscalationTaskRecord } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
@@ -37,8 +38,9 @@ export const SerbiaEscalationsPage: React.FC = () => {
   const [ackTarget, setAckTarget] = useState<EscalationTaskRecord | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['serbia-escalations', agingBand, ackFilter],
+    queryKey: createScopedQueryKey(session, 'serbia', 'escalations', agingBand, ackFilter),
     queryFn: () => adminApi.getEscalations({ agingBand, acknowledged: ackFilter }),
+    enabled: Boolean(session),
   });
 
   const rows = useMemo(() => {
@@ -58,9 +60,15 @@ export const SerbiaEscalationsPage: React.FC = () => {
     },
     onSuccess: (res) => {
       setAckTarget(null);
-      queryClient.invalidateQueries({ queryKey: ['serbia-escalations'] });
-      queryClient.invalidateQueries({ queryKey: ['serbia-queue'] });
-      queryClient.invalidateQueries({ queryKey: ['super-admin-overview'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'serbia', 'escalations'),
+      });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'serbia', 'queue'),
+      });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'administration', 'overview'),
+      });
       notify(`Escalation ${res.data?.taskId ?? ''} acknowledged.`, 'success');
     },
     onError: (err) => {

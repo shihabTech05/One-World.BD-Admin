@@ -23,6 +23,8 @@ export function resolveConfigErrorTranslationKey(
     case 'INVALID_API_URL':
     case 'EMBEDDED_CREDENTIALS':
     case 'URL_HAS_QUERY_OR_HASH':
+    case 'UNAPPROVED_API_ORIGIN':
+    case 'UNAPPROVED_AUTH_ORIGIN':
       return 'errorConfigInvalidApiUrl';
     case 'CANDIDATE_ENDPOINT_FORBIDDEN':
       return 'errorConfigCandidateForbidden';
@@ -85,6 +87,8 @@ export function resolveErrorTranslationKey(
       case 'FIXTURE_AUTH_DISABLED':
       case 'INSUFFICIENT_ROLE':
       case 'OFFICE_SCOPE_FORBIDDEN':
+      case 'GRANT_REVOKED':
+      case 'GRANT_EXPIRED':
         return 'errorForbidden';
       case 'NOT_FOUND':
       case 'RECORD_NOT_FOUND':
@@ -98,7 +102,11 @@ export function resolveErrorTranslationKey(
       case 'VALIDATION_ERROR':
       case 'INVALID_INPUT':
       case 'BAD_REQUEST':
+      case 'INVALID_DOCUMENT_DIGEST':
         return 'errorValidationFailed';
+      case 'UPLOAD_BYTES_FAILED':
+      case 'DOCUMENT_INTEGRITY_FAILED':
+        return 'docUploadFailed';
       case 'RATE_LIMITED':
       case 'TOO_MANY_REQUESTS':
         return 'errorRateLimited';
@@ -119,6 +127,9 @@ export function resolveErrorTranslationKey(
       case 'INVALID_API_URL':
       case 'EMBEDDED_CREDENTIALS':
       case 'URL_HAS_QUERY_OR_HASH':
+      case 'UNAPPROVED_API_ORIGIN':
+      case 'UNAPPROVED_AUTH_ORIGIN':
+      case 'UNAPPROVED_REDIRECT_ORIGIN':
         return 'errorConfigInvalidApiUrl';
       case 'CANDIDATE_ENDPOINT_FORBIDDEN':
         return 'errorConfigCandidateForbidden';

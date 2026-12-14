@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
@@ -10,6 +11,10 @@ import { OwButton } from '../../design-system/components/OwButton';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { useLocalization } from '../../localization/LocalizationContext';
+import {
+  createTrackedObjectUrl,
+  revokeTrackedObjectUrl,
+} from '../../utilities/documentCrypto';
 
 export interface DocumentPreviewMetadata {
   documentId: string;
@@ -22,6 +27,11 @@ export interface DocumentPreviewMetadata {
   issuedAt?: string;
   sections: Array<{ heading: string; body: string }>;
   canDownload?: boolean;
+  /** Authorized binary payload redeemed via A50 + A71 (never fabricated .txt). */
+  binaryBlob?: Blob;
+  fileName?: string;
+  mimeType?: string;
+  grantExpiresAt?: string;
 }
 
 export interface OwDocumentPreviewProps {
@@ -35,9 +45,10 @@ export interface OwDocumentPreviewProps {
 }
 
 /**
- * Shared Authorized Document & Report Preview (CMP-DOC-01).
- * Used for payment receipts, supporting documents, and canonical ten-section verification reports.
- * Never exposes raw private storage paths or unsigned bucket URLs.
+ * Shared Authorized Document & Report Preview (CMP-DOC-01 / D08 / ADM-91).
+ * Renders actual authorized binary PDF/image streams from A50+A71 and downloads
+ * genuine verified binary bytes — NEVER fabricates synthetic .txt downloads.
+ * Revokes all tracked Blob Object URLs immediately on close, change, or unmount.
  */
 export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
   open,
@@ -49,35 +60,51 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
   downloadLabel,
 }) => {
   const { t } = useLocalization();
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !doc?.binaryBlob) {
+      setObjectUrl(null);
+      return undefined;
+    }
+    const createdUrl = createTrackedObjectUrl(doc.binaryBlob);
+    setObjectUrl(createdUrl);
+    return () => {
+      revokeTrackedObjectUrl(createdUrl);
+      setObjectUrl(null);
+    };
+  }, [open, doc?.binaryBlob]);
+
   if (!doc) return null;
 
   const resolvedCloseLabel = closeLabel ?? t('close');
   const resolvedPrintLabel = printLabel ?? t('docPrintPreview');
   const resolvedDownloadLabel = downloadLabel ?? t('docDownloadCopy');
+  const hasAuthorizedBinary = Boolean(doc.binaryBlob);
+  const resolvedMime = (doc.mimeType ?? doc.binaryBlob?.type ?? '').toLowerCase();
+  const isImageBinary = hasAuthorizedBinary && resolvedMime.startsWith('image/');
+  const isPdfBinary = hasAuthorizedBinary && resolvedMime === 'application/pdf';
 
-  const handleDownloadCopy = () => {
-    const content = [
-      `${doc.title}`,
-      `${t('docReferenceLabel')}: ${doc.documentId}`,
-      `${doc.documentType} (${doc.versionLabel})`,
-      doc.issuedAt ? `${t('docRecordedTimestampLabel')}: ${doc.issuedAt}` : '',
-      doc.contentHash ? `${t('docContentDigestLabel')}: ${doc.contentHash}` : '',
-      `${doc.verificationLabel}`,
-      '',
-      ...doc.sections.map((s) => `${s.heading}\n${s.body}\n`),
-    ]
-      .filter(Boolean)
-      .join('\n');
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${doc.documentId.replace(/[^a-zA-Z0-9._-]/g, '_')}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    onDownload?.(doc.documentId);
+  const handleDownloadAuthorizedBinary = () => {
+    if (!doc.binaryBlob) {
+      // D08: Never synthesize a .txt file in place of a real authorized document binary.
+      return;
+    }
+    const downloadUrl = createTrackedObjectUrl(doc.binaryBlob);
+    try {
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      const safeName =
+        doc.fileName?.trim() ||
+        `${doc.documentId.replace(/[^a-zA-Z0-9._-]/g, '_')}${isPdfBinary ? '.pdf' : isImageBinary ? '.png' : ''}`;
+      link.download = safeName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      onDownload?.(doc.documentId);
+    } finally {
+      window.setTimeout(() => revokeTrackedObjectUrl(downloadUrl), 1000);
+    }
   };
 
   return (
@@ -104,7 +131,8 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
             <OwButton
               intent="primary"
               startIcon={<DownloadIcon fontSize="small" />}
-              onClick={handleDownloadCopy}
+              disabled={!hasAuthorizedBinary}
+              onClick={handleDownloadAuthorizedBinary}
             >
               {resolvedDownloadLabel}
             </OwButton>
@@ -157,9 +185,13 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
               </Box>
             )}
             {doc.contentHash && (
-              <Box>
+              <Box sx={{ maxWidth: '100%' }}>
                 <Typography variant="body2">{t('docContentDigestLabel')}</Typography>
-                <Typography variant="subtitle2" className="tabular-nums">
+                <Typography
+                  variant="subtitle2"
+                  className="tabular-nums"
+                  sx={{ wordBreak: 'break-all' }}
+                >
                   {doc.contentHash}
                 </Typography>
               </Box>
@@ -167,19 +199,77 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
           </Box>
         </Box>
 
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {doc.sections.map((section, idx) => (
-            <Box key={`${section.heading}-${idx}`}>
-              <Typography variant="subtitle2" sx={{ color: OW09_COLORS.primary, mb: 1 }}>
-                {section.heading}
-              </Typography>
-              <Typography variant="body1" sx={{ whiteSpace: 'pre-line' }}>
-                {section.body}
-              </Typography>
-              {idx < doc.sections.length - 1 && <Divider sx={{ mt: 4 }} />}
-            </Box>
-          ))}
-        </Box>
+        {objectUrl && isImageBinary && (
+          <Box
+            data-testid="ow-document-binary-image-preview"
+            sx={{
+              p: 2,
+              borderRadius: `${OW09_RADIUS.control}px`,
+              border: `1px solid ${OW09_COLORS.border}`,
+              backgroundColor: OW09_COLORS.surfaceSubtle,
+              display: 'flex',
+              justifyContent: 'center',
+            }}
+          >
+            <Box
+              component="img"
+              src={objectUrl}
+              alt={doc.fileName ?? doc.title}
+              sx={{
+                maxWidth: '100%',
+                maxHeight: 520,
+                objectFit: 'contain',
+                borderRadius: `${OW09_RADIUS.control}px`,
+              }}
+            />
+          </Box>
+        )}
+
+        {objectUrl && isPdfBinary && (
+          <Box
+            data-testid="ow-document-binary-pdf-preview"
+            sx={{
+              borderRadius: `${OW09_RADIUS.control}px`,
+              border: `1px solid ${OW09_COLORS.border}`,
+              overflow: 'hidden',
+              backgroundColor: OW09_COLORS.surfaceSubtle,
+            }}
+          >
+            <Box
+              component="iframe"
+              src={objectUrl}
+              title={doc.fileName ?? doc.title}
+              sx={{
+                width: '100%',
+                height: 460,
+                border: 0,
+                display: 'block',
+              }}
+            />
+          </Box>
+        )}
+
+        {doc.canDownload && !hasAuthorizedBinary && (
+          <Alert severity="info">
+            Authorized binary document download requires a verified A50/A71 binary file grant.
+          </Alert>
+        )}
+
+        {doc.sections.length > 0 && (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {doc.sections.map((section, idx) => (
+              <Box key={`${section.heading}-${idx}`}>
+                <Typography variant="subtitle2" sx={{ color: OW09_COLORS.primary, mb: 1 }}>
+                  {section.heading}
+                </Typography>
+                <Typography variant="body1" sx={{ whiteSpace: 'pre-line' }}>
+                  {section.body}
+                </Typography>
+                {idx < doc.sections.length - 1 && <Divider sx={{ mt: 4 }} />}
+              </Box>
+            ))}
+          </Box>
+        )}
       </Box>
     </OwDialog>
   );

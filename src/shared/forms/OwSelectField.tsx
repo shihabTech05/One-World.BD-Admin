@@ -1,7 +1,9 @@
 import React from 'react';
 import Box from '@mui/material/Box';
+import CircularProgress from '@mui/material/CircularProgress';
 import FormControl from '@mui/material/FormControl';
 import FormHelperText from '@mui/material/FormHelperText';
+import InputAdornment from '@mui/material/InputAdornment';
 import InputLabel from '@mui/material/InputLabel';
 import MenuItem from '@mui/material/MenuItem';
 import Select, { type SelectChangeEvent } from '@mui/material/Select';
@@ -25,13 +27,16 @@ export interface OwSelectFieldProps {
   required?: boolean;
   disabled?: boolean;
   readOnly?: boolean;
+  loading?: boolean;
+  emptyOptionsLabel?: string;
   fullWidth?: boolean;
   minWidth?: number;
 }
 
 /**
- * Shared Select Control (CMP-SEL-01).
- * Uses official MUI Select with external accessible label, 44px minimum height, and 4px radius.
+ * Shared Select Control (CMP-SEL-01 / ADM-89).
+ * Uses official MUI FormControl + Select with external accessible label,
+ * 44px minimum height, loading indicator, and 4px radius.
  */
 export const OwSelectField: React.FC<OwSelectFieldProps> = ({
   id,
@@ -45,6 +50,8 @@ export const OwSelectField: React.FC<OwSelectFieldProps> = ({
   required = false,
   disabled = false,
   readOnly = false,
+  loading = false,
+  emptyOptionsLabel,
   fullWidth = true,
   minWidth,
 }) => {
@@ -55,6 +62,9 @@ export const OwSelectField: React.FC<OwSelectFieldProps> = ({
   const handleChange = (event: SelectChangeEvent<string>) => {
     onChange(event.target.value);
   };
+
+  const optionValues = new Set(options.map((opt) => opt.value));
+  const safeValue = value === '' || optionValues.has(value) ? value : '';
 
   return (
     <Box sx={{ width: fullWidth ? '100%' : 'auto', minWidth }}>
@@ -74,20 +84,39 @@ export const OwSelectField: React.FC<OwSelectFieldProps> = ({
       >
         {label}
       </InputLabel>
-      <FormControl fullWidth={fullWidth} error={hasError} disabled={disabled}>
+      <FormControl fullWidth={fullWidth} error={hasError} disabled={disabled || loading}>
         <Select
           id={id}
           labelId={labelId}
-          value={value}
+          value={safeValue}
           onChange={handleChange}
           displayEmpty={Boolean(placeholder)}
           readOnly={readOnly}
           aria-describedby={helperText || errorText ? messageId : undefined}
-          sx={readOnly ? { backgroundColor: OW09_COLORS.surfaceSubtle } : undefined}
+          endAdornment={
+            loading ? (
+              <InputAdornment position="end" sx={{ mr: 3 }}>
+                <CircularProgress size={16} color="primary" />
+              </InputAdornment>
+            ) : undefined
+          }
+          sx={{
+            minHeight: 44,
+            ...(readOnly ? { backgroundColor: OW09_COLORS.surfaceSubtle } : {}),
+          }}
         >
           {placeholder && (
             <MenuItem value="">
-              <span style={{ color: OW09_COLORS.secondaryText }}>{placeholder}</span>
+              <Box component="span" sx={{ color: OW09_COLORS.secondaryText }}>
+                {placeholder}
+              </Box>
+            </MenuItem>
+          )}
+          {options.length === 0 && emptyOptionsLabel && (
+            <MenuItem value="" disabled>
+              <Box component="span" sx={{ color: OW09_COLORS.secondaryText }}>
+                {emptyOptionsLabel}
+              </Box>
             </MenuItem>
           )}
           {options.map((opt) => (

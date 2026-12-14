@@ -5,6 +5,7 @@ import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { createScopedQueryKey } from '../../api/client/queryKeys';
 import type { AuditActivityRecord } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
@@ -16,6 +17,7 @@ import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
+import { useAuth } from '../authentication/AuthContext';
 
 /**
  * SC50 — Activity and Audit Ledger (A60).
@@ -23,6 +25,7 @@ import { formatStatusLabel } from '../../utilities/formatters';
  */
 export const ActivityAuditPage: React.FC = () => {
   const { t, locale, formatDateTime } = useLocalization();
+  const { session } = useAuth();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('ALL');
@@ -32,7 +35,7 @@ export const ActivityAuditPage: React.FC = () => {
   const [selectedEvent, setSelectedEvent] = useState<AuditActivityRecord | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['admin-audit', { search, category, purpose }],
+    queryKey: createScopedQueryKey(session, 'administration', 'audit', { search, category, purpose }),
     queryFn: () => adminApi.getAuditActivity({ search, category, purpose }),
   });
 

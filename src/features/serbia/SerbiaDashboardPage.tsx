@@ -7,6 +7,7 @@ import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi, type SerbiaQueueQuery } from '../../api/endpoints/adminApi';
+import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type { AgingBand, SerbiaCaseRecord } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwMetricCard } from '../../design-system/components/OwMetricCard';
@@ -130,19 +131,20 @@ export const SerbiaDashboardPage: React.FC = () => {
   };
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['serbia-queue', queryParams],
+    queryKey: createScopedQueryKey(session, 'serbia', 'queue', queryParams),
     queryFn: () => adminApi.getSerbiaQueue(queryParams),
+    enabled: Boolean(session),
   });
 
   const { data: companyDrilldownData } = useQuery({
-    queryKey: ['serbia-company-drilldown', drilldownCompany?.id],
+    queryKey: createScopedQueryKey(session, 'serbia', 'company-drilldown', drilldownCompany?.id),
     queryFn: () =>
       adminApi.getSerbiaQueue({
         submittingCompanyId: drilldownCompany?.id,
         page: 0,
         pageSize: 50,
       }),
-    enabled: Boolean(drilldownCompany?.id),
+    enabled: Boolean(session) && Boolean(drilldownCompany?.id),
   });
 
   const payload = data?.data;
@@ -163,7 +165,9 @@ export const SerbiaDashboardPage: React.FC = () => {
       });
     },
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['serbia-queue'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'serbia', 'queue'),
+      });
       notify(`Transfer receipt acknowledged for ${res.data?.clientReference ?? ''}.`, 'success');
     },
     onError: (err) => {
@@ -191,7 +195,9 @@ export const SerbiaDashboardPage: React.FC = () => {
       setLinkCase(null);
       setSelectedEmployerId('');
       setEmployerCheckId('');
-      queryClient.invalidateQueries({ queryKey: ['serbia-queue'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'serbia', 'queue'),
+      });
       notify('Case linked to verified Serbian employer identity.', 'success');
     },
     onError: (err) => {

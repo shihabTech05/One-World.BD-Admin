@@ -7,6 +7,8 @@ export type ConfigurationErrorCode =
   | 'URL_HAS_QUERY_OR_HASH'
   | 'INSECURE_API_PROTOCOL'
   | 'CANDIDATE_ENDPOINT_FORBIDDEN'
+  | 'UNAPPROVED_API_ORIGIN'
+  | 'UNAPPROVED_AUTH_ORIGIN'
   | 'FORBIDDEN_PRIVATE_KEY';
 
 export interface AppEnvironmentConfig {
@@ -15,6 +17,7 @@ export interface AppEnvironmentConfig {
   supabaseUrl: string;
   supabaseAnonKey: string;
   dataMode: ApiDataMode;
+  corsSafeHeaders: boolean;
   isProductionBuild: boolean;
   configurationError: string | null;
   configurationErrorCode: ConfigurationErrorCode | null;
@@ -24,6 +27,8 @@ const DEV_CANDIDATE_API =
   'https://kxnwyeqyutuedowmrjll.supabase.co/functions/v1/owbd-api-candidate';
 const DEV_PROJECT_REF = 'kxnwyeqyutuedowmrjll';
 
+export const APPROVED_SUPABASE_HOST = 'kxnwyeqyutuedowmrjll.supabase.co';
+
 export interface RawEnvInput {
   PROD?: boolean;
   VITE_OWBD_API_BASE_URL?: string;
@@ -31,6 +36,47 @@ export interface RawEnvInput {
   VITE_OWBD_SUPABASE_URL?: string;
   VITE_OWBD_SUPABASE_ANON_KEY?: string;
   VITE_OWBD_DATA_MODE?: string;
+  VITE_OWBD_CORS_SAFE_HEADERS?: string;
+}
+
+/**
+ * Verifies that an API, Auth, or storage endpoint URL belongs to an approved
+ * One World.BD or project-scoped Supabase origin (D05).
+ */
+export function isApprovedEndpointOrigin(
+  rawUrl: string,
+  isProductionBuild: boolean,
+): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase();
+
+    if (
+      !isProductionBuild &&
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      (host === 'localhost' || host === '127.0.0.1')
+    ) {
+      return true;
+    }
+
+    if (parsed.protocol !== 'https:') {
+      return false;
+    }
+
+    if (host === APPROVED_SUPABASE_HOST) {
+      return true;
+    }
+    if (host === 'oneworldbd.org' || host.endsWith('.oneworldbd.org')) {
+      return true;
+    }
+    if (host === 'oneworld.bd' || host.endsWith('.oneworld.bd')) {
+      return true;
+    }
+
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 function isServiceRoleJwt(token: string): boolean {
@@ -71,33 +117,58 @@ function resolveSupabaseOrigin(
   rawSupabaseUrl: string,
   projectRef: string,
   apiBaseUrl: string,
-): string {
+  isProductionBuild: boolean,
+): { url: string; error: string | null; code: ConfigurationErrorCode | null } {
   const explicit = rawSupabaseUrl.trim().replace(/\/+$/, '');
   if (explicit) {
+    let parsed: URL;
     try {
-      const parsed = new URL(explicit);
-      if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
-        return parsed.origin;
-      }
+      parsed = new URL(explicit);
     } catch {
-      return '';
+      return {
+        url: '',
+        error: 'Configured VITE_OWBD_SUPABASE_URL is not a valid absolute URL.',
+        code: 'UNAPPROVED_AUTH_ORIGIN',
+      };
     }
-    return '';
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+      return {
+        url: '',
+        error: 'Configured VITE_OWBD_SUPABASE_URL must not contain credentials, queries, or fragments.',
+        code: 'UNAPPROVED_AUTH_ORIGIN',
+      };
+    }
+    if (!isApprovedEndpointOrigin(parsed.origin, isProductionBuild)) {
+      return {
+        url: '',
+        error: 'Configured authentication origin is not in the approved One World.BD allowlist.',
+        code: 'UNAPPROVED_AUTH_ORIGIN',
+      };
+    }
+    return { url: parsed.origin, error: null, code: null };
   }
   if (projectRef && /^[a-z0-9-]+$/i.test(projectRef)) {
-    return `https://${projectRef}.supabase.co`;
+    const derived = `https://${projectRef}.supabase.co`;
+    if (isProductionBuild && !isApprovedEndpointOrigin(derived, true)) {
+      return {
+        url: '',
+        error: 'Configured Supabase project reference is not in the approved allowlist.',
+        code: 'UNAPPROVED_AUTH_ORIGIN',
+      };
+    }
+    return { url: derived, error: null, code: null };
   }
   if (apiBaseUrl) {
     try {
       const parsed = new URL(apiBaseUrl);
       if (parsed.protocol === 'https:' && parsed.hostname.endsWith('.supabase.co')) {
-        return parsed.origin;
+        return { url: parsed.origin, error: null, code: null };
       }
     } catch {
-      return '';
+      return { url: '', error: null, code: null };
     }
   }
-  return '';
+  return { url: '', error: null, code: null };
 }
 
 function validateApiBaseUrl(
@@ -166,6 +237,15 @@ function validateApiBaseUrl(
     };
   }
 
+  if (isProductionBuild && !isApprovedEndpointOrigin(trimmed, true)) {
+    return {
+      url: '',
+      error:
+        'Production VITE_OWBD_API_BASE_URL must target an approved One World.BD or authorized Supabase origin.',
+      code: 'UNAPPROVED_API_ORIGIN',
+    };
+  }
+
   return {
     url: trimmed,
     error: null,
@@ -174,8 +254,8 @@ function validateApiBaseUrl(
 }
 
 /**
- * Pure environment resolver (unit-tested for ADM-08 production safety).
- * - Production builds strictly disable fixtures and NEVER silently default to the candidate API.
+ * Pure environment resolver (unit-tested for ADM-08 production safety & D04/D05 origin hardening).
+ * - Production builds strictly disable fixtures, enforce approved origins, and NEVER target candidate APIs.
  * - Development builds default to isolated synthetic fixtures unless VITE_OWBD_DATA_MODE="connected".
  * - Rejects private/service-role keys in public browser variables.
  */
@@ -186,17 +266,25 @@ export function resolveAppEnvironment(raw: RawEnvInput): AppEnvironmentConfig {
   const configuredSupabaseUrl = (raw.VITE_OWBD_SUPABASE_URL ?? '').trim();
   const validatedAnonKey = validatePublicSupabaseKey(raw.VITE_OWBD_SUPABASE_ANON_KEY ?? '');
   const rawMode = (raw.VITE_OWBD_DATA_MODE ?? 'fixtures').trim();
+  const corsSafeHeaders = (raw.VITE_OWBD_CORS_SAFE_HEADERS ?? '').trim().toLowerCase() === 'true';
 
   if (isProductionBuild) {
     const validated = validateApiBaseUrl(configuredBaseUrl, true);
-    const configError = validated.error ?? validatedAnonKey.error;
-    const configCode = validated.code ?? validatedAnonKey.code;
+    const resolvedAuth = resolveSupabaseOrigin(
+      configuredSupabaseUrl,
+      configuredRef,
+      validated.url,
+      true,
+    );
+    const configError = validated.error ?? resolvedAuth.error ?? validatedAnonKey.error;
+    const configCode = validated.code ?? resolvedAuth.code ?? validatedAnonKey.code;
     return {
       apiBaseUrl: validated.url,
       supabaseProjectRef: configuredRef,
-      supabaseUrl: resolveSupabaseOrigin(configuredSupabaseUrl, configuredRef, validated.url),
+      supabaseUrl: resolvedAuth.url,
       supabaseAnonKey: validatedAnonKey.key,
       dataMode: 'connected',
+      corsSafeHeaders,
       isProductionBuild: true,
       configurationError: configError,
       configurationErrorCode: configCode,
@@ -208,15 +296,22 @@ export function resolveAppEnvironment(raw: RawEnvInput): AppEnvironmentConfig {
     ? validateApiBaseUrl(configuredBaseUrl, false)
     : { url: DEV_CANDIDATE_API, error: null, code: null };
   const effectiveRef = configuredRef || DEV_PROJECT_REF;
-  const devError = validatedDev.error ?? validatedAnonKey.error;
-  const devCode = validatedDev.code ?? validatedAnonKey.code;
+  const resolvedAuth = resolveSupabaseOrigin(
+    configuredSupabaseUrl,
+    effectiveRef,
+    validatedDev.url,
+    false,
+  );
+  const devError = validatedDev.error ?? resolvedAuth.error ?? validatedAnonKey.error;
+  const devCode = validatedDev.code ?? resolvedAuth.code ?? validatedAnonKey.code;
 
   return {
     apiBaseUrl: validatedDev.url,
     supabaseProjectRef: effectiveRef,
-    supabaseUrl: resolveSupabaseOrigin(configuredSupabaseUrl, effectiveRef, validatedDev.url),
+    supabaseUrl: resolvedAuth.url,
     supabaseAnonKey: validatedAnonKey.key,
     dataMode,
+    corsSafeHeaders,
     isProductionBuild: false,
     configurationError: dataMode === 'connected' ? devError : validatedAnonKey.error,
     configurationErrorCode: dataMode === 'connected' ? devCode : validatedAnonKey.code,
@@ -249,5 +344,8 @@ export function getAppEnvironment(): AppEnvironmentConfig {
       | string
       | undefined,
     VITE_OWBD_DATA_MODE: import.meta.env?.VITE_OWBD_DATA_MODE as string | undefined,
+    VITE_OWBD_CORS_SAFE_HEADERS: import.meta.env?.VITE_OWBD_CORS_SAFE_HEADERS as
+      | string
+      | undefined,
   });
 }

@@ -9,7 +9,7 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
-import { BD_DIVISIONS_DISTRICTS, FM05_DOCUMENT_SLOTS } from '../../api/client/fixtures';
+import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type {
   ApplicationIntakeSnapshot,
   BangladeshApplicationRecord,
@@ -124,10 +124,25 @@ export const AssistedIntakePage: React.FC = () => {
   const [paymentMethod, setPaymentMethod] = useState('bKash (Simulated)');
   const [receiptPreview, setReceiptPreview] = useState<DocumentPreviewMetadata | null>(null);
 
+  // D15 + D16: Load published Bangladesh intake reference data (divisions/districts & FM05 slots) via A62
+  const {
+    data: refCatalogData,
+    isLoading: refCatalogLoading,
+    error: refCatalogError,
+    refetch: refetchRefCatalog,
+  } = useQuery({
+    queryKey: createScopedQueryKey(session, 'bangladesh', 'intake-reference-data'),
+    queryFn: () => adminApi.getBangladeshIntakeReferenceData(),
+    enabled: Boolean(session) && canCreateAssisted,
+  });
+
+  const divisionsDistricts = refCatalogData?.data?.divisionsDistricts ?? {};
+  const documentSlots = refCatalogData?.data?.documentSlots ?? [];
+
   const { data: loadedDraft } = useQuery({
-    queryKey: ['bangladesh-assisted-draft', routeCaseId],
+    queryKey: createScopedQueryKey(session, 'bangladesh', 'assisted-draft', routeCaseId),
     queryFn: () => adminApi.getBangladeshCase(routeCaseId!),
-    enabled: Boolean(routeCaseId) && canCreateAssisted,
+    enabled: Boolean(session) && Boolean(routeCaseId) && canCreateAssisted,
   });
 
   useEffect(() => {
@@ -152,8 +167,10 @@ export const AssistedIntakePage: React.FC = () => {
     setSnapshot((prev) => {
       const next = { ...prev, [key]: value };
       if (key === 'division' && typeof value === 'string') {
-        const districts = BD_DIVISIONS_DISTRICTS[value] ?? [];
-        next.district = districts[0] ?? '';
+        const nextDistricts = divisionsDistricts[value] ?? [];
+        if (!nextDistricts.includes(prev.district)) {
+          next.district = nextDistricts[0] ?? '';
+        }
       }
       return next;
     });
@@ -182,7 +199,9 @@ export const AssistedIntakePage: React.FC = () => {
         setDraftCaseId(res.data.caseId);
         setDraftRecord(res.data);
       }
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'bangladesh', 'queue'),
+      });
       notify(
         `${t('bdAssistedDraftSaved')}${res.data?.reference ? ` (${res.data.reference})` : ''}`,
         'success',
@@ -205,7 +224,9 @@ export const AssistedIntakePage: React.FC = () => {
     },
     onSuccess: () => {
       setCancelDraftOpen(false);
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'bangladesh', 'queue'),
+      });
       notify('Assisted draft cancelled.', 'info');
       navigate('/bangladesh');
     },
@@ -231,7 +252,9 @@ export const AssistedIntakePage: React.FC = () => {
         setDraftCaseId(res.data.caseId);
         setDraftRecord(res.data);
       }
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'bangladesh', 'queue'),
+      });
       notify(`Application ${res.data?.reference ?? ''} locked and ready for payment.`, 'success');
       setActiveStep(5);
     },
@@ -256,7 +279,9 @@ export const AssistedIntakePage: React.FC = () => {
       if (res.data) {
         setDraftRecord(res.data);
       }
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'bangladesh', 'queue'),
+      });
       notify(
         `Simulated payment recorded (${res.data?.paidStatus ?? 'UPDATED'}).`,
         res.data?.paidStatus === 'PAID' ? 'success' : 'warning',
@@ -308,8 +333,8 @@ export const AssistedIntakePage: React.FC = () => {
     finalizeMutation.mutate();
   };
 
-  const divisions = Object.keys(BD_DIVISIONS_DISTRICTS);
-  const districts = BD_DIVISIONS_DISTRICTS[snapshot.division] ?? [];
+  const divisions = Object.keys(divisionsDistricts);
+  const districts = divisionsDistricts[snapshot.division] ?? [];
 
   const handleAttachSlot = (record: UploadedFileSlotRecord) => {
     setDocuments((prev) => [
@@ -801,8 +826,25 @@ export const AssistedIntakePage: React.FC = () => {
           subtitle="Upload PDF, JPG, or PNG files (max 10 MiB each). Files are staged with SHA-256 verification and never auto-marked verified."
         >
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            {refCatalogError && (
+              <Alert
+                severity="error"
+                action={
+                  <OwButton intent="text" onClick={() => refetchRefCatalog()}>
+                    {t('retry')}
+                  </OwButton>
+                }
+              >
+                {resolveLocalizedErrorMessage(refCatalogError, t, 'errorGenericRequestFailed')}
+              </Alert>
+            )}
+            {refCatalogLoading && documentSlots.length === 0 && (
+              <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                Loading authorized document slot catalogue...
+              </Typography>
+            )}
             {session &&
-              FM05_DOCUMENT_SLOTS.map((slot) => {
+              documentSlots.map((slot) => {
                 const isReq =
                   slot.required ||
                   Boolean(slot.conditionalOnRepresentative && snapshot.representativeActing);

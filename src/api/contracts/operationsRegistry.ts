@@ -5,6 +5,8 @@ export type OperationIntegrationStatus =
   | 'API_INTEGRATED'
   | 'BACKEND_PENDING';
 
+export type HostedVerificationStatus = 'BLOCKED_BACKEND_404' | 'UNVERIFIED';
+
 export interface ApiOperationSpec {
   operationId: string;
   screenIds: string[];
@@ -14,6 +16,10 @@ export interface ApiOperationSpec {
   roles: StaffRole[];
   summary: string;
   status: OperationIntegrationStatus;
+  runtimeValidated?: boolean;
+  revisionGuarded?: boolean;
+  idempotent?: boolean;
+  hostedVerification?: HostedVerificationStatus;
 }
 
 const ALL_STAFF_ROLES: StaffRole[] = [
@@ -28,13 +34,107 @@ const ALL_STAFF_ROLES: StaffRole[] = [
   'SUPER_ADMIN',
 ];
 
+const RUNTIME_VALIDATED_OPS = new Set([
+  'A74',
+  'A76',
+  'A77',
+  'A78',
+  'A01',
+  'A02',
+  'A03',
+  'A04',
+  'A05',
+  'A06',
+  'A07',
+  'A08',
+  'A09',
+  'A10',
+  'A11',
+  'A12',
+  'A14',
+  'A17',
+  'A21',
+  'A22',
+  'A23',
+  'A24',
+  'A25',
+  'A26',
+  'A28',
+  'A29',
+  'A50',
+  'A62',
+  'A68',
+  'A70',
+  'A71',
+  'A83',
+]);
+
+const REVISION_GUARDED_OPS = new Set([
+  'A02',
+  'A03',
+  'A08',
+  'A22',
+  'A23',
+  'A24',
+  'A25',
+  'A26',
+  'A28',
+  'A29',
+  'A30',
+  'A32',
+  'A33',
+  'A34',
+  'A35',
+  'A37',
+  'A38',
+  'A40',
+  'A41',
+  'A42',
+  'A44',
+  'A47',
+  'A48',
+  'A54',
+  'A57',
+  'A58',
+  'A59',
+  'A84',
+  'OW13-A10',
+]);
+
+const IDEMPOTENT_OPS = new Set([
+  'A01',
+  'A04',
+  'A05',
+  'A08',
+  'A09',
+  'A10',
+  'A11',
+  'A29',
+  'A30',
+  'A40',
+  'A42',
+  'A45',
+  'A47',
+  'A52',
+  'A57',
+]);
+
 /**
- * Canonical Admin-Applicable API Operation Registry (FINAL R3).
+ * Canonical Admin-Applicable API Operation Registry (FINAL R3 / V2.0 FINAL).
  * Every Admin-applicable operation is listed individually (no grouped shorthand labels)
  * and reconciled to the exact FINAL R3 route contracts.
  * Excludes backend-internal workers (A13, A43, A55, A81, A82) and applicant-only routes.
+ *
+ * Status honesty (D13):
+ * - API_INTEGRATED: frontend executes the real HTTP contract with strict envelope + runtime schema validation.
+ * - CONTRACT_READY_DEV_FIXTURE: frontend executes the HTTP contract in connected mode and supports dev fixtures;
+ *   operation-specific DTO validation belongs to B03/B04 phases.
+ * - hostedVerification: BLOCKED_BACKEND_404 because canonical production endpoint /functions/v1/owbd-api returns HTTP 404.
  */
-export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
+const RAW_OPERATIONS_REGISTRY: readonly Omit<
+  ApiOperationSpec,
+  'runtimeValidated' | 'revisionGuarded' | 'idempotent' | 'hostedVerification'
+>[] = [
   // Authentication & Session (B01)
   {
     operationId: 'A74',
@@ -44,7 +144,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/auth/staff/sign-in',
     roles: ALL_STAFF_ROLES,
     summary: 'Managed staff sign-in with verified credentials (no mandatory MFA/device/IP gate per FINAL R3)',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A76',
@@ -54,7 +154,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/auth/staff/session',
     roles: ALL_STAFF_ROLES,
     summary: 'Validate active managed staff role, office, and session scope',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A77',
@@ -64,7 +164,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/auth/sign-out',
     roles: ALL_STAFF_ROLES,
     summary: 'Authoritative managed sign-out revoking session and active file grants',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A78',
@@ -74,7 +174,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/session/access',
     roles: ALL_STAFF_ROLES,
     summary: 'Restore and verify current authorized staff session, roles, and workspaces',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
 
   // Bangladesh Assisted Intake & Shared Case/File Operations (B02)
@@ -86,7 +186,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/cases',
     roles: ['BD_INTAKE', 'BD_LEAD'],
     summary: 'Create Bangladesh-assisted draft case using identical Citizen schema',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A02',
@@ -96,7 +196,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/cases/{caseId}/draft',
     roles: ['BD_INTAKE', 'BD_LEAD'],
     summary: 'Save typed assisted draft form step with optimistic revision check',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A03',
@@ -106,7 +206,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/cases/{caseId}/cancel',
     roles: ['BD_INTAKE', 'BD_LEAD'],
     summary: 'Cancel eligible assisted draft application with optional reason',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A04',
@@ -115,8 +215,8 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     method: 'POST',
     route: '/uploads/stage',
     roles: ['BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD', 'RS_LEAD', 'RS_INSPECTOR', 'RS_DECIDER'],
-    summary: 'Stage authorized document or inspection evidence upload with SHA-256 digest',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    summary: 'Stage authorized document or inspection evidence upload with complete 64-char SHA-256 digest and real binary upload',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A05',
@@ -126,7 +226,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/uploads/{stageId}/attach',
     roles: ['BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD', 'RS_LEAD', 'RS_INSPECTOR', 'RS_DECIDER'],
     summary: 'Attach verified staged upload to exact case, review, or inspection slot',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A06',
@@ -136,7 +236,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/uploads/{linkId}',
     roles: ['BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD', 'RS_LEAD', 'RS_INSPECTOR', 'RS_DECIDER'],
     summary: 'Remove editable working file link while leaving locked versions immutable',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A07',
@@ -146,7 +246,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/cases/{caseId}/preview',
     roles: ['BD_INTAKE', 'BD_LEAD'],
     summary: 'Load canonical read-only application snapshot preview before lock',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A08',
@@ -156,7 +256,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/cases/{caseId}/finalize',
     roles: ['BD_INTAKE', 'BD_LEAD'],
     summary: 'Finalize and lock assisted application version with versioned consent',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A09',
@@ -166,7 +266,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/payments/{caseId}/order',
     roles: ['BD_INTAKE', 'BD_LEAD'],
     summary: 'Create payment order pinned to locked application version and fee schedule',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A10',
@@ -176,7 +276,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/orders/{orderId}/simulate',
     roles: ['BD_INTAKE', 'BD_LEAD'],
     summary: 'Execute approved internal simulated payment attempt by channel/group/method',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A11',
@@ -186,7 +286,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/attempts/{attemptId}/cancel',
     roles: ['BD_INTAKE', 'BD_LEAD'],
     summary: 'Cancel pending simulated payment attempt',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A12',
@@ -196,7 +296,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/orders/{orderId}/status',
     roles: ['BD_INTAKE', 'BD_LEAD'],
     summary: 'Retrieve authoritative payment order and settlement status',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A14',
@@ -206,7 +306,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/cases/{caseId}/receipt',
     roles: ['BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD'],
     summary: 'Retrieve committed read-only payment receipt artifact',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A17',
@@ -216,7 +316,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/cases/{caseId}',
     roles: ['BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD', 'RS_INTAKE', 'RS_LEAD', 'RS_INSPECTOR', 'RS_DECIDER', 'RS_RELEASER'],
     summary: 'Retrieve role-safe canonical case snapshot projection',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
 
   // Bangladesh Office Operations (B02)
@@ -228,7 +328,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/bd/queue',
     roles: ['BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD'],
     summary: 'Authorized Bangladesh Office queue with source, company, routing, and status filters',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A22',
@@ -238,7 +338,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/bd/reviews/{reviewId}/assign',
     roles: ['BD_LEAD'],
     summary: 'Assign Bangladesh review officer with mandatory reason and revision check',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A23',
@@ -248,7 +348,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/reviews/{reviewId}/evidence',
     roles: ['BD_REVIEWER', 'BD_LEAD', 'RS_LEAD'],
     summary: 'Record structured 10-category evidence review verification item',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A24',
@@ -258,7 +358,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/reviews/{reviewId}/checks',
     roles: ['BD_REVIEWER', 'BD_LEAD', 'RS_LEAD'],
     summary: 'Save FM09 document check, FM10 identity check, FM11 employer check, or FM12 summary',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A25',
@@ -268,7 +368,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/bd/reviews/{reviewId}/state',
     roles: ['BD_REVIEWER', 'BD_LEAD'],
     summary: 'Complete Bangladesh review or authorize lead reopening before Serbia receipt',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A26',
@@ -278,7 +378,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/reviews/{reviewId}/requests',
     roles: ['BD_REVIEWER', 'BD_LEAD', 'RS_LEAD', 'RS_INSPECTOR', 'RS_DECIDER'],
     summary: 'Issue structured FM15 evidence request to applicant',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A28',
@@ -288,7 +388,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/requests/{requestId}/resolve',
     roles: ['BD_REVIEWER', 'BD_LEAD', 'RS_LEAD', 'RS_INSPECTOR', 'RS_DECIDER'],
     summary: 'Review applicant evidence response and commit resolution disposition',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A29',
@@ -298,7 +398,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/handoff/{caseId}',
     roles: ['BD_REVIEWER', 'BD_LEAD'],
     summary: 'Commit eligible paid locked case handoff to Serbia Office (idempotent)',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A68',
@@ -308,7 +408,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/reviews/{reviewId}',
     roles: ['BD_REVIEWER', 'BD_LEAD', 'RS_LEAD'],
     summary: 'Fetch assigned office review details, evidence checks, and requests',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A70',
@@ -318,7 +418,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/cases/{caseId}/requests',
     roles: ['BD_REVIEWER', 'BD_LEAD', 'RS_LEAD', 'RS_INSPECTOR', 'RS_DECIDER'],
     summary: 'List structured action requests and applicant responses for scoped case',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A83',
@@ -328,7 +428,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/bd/cases/{caseId}/payments',
     roles: ['BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD'],
     summary: 'Read-only committed payment attempts, orders, and receipts for Bangladesh case',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
 
   // Serbia Office Operations (B03)
@@ -570,7 +670,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/files/{fileId}/grant',
     roles: ALL_STAFF_ROLES,
     summary: 'Issue session-bound opaque file grant (<=5 min) after authorization check',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A71',
@@ -580,7 +680,7 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     route: '/files/grants/{opaqueToken}',
     roles: ALL_STAFF_ROLES,
     summary: 'Redeem session-bound opaque grant to stream authorized document or report bytes',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A51',
@@ -691,8 +791,8 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     method: 'GET',
     route: '/reference/{set}',
     roles: ALL_STAFF_ROLES,
-    summary: 'Read published bilingual reference datasets (countries, BD divisions/districts, municipalities)',
-    status: 'CONTRACT_READY_DEV_FIXTURE',
+    summary: 'Read published bilingual reference datasets (countries, BD divisions/districts, FM05 slots, municipalities)',
+    status: 'API_INTEGRATED',
   },
   {
     operationId: 'A63',
@@ -725,3 +825,12 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     status: 'CONTRACT_READY_DEV_FIXTURE',
   },
 ] as const;
+
+export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] =
+  RAW_OPERATIONS_REGISTRY.map((spec) => ({
+    ...spec,
+    runtimeValidated: RUNTIME_VALIDATED_OPS.has(spec.operationId),
+    revisionGuarded: REVISION_GUARDED_OPS.has(spec.operationId),
+    idempotent: IDEMPOTENT_OPS.has(spec.operationId),
+    hostedVerification: 'BLOCKED_BACKEND_404',
+  }));

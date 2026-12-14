@@ -8,6 +8,7 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type {
   DocumentReviewItem,
   EmployerCheckRecord,
@@ -108,10 +109,19 @@ export const BangladeshCaseDetailPage: React.FC = () => {
   const [previewDoc, setPreviewDoc] = useState<DocumentPreviewMetadata | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['bangladesh-case', caseId],
+    queryKey: createScopedQueryKey(session, 'bangladesh', 'case', caseId),
     queryFn: () => adminApi.getBangladeshCase(caseId),
-    enabled: Boolean(caseId),
+    enabled: Boolean(session) && Boolean(caseId),
   });
+
+  const invalidateBangladeshCase = () => {
+    queryClient.invalidateQueries({
+      queryKey: createScopedQueryKey(session, 'bangladesh', 'case', caseId),
+    });
+    queryClient.invalidateQueries({
+      queryKey: createScopedQueryPrefix(session, 'bangladesh', 'queue'),
+    });
+  };
 
   const record = data?.data;
 
@@ -145,8 +155,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-case', caseId] });
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      invalidateBangladeshCase();
       notify('Bangladesh evidence review checks saved.', 'success');
     },
     onError: (err) => {
@@ -168,8 +177,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
     },
     onSuccess: (_res, vars) => {
       setReopenReviewOpen(false);
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-case', caseId] });
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      invalidateBangladeshCase();
       notify(
         vars.action === 'COMPLETE'
           ? 'Bangladesh review marked ready for transfer.'
@@ -200,8 +208,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       setRequestOpen(false);
       setRequestNote('');
       setRequestError(null);
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-case', caseId] });
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      invalidateBangladeshCase();
       notify('Structured evidence request issued to applicant.', 'success');
     },
     onError: (err) => {
@@ -224,8 +231,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
     onSuccess: () => {
       setResolvingReqId(null);
       setResolveReason('');
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-case', caseId] });
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      invalidateBangladeshCase();
       notify('Evidence response resolution committed.', 'success');
     },
     onError: (err) => {
@@ -245,8 +251,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
     },
     onSuccess: () => {
       setTransferOpen(false);
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-case', caseId] });
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      invalidateBangladeshCase();
       notify('Transfer committed to Serbia Office.', 'success');
     },
     onError: (err) => {
@@ -277,8 +282,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
     onSuccess: () => {
       setAssignOpen(false);
       setAssignNote('');
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-case', caseId] });
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
+      invalidateBangladeshCase();
       notify('Review officer assigned.', 'success');
     },
     onError: (err) => {
@@ -288,20 +292,33 @@ export const BangladeshCaseDetailPage: React.FC = () => {
 
   const handleOpenDocumentGrant = async (fileId: string, title: string, fileName: string) => {
     try {
-      const grant = await adminApi.requestFileGrant(fileId);
+      const matched = record?.documents.find((d) => d.fileId === fileId);
+      const rawSha = matched?.sha256?.replace(/^sha256:/, '') ?? '';
+      const authorized = await adminApi.fetchAuthorizedDocumentBytes({
+        fileId,
+        fileName,
+        expectedMimeType: matched?.mimeType,
+        expectedSizeBytes: matched?.sizeBytes,
+        expectedSha256: /^[0-9a-f]{64}$/i.test(rawSha) ? rawSha : undefined,
+      });
       setPreviewDoc({
         documentId: fileId,
         title,
         documentType: 'Session-bound uploaded document',
-        versionLabel: grant.data?.opaqueToken ?? 'grant',
+        versionLabel: `${authorized.mimeType} · ${authorized.sizeBytes} B`,
         verificationLabel: 'Authorized preview grant (<= 5 min)',
         verificationTone: 'success',
+        contentHash: authorized.sha256,
         issuedAt: formatDateTime(new Date().toISOString(), 'Asia/Dhaka'),
         canDownload: true,
+        binaryBlob: authorized.blob,
+        fileName: authorized.fileName,
+        mimeType: authorized.mimeType,
+        grantExpiresAt: authorized.expiresAt,
         sections: [
           {
             heading: 'File metadata',
-            body: `File name: ${fileName}\nGrant path: ${grant.data?.redeemPath ?? ''}\nExpires: ${grant.data?.expiresAt ?? ''}`,
+            body: `File name: ${authorized.fileName}\nGrant path: ${authorized.redeemPath}\nExpires: ${authorized.expiresAt}`,
           },
         ],
       });

@@ -8,6 +8,7 @@ import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi, type BangladeshQueueQuery } from '../../api/endpoints/adminApi';
+import { createScopedQueryKey } from '../../api/client/queryKeys';
 import type { BangladeshApplicationRecord } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwMetricCard } from '../../design-system/components/OwMetricCard';
@@ -78,19 +79,20 @@ export const BangladeshDashboardPage: React.FC = () => {
   };
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['bangladesh-queue', queryParams],
+    queryKey: createScopedQueryKey(session, 'bangladesh', 'queue', queryParams),
     queryFn: () => adminApi.getBangladeshQueue(queryParams),
+    enabled: Boolean(session),
   });
 
   const { data: companyCasesData, isLoading: companyCasesLoading } = useQuery({
-    queryKey: ['bangladesh-company-drilldown', drilldownCompany?.id],
+    queryKey: createScopedQueryKey(session, 'bangladesh', 'company-drilldown', drilldownCompany?.id),
     queryFn: () =>
       adminApi.getBangladeshQueue({
         submittingCompanyId: drilldownCompany?.id,
         page: 0,
         pageSize: 50,
       }),
-    enabled: Boolean(drilldownCompany?.id),
+    enabled: Boolean(session) && Boolean(drilldownCompany?.id),
   });
 
   const payload = data?.data;
@@ -461,13 +463,13 @@ export const BangladeshDashboardPage: React.FC = () => {
               minWidth={190}
               options={[
                 { value: 'ALL', label: t('bdFilterAllStatuses') },
-                { value: 'DRAFT', label: 'Draft' },
-                { value: 'AWAITING_PAYMENT', label: 'Awaiting payment' },
-                { value: 'IN_REVIEW', label: 'In review' },
-                { value: 'EVIDENCE_REQUESTED', label: 'Evidence requested' },
-                { value: 'READY_FOR_TRANSFER', label: 'Ready for transfer' },
-                { value: 'TRANSFERRED', label: 'Transferred' },
-                { value: 'CANCELLED_DRAFT', label: 'Cancelled draft' },
+                { value: 'DRAFT', label: formatStatusLabel('DRAFT', locale) },
+                { value: 'AWAITING_PAYMENT', label: formatStatusLabel('AWAITING_PAYMENT', locale) },
+                { value: 'IN_REVIEW', label: formatStatusLabel('IN_REVIEW', locale) },
+                { value: 'EVIDENCE_REQUESTED', label: formatStatusLabel('EVIDENCE_REQUESTED', locale) },
+                { value: 'READY_FOR_TRANSFER', label: formatStatusLabel('READY_FOR_TRANSFER', locale) },
+                { value: 'TRANSFERRED', label: formatStatusLabel('TRANSFERRED', locale) },
+                { value: 'CANCELLED_DRAFT', label: formatStatusLabel('CANCELLED_DRAFT', locale) },
               ]}
             />
           </Box>

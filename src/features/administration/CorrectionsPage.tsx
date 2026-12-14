@@ -5,6 +5,7 @@ import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type {
   CorrectionHistoryRecord,
   CorrectionPreviewResult,
@@ -40,7 +41,7 @@ export const CorrectionsPage: React.FC = () => {
   const queryClient = useQueryClient();
 
   const { data: workspaceRes, isLoading, error, refetch } = useQuery({
-    queryKey: ['admin-corrections-workspace'],
+    queryKey: createScopedQueryKey(session, 'administration', 'corrections-workspace'),
     queryFn: () => adminApi.getCorrectionsWorkspace(),
   });
 
@@ -98,9 +99,15 @@ export const CorrectionsPage: React.FC = () => {
       });
     },
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['admin-corrections-workspace'] });
-      queryClient.invalidateQueries({ queryKey: ['bangladesh-queue'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-audit'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'administration', 'corrections-workspace'),
+      });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'bangladesh', 'queue'),
+      });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'administration', 'audit'),
+      });
       notify(
         `Correction committed to Rev ${res.data?.committedRevision ?? ''} (A57). Historical snapshot preserved.`,
         'success',

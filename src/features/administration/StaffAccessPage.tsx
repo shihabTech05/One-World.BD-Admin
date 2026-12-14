@@ -5,6 +5,7 @@ import Typography from '@mui/material/Typography';
 import PersonAddOutlinedIcon from '@mui/icons-material/PersonAddOutlined';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type {
   CompanyRepresentativeRecord,
   OfficeCode,
@@ -90,7 +91,7 @@ export const StaffAccessPage: React.FC = () => {
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['admin-staff-access'],
+    queryKey: createScopedQueryKey(session, 'administration', 'staff-access'),
     queryFn: () => adminApi.getStaffAndCompanyAccess(),
   });
 
@@ -129,7 +130,9 @@ export const StaffAccessPage: React.FC = () => {
       setNewEmail('');
       setNewStaffReason('');
       setCreateError(null);
-      queryClient.invalidateQueries({ queryKey: ['admin-staff-access'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'administration', 'staff-access'),
+      });
       notify('Staff assignment created in PENDING status (FM26 / A58).', 'success');
     },
     onError: (err) => setCreateError(resolveLocalizedErrorMessage(err, t)),
@@ -152,7 +155,9 @@ export const StaffAccessPage: React.FC = () => {
       setManageTarget(null);
       setManageReason('');
       setManageError(null);
-      queryClient.invalidateQueries({ queryKey: ['admin-staff-access'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'administration', 'staff-access'),
+      });
       notify('Staff office, role, and lifecycle updated (A58 / FM26).', 'success');
     },
     onError: (err) => setManageError(resolveLocalizedErrorMessage(err, t)),
@@ -180,7 +185,9 @@ export const StaffAccessPage: React.FC = () => {
       setAuthorityRef('');
       setRecoveryReason('');
       setRecoveryError(null);
-      queryClient.invalidateQueries({ queryKey: ['admin-staff-access'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'administration', 'staff-access'),
+      });
       notify(
         recoveryAction === 'REVOKE'
           ? 'Company representative membership revoked (OW13-A10).'

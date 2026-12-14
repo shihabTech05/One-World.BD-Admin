@@ -2,8 +2,8 @@ import React from 'react';
 import Box from '@mui/material/Box';
 import Checkbox from '@mui/material/Checkbox';
 import FormLabel from '@mui/material/FormLabel';
+import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
-import OutlinedInput from '@mui/material/OutlinedInput';
 import Skeleton from '@mui/material/Skeleton';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -13,7 +13,9 @@ import TableHead from '@mui/material/TableHead';
 import TablePagination from '@mui/material/TablePagination';
 import TableRow from '@mui/material/TableRow';
 import TableSortLabel from '@mui/material/TableSortLabel';
+import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import CloseIcon from '@mui/icons-material/Close';
 import SearchIcon from '@mui/icons-material/Search';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { OwEmptyState } from '../../design-system/components/OwEmptyState';
@@ -175,19 +177,38 @@ export function OwDataTable<T>({
                 >
                   {searchLabel}
                 </FormLabel>
-                <OutlinedInput
+                <TextField
                   id={testId ? `${testId}-search` : undefined}
+                  variant="outlined"
+                  hiddenLabel
                   fullWidth
                   value={searchValue ?? ''}
                   onChange={(e) => onSearchChange(e.target.value)}
                   placeholder={searchPlaceholder}
-                  inputProps={{ 'aria-label': searchAriaLabel }}
-                  startAdornment={
-                    <InputAdornment position="start">
-                      <SearchIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />
-                    </InputAdornment>
-                  }
-                  sx={{ minHeight: 44 }}
+                  slotProps={{
+                    htmlInput: { 'aria-label': searchAriaLabel },
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <SearchIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />
+                        </InputAdornment>
+                      ),
+                      endAdornment: searchValue ? (
+                        <InputAdornment position="end">
+                          <IconButton
+                            type="button"
+                            size="small"
+                            edge="end"
+                            aria-label={resetFiltersLabel}
+                            onClick={() => onSearchChange('')}
+                            sx={{ minWidth: 32, minHeight: 32, color: OW09_COLORS.secondaryText }}
+                          >
+                            <CloseIcon fontSize="small" />
+                          </IconButton>
+                        </InputAdornment>
+                      ) : undefined,
+                    },
+                  }}
                 />
               </Box>
             )}

@@ -301,7 +301,8 @@ async function performConnectedRequest<T>(options: ApiRequestOptions<T>): Promis
   }
 
   const requiresAuth = options.requiresAuth !== false;
-  const url = `${env.apiBaseUrl.replace(/\/$/, '')}${options.path}`;
+  const baseUrl = env.apiBaseUrl.replace(/\/$/, '');
+  const expectedOrigin = new URL(baseUrl).origin;
   const token = resolveEffectiveBearerToken(options);
   const wsHeader = formatWorkspaceContextHeader(resolveEffectiveWorkspaceContext(options));
 
@@ -314,9 +315,12 @@ async function performConnectedRequest<T>(options: ApiRequestOptions<T>): Promis
     });
   }
 
+  let url = `${baseUrl}${options.path}`;
+  let requestBodyPayload: unknown = options.body;
+
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    'X-OWBD-Operation-Id': options.operationId,
+    'x-client-info': 'owbd-admin-web/2.0',
   };
 
   if (env.supabaseAnonKey) {
@@ -325,17 +329,51 @@ async function performConnectedRequest<T>(options: ApiRequestOptions<T>): Promis
   if (wsHeader) {
     headers['X-OWBD-Context'] = wsHeader;
   }
-  if (options.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-  }
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
-  if (typeof options.expectedRevision === 'number') {
-    headers['X-OWBD-Expected-Revision'] = String(options.expectedRevision);
+
+  if (env.corsSafeHeaders) {
+    // D04: Strict CORS-allowlisted header mode (authorization, apikey, content-type, x-client-info, x-owbd-context)
+    if (
+      requestBodyPayload !== undefined &&
+      typeof requestBodyPayload === 'object' &&
+      requestBodyPayload !== null &&
+      !Array.isArray(requestBodyPayload)
+    ) {
+      requestBodyPayload = {
+        ...(requestBodyPayload as Record<string, unknown>),
+        _meta: {
+          operationId: options.operationId,
+          ...(typeof options.expectedRevision === 'number'
+            ? { expectedRevision: options.expectedRevision }
+            : {}),
+          ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey.trim() } : {}),
+        },
+      };
+    } else if (options.method === 'GET' || options.body === undefined) {
+      const sep = url.includes('?') ? '&' : '?';
+      const metaParams = new URLSearchParams({ _op: options.operationId });
+      if (typeof options.expectedRevision === 'number') {
+        metaParams.set('_rev', String(options.expectedRevision));
+      }
+      if (options.idempotencyKey) {
+        metaParams.set('_idem', options.idempotencyKey.trim());
+      }
+      url = `${url}${sep}${metaParams.toString()}`;
+    }
+  } else {
+    headers['X-OWBD-Operation-Id'] = options.operationId;
+    if (typeof options.expectedRevision === 'number') {
+      headers['X-OWBD-Expected-Revision'] = String(options.expectedRevision);
+    }
+    if (options.idempotencyKey) {
+      headers['Idempotency-Key'] = options.idempotencyKey.trim();
+    }
   }
-  if (options.idempotencyKey) {
-    headers['Idempotency-Key'] = options.idempotencyKey.trim();
+
+  if (requestBodyPayload !== undefined) {
+    headers['Content-Type'] = 'application/json';
   }
 
   let response: Response;
@@ -343,7 +381,8 @@ async function performConnectedRequest<T>(options: ApiRequestOptions<T>): Promis
     response = await fetch(url, {
       method: options.method,
       headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body: requestBodyPayload !== undefined ? JSON.stringify(requestBodyPayload) : undefined,
+      redirect: 'error',
       signal: options.signal,
     });
   } catch (err) {
@@ -360,6 +399,23 @@ async function performConnectedRequest<T>(options: ApiRequestOptions<T>): Promis
       code: 'NETWORK_UNAVAILABLE',
       message: 'Unable to reach the One World.BD service. Check your connection and try again.',
     });
+  }
+
+  // D05: Reject unexpected cross-origin responses/redirects on credentialed calls
+  if (response.url) {
+    try {
+      const actualOrigin = new URL(response.url).origin;
+      if (actualOrigin !== expectedOrigin) {
+        throw new OwbdApiError({
+          operationId: options.operationId,
+          status: 403,
+          code: 'UNAPPROVED_REDIRECT_ORIGIN',
+          message: 'Response origin did not match the authorized One World.BD endpoint.',
+        });
+      }
+    } catch (err) {
+      if (err instanceof OwbdApiError) throw err;
+    }
   }
 
   if (response.status === 204) {
@@ -479,6 +535,196 @@ export async function executeConnectedRequest<T>(options: ApiRequestOptions<T>):
   }
 
   return performConnectedRequest<T>(options);
+}
+
+export interface BinaryFetchOptions {
+  operationId: string;
+  pathOrUrl: string;
+  accept?: string;
+  signal?: AbortSignal;
+  accessToken?: string | null;
+}
+
+export interface BinaryFetchResult {
+  bytes: Uint8Array;
+  mimeType: string;
+  contentLength: number | null;
+}
+
+/**
+ * Centralized credentialed binary fetcher for A71 authorized private document streams (D05, D08).
+ * Enforces registered Bearer token, apikey, x-client-info, redirect: 'error', approved origin check,
+ * and 401 session-failure signaling.
+ */
+export async function executeConnectedBinaryFetch(
+  options: BinaryFetchOptions,
+): Promise<BinaryFetchResult> {
+  const env = getAppEnvironment();
+  if (env.configurationError) {
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      code: env.configurationErrorCode ?? 'CONFIGURATION_ERROR',
+      message: env.configurationError,
+    });
+  }
+
+  const token =
+    options.accessToken !== undefined
+      ? (options.accessToken ?? '').trim()
+      : (registeredTokenProvider() ?? '').trim();
+
+  if (!token) {
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      status: 401,
+      code: 'UNAUTHENTICATED',
+      message: 'Active managed bearer token is required to stream private documents.',
+    });
+  }
+
+  const baseUrl = env.apiBaseUrl.replace(/\/$/, '');
+  const isAbsolute = /^https?:\/\//i.test(options.pathOrUrl);
+  const targetUrl = isAbsolute
+    ? options.pathOrUrl
+    : `${baseUrl}${options.pathOrUrl.startsWith('/') ? options.pathOrUrl : `/${options.pathOrUrl}`}`;
+
+  let expectedOrigin: string;
+  try {
+    const parsedTarget = new URL(targetUrl);
+    const apiOrigin = new URL(baseUrl).origin;
+    if (isAbsolute && parsedTarget.origin !== apiOrigin) {
+      if (parsedTarget.protocol !== 'https:') {
+        throw new OwbdApiError({
+          operationId: options.operationId,
+          status: 403,
+          code: 'UNAPPROVED_API_ORIGIN',
+          message: 'Document grant URL must use HTTPS.',
+        });
+      }
+    }
+    expectedOrigin = parsedTarget.origin;
+  } catch (err) {
+    if (err instanceof OwbdApiError) throw err;
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      code: 'INVALID_API_URL',
+      message: 'Document grant URL is malformed.',
+    });
+  }
+
+  const headers: Record<string, string> = {
+    Accept: options.accept ?? 'application/pdf,image/png,image/jpeg,application/octet-stream',
+    Authorization: `Bearer ${token}`,
+    'x-client-info': 'owbd-admin-web/2.0',
+  };
+  if (env.supabaseAnonKey) {
+    headers.apikey = env.supabaseAnonKey;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(targetUrl, {
+      method: 'GET',
+      headers,
+      redirect: 'error',
+      signal: options.signal,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new OwbdApiError({
+        operationId: options.operationId,
+        code: 'ABORTED',
+        message: 'Document download was cancelled.',
+      });
+    }
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      code: 'NETWORK_UNAVAILABLE',
+      message: 'Unable to retrieve the authorized document stream.',
+    });
+  }
+
+  if (response.url) {
+    try {
+      if (new URL(response.url).origin !== expectedOrigin) {
+        throw new OwbdApiError({
+          operationId: options.operationId,
+          status: 403,
+          code: 'UNAPPROVED_REDIRECT_ORIGIN',
+          message: 'Document download redirected to an unapproved origin.',
+        });
+      }
+    } catch (err) {
+      if (err instanceof OwbdApiError) throw err;
+    }
+  }
+
+  if (response.status === 401) {
+    registeredAuthFailureHandler?.('EXPIRED');
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      status: 401,
+      code: 'UNAUTHENTICATED',
+      message: 'Session expired while downloading document.',
+    });
+  }
+
+  if (response.status === 403) {
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      status: 403,
+      code: 'GRANT_REVOKED',
+      message: 'Document access grant is revoked or unauthorized.',
+    });
+  }
+
+  if (!response.ok) {
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      status: response.status,
+      code: normalizeHttpErrorCode(response.status),
+      message: 'Unable to redeem authorized document grant.',
+    });
+  }
+
+  const rawContentType = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  if (rawContentType === 'text/html' || rawContentType === 'application/json') {
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      status: response.status,
+      code: 'DOCUMENT_INTEGRITY_FAILED',
+      message: 'Unexpected non-binary content type returned for private document stream.',
+    });
+  }
+
+  const rawLength = response.headers.get('content-length');
+  const contentLength =
+    rawLength !== null && /^\d+$/.test(rawLength.trim()) ? Number.parseInt(rawLength.trim(), 10) : null;
+
+  const buffer = await response.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  if (bytes.byteLength === 0) {
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      status: response.status,
+      code: 'DOCUMENT_INTEGRITY_FAILED',
+      message: 'Document stream returned zero bytes.',
+    });
+  }
+  if (contentLength !== null && bytes.byteLength !== contentLength) {
+    throw new OwbdApiError({
+      operationId: options.operationId,
+      status: response.status,
+      code: 'DOCUMENT_INTEGRITY_FAILED',
+      message: 'Document stream length did not match Content-Length header.',
+    });
+  }
+
+  return {
+    bytes,
+    mimeType: rawContentType || 'application/octet-stream',
+    contentLength,
+  };
 }
 
 export function createFixtureEnvelope<T>(operationId: string, data: T): ApiEnvelope<T> {

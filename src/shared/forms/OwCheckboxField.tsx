@@ -1,9 +1,9 @@
 import React from 'react';
 import Checkbox from '@mui/material/Checkbox';
+import FormControl from '@mui/material/FormControl';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import FormHelperText from '@mui/material/FormHelperText';
 import Switch from '@mui/material/Switch';
-import Box from '@mui/material/Box';
 import { OW09_COLORS } from '../../design-system/tokens/ow09Tokens';
 
 export interface OwCheckboxFieldProps {
@@ -15,10 +15,12 @@ export interface OwCheckboxFieldProps {
   helperText?: string;
   errorText?: string;
   disabled?: boolean;
+  required?: boolean;
 }
 
 /**
- * Shared Boolean Selection Control (CMP-SEL-02).
+ * Shared Boolean Selection Control (CMP-SEL-02 / ADM-89).
+ * Uses official MUI FormControl + FormControlLabel + Checkbox/Switch with accessible helper/error linkage.
  */
 export const OwCheckboxField: React.FC<OwCheckboxFieldProps> = ({
   id,
@@ -29,7 +31,12 @@ export const OwCheckboxField: React.FC<OwCheckboxFieldProps> = ({
   helperText,
   errorText,
   disabled = false,
+  required = false,
 }) => {
+  const hasError = Boolean(errorText);
+  const messageId = `${id}-message`;
+  const describedBy = helperText || errorText ? messageId : undefined;
+
   const control =
     variant === 'switch' ? (
       <Switch
@@ -37,7 +44,13 @@ export const OwCheckboxField: React.FC<OwCheckboxFieldProps> = ({
         checked={checked}
         onChange={(_, next) => onChange(next)}
         disabled={disabled}
+        required={required}
         color="primary"
+        slotProps={{
+          input: {
+            'aria-describedby': describedBy,
+          },
+        }}
       />
     ) : (
       <Checkbox
@@ -45,13 +58,19 @@ export const OwCheckboxField: React.FC<OwCheckboxFieldProps> = ({
         checked={checked}
         onChange={(_, next) => onChange(next)}
         disabled={disabled}
+        required={required}
         color="primary"
+        slotProps={{
+          input: {
+            'aria-describedby': describedBy,
+          },
+        }}
         sx={{ minWidth: 44, minHeight: 44 }}
       />
     );
 
   return (
-    <Box>
+    <FormControl error={hasError} disabled={disabled} required={required}>
       <FormControlLabel
         control={control}
         label={label}
@@ -65,10 +84,10 @@ export const OwCheckboxField: React.FC<OwCheckboxFieldProps> = ({
         }}
       />
       {(errorText || helperText) && (
-        <FormHelperText error={Boolean(errorText)} sx={{ mt: 0 }}>
+        <FormHelperText id={messageId} error={hasError} sx={{ mt: 0 }}>
           {errorText ?? helperText}
         </FormHelperText>
       )}
-    </Box>
+    </FormControl>
   );
 };

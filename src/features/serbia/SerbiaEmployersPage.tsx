@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { createScopedQueryKey } from '../../api/client/queryKeys';
 import type { VerifiedEmployerGroup } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
@@ -16,31 +17,34 @@ import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
+import { useAuth } from '../authentication/AuthContext';
 
 /**
  * SC26 — Verified Serbian Employer Groups Register with Independent Case Drill-Down (ADM-32).
  */
 export const SerbiaEmployersPage: React.FC = () => {
   const { t, locale, formatDate, formatNumber } = useLocalization();
+  const { session } = useAuth();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [selectedEmployer, setSelectedEmployer] = useState<VerifiedEmployerGroup | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['serbia-employers'],
+    queryKey: createScopedQueryKey(session, 'serbia', 'employers'),
     queryFn: () => adminApi.getSerbiaQueue({ page: 0, pageSize: 50 }),
+    enabled: Boolean(session),
   });
 
   const { data: employerCasesData } = useQuery({
-    queryKey: ['serbia-employer-cases', selectedEmployer?.employerId],
+    queryKey: createScopedQueryKey(session, 'serbia', 'employer-cases', selectedEmployer?.employerId),
     queryFn: () =>
       adminApi.getSerbiaQueue({
         verifiedEmployerId: selectedEmployer?.employerId,
         page: 0,
         pageSize: 50,
       }),
-    enabled: Boolean(selectedEmployer?.employerId),
+    enabled: Boolean(session) && Boolean(selectedEmployer?.employerId),
   });
 
   const allEmployers = data?.data?.employers ?? [];

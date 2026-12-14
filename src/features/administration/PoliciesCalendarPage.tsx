@@ -8,6 +8,7 @@ import Typography from '@mui/material/Typography';
 import AddOutlinedIcon from '@mui/icons-material/AddOutlined';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type {
   ContentArticleRecord,
   ContentLifecycleStatus,
@@ -108,7 +109,7 @@ export const PoliciesCalendarPage: React.FC = () => {
   const [previewArticle, setPreviewArticle] = useState<ContentArticleRecord | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['admin-governance-configuration'],
+    queryKey: createScopedQueryKey(session, 'administration', 'governance-configuration'),
     queryFn: () => adminApi.getGovernanceConfiguration(),
   });
 
@@ -139,7 +140,9 @@ export const PoliciesCalendarPage: React.FC = () => {
       setPolVersion('');
       setPolSummary('');
       setPolError(null);
-      queryClient.invalidateQueries({ queryKey: ['admin-governance-configuration'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'administration', 'governance-configuration'),
+      });
       notify('New typed policy version staged (A59).', 'success');
     },
     onError: (err) => setPolError(resolveLocalizedErrorMessage(err, t)),
@@ -157,7 +160,9 @@ export const PoliciesCalendarPage: React.FC = () => {
     },
     onSuccess: () => {
       setPolicyTransition(null);
-      queryClient.invalidateQueries({ queryKey: ['admin-governance-configuration'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'administration', 'governance-configuration'),
+      });
       notify('Policy version lifecycle updated (A59).', 'success');
     },
     onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
@@ -187,7 +192,9 @@ export const PoliciesCalendarPage: React.FC = () => {
         setHolSourceRef('');
         setHolError(null);
       }
-      queryClient.invalidateQueries({ queryKey: ['admin-governance-configuration'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'administration', 'governance-configuration'),
+      });
       notify(
         vars.action === 'PUBLISH'
           ? 'Serbia working calendar published (FM25 / A59).'
@@ -223,7 +230,9 @@ export const PoliciesCalendarPage: React.FC = () => {
       setRefNameEn('');
       setRefNameBn('');
       setRefProvenance('');
-      queryClient.invalidateQueries({ queryKey: ['admin-governance-configuration'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'administration', 'governance-configuration'),
+      });
       notify('Verified reference dataset updated (FM28 / A64).', 'success');
     },
     onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
@@ -248,7 +257,9 @@ export const PoliciesCalendarPage: React.FC = () => {
       setCmsModalOpen(false);
       setEditingArticle(null);
       setCmsError(null);
-      queryClient.invalidateQueries({ queryKey: ['admin-governance-configuration'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'administration', 'governance-configuration'),
+      });
       notify('Bilingual Citizen wellbeing content synchronized (FM29 / A63).', 'success');
     },
     onError: (err) => {

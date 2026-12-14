@@ -185,6 +185,28 @@ function mapProviderAuthError(
   });
 }
 
+function assertAuthResponseOrigin(
+  response: Response,
+  expectedBaseUrl: string,
+  operationId: 'A74' | 'A78' | 'A77',
+): void {
+  if (!response.url) return;
+  try {
+    const expectedOrigin = new URL(expectedBaseUrl).origin;
+    const actualOrigin = new URL(response.url).origin;
+    if (actualOrigin !== expectedOrigin) {
+      throw new OwbdApiError({
+        operationId,
+        status: 403,
+        code: 'UNAPPROVED_REDIRECT_ORIGIN',
+        message: 'Authentication response origin did not match the authorized identity provider.',
+      });
+    }
+  } catch (err) {
+    if (err instanceof OwbdApiError) throw err;
+  }
+}
+
 /**
  * Authenticates staff credentials against Supabase Managed Auth (GoTrue password grant).
  * Returns only verified provider tokens & subject identity — never workspace permissions.
@@ -201,11 +223,13 @@ export async function signInWithSupabasePassword(
         Accept: 'application/json',
         'Content-Type': 'application/json',
         apikey: params.supabaseAnonKey,
+        'x-client-info': 'owbd-admin-web/2.0',
       },
       body: JSON.stringify({
         email: params.email.trim(),
         password: params.password,
       }),
+      redirect: 'error',
       signal: params.signal,
     });
   } catch (err) {
@@ -222,6 +246,8 @@ export async function signInWithSupabasePassword(
       message: 'Unable to reach the authentication service.',
     });
   }
+
+  assertAuthResponseOrigin(response, params.supabaseUrl, 'A74');
 
   let rawJson: unknown = null;
   try {
@@ -252,10 +278,12 @@ export async function refreshSupabaseSession(
         Accept: 'application/json',
         'Content-Type': 'application/json',
         apikey: params.supabaseAnonKey,
+        'x-client-info': 'owbd-admin-web/2.0',
       },
       body: JSON.stringify({
         refresh_token: params.refreshToken.trim(),
       }),
+      redirect: 'error',
       signal: params.signal,
     });
   } catch (err) {
@@ -272,6 +300,8 @@ export async function refreshSupabaseSession(
       message: 'Unable to reach the authentication service.',
     });
   }
+
+  assertAuthResponseOrigin(response, params.supabaseUrl, 'A78');
 
   let rawJson: unknown = null;
   try {
@@ -302,9 +332,12 @@ export async function revokeSupabaseProviderSession(
         Accept: 'application/json',
         apikey: params.supabaseAnonKey,
         Authorization: `Bearer ${params.accessToken.trim()}`,
+        'x-client-info': 'owbd-admin-web/2.0',
       },
+      redirect: 'error',
       signal: params.signal,
     });
+    assertAuthResponseOrigin(response, params.supabaseUrl, 'A77');
     return {
       revoked: response.ok || response.status === 204,
       status: response.status,

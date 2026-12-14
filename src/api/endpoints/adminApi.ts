@@ -1,6 +1,7 @@
-import { getAppEnvironment } from '../../app/configuration/env';
+import { getAppEnvironment, isApprovedEndpointOrigin } from '../../app/configuration/env';
 import {
   createFixtureEnvelope,
+  executeConnectedBinaryFetch,
   executeConnectedRequest,
   generateRequestKey,
   OwbdApiError,
@@ -8,11 +9,24 @@ import {
 import {
   isValidAuditActivityItem,
   isValidEscalationTaskItem,
+  isValidQueueCaseItem,
+  validateCaseRecordPayload,
+  validateDocumentRemovePayload,
   validateFileGrantPayload,
   validateLogoutPayload,
+  validatePaginatedPayload,
+  validatePaymentInitiationPayload,
+  validatePaymentReceiptPayload,
+  validateReferenceDatasetPayload,
   validateStaffSessionPayload,
+  validateUploadedFileSlotPayload,
   validateUploadStagePayload,
 } from '../client/runtimeValidation';
+import {
+  computeCompleteSha256Hex,
+  isValidSha256Hex,
+  verifyDocumentBytesIntegrity,
+} from '../../utilities/documentCrypto';
 import {
   refreshSupabaseSession,
   revokeSupabaseProviderSession,
@@ -20,6 +34,7 @@ import {
   verifyProviderIdentityBinding,
 } from '../../features/authentication/managedAuthAdapter';
 import {
+  BD_DIVISIONS_DISTRICTS,
   createInitialAuditActivities,
   createInitialBangladeshFixtures,
   createInitialCalendars,
@@ -121,6 +136,57 @@ const devStore: DevFixtureStore = {
   correctionHistory: createInitialCorrectionHistory(),
   auditActivities: createInitialAuditActivities(),
 };
+
+interface EphemeralDevDocumentEntry {
+  bytes: Uint8Array;
+  mimeType: string;
+  fileName: string;
+  sha256: string;
+  sizeBytes: number;
+}
+
+const devDocumentByteStore = new Map<string, EphemeralDevDocumentEntry>();
+const devFileGrantStore = new Map<string, { fileId: string; expiresAt: string }>();
+
+function buildMinimalDevPdfBytes(title: string, subtitle: string): Uint8Array {
+  const safeTitle = title.replace(/[()\\]/g, '').slice(0, 80);
+  const safeSubtitle = subtitle.replace(/[()\\]/g, '').slice(0, 80);
+  const pdf = [
+    '%PDF-1.4',
+    '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+    '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj',
+    `4 0 obj << /Length ${60 + safeTitle.length + safeSubtitle.length} >> stream`,
+    `BT /F1 14 Tf 54 720 Td (${safeTitle}) Tj 0 -24 Td /F1 11 Tf (${safeSubtitle}) Tj ET`,
+    'endstream endobj',
+    '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj',
+    'xref',
+    '0 6',
+    '0000000000 65535 f ',
+    '0000000009 00000 n ',
+    '0000000058 00000 n ',
+    '0000000115 00000 n ',
+    '0000000241 00000 n ',
+    '0000000420 00000 n ',
+    'trailer << /Size 6 /Root 1 0 R >>',
+    'startxref',
+    '490',
+    '%%EOF',
+  ].join('\n');
+  return new TextEncoder().encode(pdf);
+}
+
+export interface BangladeshIntakeReferenceData {
+  divisionsDistricts: Record<string, string[]>;
+  documentSlots: Array<{
+    fieldId: string;
+    labelEn: string;
+    labelBn: string;
+    required: boolean;
+    conditionalOnRepresentative?: boolean;
+  }>;
+  sourceVersion: string;
+}
 
 function isFixtureMode(): boolean {
   const env = getAppEnvironment();
@@ -735,11 +801,11 @@ export const adminApi = {
   },
 
   // =========================================================================
-  // Shared File Upload Staging, Attachment, Removal & Session-Bound Grants
-  // (A04, A05, A06, A50, A71)
+  // Shared File Upload Staging, Real Byte Upload, Attachment, Removal &
+  // Session-Bound Binary Grants (A04, A05, A06, A50, A71 — D06, D07, D08, D09)
   // =========================================================================
 
-  /** A04 + A05 — Stage real file and attach to exact slot */
+  /** A04 + Binary Upload + A05 — Stage real file, upload actual bytes, and attach to exact slot */
   async stageAndAttachFile(params: {
     caseId?: string;
     attemptId?: string;
@@ -750,46 +816,180 @@ export const adminApi = {
     mimeType: string;
     sizeBytes: number;
     sha256: string;
+    file?: File | Blob;
     actor: StaffSession;
+    signal?: AbortSignal;
   }): Promise<ApiEnvelope<UploadedFileSlotRecord>> {
+    const normalizedSha = params.sha256.trim().toLowerCase().replace(/^sha256:/, '');
+    if (!isValidSha256Hex(normalizedSha)) {
+      throw new OwbdApiError({
+        operationId: 'A04',
+        status: 422,
+        code: 'INVALID_DOCUMENT_DIGEST',
+        message: 'Document upload requires a complete 64-character SHA-256 hexadecimal digest.',
+      });
+    }
+    if (!Number.isInteger(params.sizeBytes) || params.sizeBytes <= 0) {
+      throw new OwbdApiError({
+        operationId: 'A04',
+        status: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Document file must contain non-zero bytes.',
+      });
+    }
+
+    let rawBytes: Uint8Array | null = null;
+    if (params.file) {
+      if (params.file.size !== params.sizeBytes) {
+        throw new OwbdApiError({
+          operationId: 'A04',
+          status: 422,
+          code: 'DOCUMENT_INTEGRITY_FAILED',
+          message: 'Declared document size does not match actual file byte length.',
+        });
+      }
+      rawBytes = new Uint8Array(await params.file.arrayBuffer());
+      const verifiedSha = await computeCompleteSha256Hex(rawBytes);
+      if (verifiedSha !== normalizedSha) {
+        throw new OwbdApiError({
+          operationId: 'A04',
+          status: 422,
+          code: 'DOCUMENT_INTEGRITY_FAILED',
+          message: 'Document SHA-256 digest does not match actual file contents.',
+        });
+      }
+    }
+
     if (!isFixtureMode()) {
-      const staged = await executeConnectedRequest<{ stageId: string }>({
+      const env = getAppEnvironment();
+      const staged = await executeConnectedRequest({
         operationId: 'A04',
         method: 'POST',
         path: '/uploads/stage',
         idempotencyKey: generateRequestKey('stage'),
+        signal: params.signal,
         body: {
           fieldId: params.fieldId,
           fileName: params.fileName,
           mimeType: params.mimeType,
           sizeBytes: params.sizeBytes,
-          sha256: params.sha256,
+          sha256: normalizedSha,
         },
         responseValidator: validateUploadStagePayload,
       });
-      const stageId = staged.data?.stageId;
-      if (!stageId) {
+      const stageData = staged.data;
+      if (!stageData?.stageId) {
         throw new OwbdApiError({
           operationId: 'A04',
           code: 'INVALID_RESPONSE_SCHEMA',
           message: 'Upload staging did not return a verified stage identifier.',
         });
       }
+      if (
+        typeof stageData.maxSizeBytes === 'number' &&
+        params.sizeBytes > stageData.maxSizeBytes
+      ) {
+        throw new OwbdApiError({
+          operationId: 'A04',
+          status: 422,
+          code: 'VALIDATION_ERROR',
+          message: 'Selected file exceeds the backend maximum staged upload size.',
+        });
+      }
+
+      // D06: Upload actual binary bytes to signed storage URL before A05 attach.
+      // Fail closed if bytes are missing or byte upload fails — never call A05!
+      if (stageData.uploadUrl) {
+        if (!params.file) {
+          throw new OwbdApiError({
+            operationId: 'A04',
+            status: 422,
+            code: 'UPLOAD_BYTES_FAILED',
+            message: 'Actual file binary content is required to complete staged upload.',
+          });
+        }
+        const apiOrigin = new URL(env.apiBaseUrl).origin;
+        const uploadOrigin = new URL(stageData.uploadUrl).origin;
+        if (
+          uploadOrigin !== apiOrigin &&
+          !isApprovedEndpointOrigin(stageData.uploadUrl, env.isProductionBuild)
+        ) {
+          throw new OwbdApiError({
+            operationId: 'A04',
+            status: 403,
+            code: 'UNAPPROVED_API_ORIGIN',
+            message: 'Staged upload URL does not belong to an approved storage origin.',
+          });
+        }
+
+        const uploadHeaders: Record<string, string> = {
+          'Content-Type': params.mimeType,
+          ...(stageData.uploadHeaders ?? {}),
+        };
+        let uploadRes: Response;
+        try {
+          uploadRes = await fetch(stageData.uploadUrl, {
+            method: stageData.uploadMethod ?? 'PUT',
+            headers: uploadHeaders,
+            body: params.file,
+            redirect: 'error',
+            signal: params.signal,
+          });
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') {
+            throw new OwbdApiError({
+              operationId: 'A04',
+              code: 'ABORTED',
+              message: 'Document upload was cancelled.',
+            });
+          }
+          throw new OwbdApiError({
+            operationId: 'A04',
+            code: 'UPLOAD_BYTES_FAILED',
+            message: 'Uploading document bytes to private storage failed.',
+          });
+        }
+
+        if (!uploadRes.ok) {
+          throw new OwbdApiError({
+            operationId: 'A04',
+            status: uploadRes.status,
+            code: 'UPLOAD_BYTES_FAILED',
+            message: 'Private storage rejected the uploaded document bytes.',
+          });
+        }
+      }
+
       return executeConnectedRequest<UploadedFileSlotRecord>({
         operationId: 'A05',
         method: 'POST',
-        path: `/uploads/${stageId}/attach`,
+        path: `/uploads/${stageData.stageId}/attach`,
         idempotencyKey: generateRequestKey('attach'),
+        signal: params.signal,
         body: {
           caseId: params.caseId,
           attemptId: params.attemptId,
           fieldId: params.fieldId,
+          sha256: normalizedSha,
+          sizeBytes: params.sizeBytes,
         },
+        responseValidator: validateUploadedFileSlotPayload<UploadedFileSlotRecord>,
+      });
+    }
+
+    const fileId = `file-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    if (rawBytes) {
+      devDocumentByteStore.set(fileId, {
+        bytes: rawBytes,
+        mimeType: params.mimeType,
+        fileName: params.fileName,
+        sha256: normalizedSha,
+        sizeBytes: rawBytes.byteLength,
       });
     }
 
     const record: UploadedFileSlotRecord = {
-      fileId: `file-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      fileId,
       linkId: `lnk-${Date.now().toString(36)}`,
       fieldId: params.fieldId,
       labelEn: params.labelEn,
@@ -797,7 +997,7 @@ export const adminApi = {
       fileName: params.fileName,
       mimeType: params.mimeType,
       sizeBytes: params.sizeBytes,
-      sha256: params.sha256,
+      sha256: normalizedSha,
       uploadedAt: new Date().toISOString(),
       uploadedBy: params.actor.fullName,
       status: 'ATTACHED',
@@ -812,17 +1012,22 @@ export const adminApi = {
         operationId: 'A06',
         method: 'DELETE',
         path: `/uploads/${linkId}`,
+        responseValidator: validateDocumentRemovePayload,
       });
     }
     return createFixtureEnvelope('A06', { removed: true });
   },
 
-  /** A50 + A71 — Request short-lived session-bound file grant for preview/download */
+  /** A50 — Request short-lived session-bound file grant for preview/download */
   async requestFileGrant(fileId: string): Promise<
     ApiEnvelope<{
       opaqueToken: string;
       expiresAt: string;
       redeemPath: string;
+      redeemUrl?: string;
+      mimeType?: string;
+      sizeBytes?: number;
+      sha256?: string;
     }>
   > {
     if (!isFixtureMode()) {
@@ -830,6 +1035,10 @@ export const adminApi = {
         opaqueToken: string;
         expiresAt: string;
         redeemPath?: string;
+        redeemUrl?: string;
+        mimeType?: string;
+        sizeBytes?: number;
+        sha256?: string;
       }>({
         operationId: 'A50',
         method: 'POST',
@@ -856,17 +1065,147 @@ export const adminApi = {
               expiresAt: response.data.expiresAt,
               redeemPath:
                 response.data.redeemPath ?? `/files/grants/${response.data.opaqueToken}`,
+              redeemUrl: response.data.redeemUrl,
+              mimeType: response.data.mimeType,
+              sizeBytes: response.data.sizeBytes,
+              sha256: response.data.sha256,
             }
           : undefined,
       };
     }
     const token = `grant-${fileId}-${Date.now().toString(36)}`;
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+    devFileGrantStore.set(token, { fileId, expiresAt });
     return createFixtureEnvelope('A50', {
       opaqueToken: token,
       expiresAt,
       redeemPath: `/files/grants/${token}`,
     });
+  },
+
+  /**
+   * A50 + A71 — Fetch and verify real authorized private document bytes (D08, D09).
+   * - Requests an opaque session-bound grant via A50 and rejects expired grants.
+   * - Streams real binary bytes via A71 (`GET /files/grants/{opaqueToken}`).
+   * - Verifies byte length and SHA-256 integrity; NEVER synthesizes a .txt substitute.
+   */
+  async fetchAuthorizedDocumentBytes(params: {
+    fileId: string;
+    fileName: string;
+    expectedMimeType?: string;
+    expectedSizeBytes?: number;
+    expectedSha256?: string;
+    signal?: AbortSignal;
+  }): Promise<{
+    bytes: Uint8Array;
+    blob: Blob;
+    mimeType: string;
+    fileName: string;
+    sizeBytes: number;
+    sha256: string;
+    opaqueToken: string;
+    expiresAt: string;
+    redeemPath: string;
+  }> {
+    const grantRes = await adminApi.requestFileGrant(params.fileId);
+    const grant = grantRes.data;
+    if (!grant || !grant.opaqueToken || !grant.expiresAt) {
+      throw new OwbdApiError({
+        operationId: 'A50',
+        code: 'INVALID_RESPONSE_SCHEMA',
+        message: 'Backend did not return a valid session-bound file grant.',
+      });
+    }
+    if (Date.parse(grant.expiresAt) <= Date.now()) {
+      throw new OwbdApiError({
+        operationId: 'A50',
+        status: 403,
+        code: 'GRANT_EXPIRED',
+        message: 'Document access grant has already expired.',
+      });
+    }
+
+    if (!isFixtureMode()) {
+      const target = grant.redeemUrl ?? grant.redeemPath;
+      const fetched = await executeConnectedBinaryFetch({
+        operationId: 'A71',
+        pathOrUrl: target,
+        accept: params.expectedMimeType
+          ? `${params.expectedMimeType},application/octet-stream`
+          : undefined,
+        signal: params.signal,
+      });
+
+      const effectiveExpectedSha = params.expectedSha256 ?? grant.sha256;
+      const effectiveExpectedSize = params.expectedSizeBytes ?? grant.sizeBytes;
+      const integrity = await verifyDocumentBytesIntegrity({
+        bytes: fetched.bytes,
+        expectedSha256: effectiveExpectedSha,
+        expectedSizeBytes: effectiveExpectedSize,
+      });
+      if (!integrity.valid) {
+        throw new OwbdApiError({
+          operationId: 'A71',
+          code: 'DOCUMENT_INTEGRITY_FAILED',
+          message: integrity.reason ?? 'Downloaded document failed integrity verification.',
+        });
+      }
+
+      const mimeType =
+        fetched.mimeType && fetched.mimeType !== 'application/octet-stream'
+          ? fetched.mimeType
+          : params.expectedMimeType ?? grant.mimeType ?? 'application/pdf';
+      const blobCopy = new Uint8Array(fetched.bytes.byteLength);
+      blobCopy.set(fetched.bytes);
+      const blob = new Blob([blobCopy.buffer], { type: mimeType });
+      return {
+        bytes: fetched.bytes,
+        blob,
+        mimeType,
+        fileName: params.fileName,
+        sizeBytes: integrity.actualSizeBytes,
+        sha256: integrity.actualSha256,
+        opaqueToken: grant.opaqueToken,
+        expiresAt: grant.expiresAt,
+        redeemPath: grant.redeemPath,
+      };
+    }
+
+    // Dev fixture mode: serve actual uploaded bytes from ephemeral in-memory map,
+    // or a valid minimal PDF binary for pre-seeded fixture documents.
+    const storedGrant = devFileGrantStore.get(grant.opaqueToken);
+    if (!storedGrant || Date.parse(storedGrant.expiresAt) <= Date.now()) {
+      throw new OwbdApiError({
+        operationId: 'A71',
+        status: 403,
+        code: 'GRANT_EXPIRED',
+        message: 'Development fixture file grant is expired or missing.',
+      });
+    }
+
+    const storedDoc = devDocumentByteStore.get(params.fileId);
+    const bytes = storedDoc
+      ? storedDoc.bytes
+      : buildMinimalDevPdfBytes(
+          `One World.BD Development Document: ${params.fileName}`,
+          `File ID: ${params.fileId} (Dev Fixture Mode)`,
+        );
+    const mimeType = storedDoc?.mimeType ?? params.expectedMimeType ?? 'application/pdf';
+    const sha256 = storedDoc?.sha256 ?? (await computeCompleteSha256Hex(bytes));
+    const blobCopy = new Uint8Array(bytes.byteLength);
+    blobCopy.set(bytes);
+    const blob = new Blob([blobCopy.buffer], { type: mimeType });
+    return {
+      bytes,
+      blob,
+      mimeType,
+      fileName: storedDoc?.fileName ?? params.fileName,
+      sizeBytes: bytes.byteLength,
+      sha256,
+      opaqueToken: grant.opaqueToken,
+      expiresAt: grant.expiresAt,
+      redeemPath: grant.redeemPath,
+    };
   },
 
   // =========================================================================
@@ -899,6 +1238,40 @@ export const adminApi = {
         operationId: 'A21',
         method: 'GET',
         path: `/bd/queue?${qs.toString()}`,
+        responseValidator: (raw) => {
+          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            return { valid: false, reason: 'Bangladesh queue response must be an object.' };
+          }
+          const rec = raw as Record<string, unknown>;
+          const queueCheck = validatePaginatedPayload<BangladeshApplicationRecord>(
+            rec.queue,
+            (item) => {
+              if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+              const row = item as Record<string, unknown>;
+              return (
+                isValidQueueCaseItem({
+                  caseId: row.caseId,
+                  referenceNumber: row.referenceNumber ?? row.reference,
+                  revision: row.revision,
+                })
+              );
+            },
+          );
+          if (!queueCheck.valid || !queueCheck.data) {
+            return { valid: false, reason: queueCheck.reason };
+          }
+          if (!rec.metrics || typeof rec.metrics !== 'object' || !Array.isArray(rec.companies)) {
+            return { valid: false, reason: 'Bangladesh queue response must contain metrics and companies.' };
+          }
+          return {
+            valid: true,
+            data: {
+              metrics: rec.metrics as BangladeshDashboardMetrics,
+              queue: queueCheck.data,
+              companies: rec.companies as Array<{ id: string; name: string; count: number }>,
+            },
+          };
+        },
       });
     }
 
@@ -1004,6 +1377,7 @@ export const adminApi = {
         operationId: 'A17',
         method: 'GET',
         path: `/cases/${caseId}`,
+        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
       });
     }
     const found = devStore.bangladeshApps.find((item) => item.caseId === caseId);
@@ -1033,6 +1407,7 @@ export const adminApi = {
           path: '/cases',
           idempotencyKey: generateRequestKey('draft-create'),
           body: { snapshot: params.snapshot, documents: params.documents, source: 'BD_ASSISTED' },
+          responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
         });
       }
       return executeConnectedRequest({
@@ -1041,6 +1416,7 @@ export const adminApi = {
         path: `/cases/${params.caseId}/draft`,
         expectedRevision: params.expectedRevision,
         body: { snapshot: params.snapshot, documents: params.documents },
+        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
       });
     }
 
@@ -1148,6 +1524,7 @@ export const adminApi = {
         path: `/cases/${params.caseId}/cancel`,
         expectedRevision: params.expectedRevision,
         body: { reason: params.reason },
+        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
       });
     }
     const target = devStore.bangladeshApps.find((a) => a.caseId === params.caseId);
@@ -1203,6 +1580,7 @@ export const adminApi = {
         expectedRevision: params.expectedRevision,
         idempotencyKey: generateRequestKey('finalize'),
         body: { consentAccepted: params.consentAccepted, snapshot: params.snapshot },
+        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
       });
     }
 
@@ -1265,14 +1643,15 @@ export const adminApi = {
     actor: StaffSession;
   }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
     if (!isFixtureMode()) {
-      const order = await executeConnectedRequest<{ orderId: string }>({
+      const order = await executeConnectedRequest<{ orderId?: string; paymentId?: string }>({
         operationId: 'A09',
         method: 'POST',
         path: `/payments/${params.caseId}/order`,
         idempotencyKey: generateRequestKey('pay-order'),
         body: { channel: params.channel },
+        responseValidator: validatePaymentInitiationPayload<{ orderId?: string; paymentId?: string }>,
       });
-      const orderId = order.data?.orderId ?? params.caseId;
+      const orderId = order.data?.orderId ?? order.data?.paymentId ?? params.caseId;
       return executeConnectedRequest({
         operationId: 'A10',
         method: 'POST',
@@ -1284,6 +1663,7 @@ export const adminApi = {
           selectedMethod: params.selectedMethod,
           outcome: params.outcome,
         },
+        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
       });
     }
 
@@ -1361,6 +1741,7 @@ export const adminApi = {
         operationId: 'A11',
         method: 'POST',
         path: `/attempts/${params.attemptId}/cancel`,
+        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
       });
     }
     const target = devStore.bangladeshApps.find((a) => a.caseId === params.caseId);
@@ -1495,6 +1876,7 @@ export const adminApi = {
           assigneeId: params.assigneeId,
           reason: params.note,
         },
+        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
       });
     }
 
@@ -1553,6 +1935,7 @@ export const adminApi = {
         path: `/reviews/${reviewId}/checks`,
         expectedRevision: params.expectedRevision,
         body: stripActorPayload(params),
+        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
       });
     }
 
@@ -1624,6 +2007,7 @@ export const adminApi = {
         path: `/bd/reviews/${reviewId}/state`,
         expectedRevision: params.expectedRevision,
         body: { action: params.action, reason: params.reason },
+        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
       });
     }
     const target = devStore.bangladeshApps.find((item) => item.caseId === params.caseId);
@@ -1691,6 +2075,7 @@ export const adminApi = {
           dueAt: params.dueAt,
           note: params.note,
         },
+        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord | SerbiaCaseRecord>,
       });
     }
 
@@ -1775,6 +2160,7 @@ export const adminApi = {
         method: 'POST',
         path: `/requests/${params.requestId}/resolve`,
         body: { disposition: params.disposition, reason: params.reason },
+        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord | SerbiaCaseRecord>,
       });
     }
 
@@ -1849,6 +2235,7 @@ export const adminApi = {
         expectedRevision: params.expectedRevision,
         idempotencyKey: `transfer-${params.caseId}-rev-${params.expectedRevision}`,
         body: { reason: params.reason },
+        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
       });
     }
 
@@ -3914,6 +4301,7 @@ export const adminApi = {
         operationId: 'A07',
         method: 'GET',
         path: `/cases/${caseId}/preview`,
+        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
       });
     }
     return adminApi.getBangladeshCase(caseId);
@@ -3926,6 +4314,19 @@ export const adminApi = {
         operationId: 'A12',
         method: 'GET',
         path: `/orders/${orderId}/status`,
+        responseValidator: (raw) => {
+          const check = validatePaymentInitiationPayload<{ orderId?: string; status?: string }>(raw);
+          if (!check.valid || !check.data) {
+            return { valid: false, reason: check.reason };
+          }
+          if (typeof check.data.status !== 'string' || check.data.status.trim().length === 0) {
+            return { valid: false, reason: 'Payment status payload missing status field.' };
+          }
+          return {
+            valid: true,
+            data: { orderId: check.data.orderId ?? orderId, status: check.data.status },
+          };
+        },
       });
     }
     const found = devStore.bangladeshApps
@@ -3944,6 +4345,10 @@ export const adminApi = {
         operationId: 'A14',
         method: 'GET',
         path: `/cases/${caseId}/receipt`,
+        responseValidator: validatePaymentReceiptPayload<{
+          receiptReference: string | null;
+          amountBdt: number;
+        }>,
       });
     }
     const found = devStore.bangladeshApps.find((a) => a.caseId === caseId);
@@ -3967,6 +4372,12 @@ export const adminApi = {
         path: `/reviews/${params.reviewId}/evidence`,
         expectedRevision: params.expectedRevision,
         body: params.item,
+        responseValidator: (raw) => {
+          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            return { valid: false, reason: 'A23 evidence review response must be an object.' };
+          }
+          return { valid: true, data: raw as DocumentReviewItem };
+        },
       });
     }
     return createFixtureEnvelope('A23', params.item);
@@ -3979,6 +4390,7 @@ export const adminApi = {
         operationId: 'A68',
         method: 'GET',
         path: `/reviews/${reviewId}`,
+        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
       });
     }
     const found = devStore.bangladeshApps.find((a) => a.reviewId === reviewId);
@@ -3995,6 +4407,18 @@ export const adminApi = {
         operationId: 'A70',
         method: 'GET',
         path: `/cases/${caseId}/requests`,
+        responseValidator: (raw) => {
+          if (Array.isArray(raw)) {
+            return { valid: true, data: raw as BangladeshApplicationRecord['evidenceRequests'] };
+          }
+          if (raw && typeof raw === 'object' && Array.isArray((raw as Record<string, unknown>).items)) {
+            return {
+              valid: true,
+              data: (raw as Record<string, unknown>).items as BangladeshApplicationRecord['evidenceRequests'],
+            };
+          }
+          return { valid: false, reason: 'A70 requests payload must be an array or { items: [] }.' };
+        },
       });
     }
     const bd = devStore.bangladeshApps.find((a) => a.caseId === caseId);
@@ -4009,6 +4433,18 @@ export const adminApi = {
         operationId: 'A83',
         method: 'GET',
         path: `/bd/cases/${caseId}/payments`,
+        responseValidator: (raw) => {
+          if (Array.isArray(raw)) {
+            return { valid: true, data: raw as BangladeshApplicationRecord['paymentHistory'] };
+          }
+          if (raw && typeof raw === 'object' && Array.isArray((raw as Record<string, unknown>).items)) {
+            return {
+              valid: true,
+              data: (raw as Record<string, unknown>).items as BangladeshApplicationRecord['paymentHistory'],
+            };
+          }
+          return { valid: false, reason: 'A83 payments payload must be an array or { items: [] }.' };
+        },
       });
     }
     const bd = devStore.bangladeshApps.find((a) => a.caseId === caseId);
@@ -4124,8 +4560,69 @@ export const adminApi = {
         operationId: 'A62',
         method: 'GET',
         path: `/reference/${setName}`,
+        responseValidator: (raw) => {
+          if (Array.isArray(raw)) {
+            return { valid: true, data: raw as ReferenceDatasetRecord[] };
+          }
+          const wrapped = validateReferenceDatasetPayload<{ items: ReferenceDatasetRecord[] }>(raw);
+          if (!wrapped.valid || !wrapped.data) return { valid: false, reason: wrapped.reason };
+          return { valid: true, data: wrapped.data.items };
+        },
       });
     }
     return createFixtureEnvelope('A62', devStore.referenceDatasets.filter((d) => d.status === 'PUBLISHED'));
+  },
+
+  /**
+   * A62 — Read authoritative Bangladesh assisted intake reference catalog
+   * (divisions/districts & FM05 document slots) without direct UI fixture imports (D16).
+   * In connected mode, fails closed if backend A62 endpoint is unavailable or malformed.
+   */
+  async getBangladeshIntakeReferenceData(): Promise<ApiEnvelope<BangladeshIntakeReferenceData>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest<BangladeshIntakeReferenceData>({
+        operationId: 'A62',
+        method: 'GET',
+        path: '/reference/bd-intake-catalog',
+        responseValidator: (raw) => {
+          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            return { valid: false, reason: 'Bangladesh intake reference catalog must be a JSON object.' };
+          }
+          const rec = raw as Record<string, unknown>;
+          const divisions = rec.divisionsDistricts;
+          const slots = rec.documentSlots;
+          if (
+            !divisions ||
+            typeof divisions !== 'object' ||
+            Array.isArray(divisions) ||
+            Object.keys(divisions as Record<string, unknown>).length === 0
+          ) {
+            return { valid: false, reason: 'Reference catalog is missing divisionsDistricts mapping.' };
+          }
+          if (!Array.isArray(slots) || slots.length === 0) {
+            return { valid: false, reason: 'Reference catalog is missing documentSlots entries.' };
+          }
+          return {
+            valid: true,
+            data: {
+              divisionsDistricts: divisions as Record<string, string[]>,
+              documentSlots: slots as BangladeshIntakeReferenceData['documentSlots'],
+              sourceVersion:
+                typeof rec.sourceVersion === 'string' && rec.sourceVersion.trim()
+                  ? rec.sourceVersion.trim()
+                  : 'published',
+            },
+          };
+        },
+      });
+    }
+
+    return createFixtureEnvelope('A62', {
+      divisionsDistricts: Object.fromEntries(
+        Object.entries(BD_DIVISIONS_DISTRICTS).map(([div, dists]) => [div, [...dists]]),
+      ),
+      documentSlots: FM05_DOCUMENT_SLOTS.map((slot) => ({ ...slot })),
+      sourceVersion: 'DEV-FIXTURE-REF-v1',
+    });
   },
 };

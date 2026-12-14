@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type { EscalationTaskRecord } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwMetricCard } from '../../design-system/components/OwMetricCard';
@@ -54,7 +55,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
   });
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['super-admin-overview'],
+    queryKey: createScopedQueryKey(session, 'administration', 'overview'),
     queryFn: () => adminApi.getSuperAdminOverview(),
   });
 
@@ -76,8 +77,12 @@ export const SuperAdminDashboardPage: React.FC = () => {
     },
     onSuccess: () => {
       setAckTarget(null);
-      queryClient.invalidateQueries({ queryKey: ['super-admin-overview'] });
-      queryClient.invalidateQueries({ queryKey: ['serbia-escalations'] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'administration', 'overview'),
+      });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'serbia', 'escalations'),
+      });
       notify('Escalation task acknowledged (A54).', 'success');
     },
     onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
@@ -94,8 +99,12 @@ export const SuperAdminDashboardPage: React.FC = () => {
     },
     onSuccess: (_res, row) => {
       setSelectedDelivery(null);
-      queryClient.invalidateQueries({ queryKey: ['super-admin-overview'] });
-      queryClient.invalidateQueries({ queryKey: ['serbia-case', row.caseId] });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'administration', 'overview'),
+      });
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryKey(session, 'serbia', 'case', row.caseId),
+      });
       notify(`Re-queued failed delivery ${row.deliveryId} (A52).`, 'success');
     },
     onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),

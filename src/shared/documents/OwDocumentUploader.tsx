@@ -13,26 +13,24 @@ import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens'
 import type { StaffSession, UploadedFileSlotRecord } from '../../api/contracts/types';
 import { adminApi } from '../../api/endpoints/adminApi';
 import { validateDocumentUploadFile } from '../../utilities/validation';
+import { computeCompleteSha256Hex } from '../../utilities/documentCrypto';
 import { useLocalization } from '../../localization/LocalizationContext';
-
-async function computeFileSha256(file: File): Promise<string> {
-  try {
-    if (typeof crypto !== 'undefined' && crypto.subtle && typeof file.arrayBuffer === 'function') {
-      const buffer = await file.arrayBuffer();
-      const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      return `sha256:${hashArray.map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 24)}`;
-    }
-  } catch {
-    // Fallback if SubtleCrypto is unavailable in non-HTTPS test context
-  }
-  return `sha256:${file.name.replace(/[^a-z0-9]/gi, '').slice(0, 12)}-${file.size.toString(16)}`;
-}
+import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
+import { OwDocumentPreview, type DocumentPreviewMetadata } from './OwDocumentPreview';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function inferMimeTypeFromFile(file: File): string {
+  if (file.type && file.type.trim()) return file.type.trim();
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  return 'application/octet-stream';
 }
 
 export interface OwDocumentUploaderProps {
@@ -55,8 +53,12 @@ export interface OwDocumentUploaderProps {
 }
 
 /**
- * Unified One World.BD Document Upload, Replace, Remove & Session-Bound Preview Control.
- * Enforces PDF/JPG/PNG <= 10 MiB, computes SHA-256 digest, and calls A04/A05/A06/A50.
+ * Unified One World.BD Document Upload, Replace, Remove & Session-Bound Preview Control
+ * (CMP-DOC-02 / D06 / D07 / D08 / ADM-91).
+ * - Enforces PDF/JPG/PNG <= 10 MiB and rejects 0-byte files.
+ * - Computes complete 64-character lowercase hexadecimal SHA-256 digest over real file bytes.
+ * - Stages via A04, uploads actual file bytes to the signed storage URL, and attaches via A05.
+ * - Redeems A50 + A71 for real binary preview and verified download via OwDocumentPreview.
  */
 export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
   fieldId,
@@ -76,33 +78,34 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
   onRemoved,
   onPreviewGrant,
 }) => {
-  const { t, formatNumber } = useLocalization();
+  const { t, formatNumber, formatDateTime } = useLocalization();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [previewInfo, setPreviewInfo] = useState<string | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<DocumentPreviewMetadata | null>(null);
 
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = Array.from(event.target.files ?? []);
     if (selectedFiles.length === 0) return;
 
     setLocalError(null);
-    setPreviewInfo(null);
     setUploading(true);
 
     try {
       const filesToProcess = multiple ? selectedFiles : [selectedFiles[0]];
       for (const file of filesToProcess) {
+        const resolvedMime = inferMimeTypeFromFile(file);
         const validationError = validateDocumentUploadFile({
           name: file.name,
-          type: file.type || 'application/pdf',
-          size: file.size || 1024,
+          type: resolvedMime,
+          size: file.size,
         });
         if (validationError) {
           setLocalError(validationError);
           continue;
         }
-        const sha256 = await computeFileSha256(file);
+        const sha256 = await computeCompleteSha256Hex(file);
         const res = await adminApi.stageAndAttachFile({
           caseId,
           attemptId,
@@ -110,17 +113,18 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
           labelEn,
           labelBn,
           fileName: file.name,
-          mimeType: file.type || 'application/pdf',
-          sizeBytes: file.size || 1024,
+          mimeType: resolvedMime,
+          sizeBytes: file.size,
           sha256,
+          file,
           actor,
         });
         if (res.data) {
           onAttached(res.data);
         }
       }
-    } catch {
-      setLocalError(t('docUploadFailed'));
+    } catch (err) {
+      setLocalError(resolveLocalizedErrorMessage(err, t, 'docUploadFailed'));
     } finally {
       setUploading(false);
       if (inputRef.current) {
@@ -135,25 +139,52 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
     try {
       await adminApi.removeFileLink(file.linkId);
       onRemoved(file.linkId);
-    } catch {
-      setLocalError(t('docRemoveFailed'));
+    } catch (err) {
+      setLocalError(resolveLocalizedErrorMessage(err, t, 'docRemoveFailed'));
     }
   };
 
   const handlePreview = async (file: UploadedFileSlotRecord) => {
     setLocalError(null);
+    setLoadingPreviewId(file.fileId);
     try {
-      const res = await adminApi.requestFileGrant(file.fileId);
-      if (res.data) {
-        setPreviewInfo(`${t('docPreviewTitle')}: ${file.fileName} (${res.data.redeemPath})`);
-        onPreviewGrant?.({
-          file,
-          redeemPath: res.data.redeemPath,
-          expiresAt: res.data.expiresAt,
-        });
-      }
-    } catch {
-      setLocalError(t('errorGenericRequestFailed'));
+      const normalizedExpectedSha = file.sha256.startsWith('sha256:')
+        ? file.sha256.slice(7)
+        : file.sha256;
+      const authorized = await adminApi.fetchAuthorizedDocumentBytes({
+        fileId: file.fileId,
+        fileName: file.fileName,
+        expectedMimeType: file.mimeType,
+        expectedSizeBytes: file.sizeBytes,
+        expectedSha256: /^[0-9a-f]{64}$/i.test(normalizedExpectedSha)
+          ? normalizedExpectedSha
+          : undefined,
+      });
+      setPreviewDoc({
+        documentId: file.fileId,
+        title: file.fileName,
+        documentType: `${file.labelEn} (${file.fieldId})`,
+        versionLabel: `${formatBytes(authorized.sizeBytes)} · ${authorized.mimeType}`,
+        verificationLabel: t('docAttachedBadge'),
+        verificationTone: 'success',
+        contentHash: authorized.sha256,
+        issuedAt: formatDateTime(file.uploadedAt, 'Asia/Dhaka'),
+        canDownload: true,
+        binaryBlob: authorized.blob,
+        fileName: authorized.fileName,
+        mimeType: authorized.mimeType,
+        grantExpiresAt: authorized.expiresAt,
+        sections: [],
+      });
+      onPreviewGrant?.({
+        file,
+        redeemPath: authorized.redeemPath,
+        expiresAt: authorized.expiresAt,
+      });
+    } catch (err) {
+      setLocalError(resolveLocalizedErrorMessage(err, t, 'errorGenericRequestFailed'));
+    } finally {
+      setLoadingPreviewId(null);
     }
   };
 
@@ -236,12 +267,6 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
         </Alert>
       )}
 
-      {previewInfo && (
-        <Alert severity="info" onClose={() => setPreviewInfo(null)} sx={{ py: 0.5 }}>
-          {previewInfo}
-        </Alert>
-      )}
-
       {hasFiles && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           {files.map((file) => (
@@ -265,8 +290,12 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
                   <Typography variant="body2" sx={{ fontWeight: 600, color: OW09_COLORS.mainText }}>
                     {file.fileName}
                   </Typography>
-                  <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, fontSize: '0.875rem' }}>
-                    {formatBytes(file.sizeBytes)} · {file.sha256.slice(0, 22)}
+                  <Typography
+                    variant="body2"
+                    className="tabular-nums"
+                    sx={{ color: OW09_COLORS.secondaryText, fontSize: '0.875rem', wordBreak: 'break-all' }}
+                  >
+                    {formatBytes(file.sizeBytes)} · SHA-256: {file.sha256}
                   </Typography>
                 </Box>
               </Box>
@@ -274,6 +303,7 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                 <OwButton
                   intent="text"
+                  loading={loadingPreviewId === file.fileId}
                   startIcon={<VisibilityOutlinedIcon />}
                   onClick={() => handlePreview(file)}
                 >
@@ -293,6 +323,12 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
           ))}
         </Box>
       )}
+
+      <OwDocumentPreview
+        open={Boolean(previewDoc)}
+        onClose={() => setPreviewDoc(null)}
+        document={previewDoc}
+      />
     </Box>
   );
 };
