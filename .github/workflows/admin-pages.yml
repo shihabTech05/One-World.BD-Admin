@@ -55,12 +55,36 @@ jobs:
       - run: node --import tsx --test src/tests/*.test.ts
       - run: bun run build && node scripts/pages.mjs
         env:
+          NODE_ENV: production
           VITE_OWBD_DATA_MODE: connected
           VITE_OWBD_SUPABASE_PROJECT_REF: kxnwyeqyutuedowmrjll
           VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL }}
           VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY }}
           VITE_OWBD_CORS_SAFE_HEADERS: ${{ vars.VITE_OWBD_CORS_SAFE_HEADERS }}
-      - name: Check development login autocomplete & compiled routes in Chrome
+      - uses: actions/upload-artifact@v4
+        with:
+          name: admin-dist
+          path: dist
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  browser-dev-login:
+    name: Dev Login 20-Point Chrome Acceptance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Check development login autocomplete & compiled routes in Chrome — dev login
+        env:
+          SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/smoke-dev-diagnostics
         run: |
           npm install --prefix "$RUNNER_TEMP/check" playwright@1.56.1
           export NODE_PATH="$RUNNER_TEMP/check/node_modules"
@@ -70,23 +94,68 @@ jobs:
           trap 'kill $DEV_PID 2>/dev/null || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:3000/login >/dev/null
           node scripts/smoke.cjs http://127.0.0.1:3000/ --dev-login
-          kill $DEV_PID 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: chrome-dev-login-diagnostics
+          path: ${{ runner.temp }}/smoke-dev-diagnostics
+          if-no-files-found: ignore
+  browser-prod-compiled:
+    name: Compiled Pages Routes Chrome Verification
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: admin-dist
+          path: dist
+      - name: Verify compiled production routes & isolation in Chrome
+        env:
+          SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/smoke-prod-diagnostics
+        run: |
+          npm install --prefix "$RUNNER_TEMP/check" playwright@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/check/node_modules"
+          export CHROME="$(which google-chrome)"
           node_modules/.bin/vite preview --host 127.0.0.1 --strictPort &
           PREVIEW_PID=$!
           trap 'kill $PREVIEW_PID 2>/dev/null || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4173/One-World.BD-Admin/ >/dev/null
           node scripts/smoke.cjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: chrome-prod-compiled-diagnostics
+          path: ${{ runner.temp }}/smoke-prod-diagnostics
+          if-no-files-found: ignore
+  release-gate:
+    name: Mandatory hosted production release gate (D10)
+    needs: [build, browser-dev-login, browser-prod-compiled]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Mandatory hosted production release gate (D10)
         run: node scripts/release-gate.mjs
         env:
           VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL }}
           VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY }}
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    needs: [build, browser-dev-login, browser-prod-compiled, release-gate]
     runs-on: ubuntu-latest
     permissions:
       actions: read

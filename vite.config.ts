@@ -6,7 +6,9 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   const usePagesBase =
-    process.env.GITHUB_ACTIONS === 'true' || process.env.OWBD_PAGES_BASE === 'true';
+    process.env.OWBD_PAGES_BASE === 'false'
+      ? false
+      : process.env.GITHUB_ACTIONS === 'true' || process.env.OWBD_PAGES_BASE === 'true';
   return {
     base: usePagesBase ? '/One-World.BD-Admin/' : '/',
     plugins: [

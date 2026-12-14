@@ -334,4 +334,18 @@ export const BN_BD_TRANSLATIONS: TranslationDictionary = {
   hidePassword: 'পাসওয়ার্ড লুকান',
   loadingOptions: 'তালিকা লোড হচ্ছে…',
   unresolvedReferenceValue: 'সংরক্ষিত মান — অমীমাংসিত রেফারেন্স',
+  docBinaryGrantRequiredNotice:
+    'অনুমোদিত বাইনারি নথি ডাউনলোডের জন্য যাচাইকৃত A50/A71 বাইনারি ফাইল অনুমোদন প্রয়োজন।',
+  unassigned: 'অনির্ধারিত',
+  loadingCompanyApplications: 'কোম্পানির আবেদনসমূহ লোড হচ্ছে…',
+  companyApplicationsCount: 'এই কোম্পানির জমাকৃত আবেদনসমূহ',
+  loadingCaseRecord: 'কেস রেকর্ড লোড হচ্ছে…',
+  openSecurePreview: 'নিরাপদ প্রিভিউ খুলুন',
+  viewReceipt: 'রসিদ দেখুন',
+  openReleasedReport: 'প্রকাশিত প্রতিবেদন খুলুন',
+  resolveResponse: 'উত্তর নিষ্পত্তি করুন',
+  verificationMatch: 'মিল / যাচাইকৃত',
+  verificationMismatch: 'অমিল / অসঙ্গতি',
+  verificationUnverified: 'অযাচাইকৃত',
+  verificationNotApplicable: 'প্রযোজ্য নয়',
 };

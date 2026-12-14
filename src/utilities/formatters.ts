@@ -559,3 +559,23 @@ export function formatStatusLabel(raw: string, locale: FormatLocaleInput = 'en')
   if (!clean) return raw;
   return clean.charAt(0).toUpperCase() + clean.slice(1);
 }
+
+/**
+ * Resolves a localized record label across all three supported platform languages:
+ * English (en), Bangla (bn-BD), and Serbian Cyrillic (sr-Cyrl-RS).
+ * Falls back cleanly to English when a backend record omits Serbian Cyrillic content.
+ */
+export function resolveLocalizedRecordLabel(
+  locale: FormatLocaleInput,
+  labels: { en: string; bn?: string | null; sr?: string | null },
+): string {
+  const normalized = normalizeLocale(locale);
+  if (normalized === 'bn-BD') {
+    return labels.bn?.trim() || labels.en;
+  }
+  if (normalized === 'sr-Cyrl-RS') {
+    return labels.sr?.trim() || labels.en;
+  }
+  return labels.en;
+}
+

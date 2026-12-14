@@ -30,6 +30,7 @@ import {
   type DocumentPreviewMetadata,
 } from '../../shared/documents/OwDocumentPreview';
 import { useNotification } from '../../shared/feedback/NotificationContext';
+import { OwDateField } from '../../shared/forms/OwDateField';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
@@ -1296,10 +1297,9 @@ export const SerbiaCaseDetailPage: React.FC = () => {
               { value: 'Employer APR extract', label: 'Updated APR registry extract' },
             ]}
           />
-          <OwTextField
+          <OwDateField
             id="rs-req-due"
             label="Due date (optional)"
-            type="date"
             value={reqDueDate}
             onChange={(e) => setReqDueDate(e.target.value)}
           />

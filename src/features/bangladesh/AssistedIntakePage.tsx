@@ -28,13 +28,14 @@ import { OwDocumentUploader } from '../../shared/documents/OwDocumentUploader';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwAutocompleteField } from '../../shared/forms/OwAutocompleteField';
 import { OwCheckboxField } from '../../shared/forms/OwCheckboxField';
+import { OwDateField } from '../../shared/forms/OwDateField';
 import { OwRadioGroupField } from '../../shared/forms/OwRadioGroupField';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
-import { formatStatusLabel } from '../../utilities/formatters';
+import { formatStatusLabel, resolveLocalizedRecordLabel } from '../../utilities/formatters';
 import { OwEmptyState } from '../../design-system/components/OwEmptyState';
 import { useAuth } from '../authentication/AuthContext';
 import { canPerformAction } from '../authentication/permissions';
@@ -305,6 +306,28 @@ export const AssistedIntakePage: React.FC = () => {
     },
   });
 
+  const checkPaymentStatusMutation = useMutation({
+    mutationFn: async (orderId: string) => {
+      const statusRes = await adminApi.getPaymentOrderStatus(orderId);
+      if (draftCaseId) {
+        const refreshed = await adminApi.getBangladeshCase(draftCaseId);
+        if (refreshed.data) {
+          setDraftRecord(refreshed.data);
+        }
+      }
+      return statusRes;
+    },
+    onSuccess: (res) => {
+      const statusLabel = res.data?.status
+        ? formatStatusLabel(res.data.status, locale)
+        : formatStatusLabel('PENDING', locale);
+      notify(`Authoritative payment status (A12): ${statusLabel}.`, 'info');
+    },
+    onError: (err) => {
+      notify(resolveLocalizedErrorMessage(err, t), 'error');
+    },
+  });
+
   const stepLabels = [
     t('bdAssistedStep1'),
     t('bdAssistedStep2'),
@@ -540,10 +563,9 @@ export const AssistedIntakePage: React.FC = () => {
                 value={snapshot.nameInBangla}
                 onChange={(e) => updateField('nameInBangla', e.target.value)}
               />
-              <OwTextField
+              <OwDateField
                 id="fm03-dob"
                 label="Date of birth"
-                type="date"
                 value={snapshot.dateOfBirth}
                 onChange={(e) => updateField('dateOfBirth', e.target.value)}
                 required
@@ -631,21 +653,21 @@ export const AssistedIntakePage: React.FC = () => {
                 value={snapshot.placeOfPassportIssue}
                 onChange={(e) => updateField('placeOfPassportIssue', e.target.value)}
               />
-              <OwTextField
+              <OwDateField
                 id="fm03-issue-date"
                 label="Passport issue date"
-                type="date"
                 value={snapshot.passportIssueDate}
                 onChange={(e) => updateField('passportIssueDate', e.target.value)}
+                maxDate={snapshot.passportExpiryDate || undefined}
                 required
                 errorText={errors.passportIssueDate}
               />
-              <OwTextField
+              <OwDateField
                 id="fm03-expiry-date"
                 label="Passport expiry date"
-                type="date"
                 value={snapshot.passportExpiryDate}
                 onChange={(e) => updateField('passportExpiryDate', e.target.value)}
+                minDate={snapshot.passportIssueDate || undefined}
                 required
                 errorText={errors.passportExpiryDate}
               />
@@ -869,7 +891,10 @@ export const AssistedIntakePage: React.FC = () => {
                   <OwDocumentUploader
                     key={slot.fieldId}
                     fieldId={slot.fieldId}
-                    label={locale === 'bn-BD' ? slot.labelBn : slot.labelEn}
+                    label={resolveLocalizedRecordLabel(locale, {
+                      en: slot.labelEn,
+                      bn: slot.labelBn,
+                    })}
                     labelEn={slot.labelEn}
                     labelBn={slot.labelBn}
                     required={isReq}
@@ -1066,6 +1091,15 @@ export const AssistedIntakePage: React.FC = () => {
                         tone={p.status === 'PAID' ? 'success' : p.status === 'FAILED' ? 'danger' : 'warning'}
                         size="compact"
                       />
+                      {p.status === 'PENDING' && (
+                        <OwButton
+                          intent="secondary"
+                          loading={checkPaymentStatusMutation.isPending}
+                          onClick={() => checkPaymentStatusMutation.mutate(p.paymentOrderId)}
+                        >
+                          {t('retry')} / A12
+                        </OwButton>
+                      )}
                       {p.status === 'PENDING' && p.attemptId && (
                         <OwButton
                           intent="secondary"
@@ -1077,26 +1111,35 @@ export const AssistedIntakePage: React.FC = () => {
                       {p.receiptReference && (
                         <OwButton
                           intent="secondary"
-                          onClick={() =>
-                            setReceiptPreview({
-                              documentId: p.receiptReference!,
-                              title: `Payment receipt ${p.receiptReference}`,
-                              documentType: 'Simulated payment receipt',
-                              versionLabel: p.feePolicyVersion,
-                              verificationLabel: 'Settled payment order',
-                              verificationTone: 'success',
-                              issuedAt: formatDateTime(p.recordedAt, 'Asia/Dhaka'),
-                              canDownload: true,
-                              sections: [
-                                {
-                                  heading: 'Payment details',
-                                  body: `Reference: ${draftRecord.reference}\nApplicant: ${draftRecord.applicantName}\nOrder ID: ${p.paymentOrderId}\nAmount: ${formatBdt(p.amountBdt)}\nMethod: ${p.selectedMethod ?? p.channelLabel}`,
-                                },
-                              ],
-                            })
-                          }
+                          onClick={async () => {
+                            try {
+                              const receiptRes = await adminApi.getCasePaymentReceipt(
+                                draftRecord.caseId,
+                              );
+                              const ref = receiptRes.data?.receiptReference ?? p.receiptReference!;
+                              const verifiedAmount = receiptRes.data?.amountBdt ?? p.amountBdt;
+                              setReceiptPreview({
+                                documentId: ref,
+                                title: `${t('viewReceipt')} · ${ref}`,
+                                documentType: 'Read-only committed payment receipt (A14)',
+                                versionLabel: p.feePolicyVersion,
+                                verificationLabel: formatStatusLabel('PAID', locale),
+                                verificationTone: 'success',
+                                issuedAt: formatDateTime(p.recordedAt, 'Asia/Dhaka'),
+                                canDownload: false,
+                                sections: [
+                                  {
+                                    heading: 'Payment details',
+                                    body: `Reference: ${draftRecord.reference}\nApplicant: ${draftRecord.applicantName}\nOrder ID: ${p.paymentOrderId}\nReceipt reference: ${ref}\nAmount: ${formatBdt(verifiedAmount)}\nMethod: ${p.selectedMethod ?? p.channelLabel}`,
+                                  },
+                                ],
+                              });
+                            } catch (err) {
+                              notify(resolveLocalizedErrorMessage(err, t), 'error');
+                            }
+                          }}
                         >
-                          View receipt
+                          {t('viewReceipt')}
                         </OwButton>
                       )}
                     </Box>

@@ -23,6 +23,7 @@ import { OwStatusChip, type OwStatusTone } from '../../design-system/components/
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
 import { OW09_COLORS } from '../../design-system/tokens/ow09Tokens';
 import { useNotification } from '../../shared/feedback/NotificationContext';
+import { OwDateField } from '../../shared/forms/OwDateField';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
@@ -31,7 +32,7 @@ import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
-import { formatStatusLabel } from '../../utilities/formatters';
+import { formatStatusLabel, resolveLocalizedRecordLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
 
 function getPolicyTone(status: PolicyLifecycleStatus): OwStatusTone {
@@ -297,7 +298,9 @@ export const PoliciesCalendarPage: React.FC = () => {
       minWidth: 240,
       render: (row) => (
         <Box>
-          <Typography variant="subtitle1">{locale === 'bn-BD' ? row.nameBn : row.nameEn}</Typography>
+          <Typography variant="subtitle1">
+            {resolveLocalizedRecordLabel(locale, { en: row.nameEn, bn: row.nameBn })}
+          </Typography>
           <Typography variant="body2">
             {row.formId} · {row.version} · Effective {row.effectiveDate}
           </Typography>
@@ -450,7 +453,9 @@ export const PoliciesCalendarPage: React.FC = () => {
       minWidth: 250,
       render: (row) => (
         <Box>
-          <Typography variant="subtitle1">{locale === 'bn-BD' ? row.nameBn : row.nameEn}</Typography>
+          <Typography variant="subtitle1">
+            {resolveLocalizedRecordLabel(locale, { en: row.nameEn, bn: row.nameBn })}
+          </Typography>
           <Typography variant="body2">
             {row.code} · {row.version} · Effective {row.effectiveDate}
           </Typography>
@@ -824,10 +829,9 @@ export const PoliciesCalendarPage: React.FC = () => {
               placeholder="e.g. FEE-2026.2"
               required
             />
-            <OwTextField
+            <OwDateField
               id="stage-pol-date"
               label="Effective date"
-              type="date"
               value={polEffectiveDate}
               onChange={(e) => setPolEffectiveDate(e.target.value)}
               required
@@ -937,10 +941,9 @@ export const PoliciesCalendarPage: React.FC = () => {
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {holError && <Alert severity="error">{holError}</Alert>}
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
-            <OwTextField
+            <OwDateField
               id="fm25-hol-date"
               label="Closure date (F-0533)"
-              type="date"
               value={holDate}
               onChange={(e) => setHolDate(e.target.value)}
               required
@@ -1050,10 +1053,9 @@ export const PoliciesCalendarPage: React.FC = () => {
               value={refEntries}
               onChange={(e) => setRefEntries(e.target.value)}
             />
-            <OwTextField
+            <OwDateField
               id="fm28-effective"
               label="Effective date"
-              type="date"
               value={refEffectiveDate}
               onChange={(e) => setRefEffectiveDate(e.target.value)}
             />

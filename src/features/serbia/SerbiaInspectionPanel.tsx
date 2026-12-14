@@ -25,11 +25,13 @@ import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { OwDocumentUploader } from '../../shared/documents/OwDocumentUploader';
 import { OwCheckboxField } from '../../shared/forms/OwCheckboxField';
+import { OwDateField } from '../../shared/forms/OwDateField';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwDialog } from '../../shared/overlays/OwDialog';
 import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { useLocalization } from '../../localization/LocalizationContext';
+import { resolveLocalizedRecordLabel } from '../../utilities/formatters';
 import {
   evaluateInspectionLockReadiness,
   validateInspectionCriterion,
@@ -295,10 +297,9 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
                 })),
               ]}
             />
-            <OwTextField
+            <OwDateField
               id="fm16-date"
               label="Inspection date"
-              type="date"
               value={header.inspectionDate}
               readOnly={locked || !canEdit}
               onChange={(e) => onChangeHeader({ ...header, inspectionDate: e.target.value })}
@@ -426,7 +427,10 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {areaCriteria.map((criterion) => {
             const check = validateInspectionCriterion(criterion);
-            const label = locale === 'bn-BD' ? criterion.labelBn : criterion.labelEn;
+            const label = resolveLocalizedRecordLabel(locale, {
+              en: criterion.labelEn,
+              bn: criterion.labelBn,
+            });
 
             return (
               <Box

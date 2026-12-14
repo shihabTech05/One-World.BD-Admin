@@ -28,23 +28,17 @@ import {
 } from '../../shared/documents/OwDocumentPreview';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwCheckboxField } from '../../shared/forms/OwCheckboxField';
+import { OwDateField } from '../../shared/forms/OwDateField';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDialog } from '../../shared/overlays/OwDialog';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
-import { formatStatusLabel } from '../../utilities/formatters';
+import { formatStatusLabel, resolveLocalizedRecordLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
 import { canPerformAction } from '../authentication/permissions';
 import { validateTransferPrerequisites } from '../../utilities/validation';
-
-const VERIFICATION_OPTIONS: Array<{ value: VerificationResultCode; label: string }> = [
-  { value: 'MATCH', label: 'Match / Verified' },
-  { value: 'MISMATCH', label: 'Mismatch / Discrepancy' },
-  { value: 'UNVERIFIED', label: 'Unverified' },
-  { value: 'NOT_APPLICABLE', label: 'Not applicable' },
-];
 
 /**
  * SC22 / SC23 / SC24 / SC53 — Unified Bangladesh Office Case Details, Structured Review (FM09–FM12),
@@ -327,10 +321,78 @@ export const BangladeshCaseDetailPage: React.FC = () => {
     }
   };
 
+  const verificationOptions: Array<{ value: VerificationResultCode; label: string }> = [
+    { value: 'MATCH', label: t('verificationMatch') },
+    { value: 'MISMATCH', label: t('verificationMismatch') },
+    { value: 'UNVERIFIED', label: t('verificationUnverified') },
+    { value: 'NOT_APPLICABLE', label: t('verificationNotApplicable') },
+  ];
+
+  const handleOpenPaymentReceipt = async (pay: {
+    paymentOrderId: string;
+    amountBdt: number;
+    feePolicyVersion: string;
+    recordedAt: string;
+    receiptReference?: string | null;
+  }) => {
+    if (!record || !pay.receiptReference) return;
+    try {
+      const receiptRes = await adminApi.getCasePaymentReceipt(record.caseId);
+      const ref = receiptRes.data?.receiptReference ?? pay.receiptReference;
+      const verifiedAmount = receiptRes.data?.amountBdt ?? pay.amountBdt;
+      setPreviewDoc({
+        documentId: ref,
+        title: `${t('viewReceipt')} · ${ref}`,
+        documentType: 'Read-only committed payment receipt (A14)',
+        versionLabel: pay.feePolicyVersion,
+        verificationLabel: formatStatusLabel('PAID', locale),
+        verificationTone: 'success',
+        issuedAt: formatDateTime(pay.recordedAt, 'Asia/Dhaka'),
+        canDownload: false,
+        sections: [
+          {
+            heading: 'Order summary',
+            body: `Case reference: ${record.reference}\nApplicant: ${record.applicantName}\nOrder ID: ${pay.paymentOrderId}\nReceipt reference: ${ref}\nAmount: ${formatBdt(verifiedAmount)}`,
+          },
+        ],
+      });
+    } catch (err) {
+      notify(resolveLocalizedErrorMessage(err, t), 'error');
+    }
+  };
+
+  const handleOpenReleasedReport = async () => {
+    if (!record) return;
+    try {
+      const reportRes = await adminApi.getReleasedReport(record.caseId);
+      const report = reportRes.data ?? record.releasedReport;
+      if (!report || report.withdrawn) {
+        return;
+      }
+      setPreviewDoc({
+        documentId: report.reportReference,
+        title: `${t('bdTabReleasedReport')} · ${report.reportReference}`,
+        documentType: 'Canonical bilingual verification report (A80)',
+        versionLabel: `v${report.version}`,
+        verificationLabel: formatStatusLabel(report.outcome, locale),
+        verificationTone: report.outcome === 'APPROVED' ? 'success' : 'warning',
+        issuedAt: formatDateTime(report.releasedAt, 'Asia/Dhaka'),
+        contentHash: report.contentHash,
+        canDownload: false,
+        sections: [
+          { heading: 'English summary', body: report.explanationEn },
+          { heading: 'বাংলা সারসংক্ষেপ', body: report.explanationBn },
+        ],
+      });
+    } catch (err) {
+      notify(resolveLocalizedErrorMessage(err, t), 'error');
+    }
+  };
+
   if (isLoading) {
     return (
       <OwSurfaceCard>
-        <Typography variant="body1">Loading case record...</Typography>
+        <Typography variant="body1">{t('loadingCaseRecord')}</Typography>
       </OwSurfaceCard>
     );
   }
@@ -571,7 +633,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                   >
                     <Box>
                       <Typography variant="subtitle1">
-                        {locale === 'bn-BD' ? doc.labelBn : doc.labelEn}
+                        {resolveLocalizedRecordLabel(locale, { en: doc.labelEn, bn: doc.labelBn })}
                       </Typography>
                       <Typography variant="body2">
                         {doc.fileName} · {doc.sha256.slice(0, 22)}
@@ -580,10 +642,14 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                     <OwButton
                       intent="secondary"
                       onClick={() =>
-                        handleOpenDocumentGrant(doc.fileId, doc.labelEn, doc.fileName)
+                        handleOpenDocumentGrant(
+                          doc.fileId,
+                          resolveLocalizedRecordLabel(locale, { en: doc.labelEn, bn: doc.labelBn }),
+                          doc.fileName,
+                        )
                       }
                     >
-                      Open secure preview
+                      {t('openSecurePreview')}
                     </OwButton>
                   </Box>
                 ))}
@@ -660,7 +726,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                             ),
                           )
                         }
-                        options={VERIFICATION_OPTIONS}
+                        options={verificationOptions}
                       />
                       <OwTextField
                         id={`fm09-reason-${docRev.documentId}`}
@@ -710,7 +776,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                       setIdentityCheck((prev) => ({ ...prev, result: nextResult }));
                       setIdentityPassed(nextResult === 'MATCH');
                     }}
-                    options={VERIFICATION_OPTIONS}
+                    options={verificationOptions}
                   />
                 </Box>
                 <OwCheckboxField
@@ -756,7 +822,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                       setEmployerCheck((prev) => ({ ...prev, result: nextResult }));
                       setEmployerPassed(nextResult === 'MATCH');
                     }}
-                    options={VERIFICATION_OPTIONS}
+                    options={verificationOptions}
                   />
                 </Box>
                 <OwCheckboxField
@@ -849,7 +915,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                               setResolveReason('');
                             }}
                           >
-                            Resolve response
+                            {t('resolveResponse')}
                           </OwButton>
                         )}
                       </Box>
@@ -923,26 +989,9 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                     {pay.receiptReference && (
                       <OwButton
                         intent="secondary"
-                        onClick={() =>
-                          setPreviewDoc({
-                            documentId: pay.receiptReference!,
-                            title: `Payment receipt ${pay.receiptReference}`,
-                            documentType: 'Simulated payment receipt',
-                            versionLabel: pay.feePolicyVersion,
-                            verificationLabel: 'Committed paid order',
-                            verificationTone: 'success',
-                            issuedAt: formatDateTime(pay.recordedAt, 'Asia/Dhaka'),
-                            canDownload: true,
-                            sections: [
-                              {
-                                heading: 'Order summary',
-                                body: `Case reference: ${record.reference}\nApplicant: ${record.applicantName}\nOrder ID: ${pay.paymentOrderId}\nAmount: ${formatBdt(pay.amountBdt)}`,
-                              },
-                            ],
-                          })
-                        }
+                        onClick={() => void handleOpenPaymentReceipt(pay)}
                       >
-                        View receipt
+                        {t('viewReceipt')}
                       </OwButton>
                     )}
                   </Box>
@@ -1080,26 +1129,9 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                 <OwButton
                   intent="primary"
                   disabled={record.releasedReport.withdrawn}
-                  onClick={() =>
-                    setPreviewDoc({
-                      documentId: record.releasedReport!.reportReference,
-                      title: `Verification report ${record.releasedReport!.reportReference}`,
-                      documentType: 'Canonical bilingual verification report',
-                      versionLabel: `v${record.releasedReport!.version}`,
-                      verificationLabel: record.releasedReport!.outcome,
-                      verificationTone:
-                        record.releasedReport!.outcome === 'APPROVED' ? 'success' : 'warning',
-                      issuedAt: formatDateTime(record.releasedReport!.releasedAt, 'Asia/Dhaka'),
-                      contentHash: record.releasedReport!.contentHash,
-                      canDownload: !record.releasedReport!.withdrawn,
-                      sections: [
-                        { heading: 'English summary', body: record.releasedReport!.explanationEn },
-                        { heading: 'বাংলা সারসংক্ষেপ', body: record.releasedReport!.explanationBn },
-                      ],
-                    })
-                  }
+                  onClick={() => void handleOpenReleasedReport()}
                 >
-                  Open released report
+                  {t('openReleasedReport')}
                 </OwButton>
               </Box>
             </Box>
@@ -1152,10 +1184,9 @@ export const BangladeshCaseDetailPage: React.FC = () => {
               { value: 'Company authorization', label: 'Submitting company authorization' },
             ]}
           />
-          <OwTextField
+          <OwDateField
             id="fm15-due-date"
             label="Response due date (optional)"
-            type="date"
             value={requestDueDate}
             onChange={(e) => setRequestDueDate(e.target.value)}
           />

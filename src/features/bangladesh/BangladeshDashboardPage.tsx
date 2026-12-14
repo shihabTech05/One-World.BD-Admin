@@ -230,7 +230,7 @@ export const BangladeshDashboardPage: React.FC = () => {
         label: t('bdColAssignee'),
         minWidth: 96,
         hideOnMobile: true,
-        render: (row) => <Typography variant="body2">{row.assigneeName ?? 'Unassigned'}</Typography>,
+        render: (row) => <Typography variant="body2">{row.assigneeName ?? t('unassigned')}</Typography>,
       },
       {
         id: 'action',
@@ -505,8 +505,8 @@ export const BangladeshDashboardPage: React.FC = () => {
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
             {companyCasesLoading
-              ? 'Loading company applications...'
-              : `${companyCases.length} submitted application(s) associated with this submitting company.`}
+              ? t('loadingCompanyApplications')
+              : `${formatNumber(companyCases.length)} ${t('companyApplicationsCount')}`}
           </Typography>
           <Divider />
           {companyCases.map((item) => (

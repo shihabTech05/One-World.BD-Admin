@@ -251,7 +251,7 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
 
         {doc.canDownload && !hasAuthorizedBinary && (
           <Alert severity="info">
-            Authorized binary document download requires a verified A50/A71 binary file grant.
+            {t('docBinaryGrantRequiredNotice')}
           </Alert>
         )}
 

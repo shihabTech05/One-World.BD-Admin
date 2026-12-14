@@ -371,6 +371,31 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
           },
         },
       },
+      MuiSwitch: {
+        styleOverrides: {
+          root: {
+            padding: 8,
+            '& .MuiSwitch-switchBase': {
+              '&.Mui-checked': {
+                color: '#FFFFFF',
+                '& + .MuiSwitch-track': {
+                  backgroundColor: OW09_COLORS.primary,
+                  opacity: 1,
+                },
+              },
+              '&.Mui-focusVisible': {
+                outline: `2px solid ${OW09_COLORS.focus}`,
+                outlineOffset: '2px',
+              },
+            },
+          },
+          track: {
+            borderRadius: 12,
+            backgroundColor: OW09_COLORS.border,
+            opacity: 1,
+          },
+        },
+      },
       MuiMenuItem: {
         styleOverrides: {
           root: {

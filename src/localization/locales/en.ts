@@ -332,6 +332,20 @@ export const EN_TRANSLATIONS = {
   hidePassword: 'Hide password',
   loadingOptions: 'Loading options…',
   unresolvedReferenceValue: 'saved value — unresolved reference',
+  docBinaryGrantRequiredNotice:
+    'Authorized binary document download requires a verified A50/A71 binary file grant.',
+  unassigned: 'Unassigned',
+  loadingCompanyApplications: 'Loading company applications…',
+  companyApplicationsCount: 'submitted applications for this company',
+  loadingCaseRecord: 'Loading case record…',
+  openSecurePreview: 'Open secure preview',
+  viewReceipt: 'View receipt',
+  openReleasedReport: 'Open released report',
+  resolveResponse: 'Resolve response',
+  verificationMatch: 'Match / Verified',
+  verificationMismatch: 'Mismatch / Discrepancy',
+  verificationUnverified: 'Unverified',
+  verificationNotApplicable: 'Not applicable',
 } as const;
 
 export type TranslationKey = keyof typeof EN_TRANSLATIONS;

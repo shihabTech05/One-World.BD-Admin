@@ -334,4 +334,18 @@ export const SR_CYRL_RS_TRANSLATIONS: TranslationDictionary = {
   hidePassword: 'Сакриј лозинку',
   loadingOptions: 'Учитавање опција…',
   unresolvedReferenceValue: 'сачувана вредност — неразрешена референца',
+  docBinaryGrantRequiredNotice:
+    'Овлашћено преузимање бинарног документа захтева верификовану A50/A71 дозволу за бинарну датотеку.',
+  unassigned: 'Недодељено',
+  loadingCompanyApplications: 'Учитавање захтева компаније…',
+  companyApplicationsCount: 'поднетих захтева за ову компанију',
+  loadingCaseRecord: 'Учитавање записа предмета…',
+  openSecurePreview: 'Отвори безбедан преглед',
+  viewReceipt: 'Прикажи потврду',
+  openReleasedReport: 'Отвори објављени извештај',
+  resolveResponse: 'Разреши одговор',
+  verificationMatch: 'Подударање / Верификовано',
+  verificationMismatch: 'Неподударање / Одступање',
+  verificationUnverified: 'Неверификовано',
+  verificationNotApplicable: 'Није применљиво',
 };

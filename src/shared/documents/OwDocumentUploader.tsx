@@ -16,6 +16,7 @@ import { validateDocumentUploadFile } from '../../utilities/validation';
 import { computeCompleteSha256Hex } from '../../utilities/documentCrypto';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
+import { resolveLocalizedRecordLabel } from '../../utilities/formatters';
 import { OwDocumentPreview, type DocumentPreviewMetadata } from './OwDocumentPreview';
 
 function formatBytes(bytes: number): string {
@@ -78,7 +79,7 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
   onRemoved,
   onPreviewGrant,
 }) => {
-  const { t, formatNumber, formatDateTime } = useLocalization();
+  const { t, locale, formatNumber, formatDateTime } = useLocalization();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
@@ -120,7 +121,20 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
           actor,
         });
         if (res.data) {
+          const supersededLinks = !multiple ? [...files] : [];
           onAttached(res.data);
+          if (supersededLinks.length > 0 && onRemoved) {
+            for (const oldFile of supersededLinks) {
+              if (oldFile.linkId !== res.data.linkId) {
+                try {
+                  await adminApi.removeFileLink(oldFile.linkId);
+                  onRemoved(oldFile.linkId);
+                } catch {
+                  // Retain newly attached file; surface removal failure only if explicit removal fails
+                }
+              }
+            }
+          }
         }
       }
     } catch (err) {
@@ -163,7 +177,10 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
       setPreviewDoc({
         documentId: file.fileId,
         title: file.fileName,
-        documentType: `${file.labelEn} (${file.fieldId})`,
+        documentType: `${resolveLocalizedRecordLabel(locale, {
+          en: file.labelEn,
+          bn: file.labelBn,
+        })} (${file.fieldId})`,
         versionLabel: `${formatBytes(authorized.sizeBytes)} · ${authorized.mimeType}`,
         verificationLabel: t('docAttachedBadge'),
         verificationTone: 'success',

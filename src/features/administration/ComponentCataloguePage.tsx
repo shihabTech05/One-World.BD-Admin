@@ -99,6 +99,14 @@ const SHARED_COMPONENT_CATALOGUE: SharedComponentRecord[] = [
     states: 'Official MUI TextField, Focus #005FCC, Error #A12620, Read-only, Disabled, Multiline, Password Toggle',
   },
   {
+    componentId: 'CMP-FRM-02',
+    family: 'Forms',
+    name: 'OwDateField / OwDateRangeField (MUI TextField)',
+    sourcePath: 'src/shared/forms/OwDateField.tsx',
+    consumers: 'FM02 Intake, FM13/FM14 Evidence Requests, FM16 Inspection, FM23–FM30 Governance',
+    states: 'Single date, Paired range coherence, Tabular numerals, Min/Max bounds, Read-only, Error',
+  },
+  {
     componentId: 'CMP-SEL-01',
     family: 'Selection',
     name: 'OwSelectField (MUI Select)',
