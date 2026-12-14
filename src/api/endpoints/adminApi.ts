@@ -445,7 +445,17 @@ export const adminApi = {
     const matched = DEV_STAFF_PROFILES.find(
       (p) => p.email.toLowerCase() === email.trim().toLowerCase(),
     );
-    if (!matched) {
+    let passwordMatches = Boolean(matched);
+    if (matched && (typeof import.meta.env !== 'object' || !import.meta.env.PROD)) {
+      const { DEV_STAFF_SYNTHETIC_PASSWORDS } = await import(
+        '../../features/authentication/devLoginProfiles'
+      );
+      const expectedDevPassword = DEV_STAFF_SYNTHETIC_PASSWORDS[matched.staffId];
+      if (expectedDevPassword && password !== expectedDevPassword) {
+        passwordMatches = false;
+      }
+    }
+    if (!matched || !passwordMatches) {
       throw new OwbdApiError({
         operationId: 'A74',
         status: 401,

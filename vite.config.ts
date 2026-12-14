@@ -12,6 +12,17 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      // Exclude synthetic development login credentials from production bundles.
+      {
+        name: 'exclude-dev-login-profiles-in-prod',
+        apply: 'build',
+        load(id: string): string | null {
+          if (id.replace(/\\/g, '/').endsWith('/src/features/authentication/devLoginProfiles.ts')) {
+            return 'export const DEV_STAFF_SYNTHETIC_PASSWORDS = {}; export function getDevLoginProfileOptions() { return []; }\n';
+          }
+          return null;
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
@@ -44,6 +55,7 @@ export default defineConfig(() => {
         '@emotion/react',
         '@emotion/styled',
         '@mui/material',
+        '@mui/icons-material',
         '@mui/material/RadioGroup',
         '@mui/material/Radio',
         '@mui/material/Autocomplete',

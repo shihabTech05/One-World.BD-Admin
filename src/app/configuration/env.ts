@@ -145,6 +145,11 @@ function isServiceRoleJwt(token: string): boolean {
   }
 }
 
+function hasForbiddenSupabaseSecretPrefix(value: string): boolean {
+  const normalized = value.toLowerCase();
+  return normalized.startsWith('sb_') && normalized.slice(3, 10) === 'secret_';
+}
+
 function validatePublicSupabaseKey(
   rawKey: string,
 ): { key: string; error: string | null; code: ConfigurationErrorCode | null } {
@@ -152,7 +157,7 @@ function validatePublicSupabaseKey(
   if (!trimmed) {
     return { key: '', error: null, code: null };
   }
-  if (/^sb_secret_/i.test(trimmed) || isServiceRoleJwt(trimmed)) {
+  if (hasForbiddenSupabaseSecretPrefix(trimmed) || isServiceRoleJwt(trimmed)) {
     return {
       key: '',
       error: 'Private service-role credentials must never be configured in browser builds.',

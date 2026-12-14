@@ -52,18 +52,30 @@ export const EN_TRANSLATIONS = {
 
   // Login SC20 & Auth
   loginTitle: 'Staff sign in',
-  loginSubtitle:
-    'Sign in with your verified One World.BD staff account. Authorized workspaces are assigned by the backend session.',
+  loginSubtitle: 'Sign in to access your authorized One World.BD workspace.',
   loginEmailLabel: 'Staff email address',
+  loginEmailPlaceholder: 'name@oneworldbd.org',
+  loginDevAccountPlaceholder: 'Select a staff profile or enter staff email',
+  loginDevAccountHint: 'Development testing mode: choose a synthetic profile or type an email.',
   loginPasswordLabel: 'Password',
-  loginButton: 'Sign in to Admin',
+  loginButton: 'Sign in',
+  loginBrandHeading: 'Integrated office management',
+  loginBrandSubtitle:
+    'Coordinated verification across Bangladesh Office, Serbia Office, and Super Admin governance.',
+  loginHighlightBdDesc: 'Assisted intake, document review, and authorized case handoff.',
+  loginHighlightRsDesc: 'Employer checks, 30-criterion inspection, and report release.',
+  loginHighlightAdminDesc: 'Staff scope governance, policies, and audit ledger oversight.',
+  loginPreviewLabel: 'Verification pipeline overview',
+  loginPreviewStep1: 'Intake',
+  loginPreviewStep2: 'BD Review',
+  loginPreviewStep3: 'RS Inspection',
   loginDevProfileTitle: 'Synthetic development staff profiles',
   loginDevProfileHint:
     'Development testing only. Workspace access and allowed actions reflect each authorized staff session.',
   loginPolicyNote:
     'Managed verified login with active role and office authorization. No mandatory device or network gate.',
   loginRecoveryNote:
-    'Need account activation or password recovery? Contact your Office Lead or Super Admin to manage verified staff access.',
+    'Need help signing in? Contact your Office Lead or Super Admin to manage verified staff access.',
   authValidationMissingCredentials:
     'Enter a valid staff email address and password (minimum 6 characters).',
   authInvalidCredentials: 'Invalid staff email address or password.',
