@@ -23,6 +23,10 @@ import {
   MANDATORY_HOSTED_JOURNEY_IDS,
   MANDATORY_HOSTED_JOURNEY_SET,
 } from './hosted-acceptance-registry.mjs';
+import {
+  containsForbiddenEvidenceSecrets,
+  isPathInsideDir,
+} from './hosted-acceptance-transport.mjs';
 
 export { MANDATORY_HOSTED_JOURNEYS, MANDATORY_HOSTED_JOURNEY_IDS };
 
@@ -165,6 +169,21 @@ export function validateHostedAcceptanceEvidence(
       ok: false,
       reason:
         'HOSTED_ACCEPTANCE_BLOCKED: Authenticated hosted staff sign-in and functional acceptance evidence is missing.',
+    };
+  }
+
+  try {
+    const leakedSecret = containsForbiddenEvidenceSecrets(JSON.stringify(evidence));
+    if (leakedSecret) {
+      return {
+        ok: false,
+        reason: `EVIDENCE_CONTAINS_SECRET: Hosted acceptance evidence contains forbidden credential material (${leakedSecret}).`,
+      };
+    }
+  } catch {
+    return {
+      ok: false,
+      reason: 'UNVERIFIED_ACCEPTANCE_EVIDENCE: Hosted acceptance evidence could not be serialized for inspection.',
     };
   }
 
@@ -422,7 +441,16 @@ export async function runReleaseGate(options = {}) {
   if (!fs.existsSync(distDir)) {
     failures.push('Built dist/ directory is missing. Run build before release gate.');
   } else {
-    const distFiles = collectFilesRecursively(distDir).filter((file) =>
+    const allDistFiles = collectFilesRecursively(distDir);
+    for (const file of allDistFiles) {
+      const relFile = path.relative(distDir, file).replace(/\\/g, '/');
+      if (/(^|\/)(aistudio(\/|$)|Paste_.*|.*hosted-acceptance.*\.json|.*evidence.*\.json)/i.test(relFile)) {
+        failures.push(
+          `FORBIDDEN_PUBLIC_ARTIFACT: Internal/evidence file must not exist in dist/ (${relFile}).`,
+        );
+      }
+    }
+    const distFiles = allDistFiles.filter((file) =>
       /\.(js|mjs|cjs|html|css|json)$/i.test(file),
     );
     if (distFiles.length === 0) {
@@ -602,19 +630,30 @@ export async function runReleaseGate(options = {}) {
     let evidence = hostedAcceptanceEvidence;
     if (!evidence && env.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH) {
       const evidencePath = path.resolve(rootDir, env.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH);
-      if (
-        !fs.existsSync(evidencePath) ||
-        !fs.statSync(evidencePath).isFile() ||
-        fs.statSync(evidencePath).size === 0
-      ) {
+      if (!fs.existsSync(evidencePath)) {
         failures.push(
           `HOSTED_ACCEPTANCE_FILE_MISSING: Configured OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH does not exist or is empty (${env.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH}).`,
         );
       } else {
-        try {
-          evidence = JSON.parse(fs.readFileSync(evidencePath, 'utf8'));
-        } catch {
-          failures.push('Hosted acceptance evidence JSON file is malformed.');
+        const lstat = fs.lstatSync(evidencePath);
+        if (lstat.isSymbolicLink()) {
+          failures.push(
+            `EVIDENCE_SYMLINK_FORBIDDEN: Configured OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH must not be a symbolic link (${env.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH}).`,
+          );
+        } else if (!lstat.isFile() || lstat.size === 0) {
+          failures.push(
+            `HOSTED_ACCEPTANCE_FILE_MISSING: Configured OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH does not exist or is empty (${env.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH}).`,
+          );
+        } else if (isPathInsideDir(fs.realpathSync(evidencePath), distDir)) {
+          failures.push(
+            `EVIDENCE_IN_DIST_FORBIDDEN: Hosted acceptance evidence must not reside inside public dist/ (${env.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH}).`,
+          );
+        } else {
+          try {
+            evidence = JSON.parse(fs.readFileSync(evidencePath, 'utf8'));
+          } catch {
+            failures.push('Hosted acceptance evidence JSON file is malformed.');
+          }
         }
       }
     }

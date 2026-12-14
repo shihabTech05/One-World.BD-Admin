@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Divider from '@mui/material/Divider';
@@ -84,7 +85,12 @@ export const BangladeshDashboardPage: React.FC = () => {
     enabled: Boolean(session),
   });
 
-  const { data: companyCasesData, isLoading: companyCasesLoading } = useQuery({
+  const {
+    data: companyCasesData,
+    isLoading: companyCasesLoading,
+    error: companyCasesError,
+    refetch: refetchCompanyCases,
+  } = useQuery({
     queryKey: createScopedQueryKey(session, 'bangladesh', 'company-drilldown', drilldownCompany?.id),
     queryFn: () =>
       adminApi.getBangladeshQueue({
@@ -509,6 +515,18 @@ export const BangladeshDashboardPage: React.FC = () => {
               : `${formatNumber(companyCases.length)} ${t('companyApplicationsCount')}`}
           </Typography>
           <Divider />
+          {companyCasesError && (
+            <Alert
+              severity="error"
+              action={
+                <OwButton intent="text" onClick={() => refetchCompanyCases()}>
+                  {t('retry')}
+                </OwButton>
+              }
+            >
+              {resolveLocalizedErrorMessage(companyCasesError, t)}
+            </Alert>
+          )}
           {companyCases.map((item) => (
             <Box
               key={item.caseId}

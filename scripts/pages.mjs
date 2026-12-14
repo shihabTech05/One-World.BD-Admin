@@ -7,7 +7,7 @@ for(const [,path] of html.matchAll(/(?:href|src)="(\/[^"]+)"/g)){
   assert(readFileSync('dist/'+path.slice('/One-World.BD-Admin/'.length)).length)
 }
 for(const file of readdirSync('dist',{recursive:true})){
-  assert(!/(^|\/)(\.env|node_modules|package-lock\.json|\.playwright-cli|.*hosted-acceptance.*\.json|.*evidence.*\.json)|\.(tsx?|map|zip|bundle|bak|log)$/i.test(file), file)
+  assert(!/(^|\/)(\.env|node_modules|package-lock\.json|\.playwright-cli|aistudio(\/|$)|Paste_.*|.*hosted-acceptance.*\.json|.*evidence.*\.json)|\.(tsx?|map|zip|bundle|bak|log)$/i.test(file), file)
   if(file.endsWith('.js'))assert(!/sb_secret_|-----BEGIN PRIVATE KEY-----/.test(readFileSync('dist/'+file,'utf8')))
 }
 writeFileSync('dist/404.html',html)
@@ -20,7 +20,7 @@ const shortSha = (process.env.GITHUB_SHA || 'local').trim().slice(0, 7)
 const rawFrontendVersion = (
   process.env.VITE_OWBD_FRONTEND_VERSION ||
   process.env.EXPECTED_FRONTEND_VERSION ||
-  (pkg.version && pkg.version !== '0.0.0' ? pkg.version : `v4.7.0-${shortSha}`)
+  (pkg.version && pkg.version !== '0.0.0' ? pkg.version : `v4.8.0-${shortSha}`)
 ).trim()
 assert(
   rawFrontendVersion.length > 0 &&

@@ -6,8 +6,17 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      hosted_acceptance_artifact_run_id:
+        description: 'GitHub Actions workflow run ID containing the out-of-repo commit-bound 16-journey ADM-121 hosted acceptance evidence artifact'
+        required: false
+        type: string
+      hosted_acceptance_artifact_name:
+        description: 'Artifact name in the hosted acceptance run (default: hosted-acceptance-evidence)'
+        required: false
+        default: 'hosted-acceptance-evidence'
+        type: string
       hosted_acceptance_evidence_path:
-        description: 'Authorized repo-relative path to commit-bound 16-journey ADM-121 hosted acceptance evidence JSON'
+        description: 'Optional runner-staged path (or artifact-relative subpath) to commit-bound 16-journey ADM-121 hosted acceptance evidence JSON'
         required: false
         type: string
       expected_frontend_version:
@@ -157,6 +166,9 @@ jobs:
     name: Mandatory hosted production release gate (D10)
     needs: [build, browser-dev-login, browser-prod-compiled]
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -172,11 +184,38 @@ jobs:
         run: |
           test -f dist/version.json
           jq -e '.sha == env.GITHUB_SHA and .build == env.GITHUB_RUN_ID and (.frontendVersion | type == "string" and length > 0)' dist/version.json
-      - name: Verify hosted acceptance evidence file transport
+      - name: Transport hosted acceptance evidence artifact (out-of-repo)
         env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_RUN_ID: ${{ inputs.hosted_acceptance_artifact_run_id || vars.OWBD_HOSTED_ACCEPTANCE_ARTIFACT_RUN_ID }}
+          ARTIFACT_NAME: ${{ inputs.hosted_acceptance_artifact_name || vars.OWBD_HOSTED_ACCEPTANCE_ARTIFACT_NAME || 'hosted-acceptance-evidence' }}
           OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH: ${{ inputs.hosted_acceptance_evidence_path || vars.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH }}
+          EXPECTED_SOURCE_COMMIT: ${{ github.sha }}
         run: |
-          if [ -z "$OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH" ]; then
+          set -euo pipefail
+          if [ -n "$ARTIFACT_RUN_ID" ]; then
+            if ! [[ "$ARTIFACT_RUN_ID" =~ ^[0-9]{1,20}$ ]]; then
+              echo "::error::Invalid hosted_acceptance_artifact_run_id: must be numeric."
+              exit 1
+            fi
+            if ! [[ "$ARTIFACT_NAME" =~ ^[A-Za-z0-9._-]{1,128}$ ]] || [[ "$ARTIFACT_NAME" == *".."* ]]; then
+              echo "::error::Invalid hosted_acceptance_artifact_name."
+              exit 1
+            fi
+            rm -rf "$RUNNER_TEMP/hosted-acceptance"
+            mkdir -p "$RUNNER_TEMP/hosted-acceptance"
+            gh run download "$ARTIFACT_RUN_ID" -R "$GITHUB_REPOSITORY" -n "$ARTIFACT_NAME" -D "$RUNNER_TEMP/hosted-acceptance"
+            OWBD_HOSTED_ACCEPTANCE_ARTIFACT_DIR="$RUNNER_TEMP/hosted-acceptance" \
+              node scripts/hosted-acceptance-transport.mjs --write-github-env
+          elif [ -n "$OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH" ]; then
+            node scripts/hosted-acceptance-transport.mjs --write-github-env
+          else
+            echo "::error::Neither hosted_acceptance_artifact_run_id nor OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH was supplied; release gate will fail closed."
+            exit 1
+          fi
+      - name: Verify hosted acceptance evidence file transport
+        run: |
+          if [ -z "${OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH:-}" ]; then
             echo "::error::OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH is empty; release gate will fail closed."
             exit 1
           fi
@@ -191,7 +230,6 @@ jobs:
           VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL }}
           VITE_OWBD_SUPABASE_URL: ${{ vars.VITE_OWBD_SUPABASE_URL }}
           VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY }}
-          OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH: ${{ inputs.hosted_acceptance_evidence_path || vars.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH }}
           EXPECTED_SOURCE_COMMIT: ${{ github.sha }}
           EXPECTED_RUN_ID: ${{ github.run_id }}
           EXPECTED_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION }}

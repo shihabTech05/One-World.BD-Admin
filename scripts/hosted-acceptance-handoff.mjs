@@ -183,7 +183,7 @@ export function validateHostedHandoffConfig(env = process.env) {
             supabaseUrl: authOriginCheck.normalized.replace(/\/auth\/v1$/i, ''),
             anonKey,
             sourceCommit,
-            frontendVersion: String(env.OWBD_FRONTEND_VERSION ?? 'v4.7.0').trim(),
+            frontendVersion: String(env.OWBD_FRONTEND_VERSION ?? 'v4.8.0').trim(),
             backendVersion: String(env.OWBD_BACKEND_VERSION ?? '').trim(),
             testFileId: String(env.OWBD_TEST_FILE_ID ?? '').trim(),
             credentials: {

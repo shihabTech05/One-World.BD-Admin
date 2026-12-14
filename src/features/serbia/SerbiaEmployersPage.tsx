@@ -36,7 +36,12 @@ export const SerbiaEmployersPage: React.FC = () => {
     enabled: Boolean(session),
   });
 
-  const { data: employerCasesData } = useQuery({
+  const {
+    data: employerCasesData,
+    isLoading: employerCasesLoading,
+    error: employerCasesError,
+    refetch: refetchEmployerCases,
+  } = useQuery({
     queryKey: createScopedQueryKey(session, 'serbia', 'employer-cases', selectedEmployer?.employerId),
     queryFn: () =>
       adminApi.getSerbiaQueue({
@@ -185,7 +190,22 @@ export const SerbiaEmployersPage: React.FC = () => {
             Cases linked to this verified employer are evaluated individually. No bulk approval or shared decision is permitted.
           </Alert>
           <Divider />
-          {linkedCases.length === 0 ? (
+          {employerCasesError ? (
+            <Alert
+              severity="error"
+              action={
+                <OwButton intent="text" onClick={() => refetchEmployerCases()}>
+                  {t('retry')}
+                </OwButton>
+              }
+            >
+              {resolveLocalizedErrorMessage(employerCasesError, t)}
+            </Alert>
+          ) : employerCasesLoading ? (
+            <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+              {t('loadingOptions')}
+            </Typography>
+          ) : linkedCases.length === 0 ? (
             <Typography variant="body2">No cases are currently linked to this employer.</Typography>
           ) : (
             linkedCases.map((c) => (

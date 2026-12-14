@@ -142,7 +142,12 @@ export const AssistedIntakePage: React.FC = () => {
   const divisionsDistricts = refCatalogData?.data?.divisionsDistricts ?? {};
   const documentSlots = refCatalogData?.data?.documentSlots ?? [];
 
-  const { data: loadedDraft } = useQuery({
+  const {
+    data: loadedDraft,
+    isLoading: loadedDraftLoading,
+    error: loadedDraftError,
+    refetch: refetchLoadedDraft,
+  } = useQuery({
     queryKey: createScopedQueryKey(session, 'bangladesh', 'assisted-draft', routeCaseId),
     queryFn: () => adminApi.getBangladeshCase(routeCaseId!),
     enabled: Boolean(session) && Boolean(routeCaseId) && canCreateAssisted,
@@ -304,6 +309,9 @@ export const AssistedIntakePage: React.FC = () => {
       if (res.data) setDraftRecord(res.data);
       notify('Pending simulated payment attempt cancelled.', 'info');
     },
+    onError: (err) => {
+      notify(resolveLocalizedErrorMessage(err, t), 'error');
+    },
   });
 
   const checkPaymentStatusMutation = useMutation({
@@ -425,6 +433,25 @@ export const AssistedIntakePage: React.FC = () => {
           </Box>
         }
       />
+
+      {routeCaseId && loadedDraftError && (
+        <Alert
+          severity="error"
+          sx={{ mb: 4 }}
+          action={
+            <OwButton intent="text" onClick={() => refetchLoadedDraft()}>
+              {t('retry')}
+            </OwButton>
+          }
+        >
+          {resolveLocalizedErrorMessage(loadedDraftError, t, 'errorGenericRequestFailed')}
+        </Alert>
+      )}
+      {routeCaseId && loadedDraftLoading && !draftRecord && (
+        <Alert severity="info" sx={{ mb: 4 }}>
+          {t('loadingOptions')}
+        </Alert>
+      )}
 
       <Box sx={{ mb: 5 }}>
         <OwSurfaceCard>
@@ -1103,6 +1130,7 @@ export const AssistedIntakePage: React.FC = () => {
                       {p.status === 'PENDING' && p.attemptId && (
                         <OwButton
                           intent="secondary"
+                          loading={cancelPaymentMutation.isPending}
                           onClick={() => cancelPaymentMutation.mutate(p.attemptId!)}
                         >
                           Cancel attempt
