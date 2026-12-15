@@ -257,7 +257,7 @@ test('V2.2 D22, D23 & D24: release-gate rejects unrelated function paths, null/o
     });
     assert.equal(gateBareOk.passed, false);
 
-    // D22: Do not invent /health default probePath
+    // D22: Probe the canonical public A61 route, not an invented /health or bare function root
     let probedUrl = '';
     const gateDefaultProbe = await runReleaseGate({
       rootDir: tmpDir,
@@ -274,7 +274,7 @@ test('V2.2 D22, D23 & D24: release-gate rejects unrelated function paths, null/o
       },
     });
     assert.equal(gateDefaultProbe.passed, true);
-    assert.equal(probedUrl, VALID_API_URL, 'Release gate must not append unverified /health route by default');
+    assert.equal(probedUrl, `${VALID_API_URL}/help?locale=EN`, 'Release gate must probe the approved A61 route');
 
     // D22: Skipped probe must NEVER return passed: true
     const gateSkipped = await runReleaseGate({
