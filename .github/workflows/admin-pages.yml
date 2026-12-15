@@ -152,7 +152,7 @@ jobs:
           if-no-files-found: ignore
   hosted-acceptance:
     name: ADM-121 hosted synthetic acceptance (16 journeys)
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fix/legacy-pages-entry-safety') }}
     needs: [build]
     runs-on: ubuntu-latest
     permissions:
@@ -202,8 +202,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    env:
-      OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH: ${{ runner.temp }}/hosted-acceptance/hosted-acceptance-evidence.json
     steps:
       - uses: actions/checkout@v4
         with:
@@ -229,6 +227,8 @@ jobs:
           EXPECTED_SOURCE_COMMIT: ${{ github.sha }}
         run: node scripts/hosted-acceptance-transport.mjs --write-github-env
       - name: Verify hosted acceptance evidence file transport
+        env:
+          OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH: ${{ runner.temp }}/hosted-acceptance/hosted-acceptance-evidence.json
         run: |
           if [ -z "${OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH:-}" ]; then
             echo "::error::OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH is empty; release gate will fail closed."
@@ -242,6 +242,7 @@ jobs:
       - name: Mandatory hosted production release gate (D10)
         run: node scripts/release-gate.mjs
         env:
+          OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH: ${{ runner.temp }}/hosted-acceptance/hosted-acceptance-evidence.json
           VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co/functions/v1/owbd-api' }}
           VITE_OWBD_SUPABASE_URL: ${{ vars.VITE_OWBD_SUPABASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co' }}
           VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY || 'sb_publishable_IuJdJVxfH8_zoGgcw_hO5A_0GX7LQX-' }}
