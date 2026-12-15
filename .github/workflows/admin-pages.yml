@@ -1,7 +1,7 @@
 name: Admin Pages
 on:
   push:
-    branches: [main, admin-pages-recovery]
+    branches: [main, admin-pages-recovery, 'fix/legacy-pages-entry-safety']
   pull_request:
     branches: [main]
   workflow_dispatch:
