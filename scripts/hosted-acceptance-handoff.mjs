@@ -65,50 +65,39 @@ function isCanonicalApiEnvelope(raw) {
   return raw.data !== null && typeof raw.data === 'object';
 }
 
-function isStructuredErrorEnvelope(raw) {
+function isStructuredErrorEnvelope(raw, expectedCode) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
   const err = raw.error;
   return Boolean(
     err &&
       typeof err === 'object' &&
       typeof err.code === 'string' &&
-      err.code.trim().length > 0,
+      err.code.trim().length > 0 &&
+      (!expectedCode || err.code === expectedCode),
   );
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const STAFF_SCOPE = Object.freeze({
+  BD: ['BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD'],
+  RS: ['RS_INTAKE', 'RS_LEAD', 'RS_INSPECTOR', 'RS_DECIDER', 'RS_RELEASER'],
+  ADMIN: ['SUPER_ADMIN'],
+});
+const QUEUE_ROUTES = Object.freeze({bd:'/bd/queue?locale=EN',rs:'/rs/queue?locale=EN',admin:'/admin/config/settings?locale=EN'});
 function validateStaffAccessProjection(json, expected) {
-  if (!isCanonicalApiEnvelope(json)) {
-    return { ok: false, reason: 'non-canonical A78 envelope' };
-  }
+  if (!isCanonicalApiEnvelope(json)) return {ok:false,reason:'non-canonical A78 envelope'};
   const d = json.data;
-  const status = String(d.status ?? '').toUpperCase();
-  const accountType = String(d.accountType ?? d.actorType ?? '').toUpperCase();
-  if (accountType === 'CITIZEN' || accountType === 'APPLICANT' || d.isStaff === false) {
-    return { ok: false, reason: 'citizen/non-staff identity returned' };
-  }
-  if (status && status !== 'ACTIVE') {
-    return { ok: false, reason: `inactive staff status (${status})` };
-  }
-  const expiresAt = typeof d.expiresAt === 'string' ? d.expiresAt : '';
-  if (!expiresAt || !Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now()) {
-    return { ok: false, reason: 'missing or expired expiresAt' };
-  }
-  const office = String(d.office ?? '').toUpperCase();
-  const activeRole = String(d.activeRole ?? d.role ?? '').toUpperCase();
-  const workspaces = Array.isArray(d.authorizedWorkspaces)
-    ? d.authorizedWorkspaces.map((w) => String(w).toLowerCase())
-    : [];
-
-  if (office !== expected.office) {
-    return { ok: false, reason: `expected office=${expected.office}, received=${office || 'missing'}` };
-  }
-  if (!activeRole.startsWith(expected.rolePrefix)) {
-    return { ok: false, reason: `expected role prefix ${expected.rolePrefix}, received=${activeRole || 'missing'}` };
-  }
-  if (!workspaces.includes(expected.workspace)) {
-    return { ok: false, reason: `missing authorized workspace=${expected.workspace}` };
-  }
-  return { ok: true, office, activeRole, requestId: json.meta.requestId };
+  // R3 A78 returns AccessView, NOT the frontend StaffSession view model.
+  // Bind its authoritative subject to the managed provider response; never infer roles
+  // from an email address, a client-selected role, or user-editable metadata.
+  if (!UUID.test(d.subjectId ?? '') || d.subjectId !== expected.subjectId) return {ok:false,reason:'A78 subject does not match managed identity'};
+  if (!Array.isArray(d.activeRoles) || d.activeRoles.length === 0 || !d.activeRoles.every(r => STAFF_SCOPE[expected.workspace].includes(r))) return {ok:false,reason:'unexpected or non-staff A78 active roles'};
+  if (!Array.isArray(d.officeIds) || d.officeIds.length !== 1 || !UUID.test(d.officeIds[0])) return {ok:false,reason:'missing or ambiguous A78 office scope'};
+  if (!Array.isArray(d.allowedWorkspaces) || d.allowedWorkspaces.length !== 1 || d.allowedWorkspaces[0] !== expected.workspace) return {ok:false,reason:'unexpected A78 workspace scope'};
+  if (d.assurance !== 'AAL1' || d.deviceVerified !== false || d.networkVerified !== false || !Array.isArray(d.allowedActions) || !d.allowedActions.includes('A78') || !d.allowedActions.includes('A77')) return {ok:false,reason:'incomplete canonical A78 managed access projection'};
+  if (d.effectiveContext !== undefined && d.effectiveContext !== 'INDIVIDUAL') return {ok:false,reason:'non-staff A78 context'};
+  if (d.allowedContexts !== undefined && (!Array.isArray(d.allowedContexts) || d.allowedContexts.length !== 1 || d.allowedContexts[0] !== 'INDIVIDUAL')) return {ok:false,reason:'unexpected staff context entitlement'};
+  return {ok:true, officeId:d.officeIds[0], activeRoles:d.activeRoles, requestId:json.meta.requestId};
 }
 
 function validateQueueCollectionPayload(json) {
@@ -186,6 +175,7 @@ export function validateHostedHandoffConfig(env = process.env) {
             frontendVersion: String(env.OWBD_FRONTEND_VERSION ?? 'v4.8.0').trim(),
             backendVersion: String(env.OWBD_BACKEND_VERSION ?? '').trim(),
             testFileId: String(env.OWBD_TEST_FILE_ID ?? '').trim(),
+            testFilePurpose: String(env.OWBD_TEST_FILE_PURPOSE ?? 'INTAKE').trim(),
             credentials: {
               bd: {
                 email: String(env.OWBD_TEST_BD_EMAIL).trim(),
@@ -522,24 +512,24 @@ export async function runHostedAcceptanceHandoff(options = {}) {
 
     const bdScope =
       bdAccess.status === 200
-        ? validateStaffAccessProjection(bdAccess.json, { office: 'BD', rolePrefix: 'BD_', workspace: 'bangladesh' })
+        ? validateStaffAccessProjection(bdAccess.json, { subjectId: bdSign.subjectId, workspace: 'BD' })
         : { ok: false, reason: `HTTP ${bdAccess.status}` };
     const rsScope =
       rsAccess.status === 200
-        ? validateStaffAccessProjection(rsAccess.json, { office: 'RS', rolePrefix: 'RS_', workspace: 'serbia' })
+        ? validateStaffAccessProjection(rsAccess.json, { subjectId: rsSign.subjectId, workspace: 'RS' })
         : { ok: false, reason: `HTTP ${rsAccess.status}` };
     const adminScope =
       adminAccess.status === 200
-        ? validateStaffAccessProjection(adminAccess.json, { office: 'GLOBAL', rolePrefix: 'SUPER_ADMIN', workspace: 'administration' })
+        ? validateStaffAccessProjection(adminAccess.json, { subjectId: adminSign.subjectId, workspace: 'ADMIN' })
         : { ok: false, reason: `HTTP ${adminAccess.status}` };
 
-    const authOk = bdScope.ok && rsScope.ok && adminScope.ok;
+    const authOk = bdScope.ok && rsScope.ok && adminScope.ok && new Set([bdScope.officeId, rsScope.officeId, adminScope.officeId]).size === 3 && new Set([bdSign.subjectId, rsSign.subjectId, adminSign.subjectId]).size === 3;
     results.set('J01_MANAGED_STAFF_SIGN_IN', {
       id: 'J01_MANAGED_STAFF_SIGN_IN',
       name: journeyMetaById.get('J01_MANAGED_STAFF_SIGN_IN').name,
       status: authOk ? 'PASS' : 'FAIL',
       detail: authOk
-        ? `Verified A74+A78 canonical envelopes and scopes: BD(${bdScope.activeRole}, req=${bdScope.requestId}), RS(${rsScope.activeRole}, req=${rsScope.requestId}), ADMIN(${adminScope.activeRole}, req=${adminScope.requestId}).`
+        ? `Verified A74+A78 canonical envelopes and scopes: BD(${bdScope.activeRoles.join(',')}, req=${bdScope.requestId}), RS(${rsScope.activeRoles.join(',')}, req=${rsScope.requestId}), ADMIN(${adminScope.activeRoles.join(',')}, req=${adminScope.requestId}).`
         : `A78 validation failed: bd=${bdScope.ok ? 'ok' : bdScope.reason}; rs=${rsScope.ok ? 'ok' : rsScope.reason}; admin=${adminScope.ok ? 'ok' : adminScope.reason}.`,
       executedAt: nowIso(),
     });
@@ -547,12 +537,12 @@ export async function runHostedAcceptanceHandoff(options = {}) {
     if (authOk) {
       const [bdQueue, rsQueue, adminConfig, wrongBdToRs, wrongRsToBd, wrongBdToAdmin] =
         await Promise.all([
-          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', '/bd/queue', undefined, fetchImpl),
-          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.rs, 'GET', '/rs/queue', undefined, fetchImpl),
-          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.admin, 'GET', '/admin/config/overview', undefined, fetchImpl),
-          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', '/rs/queue', undefined, fetchImpl),
-          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.rs, 'GET', '/bd/queue', undefined, fetchImpl),
-          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', '/admin/config/overview', undefined, fetchImpl),
+          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', QUEUE_ROUTES.bd, undefined, fetchImpl),
+          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.rs, 'GET', QUEUE_ROUTES.rs, undefined, fetchImpl),
+          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.admin, 'GET', QUEUE_ROUTES.admin, undefined, fetchImpl),
+          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', QUEUE_ROUTES.rs, undefined, fetchImpl),
+          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.rs, 'GET', QUEUE_ROUTES.bd, undefined, fetchImpl),
+          callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', QUEUE_ROUTES.admin, undefined, fetchImpl),
         ]);
 
       const bdQueueCheck =
@@ -564,7 +554,7 @@ export async function runHostedAcceptanceHandoff(options = {}) {
           ? validateQueueCollectionPayload(rsQueue.json)
           : { ok: false, reason: `HTTP ${rsQueue.status}` };
       const adminOverviewOk =
-        adminConfig.status === 200 && isCanonicalApiEnvelope(adminConfig.json);
+        adminConfig.status === 200 && validateQueueCollectionPayload(adminConfig.json).ok;
 
       results.set('J02_BD_WORKSPACE_ACCESS', {
         id: 'J02_BD_WORKSPACE_ACCESS',
@@ -589,18 +579,18 @@ export async function runHostedAcceptanceHandoff(options = {}) {
         name: journeyMetaById.get('J04_SUPER_ADMIN_ACCESS').name,
         status: adminOverviewOk ? 'PASS' : 'FAIL',
         detail: adminOverviewOk
-          ? `GET /admin/config/overview HTTP 200 canonical envelope verified (req=${adminConfig.json.meta.requestId}).`
-          : `GET /admin/config/overview failed (HTTP ${adminConfig.status}, canonical envelope required).`,
+          ? `GET /admin/config/settings?locale=EN HTTP 200 canonical envelope verified (req=${adminConfig.json.meta.requestId}).`
+          : `GET /admin/config/settings?locale=EN failed (HTTP ${adminConfig.status}, canonical envelope required).`,
         executedAt: nowIso(),
       });
 
       const denialOk =
         wrongBdToRs.status === 403 &&
-        isStructuredErrorEnvelope(wrongBdToRs.json) &&
+        isStructuredErrorEnvelope(wrongBdToRs.json, 'FORBIDDEN') &&
         wrongRsToBd.status === 403 &&
-        isStructuredErrorEnvelope(wrongRsToBd.json) &&
+        isStructuredErrorEnvelope(wrongRsToBd.json, 'FORBIDDEN') &&
         wrongBdToAdmin.status === 403 &&
-        isStructuredErrorEnvelope(wrongBdToAdmin.json);
+        isStructuredErrorEnvelope(wrongBdToAdmin.json, 'FORBIDDEN');
       results.set('J05_WRONG_OFFICE_DENIAL', {
         id: 'J05_WRONG_OFFICE_DENIAL',
         name: journeyMetaById.get('J05_WRONG_OFFICE_DENIAL').name,
@@ -621,92 +611,62 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       });
     }
 
-    // J15: Canonical A77 file-grant revocation ({} -> { data: { accepted: true }, meta }) + provider sign-out + post-revocation denial check
+    // J15: Exercise the SAME real, previously readable A50/A71 grant before A77,
+    // after A77 while the session is still valid, and after provider sign-out.
+    // No test file or a failed initial stream can never certify revocation.
     let issuedGrantRoute = '';
-    let preRevokeGrantOk = true;
-    if (cfg.testFileId) {
-      const grantRes = await callApi(
-        cfg.apiBaseUrl,
-        cfg.anonKey,
-        tokens.bd,
-        'POST',
-        `/files/${encodeURIComponent(cfg.testFileId)}/grant`,
-        {},
-        fetchImpl,
-      );
-      const tokenVal =
-        typeof grantRes.json?.data?.opaqueToken === 'string'
-          ? grantRes.json.data.opaqueToken.trim()
-          : '';
-      if (grantRes.status === 200 && isCanonicalApiEnvelope(grantRes.json) && tokenVal) {
-        issuedGrantRoute = `/files/grants/${encodeURIComponent(tokenVal)}`;
-      } else {
-        preRevokeGrantOk = false;
-      }
+    let preRevokeGrantOk = false;
+    let preRevokeGrantStatus = 'not-configured';
+    let preRevokeBytes = 0;
+    if (UUID.test(cfg.testFileId) && ['INTAKE','REVIEW','REPORT'].includes(cfg.testFilePurpose)) {
+      try {
+        const grantRes = await callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'POST',
+          `/files/${encodeURIComponent(cfg.testFileId)}/grant`,
+          {purpose:cfg.testFilePurpose, requestKey:crypto.randomUUID()}, fetchImpl);
+        const d = grantRes.json?.data;
+        const api = new URL(cfg.apiBaseUrl);
+        if (grantRes.status === 200 && isCanonicalApiEnvelope(grantRes.json) && d.fileId === cfg.testFileId &&
+            typeof d.filename === 'string' && d.filename.length > 0 && ['application/pdf','image/jpeg','image/png'].includes(d.mimeType) &&
+            typeof d.expiresAt === 'string' && Date.parse(d.expiresAt) > Date.now() && typeof d.grantUrl === 'string') {
+          const grant = new URL(d.grantUrl);
+          const prefix = api.pathname.replace(/\/+$/, '') + '/files/grants/';
+          if (grant.origin === api.origin && !grant.username && !grant.password && !grant.search && !grant.hash && grant.pathname.startsWith(prefix) && /^[a-f0-9]{64}$/.test(grant.pathname.slice(prefix.length))) {
+            issuedGrantRoute = '/files/grants/' + grant.pathname.slice(prefix.length);
+            const pre = await fetchImpl(cfg.apiBaseUrl + issuedGrantRoute, {method:'GET',redirect:'error',headers:{apikey:cfg.anonKey,Authorization:`Bearer ${tokens.bd}`}});
+            preRevokeGrantStatus = String(pre.status);
+            if (pre.status === 200 && !pre.redirected && pre.headers.get('content-type')?.split(';')[0].trim() === d.mimeType && pre.body) {
+              const reader = pre.body.getReader();
+              try {
+                while (true) { const part = await reader.read(); if (part.done) break; preRevokeBytes += part.value.byteLength; if (preRevokeBytes > 10*1024*1024) { await reader.cancel(); break; } }
+              } finally {reader.releaseLock();}
+              preRevokeGrantOk = preRevokeBytes > 0 && preRevokeBytes <= 10*1024*1024;
+            }
+          }
+        }
+      } catch { preRevokeGrantStatus = 'grant-check-error'; } // never log opaque URL/token
     }
-
-    const revokeRes = await callApi(
-      cfg.apiBaseUrl,
-      cfg.anonKey,
-      tokens.bd,
-      'POST',
-      '/session/revoke-file-grants',
-      {},
-      fetchImpl,
-    );
-    const providerLogoutRes = await fetchImpl(`${cfg.supabaseUrl}/auth/v1/logout?scope=local`, {
-      method: 'POST',
-      redirect: 'error',
-      headers: {
-        apikey: cfg.anonKey,
-        Authorization: `Bearer ${tokens.bd}`,
-      },
-    });
-    const a77Canonical =
-      revokeRes.status === 200 &&
-      isCanonicalApiEnvelope(revokeRes.json) &&
-      revokeRes.json.data.accepted === true;
-
-    // Post-revocation denial check: revoked token must be rejected (401/403) on protected endpoint AND any issued file grant must be denied (401/403/404/410)
-    const postRevokeSessionRes = await callApi(
-      cfg.apiBaseUrl,
-      cfg.anonKey,
-      tokens.bd,
-      'GET',
-      '/session/access',
-      undefined,
-      fetchImpl,
-    );
-    const postRevokeSessionDenied =
-      postRevokeSessionRes.status === 401 || postRevokeSessionRes.status === 403;
-
-    let postRevokeGrantStatus = 'not-configured';
-    let postRevokeGrantDenied = true;
-    if (issuedGrantRoute) {
-      const grantAfterRes = await callApi(
-        cfg.apiBaseUrl,
-        cfg.anonKey,
-        tokens.bd,
-        'GET',
-        issuedGrantRoute,
-        undefined,
-        fetchImpl,
-      );
-      postRevokeGrantStatus = String(grantAfterRes.status);
-      postRevokeGrantDenied = [401, 403, 404, 410].includes(grantAfterRes.status);
+    const revokeRes = await callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'POST', '/session/revoke-file-grants', {}, fetchImpl);
+    const a77Canonical = revokeRes.status === 200 && isCanonicalApiEnvelope(revokeRes.json) && revokeRes.json.data.accepted === true;
+    const liveSessionRes = await callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', '/session/access', undefined, fetchImpl);
+    const sessionStillActive = liveSessionRes.status === 200 && validateStaffAccessProjection(liveSessionRes.json, {subjectId:bdSign.subjectId,workspace:'BD'}).ok;
+    async function deniedGrant(afterLogout) {
+      if (!issuedGrantRoute) return {status:'not-configured',denied:false};
+      try {
+        const r = await callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', issuedGrantRoute, undefined, fetchImpl);
+        return {status:String(r.status),denied:(afterLogout?[401,403,404,410]:[403,404,410]).includes(r.status) && isStructuredErrorEnvelope(r.json)};
+      } catch { return {status:'grant-check-error',denied:false}; }
     }
-
-    const logoutOk =
-      preRevokeGrantOk &&
-      a77Canonical &&
-      providerLogoutRes.ok &&
-      postRevokeSessionDenied &&
-      postRevokeGrantDenied;
+    const afterA77 = await deniedGrant(false);
+    const providerLogoutRes = await fetchImpl(`${cfg.supabaseUrl}/auth/v1/logout?scope=local`, {method:'POST',redirect:'error',headers:{apikey:cfg.anonKey,Authorization:`Bearer ${tokens.bd}`}});
+    const postRevokeSessionRes = await callApi(cfg.apiBaseUrl,cfg.anonKey,tokens.bd,'GET','/session/access',undefined,fetchImpl);
+    const postRevokeSessionDenied = [401,403].includes(postRevokeSessionRes.status) && isStructuredErrorEnvelope(postRevokeSessionRes.json);
+    const afterLogout = await deniedGrant(true);
+    const logoutOk = preRevokeGrantOk && a77Canonical && sessionStillActive && afterA77.denied && providerLogoutRes.ok && postRevokeSessionDenied && afterLogout.denied;
     results.set('J15_LOGOUT_AND_GRANT_REVOCATION', {
       id: 'J15_LOGOUT_AND_GRANT_REVOCATION',
       name: journeyMetaById.get('J15_LOGOUT_AND_GRANT_REVOCATION').name,
       status: logoutOk ? 'PASS' : 'FAIL',
-      detail: `A77 POST /session/revoke-file-grants HTTP ${revokeRes.status}, canonicalAccepted=${String(a77Canonical)}, providerLogout HTTP ${providerLogoutRes.status}, postRevokeSession HTTP ${postRevokeSessionRes.status} (denied=${String(postRevokeSessionDenied)}), postRevokeGrant=${postRevokeGrantStatus} (denied=${String(postRevokeGrantDenied)}).`,
+      detail: `A50/A71 initial grant HTTP ${preRevokeGrantStatus}, bytes=${preRevokeBytes}; A77 HTTP ${revokeRes.status}, canonicalAccepted=${String(a77Canonical)}; pre-logout A78 active=${String(sessionStillActive)}, same A71 HTTP ${afterA77.status} denied=${String(afterA77.denied)}; providerLogout HTTP ${providerLogoutRes.status}, post-logout A78 HTTP ${postRevokeSessionRes.status} denied=${String(postRevokeSessionDenied)}, same A71 HTTP ${afterLogout.status} denied=${String(afterLogout.denied)}.`,
       executedAt: nowIso(),
     });
   } catch (err) {
