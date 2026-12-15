@@ -80,8 +80,9 @@ jobs:
           NODE_ENV: production
           VITE_OWBD_DATA_MODE: connected
           VITE_OWBD_SUPABASE_PROJECT_REF: kxnwyeqyutuedowmrjll
-          VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL }}
-          VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY }}
+          VITE_OWBD_SUPABASE_URL: ${{ vars.VITE_OWBD_SUPABASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co' }}
+          VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co/functions/v1/owbd-api' }}
+          VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY || 'sb_publishable_IuJdJVxfH8_zoGgcw_hO5A_0GX7LQX-' }}
           VITE_OWBD_CORS_SAFE_HEADERS: ${{ vars.VITE_OWBD_CORS_SAFE_HEADERS }}
           VITE_OWBD_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION }}
           GITHUB_SHA: ${{ github.sha }}
@@ -227,9 +228,9 @@ jobs:
       - name: Mandatory hosted production release gate (D10)
         run: node scripts/release-gate.mjs
         env:
-          VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL }}
-          VITE_OWBD_SUPABASE_URL: ${{ vars.VITE_OWBD_SUPABASE_URL }}
-          VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY }}
+          VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co/functions/v1/owbd-api' }}
+          VITE_OWBD_SUPABASE_URL: ${{ vars.VITE_OWBD_SUPABASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co' }}
+          VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY || 'sb_publishable_IuJdJVxfH8_zoGgcw_hO5A_0GX7LQX-' }}
           EXPECTED_SOURCE_COMMIT: ${{ github.sha }}
           EXPECTED_RUN_ID: ${{ github.run_id }}
           EXPECTED_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION }}
