@@ -560,6 +560,12 @@ test('V2.2 F04 & F06–F07 Connected Intake Journey: A62 catalog -> A01/A02 draf
       actor: BD_LEAD_ACTOR,
     });
     assert.equal(created.data?.caseId, 'case-v22-100');
+    const createReq = trace.find((entry) => entry.method === 'POST' && entry.url.endsWith('/cases'));
+    assert.equal(createReq?.body?.source, 'BD_ASSISTED');
+    assert.deepEqual(createReq?.body?.snapshot, BASE_SNAPSHOT);
+    assert.equal((createReq?.body?.snapshot as ApplicationIntakeSnapshot | undefined)?.destinationCountry, 'Serbia');
+    assert.equal((createReq?.body?.snapshot as ApplicationIntakeSnapshot | undefined)?.serviceType, 'STANDARD_EMPLOYMENT_VERIFICATION');
+    assert.equal((createReq?.body?.snapshot as ApplicationIntakeSnapshot | undefined)?.employmentBasis, 'DIRECT_CONTRACT');
 
     const updated = await adminApi.saveAssistedDraft({
       caseId: 'case-v22-100',
@@ -568,11 +574,11 @@ test('V2.2 F04 & F06–F07 Connected Intake Journey: A62 catalog -> A01/A02 draf
       documents: [],
       actor: BD_LEAD_ACTOR,
     });
-    assert.equal(updated.data?.revision, 5);
+    assert.equal(updated.data?.revision, 4);
     const draftWrites = trace.filter((entry) => entry.method === 'PATCH' && entry.url.endsWith('/cases/case-v22-100/draft'));
-    assert.equal(draftWrites.length, 4);
-    assert.deepEqual(draftWrites.map((entry) => entry.body?.formId), ['FM02', 'FM03', 'FM04', 'FM05']);
-    assert.deepEqual(draftWrites.map((entry) => entry.expectedRevision), ['1', '2', '3', '4']);
+    assert.equal(draftWrites.length, 3);
+    assert.deepEqual(draftWrites.map((entry) => entry.body?.formId), ['FM03', 'FM04', 'FM05']);
+    assert.deepEqual(draftWrites.map((entry) => entry.expectedRevision), ['1', '2', '3']);
     assert.ok(draftWrites.every((entry) => !JSON.stringify(entry.body).includes('R7X01')));
 
     const reopened = await adminApi.getBangladeshCase('case-v22-100');
