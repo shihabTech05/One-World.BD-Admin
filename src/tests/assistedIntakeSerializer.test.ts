@@ -47,26 +47,21 @@ const snapshot: ApplicationIntakeSnapshot = {
   applicationComments: 'Synthetic intake note',
 };
 
-test('A02 serializer emits canonical FM02–FM05 field IDs and fixed FM02 values', () => {
+test('A02 serializer emits only canonical editable FM03–FM05 field IDs', () => {
   const forms = serializeAssistedIntakeSnapshot(snapshot);
 
-  assert.deepEqual(forms.map(({ formId }) => formId), ['FM02', 'FM03', 'FM04', 'FM05']);
-  assert.deepEqual(forms[0].fields, {
-    'F-0029': 'RS',
-    'F-0320': 'RS_EMPLOYMENT',
-    'F-0321': 'EMPLOYMENT_CONTRACT',
-  });
-  assert.equal(forms[1].fields['F-0005'], 'Amina');
-  assert.equal(forms[1].fields['F-0003'], 'Rahman');
-  assert.equal(forms[1].fields['F-0009'], 'BD');
-  assert.deepEqual(forms[1].fields['F-0010'], ['BD']);
-  assert.equal(forms[1].fields['F-0330'], 'PBD-D03');
-  assert.equal(forms[1].fields['F-0331'], 'PBD-D03-01');
-  assert.equal(forms[1].contactRoute, 'PHONE');
+  assert.deepEqual(forms.map(({ formId }) => formId), ['FM03', 'FM04', 'FM05']);
+  assert.equal(forms[0].fields['F-0005'], 'Amina');
+  assert.equal(forms[0].fields['F-0003'], 'Rahman');
+  assert.equal(forms[0].fields['F-0009'], 'BD');
+  assert.deepEqual(forms[0].fields['F-0010'], ['BD']);
+  assert.equal(forms[0].fields['F-0330'], 'PBD-D03');
+  assert.equal(forms[0].fields['F-0331'], 'PBD-D03-01');
+  assert.equal(forms[0].contactRoute, 'PHONE');
 });
 
 test('FM04 uses canonical employer and salary fields and never writes server-owned R7X01', () => {
-  const form = serializeAssistedIntakeSnapshot(snapshot)[2];
+  const form = serializeAssistedIntakeSnapshot(snapshot)[1];
 
   assert.deepEqual(form.fields, {
     'F-0091': 'Example Serbia d.o.o.',
@@ -86,10 +81,10 @@ test('FM04 uses canonical employer and salary fields and never writes server-own
 
 test('FM05 writes comments as F-0267; noncanonical address and workspace aliases are omitted', () => {
   const forms = serializeAssistedIntakeSnapshot(snapshot);
-  assert.deepEqual(forms[3].fields, { 'F-0267': 'Synthetic intake note' });
-  assert.equal(Object.hasOwn(forms[1].fields, 'F-0329'), false);
-  assert.equal(Object.hasOwn(forms[1].fields, 'givenNames'), false);
-  assert.equal(Object.hasOwn(forms[0].fields, 'destinationCountry'), false);
+  assert.deepEqual(forms[2].fields, { 'F-0267': 'Synthetic intake note' });
+  assert.equal(Object.hasOwn(forms[0].fields, 'F-0329'), false);
+  assert.equal(Object.hasOwn(forms[0].fields, 'givenNames'), false);
+  assert.ok(forms.every(({ fields }) => !Object.hasOwn(fields, 'destinationCountry')));
 });
 
 test('non-Bangladesh address clears Bangladesh-only geography and blank text fields serialize as null', () => {
@@ -101,8 +96,8 @@ test('non-Bangladesh address clears Bangladesh-only geography and blank text fie
     applicationComments: '  ',
   });
 
-  assert.equal(forms[1].fields['F-0336'], 'RS');
-  assert.equal(forms[1].fields['F-0330'], null);
-  assert.equal(forms[1].fields['F-0331'], null);
-  assert.equal(forms[3].fields['F-0267'], null);
+  assert.equal(forms[0].fields['F-0336'], 'RS');
+  assert.equal(forms[0].fields['F-0330'], null);
+  assert.equal(forms[0].fields['F-0331'], null);
+  assert.equal(forms[2].fields['F-0267'], null);
 });
