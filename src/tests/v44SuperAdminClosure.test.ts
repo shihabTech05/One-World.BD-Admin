@@ -86,7 +86,12 @@ test('V4.4 Batch A & B04 Connected Contracts: A77 canonical revoke-file-grants a
     assert.equal(captured!.method, 'POST');
     assert.match(captured!.url, /\/session\/revoke-file-grants$/);
     assert.equal(captured!.body, '{}');
-    assert.equal(captured!.headers['x-owbd-operation-id'], 'A77');
+    // R3 A77 accepts the exact empty body and CORS-safe managed bearer headers.
+    assert.equal(captured!.headers['x-owbd-operation-id'], undefined);
+    assert.equal(captured!.headers['x-owbd-context'], undefined);
+    assert.equal(captured!.headers['x-owbd-expected-revision'], undefined);
+    assert.equal(captured!.headers['idempotency-key'], undefined);
+    assert.ok(captured!.headers['authorization']?.startsWith('Bearer '));
 
     nextResponseData = { unrelated: true };
     await assert.rejects(

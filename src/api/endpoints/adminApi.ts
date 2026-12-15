@@ -48,6 +48,8 @@ import {
 } from '../../utilities/documentCrypto';
 import {
   refreshSupabaseSession,
+  readManagedProviderIdentity,
+  type ManagedProviderTokenResult,
   revokeSupabaseProviderSession,
   signInWithSupabasePassword,
   verifyProviderIdentityBinding,
@@ -120,6 +122,7 @@ import {
 } from '../../utilities/validation';
 import { getRoleOffice, getRoleWorkspace, isSelfEscalationAttempt } from '../../features/authentication/permissions';
 import { validateAuthenticatedStaffSession } from '../../features/authentication/sessionSecurity';
+import { isCanonicalStaffAccess, projectCanonicalStaffSession } from '../../features/authentication/canonicalStaffAccess';
 import type { AdminWorkspaceId } from '../contracts/types';
 
 /**
@@ -312,6 +315,24 @@ function buildLogoutDetails(
   return details;
 }
 
+/** Adapt the actual A78 AccessView only after the authenticated server response. */
+async function resolveStaffAccessPayload(
+  raw: unknown, token: string, signal?: AbortSignal,
+  provider?: ManagedProviderTokenResult, requestedRole?: StaffRole,
+): Promise<StaffSession> {
+  if (isCanonicalStaffAccess(raw)) {
+    const env = getAppEnvironment();
+    if (!env.supabaseUrl || !env.supabaseAnonKey) throw new OwbdApiError({ operationId: 'A78', status: 401, code: 'UNAUTHENTICATED', message: 'Managed identity provider is not configured.' });
+    const identity = provider ?? await readManagedProviderIdentity({ supabaseUrl: env.supabaseUrl, supabaseAnonKey: env.supabaseAnonKey, accessToken: token, signal });
+    return projectCanonicalStaffSession(raw, token, identity, requestedRole);
+  }
+  // Keep compatibility with previously approved richer staff DTOs, with their
+  // original strict validation; never treat a malformed canonical view as legacy.
+  const validated = validateStaffSessionPayload(raw, { allowFallbackToken: true });
+  if (!validated.valid || !validated.data) throw new OwbdApiError({ operationId: 'A78', status: 401, code: 'INVALID_RESPONSE_SCHEMA', message: 'Invalid authoritative staff access projection.' });
+  return validated.data;
+}
+
 export const adminApi = {
   // =========================================================================
   // B01 — Authentication & Managed Session (A74, A76, A77, A78)
@@ -340,16 +361,15 @@ export const adminApi = {
         providerAccessToken = providerAuth.accessToken;
         providerRefreshToken = providerAuth.refreshToken;
         try {
-          const projection = await executeConnectedRequest<StaffSession>({
+          const rawProjection = await executeConnectedRequest<unknown>({
             operationId: 'A78',
             method: 'GET',
             path: '/session/access',
             accessToken: providerAuth.accessToken,
             signal,
             skipAuthFailureHandler: true,
-            responseValidator: (raw) =>
-              validateStaffSessionPayload(raw, { allowFallbackToken: true }),
           });
+          const projection = { ...rawProjection, data: await resolveStaffAccessPayload(rawProjection.data, providerAuth.accessToken, signal, providerAuth) };
           if (!projection.data) {
             throw new OwbdApiError({
               operationId: 'A74',
@@ -567,15 +587,14 @@ export const adminApi = {
     if (!isFixtureMode()) {
       // F01: Resolve A76 strictly via authoritative GET /session/access projection;
       // do not assume or invent an unconfirmed POST /auth/staff/session gateway route.
-      const response = await executeConnectedRequest<StaffSession>({
+      const rawResponse = await executeConnectedRequest<unknown>({
         operationId: 'A76',
         method: 'GET',
         path: '/session/access',
         accessToken: params.accessToken,
         signal: params.signal,
-        responseValidator: (raw) =>
-          validateStaffSessionPayload(raw, { allowFallbackToken: true }),
       });
+      const response = { ...rawResponse, data: await resolveStaffAccessPayload(rawResponse.data, params.accessToken, params.signal, undefined, params.role) };
       const merged: StaffSession | undefined = response.data
         ? {
             ...response.data,
@@ -666,18 +685,18 @@ export const adminApi = {
   async restoreStaffSession(
     accessToken: string,
     signal?: AbortSignal,
+    provider?: ManagedProviderTokenResult,
   ): Promise<ApiEnvelope<StaffSession>> {
     if (!isFixtureMode()) {
-      const response = await executeConnectedRequest<StaffSession>({
+      const rawResponse = await executeConnectedRequest<unknown>({
         operationId: 'A78',
         method: 'GET',
         path: '/session/access',
         accessToken,
         signal,
         skipAuthFailureHandler: true,
-        responseValidator: (raw) =>
-          validateStaffSessionPayload(raw, { allowFallbackToken: true }),
       });
+      const response = { ...rawResponse, data: await resolveStaffAccessPayload(rawResponse.data, accessToken, signal, provider) };
       const merged: StaffSession | undefined = response.data
         ? {
             ...response.data,
@@ -743,7 +762,7 @@ export const adminApi = {
           refreshToken: params.refreshToken.trim(),
           signal: params.signal,
         });
-        const projection = await this.restoreStaffSession(refreshed.accessToken, params.signal);
+        const projection = await this.restoreStaffSession(refreshed.accessToken, params.signal, refreshed);
         if (!projection.data) {
           throw new OwbdApiError({
             operationId: 'A78',
