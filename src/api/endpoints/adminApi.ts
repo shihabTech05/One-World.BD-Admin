@@ -1,4 +1,5 @@
 import { getAppEnvironment, isApprovedEndpointOrigin } from '../../app/configuration/env';
+import { serializeAssistedIntakeSnapshot } from '../../features/bangladesh/assistedIntakeSerializer';
 import {
   createFixtureEnvelope,
   executeConnectedBinaryFetch,
@@ -1568,14 +1569,56 @@ export const adminApi = {
           responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
         });
       }
-      return executeConnectedRequest({
-        operationId: 'A02',
-        method: 'PATCH',
-        path: `/cases/${params.caseId}/draft`,
-        expectedRevision: params.expectedRevision,
-        body: { snapshot: params.snapshot, documents: params.documents },
-        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
-      });
+      if (
+        typeof params.expectedRevision !== 'number' ||
+        !Number.isInteger(params.expectedRevision) ||
+        params.expectedRevision < 0
+      ) {
+        throw new OwbdApiError({
+          operationId: 'A02',
+          code: 'INVALID_REVISION',
+          message: 'A current draft revision is required before saving.',
+        });
+      }
+
+      let expectedVersion = params.expectedRevision;
+      let latest: ApiEnvelope<BangladeshApplicationRecord> | undefined;
+      for (const form of serializeAssistedIntakeSnapshot(params.snapshot)) {
+        const requestKey = generateRequestKey(`assisted-draft-${form.formId.toLowerCase()}`);
+        latest = await executeConnectedRequest({
+          operationId: 'A02',
+          method: 'PATCH',
+          path: `/cases/${params.caseId}/draft`,
+          expectedRevision: expectedVersion,
+          idempotencyKey: requestKey,
+          body: {
+            expectedVersion,
+            requestKey,
+            formId: form.formId,
+            fields: form.fields,
+            ...(form.contactRoute ? { contactRoute: form.contactRoute } : {}),
+          },
+          responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
+        });
+
+        if (!latest.data || latest.data.revision <= expectedVersion) {
+          throw new OwbdApiError({
+            operationId: 'A02',
+            code: 'INVALID_RESPONSE_SCHEMA',
+            message: 'The draft save response did not advance the authoritative revision.',
+          });
+        }
+        expectedVersion = latest.data.revision;
+      }
+
+      if (!latest) {
+        throw new OwbdApiError({
+          operationId: 'A02',
+          code: 'INVALID_RESPONSE_SCHEMA',
+          message: 'No canonical intake forms were available to save.',
+        });
+      }
+      return latest;
     }
 
     const fullName = `${params.snapshot.givenNames} ${params.snapshot.surname}`.trim() || 'Draft Applicant';
