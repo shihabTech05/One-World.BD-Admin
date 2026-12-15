@@ -38,8 +38,8 @@ export const SerbiaEscalationsPage: React.FC = () => {
   const [ackTarget, setAckTarget] = useState<EscalationTaskRecord | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: createScopedQueryKey(session, 'serbia', 'escalations', agingBand, ackFilter),
-    queryFn: () => adminApi.getEscalations({ agingBand, acknowledged: ackFilter }),
+    queryKey: createScopedQueryKey(session, 'serbia', 'escalations', agingBand, ackFilter, locale),
+    queryFn: () => adminApi.getEscalations({ agingBand, acknowledged: ackFilter, locale }),
     enabled: Boolean(session),
   });
 
@@ -94,7 +94,7 @@ export const SerbiaEscalationsPage: React.FC = () => {
               {row.clientReference}
             </Typography>
             <Typography variant="body2" className="tabular-nums">
-              {row.calendarVersion} · Rev {row.revision}
+              {row.calendarVersion ?? `Due ${formatDate(row.dueAt, 'Europe/Belgrade')}`} · Rev {row.revision}
             </Typography>
           </Box>
         ),
@@ -103,7 +103,7 @@ export const SerbiaEscalationsPage: React.FC = () => {
         id: 'applicant',
         label: t('rsColApplicant'),
         minWidth: 140,
-        render: (row) => <Typography variant="body1">{row.applicantName}</Typography>,
+        render: (row) => <Typography variant="body1">{row.applicantName ?? '—'}</Typography>,
       },
       {
         id: 'received',
@@ -167,7 +167,7 @@ export const SerbiaEscalationsPage: React.FC = () => {
         minWidth: 220,
         render: (row) => (
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1.5, flexWrap: 'wrap' }}>
-            {!row.acknowledged && canAck && (
+            {!row.acknowledged && canAck && row.allowedActions?.includes('A54') && (
               <OwButton
                 intent="primary"
                 sx={{ px: 2 }}

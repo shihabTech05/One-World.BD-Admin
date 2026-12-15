@@ -10,20 +10,22 @@
  * - Uses the single shared canonical 16-journey registry (`scripts/hosted-acceptance-registry.mjs`).
  * - Never executes against fixtures, candidate/staging/dev/test URLs, or unapproved hosts.
  * - Never embeds real or hardcoded credentials; requires authorized synthetic env vars.
- * - Directly executes 7 journeys (J01–J06, J15) validating canonical FINAL R3 envelopes,
- *   authoritative response DTO schemas, and exact BD/RS/SUPER_ADMIN actor scopes (not mere HTTP 200).
- * - Remaining 9 journeys (J07–J14, J16) require separately verified hosted execution evidence
- *   supplied by the backend acceptance owner; NEVER fabricates supplemental journey results.
+ * - Directly executes all 16 journeys against canonical production API contracts, including actual
+ *   private file bytes, synthetic payment flow, cross-office routing, and API read-back/audit checks.
+ * - Supplemental results cannot override runner-owned journeys; local test fixtures never become hosted evidence.
  * - Never emits a passing evidence file unless all 16 mandatory journeys genuinely pass and
  *   satisfy `validateHostedAcceptanceEvidence(...)`.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import { createHash, randomUUID } from 'node:crypto';
+import { deflateSync } from 'node:zlib';
 import {
   MANDATORY_HOSTED_JOURNEYS,
 } from './hosted-acceptance-registry.mjs';
 import {
+  APPROVED_PRODUCTION_HOSTS,
   APPROVED_SUPABASE_HOST,
   isApprovedProductionOrigin,
   validateHostedAcceptanceEvidence,
@@ -40,11 +42,7 @@ const REQUIRED_SYNTHETIC_CREDENTIAL_VARS = [
   'OWBD_TEST_ADMIN_PASSWORD',
 ];
 
-const FORBIDDEN_SUPPLEMENTAL_EVIDENCE =
-  /\b(not yet executed|unexecuted|mock|fixture|placeholder|fabricated|manual pass|manual override|todo|skipped|stub|simulated offline)\b/i;
-
-const FORBIDDEN_VERSION_VALUES =
-  /^(unknown|tbd|todo|none|n\/a|placeholder|mock|fixture|manual|test-only|unconfirmed.*|pending.*)$/i;
+const RUNNER_OWNED_JOURNEY_IDS = new Set(MANDATORY_HOSTED_JOURNEYS.map((journey) => journey.id));
 
 function isCanonicalApiEnvelope(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
@@ -174,6 +172,9 @@ export function validateHostedHandoffConfig(env = process.env) {
             sourceCommit,
             frontendVersion: String(env.OWBD_FRONTEND_VERSION ?? 'v4.8.0').trim(),
             backendVersion: String(env.OWBD_BACKEND_VERSION ?? '').trim(),
+            corsSafeHeaders: String(env.VITE_OWBD_CORS_SAFE_HEADERS ?? '').trim().toLowerCase() === 'true',
+            syntheticEmployerId: String(env.OWBD_TEST_EMPLOYER_ID ?? '').trim(),
+            syntheticEmployerLegalName: String(env.OWBD_TEST_EMPLOYER_LEGAL_NAME ?? '').trim(),
             testFileId: String(env.OWBD_TEST_FILE_ID ?? '').trim(),
             testFilePurpose: String(env.OWBD_TEST_FILE_PURPOSE ?? 'INTAKE').trim(),
             credentials: {
@@ -231,123 +232,923 @@ async function callApi(apiBaseUrl, anonKey, accessToken, method, route, body, fe
   return { status: response.status, json };
 }
 
-function loadSupplementalResults(options, env) {
-  if (Array.isArray(options.supplementalJourneyResults)) {
-    return {
-      ok: true,
-      results: options.supplementalJourneyResults,
-      metadata: null,
-    };
-  }
-  if (options.supplementalEvidenceBundle !== undefined) {
-    const bundle = options.supplementalEvidenceBundle;
-    if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle)) {
-      return {
-        ok: false,
-        error: 'SUPPLEMENTAL_EVIDENCE_INVALID_FORMAT: supplementalEvidenceBundle must be a JSON object.',
+function appendOperationQuery(route, operationId, expectedRevision, idempotencyKey) {
+  const url = new URL(route, 'https://runner.invalid');
+  url.searchParams.set('_op', operationId);
+  if (typeof expectedRevision === 'number') url.searchParams.set('_rev', String(expectedRevision));
+  if (idempotencyKey) url.searchParams.set('_idem', idempotencyKey);
+  return `${url.pathname}${url.search}`;
+}
+
+async function callOperation(cfg, anonKey, accessToken, operation, fetchImpl) {
+  const {
+    operationId,
+    workspace,
+    method,
+    route,
+    body,
+    expectedRevision,
+    idempotencyKey,
+  } = operation;
+  const headers = {
+    Accept: 'application/json',
+    apikey: anonKey,
+    Authorization: `Bearer ${accessToken}`,
+    'x-client-info': 'owbd-admin-web/2.0',
+    'X-OWBD-Context': `admin:${workspace}`,
+  };
+  let path = route;
+  let requestBody = body;
+  if (cfg.corsSafeHeaders) {
+    if (requestBody && typeof requestBody === 'object' && !Array.isArray(requestBody)) {
+      requestBody = {
+        ...requestBody,
+        _meta: {
+          operationId,
+          ...(typeof expectedRevision === 'number' ? { expectedRevision } : {}),
+          ...(idempotencyKey ? { idempotencyKey } : {}),
+        },
       };
+    } else if (method === 'GET' || requestBody === undefined) {
+      path = appendOperationQuery(path, operationId, expectedRevision, idempotencyKey);
     }
-    return {
-      ok: true,
-      results: Array.isArray(bundle.testResults) ? bundle.testResults : null,
-      metadata: bundle,
-    };
+  } else {
+    headers['X-OWBD-Operation-Id'] = operationId;
+    if (typeof expectedRevision === 'number') {
+      headers['X-OWBD-Expected-Revision'] = String(expectedRevision);
+    }
+    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
   }
-  const filePath = String(env.OWBD_SUPPLEMENTAL_JOURNEY_EVIDENCE_PATH ?? '').trim();
-  if (!filePath) {
-    return { ok: true, results: [], metadata: null };
+  if (requestBody !== undefined) headers['Content-Type'] = 'application/json';
+  const response = await fetchImpl(`${cfg.apiBaseUrl}${path}`, {
+    method,
+    redirect: 'error',
+    headers,
+    ...(requestBody !== undefined ? { body: JSON.stringify(requestBody) } : {}),
+  });
+  const json = await response.json().catch(() => null);
+  return { status: response.status, json };
+}
+
+function requireOperationData(result, operationId, predicate, requirement) {
+  if (result.status < 200 || result.status >= 300 || !isCanonicalApiEnvelope(result.json)) {
+    const code = typeof result.json?.error?.code === 'string' ? ` ${result.json.error.code}` : '';
+    throw new Error(`${operationId} did not return a canonical success envelope (HTTP ${result.status}${code}).`);
   }
-  const resolved = path.resolve(filePath);
-  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile() || fs.statSync(resolved).size === 0) {
-    return {
-      ok: false,
-      error: `SUPPLEMENTAL_EVIDENCE_FILE_MISSING: Configured OWBD_SUPPLEMENTAL_JOURNEY_EVIDENCE_PATH does not exist or is empty (${filePath}).`,
-    };
+  const data = result.json.data;
+  if (predicate && !predicate(data)) {
+    throw new Error(`${operationId} response did not satisfy the required ${requirement ?? 'record contract'}.`);
   }
+  return { data, requestId: result.json.meta.requestId };
+}
+
+function makeSyntheticApplicationSnapshot(runMarker, employerName) {
+  const marker = runMarker.replace(/-/g, '').slice(0, 10).toUpperCase();
+  return {
+    destinationCountry: 'Serbia',
+    serviceType: 'Serbia Employment Verification',
+    employmentBasis: 'Direct Employer Contract',
+    givenNames: 'Synthetic',
+    surname: marker,
+    surnameAtBirth: '',
+    nameInBangla: '',
+    dateOfBirth: '1990-01-01',
+    placeOfBirth: 'Dhaka',
+    countryOfBirth: 'Bangladesh',
+    currentNationalities: 'Bangladeshi',
+    nationalityAtBirth: 'Bangladeshi',
+    passportType: 'ORDINARY',
+    otherPassportType: '',
+    passportNumber: `SYNTH-${marker}`,
+    passportIssuingCountry: 'Bangladesh',
+    passportIssuingAuthority: 'DIP Dhaka',
+    placeOfPassportIssue: 'Dhaka',
+    passportIssueDate: '2024-01-01',
+    passportExpiryDate: '2034-01-01',
+    contactRoute: 'EMAIL',
+    applicantMobile: '+8801700000000',
+    applicantEmail: `owbd-${marker.toLowerCase()}@example.invalid`,
+    addressType: 'PERMANENT',
+    addressCountry: 'Bangladesh',
+    division: 'PBD-D03',
+    district: 'PBD-D03-01',
+    postalCode: '1205',
+    addressLine: `Synthetic Acceptance Desk ${marker}`,
+    employerLegalName: employerName || 'One World BD Synthetic Test Employer',
+    employerRegistrationNumber: `SYNTH-REG-${marker}`,
+    employerTaxIdentifier: `SYNTH-TAX-${marker}`,
+    employerRegisteredAddress: 'Synthetic Acceptance District, Belgrade, Serbia',
+    employerContactPerson: 'Synthetic Test Officer',
+    employerContactPhone: '+381600000000',
+    employerContactEmail: `employer-${marker.toLowerCase()}@example.invalid`,
+    jobTitle: 'Synthetic Acceptance Technician',
+    monthlySalary: '1000',
+    salaryCurrency: 'EUR',
+    representativeActing: false,
+    applicationComments: `Authorized synthetic ADM-121 acceptance record ${marker}; no real applicant data.`,
+  };
+}
+
+function canonicalAssistedDraftForms(snapshot) {
+  const text = (value) => String(value ?? '').trim() || null;
+  const countryCode = (value) => ({ Bangladesh: 'BD', Bangladeshi: 'BD', Serbia: 'RS' }[value] ?? text(value));
+  return [
+    {
+      formId: 'FM03',
+      contactRoute: snapshot.contactRoute,
+      fields: {
+        'F-0005': text(snapshot.givenNames), 'F-0003': text(snapshot.surname),
+        'F-0004': text(snapshot.surnameAtBirth), 'F-0710': text(snapshot.nameInBangla),
+        'F-0006': text(snapshot.dateOfBirth), 'F-0008': text(snapshot.placeOfBirth),
+        'F-0009': countryCode(snapshot.countryOfBirth), 'F-0011': countryCode(snapshot.nationalityAtBirth),
+        'F-0010': [countryCode(snapshot.currentNationalities)], 'F-0016': snapshot.passportType,
+        'F-0017': text(snapshot.otherPassportType), 'F-0018': text(snapshot.passportNumber),
+        'F-0217': countryCode(snapshot.passportIssuingCountry), 'F-0019': text(snapshot.passportIssuingAuthority),
+        'F-0107': text(snapshot.placeOfPassportIssue), 'F-0020': text(snapshot.passportIssueDate),
+        'F-0021': text(snapshot.passportExpiryDate), 'F-0068': text(snapshot.applicantMobile),
+        'F-0069': text(snapshot.applicantEmail), 'F-0336': 'BD', 'F-0330': 'PBD-D03',
+        'F-0331': 'PBD-D03-01', 'F-0334': text(snapshot.postalCode), 'F-0335': text(snapshot.addressLine),
+      },
+    },
+    {
+      formId: 'FM04',
+      fields: {
+        'F-0091': text(snapshot.employerLegalName), 'F-0122': text(snapshot.employerRegistrationNumber),
+        'F-0244': text(snapshot.employerTaxIdentifier), 'F-0123': text(snapshot.employerRegisteredAddress),
+        'F-0137': text(snapshot.employerContactPerson), 'F-0139': text(snapshot.employerContactPhone),
+        'F-0140': text(snapshot.employerContactEmail), 'F-0110': text(snapshot.jobTitle),
+        'F-0111': text(snapshot.monthlySalary), 'F-0799': text(snapshot.salaryCurrency),
+      },
+    },
+    { formId: 'FM05', fields: { 'F-0267': text(snapshot.applicationComments) } },
+  ];
+}
+
+function escapePdfText(value) {
+  return String(value).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+}
+
+function makeSyntheticPdf(lines) {
+  const content = [
+    'BT',
+    '/F1 13 Tf',
+    '50 790 Td',
+    ...lines.flatMap((line, index) => [index ? '0 -20 Td' : '', `(${escapePdfText(line).slice(0, 110)}) Tj`]).filter(Boolean),
+    'ET',
+  ].join('\n');
+  const contentLength = Buffer.byteLength(content, 'ascii');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${contentLength} >>\nstream\n${content}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n%OWBD-SYNTHETIC\n';
+  const offsets = [0];
+  for (let index = 0; index < objects.length; index += 1) {
+    offsets.push(Buffer.byteLength(pdf, 'ascii'));
+    pdf += `${index + 1} 0 obj\n${objects[index]}\nendobj\n`;
+  }
+  const xrefOffset = Buffer.byteLength(pdf, 'ascii');
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets.slice(1)) pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return new Uint8Array(Buffer.from(pdf, 'ascii'));
+}
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const value of bytes) {
+    crc ^= value;
+    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function makeSyntheticSitePng(kind) {
+  const width = 320;
+  const height = 200;
+  const pixels = Buffer.alloc(width * height * 3);
+  const colors = kind === 'workplace'
+    ? { sky: [195, 226, 238], ground: [109, 158, 105], wall: [197, 190, 168], roof: [134, 78, 61], window: [111, 177, 196], door: [88, 78, 65] }
+    : { sky: [202, 232, 240], ground: [129, 166, 119], wall: [221, 201, 162], roof: [115, 87, 67], window: [116, 178, 196], door: [126, 91, 64] };
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      let color = y > 148 ? colors.ground : colors.sky;
+      if (x >= 84 && x <= 236 && y >= 78 && y <= 158) color = colors.wall;
+      const roofY = 42 + Math.max(0, Math.abs(x - 160) - 7) * 0.52;
+      if (x >= 70 && x <= 250 && y >= roofY && y <= 83) color = colors.roof;
+      if ((x >= 105 && x <= 135 || x >= 185 && x <= 215) && y >= 98 && y <= 124) color = colors.window;
+      if (x >= 148 && x <= 173 && y >= 118 && y <= 158) color = colors.door;
+      const index = (y * width + x) * 3;
+      pixels[index] = color[0]; pixels[index + 1] = color[1]; pixels[index + 2] = color[2];
+    }
+  }
+  const scanlines = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y += 1) pixels.copy(scanlines, y * (width * 3 + 1) + 1, y * width * 3, (y + 1) * width * 3);
+  const chunk = (type, data) => {
+    const typeBytes = Buffer.from(type, 'ascii');
+    const size = Buffer.alloc(4); size.writeUInt32BE(data.length);
+    const checksum = Buffer.alloc(4); checksum.writeUInt32BE(crc32(Buffer.concat([typeBytes, data])));
+    return Buffer.concat([size, typeBytes, data, checksum]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; ihdr[9] = 2;
+  return new Uint8Array(Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr), chunk('IDAT', deflateSync(scanlines)), chunk('IEND', Buffer.alloc(0)),
+  ]));
+}
+
+function sha256Hex(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function approvedStorageUrl(rawUrl, apiBaseUrl) {
   try {
-    const parsed = JSON.parse(fs.readFileSync(resolved, 'utf8'));
-    if (Array.isArray(parsed)) {
-      return { ok: true, results: parsed, metadata: null };
-    }
-    if (parsed && typeof parsed === 'object') {
-      return {
-        ok: true,
-        results: Array.isArray(parsed.testResults) ? parsed.testResults : null,
-        metadata: parsed,
-      };
-    }
-    return {
-      ok: false,
-      error: 'SUPPLEMENTAL_EVIDENCE_INVALID_FORMAT: Supplemental evidence file must contain a JSON array or bound evidence bundle object.',
-    };
+    const api = new URL(apiBaseUrl);
+    const target = new URL(rawUrl, apiBaseUrl);
+    if (target.username || target.password || target.protocol !== 'https:' || (target.port && target.port !== '443')) return null;
+    if (target.origin === api.origin) return target;
+    if (!APPROVED_PRODUCTION_HOSTS.includes(target.hostname.toLowerCase())) return null;
+    if (target.hostname.toLowerCase() === APPROVED_SUPABASE_HOST && !target.pathname.startsWith('/storage/v1/')) return null;
+    return target;
   } catch {
-    return {
-      ok: false,
-      error: `SUPPLEMENTAL_EVIDENCE_INVALID_JSON: Malformed JSON in OWBD_SUPPLEMENTAL_JOURNEY_EVIDENCE_PATH (${filePath}).`,
-    };
+    return null;
   }
 }
 
-function validateSupplementalBundleMetadata(metadata, cfg) {
-  const errors = [];
-  if (!metadata) return errors;
+async function uploadSyntheticDocument(cfg, anonKey, accessToken, fetchImpl, options) {
+  const {
+    workspace, caseId, parentType = 'CASE', parentId = caseId, fieldId,
+    fileName, mimeType, bytes, expectedRevision,
+  } = options;
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0 || bytes.byteLength > 10 * 1024 * 1024) {
+    throw new Error(`A04 ${fieldId} synthetic test bytes are empty or exceed the 10 MiB limit.`);
+  }
+  const digest = sha256Hex(bytes);
+  const requestKey = randomUUID();
+  const stageResult = await callOperation(cfg, anonKey, accessToken, {
+    operationId: 'A04', workspace, method: 'POST', route: '/uploads/stage', expectedRevision,
+    idempotencyKey: requestKey,
+    body: {
+      parentType, parentId, fieldId, filename: fileName, fileName, mimeType,
+      sizeBytes: bytes.byteLength, sha256: digest, expectedVersion: expectedRevision, requestKey,
+    },
+  }, fetchImpl);
+  const stage = requireOperationData(stageResult, 'A04', (data) =>
+    typeof data.stageId === 'string' && data.stageId.trim() && typeof (data.uploadUrl ?? data.signedUploadUrl) === 'string',
+  'authorized stageId and uploadUrl').data;
+  if (typeof stage.maxSizeBytes === 'number' && bytes.byteLength > stage.maxSizeBytes) {
+    throw new Error(`A04 ${fieldId} staged upload limit is smaller than the synthetic document.`);
+  }
+  if (Array.isArray(stage.allowedMimeTypes) && !stage.allowedMimeTypes.map((value) => String(value).toLowerCase()).includes(mimeType)) {
+    throw new Error(`A04 ${fieldId} staged upload does not allow ${mimeType}.`);
+  }
+  const stageUploadRaw = stage.uploadUrl ?? stage.signedUploadUrl;
+  const uploadTarget = typeof stageUploadRaw === 'string' && stageUploadRaw.startsWith('/')
+    ? `${cfg.apiBaseUrl}${stageUploadRaw}`
+    : stageUploadRaw;
+  const uploadUrl = approvedStorageUrl(uploadTarget, cfg.apiBaseUrl);
+  if (!uploadUrl) throw new Error(`A04 ${fieldId} refused an unapproved or insecure binary upload origin.`);
+  const upload = await fetchImpl(uploadUrl, {
+    method: stage.uploadMethod ?? 'PUT',
+    redirect: 'error',
+    headers: { 'Content-Type': mimeType, ...(stage.uploadHeaders ?? {}) },
+    body: Buffer.from(bytes),
+  });
+  if (upload.redirected || upload.status < 200 || upload.status >= 300 || (upload.url && new URL(upload.url).origin !== uploadUrl.origin)) {
+    throw new Error(`A04 ${fieldId} binary transfer failed or redirected (HTTP ${upload.status}).`);
+  }
+  const attachKey = randomUUID();
+  const attachResult = await callOperation(cfg, anonKey, accessToken, {
+    operationId: 'A05', workspace, method: 'POST', route: `/uploads/${encodeURIComponent(stage.stageId)}/attach`,
+    expectedRevision, idempotencyKey: attachKey,
+    body: {
+      stageId: stage.stageId, parentType, parentId, caseId, fieldId,
+      sha256: digest, sizeBytes: bytes.byteLength, expectedVersion: expectedRevision, requestKey: attachKey,
+    },
+  }, fetchImpl);
+  const file = requireOperationData(attachResult, 'A05', (data) =>
+    typeof data.fileId === 'string' && typeof data.linkId === 'string' && data.fieldId === fieldId &&
+    data.fileName === fileName && data.mimeType === mimeType && data.sizeBytes === bytes.byteLength &&
+    String(data.sha256).replace(/^sha256:/i, '').toLowerCase() === digest && data.status === 'ATTACHED',
+  'attached file slot metadata, digest, and byte length').data;
+  return { file, bytes, digest };
+}
 
-  if (
-    metadata.passed === false ||
-    metadata.blocked === true ||
-    metadata.manualPass === true ||
-    metadata.manualOverride === true ||
-    (typeof metadata.status === 'string' && metadata.status.trim().toUpperCase() !== 'PASS')
-  ) {
-    errors.push(
-      'SUPPLEMENTAL_CONTRADICTORY_STATUS: Supplemental evidence bundle contains failure, blocked, or manual-override flags.',
-    );
+async function streamFileGrant(cfg, anonKey, accessToken, fetchImpl, file, bytes, workspace) {
+  const response = await callOperation(cfg, anonKey, accessToken, {
+    operationId: 'A50', workspace, method: 'POST', route: `/files/${encodeURIComponent(file.fileId)}/grant`,
+  }, fetchImpl);
+  const grant = requireOperationData(response, 'A50', (data) =>
+    (typeof data.opaqueToken === 'string' && data.opaqueToken.length >= 32 || typeof data.grantUrl === 'string' || typeof data.redeemUrl === 'string') &&
+    typeof data.expiresAt === 'string' && Date.parse(data.expiresAt) > Date.now() &&
+    (!data.fileId || data.fileId === file.fileId),
+  'current file ID and unexpired opaque grant').data;
+  let redeemRaw = grant.redeemPath ?? grant.grantUrl ?? grant.redeemUrl ?? `/files/grants/${grant.opaqueToken}`;
+  if (typeof redeemRaw === 'string' && redeemRaw.startsWith('/files/grants/')) {
+    redeemRaw = `${cfg.apiBaseUrl}${redeemRaw}`;
+  }
+  const redeemUrl = approvedStorageUrl(redeemRaw, cfg.apiBaseUrl);
+  const apiOrigin = new URL(cfg.apiBaseUrl).origin;
+  const prefix = new URL(cfg.apiBaseUrl).pathname.replace(/\/+$/, '') + '/files/grants/';
+  if (!redeemUrl || redeemUrl.origin !== apiOrigin || !redeemUrl.pathname.startsWith(prefix) || redeemUrl.search || redeemUrl.hash) {
+    throw new Error('A50 returned a grant outside the exact approved API file-grant route.');
+  }
+  const grantToken = redeemUrl.pathname.slice(prefix.length);
+  if (!/^[a-f0-9]{64}$/i.test(grantToken) || (grant.opaqueToken && grant.opaqueToken !== grantToken)) {
+    throw new Error('A50 returned a malformed opaque grant token.');
+  }
+  const downloadHeaders = {
+    Accept: file.mimeType, apikey: anonKey, Authorization: `Bearer ${accessToken}`,
+    'x-client-info': 'owbd-admin-web/2.0', 'X-OWBD-Context': `admin:${workspace}`,
+  };
+  let downloadTarget = new URL(redeemUrl);
+  if (cfg.corsSafeHeaders) {
+    downloadTarget.searchParams.set('_op', 'A71');
+  } else {
+    downloadHeaders['X-OWBD-Operation-Id'] = 'A71';
+  }
+  const download = await fetchImpl(downloadTarget, {
+    method: 'GET', redirect: 'error', headers: downloadHeaders,
+  });
+  if (download.redirected || download.status !== 200 || (download.url && new URL(download.url).origin !== apiOrigin)) {
+    throw new Error(`A71 failed to stream the real attached bytes (HTTP ${download.status}).`);
+  }
+  const contentType = download.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  const received = new Uint8Array(await download.arrayBuffer());
+  if (contentType !== file.mimeType || received.byteLength !== bytes.byteLength || sha256Hex(received) !== sha256Hex(bytes)) {
+    throw new Error('A71 streamed content-type, byte length, or SHA-256 does not match the uploaded document.');
+  }
+  return { grant, bytes: received };
+}
+
+function loadSupplementalResults(options) {
+  if (Array.isArray(options.supplementalJourneyResults)) {
+    return { ok: true, results: options.supplementalJourneyResults };
+  }
+  if (options.supplementalEvidenceBundle !== undefined) {
+    const bundle = options.supplementalEvidenceBundle;
+    if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle) || !Array.isArray(bundle.testResults)) {
+      return {
+        ok: false,
+        error: 'SUPPLEMENTAL_EVIDENCE_INVALID_FORMAT: supplementalEvidenceBundle must be an object with a testResults array.',
+      };
+    }
+    return { ok: true, results: bundle.testResults };
+  }
+  // Stale supplemental paths are intentionally ignored. Hosted evidence comes only
+  // from the direct API journeys performed in this process.
+  return { ok: true, results: [] };
+}
+
+function setJourney(results, metadataById, id, status, detail, nowIso) {
+  const metadata = metadataById.get(id);
+  results.set(id, {
+    id,
+    name: metadata?.name ?? id,
+    status,
+    detail,
+    executedAt: nowIso(),
+  });
+}
+
+function asRecord(value, label) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${label} is not an object record.`);
+  return value;
+}
+
+function hasRevision(value) {
+  return Number.isInteger(value?.revision) && value.revision >= 0;
+}
+
+function blockJourneys(results, metadataById, ids, reason, nowIso) {
+  for (const id of ids) {
+    if (results.get(id)?.status === 'BLOCKED') setJourney(results, metadataById, id, 'BLOCKED', reason, nowIso);
+  }
+}
+
+async function executeAdminAcceptanceJourneys(cfg, tokens, anonKey, fetchImpl, results, metadataById, nowIso) {
+  const runId = randomUUID();
+  const marker = runId.replace(/-/g, '').slice(0, 12).toUpperCase();
+  const state = { runId, marker };
+  const bd = (operation) => callOperation(cfg, anonKey, tokens.bd, { workspace: 'bangladesh', ...operation }, fetchImpl);
+  const rs = (operation) => callOperation(cfg, anonKey, tokens.rs, { workspace: 'serbia', ...operation }, fetchImpl);
+  const admin = (operation) => callOperation(cfg, anonKey, tokens.admin, { workspace: 'administration', ...operation }, fetchImpl);
+  const getBdCase = async (operationId = 'A17') => {
+    const route = operationId === 'A07' ? `/cases/${encodeURIComponent(state.caseId)}/preview` : `/cases/${encodeURIComponent(state.caseId)}`;
+    return requireOperationData(await bd({ operationId, method: 'GET', route }), operationId,
+      (data) => data?.caseId === state.caseId && hasRevision(data) && Array.isArray(data.documents), 'authoritative Bangladesh case record');
+  };
+  const getRsCase = async () => requireOperationData(await rs({
+    operationId: 'A79', method: 'GET', route: `/cases/${encodeURIComponent(state.caseId)}/inspection`,
+  }), 'A79', (data) => data?.caseId === state.caseId && hasRevision(data), 'authoritative Serbia case record');
+  const makeCall = async (call, operationId, predicate, requirement) =>
+    requireOperationData(await call, operationId, predicate, requirement);
+
+  // J07 creates the authoritative draft and performs A02 with the canonical FM03/FM04/FM05 field map.
+  let draftCreated = false;
+  try {
+    const snapshot = makeSyntheticApplicationSnapshot(runId, cfg.syntheticEmployerLegalName);
+    state.snapshot = snapshot;
+    const a01 = await bd({
+      operationId: 'A01', workspace: 'bangladesh', method: 'POST', route: '/cases', idempotencyKey: randomUUID(),
+      body: { snapshot, documents: [], source: 'BD_ASSISTED' },
+    });
+    const draft = requireOperationData(a01, 'A01', (data) =>
+      typeof data?.caseId === 'string' && data.caseId.trim() && hasRevision(data) && Array.isArray(data.documents),
+    'created Bangladesh application with revision and documents array').data;
+    state.caseId = draft.caseId;
+    state.reference = String(draft.reference ?? draft.referenceNumber ?? '');
+    state.bdRevision = draft.revision;
+    if (!state.reference) throw new Error('A01 did not return the created application reference.');
+
+    for (const form of canonicalAssistedDraftForms(snapshot)) {
+      const requestKey = randomUUID();
+      const saved = requireOperationData(await bd({
+        operationId: 'A02', method: 'PATCH', route: `/cases/${encodeURIComponent(state.caseId)}/draft`,
+        expectedRevision: state.bdRevision, idempotencyKey: requestKey,
+        body: { expectedVersion: state.bdRevision, requestKey, formId: form.formId, fields: form.fields,
+          ...(form.contactRoute ? { contactRoute: form.contactRoute } : {}) },
+      }), 'A02', (data) => data?.caseId === state.caseId && hasRevision(data) && data.revision > state.bdRevision,
+      `${form.formId} canonical-field save advancing the authoritative revision`).data;
+      state.bdRevision = saved.revision;
+    }
+    const preview = requireOperationData(await bd({
+      operationId: 'A07', method: 'GET', route: `/cases/${encodeURIComponent(state.caseId)}/preview`,
+    }), 'A07', (data) => data?.caseId === state.caseId && hasRevision(data) && Array.isArray(data.documents),
+    'read-only assisted application preview').data;
+    state.bdRevision = preview.revision;
+    draftCreated = true;
+  } catch (error) {
+    setJourney(results, metadataById, 'J07_ASSISTED_APPLICATION', 'FAIL', `A01/A02/A07 hosted write/read failed: ${error instanceof Error ? error.message : String(error)}`, nowIso);
   }
 
-  const commit = typeof metadata.sourceCommit === 'string' ? metadata.sourceCommit.trim() : '';
-  if (!commit || commit.toLowerCase() !== cfg.sourceCommit.toLowerCase()) {
-    errors.push(
-      `SUPPLEMENTAL_COMMIT_MISMATCH: Supplemental bundle sourceCommit (${commit || 'missing'}) does not match expected commit (${cfg.sourceCommit}).`,
-    );
+  if (draftCreated) {
+    try {
+      const passportBytes = makeSyntheticPdf([
+        'SYNTHETIC ACCEPTANCE DOCUMENT — NOT AN OFFICIAL PASSPORT',
+        `Synthetic test record ${marker}`,
+        'No real person, identity document, or government record is represented.',
+      ]);
+      const offerBytes = makeSyntheticPdf([
+        'SYNTHETIC ACCEPTANCE DOCUMENT — NOT AN OFFICIAL EMPLOYMENT OFFER',
+        `Synthetic test record ${marker}`,
+        'This generated file exists only to exercise private upload and grant storage.',
+      ]);
+      state.passportUpload = await uploadSyntheticDocument(cfg, anonKey, tokens.bd, fetchImpl, {
+        workspace: 'bangladesh', caseId: state.caseId, fieldId: 'F-0260', fileName: `synthetic-passport-${marker}.pdf`,
+        mimeType: 'application/pdf', bytes: passportBytes, expectedRevision: state.bdRevision,
+      });
+      state.bdRevision = (await getBdCase('A07')).data.revision;
+      state.offerUpload = await uploadSyntheticDocument(cfg, anonKey, tokens.bd, fetchImpl, {
+        workspace: 'bangladesh', caseId: state.caseId, fieldId: 'F-0263', fileName: `synthetic-offer-${marker}.pdf`,
+        mimeType: 'application/pdf', bytes: offerBytes, expectedRevision: state.bdRevision,
+      });
+      const uploadedPreview = (await getBdCase('A07')).data;
+      state.bdRevision = uploadedPreview.revision;
+      const attachedIds = new Set((uploadedPreview.documents ?? []).filter((doc) => doc?.status === 'ATTACHED').map((doc) => doc.fileId));
+      if (!attachedIds.has(state.passportUpload.file.fileId) || !attachedIds.has(state.offerUpload.file.fileId)) {
+        throw new Error('A07 did not read back both attached synthetic document IDs.');
+      }
+      const streamed = await streamFileGrant(cfg, anonKey, tokens.bd, fetchImpl,
+        state.passportUpload.file, state.passportUpload.bytes, 'bangladesh');
+      state.privateGrantSha256 = sha256Hex(streamed.bytes);
+      state.privateGrantBytes = streamed.bytes.byteLength;
+      setJourney(results, metadataById, 'J08_PRIVATE_DOCUMENT_LIFECYCLE', 'PASS',
+        `Hosted A04/A05 attached two generated synthetic PDF files to ${state.caseId}; A50/A71 issued an opaque grant and streamed the passport file with matching MIME, ${streamed.bytes.byteLength} bytes, and SHA-256.`, nowIso);
+    } catch (error) {
+      setJourney(results, metadataById, 'J08_PRIVATE_DOCUMENT_LIFECYCLE', 'FAIL', `A04/A05/A50/A71 hosted document lifecycle failed: ${error instanceof Error ? error.message : String(error)}`, nowIso);
+    }
   }
 
-  const endpoint =
-    typeof metadata.approvedEndpoint === 'string'
-      ? metadata.approvedEndpoint.trim().replace(/\/+$/, '')
-      : '';
-  if (!endpoint || endpoint !== cfg.apiBaseUrl) {
-    errors.push(
-      `SUPPLEMENTAL_ENDPOINT_MISMATCH: Supplemental bundle approvedEndpoint (${endpoint || 'missing'}) does not match ${cfg.apiBaseUrl}.`,
-    );
+  if (draftCreated && state.offerUpload && state.passportUpload) {
+    try {
+      const finalized = requireOperationData(await bd({
+        operationId: 'A08', method: 'POST', route: `/cases/${encodeURIComponent(state.caseId)}/finalize`,
+        expectedRevision: state.bdRevision, idempotencyKey: randomUUID(),
+        body: { consentAccepted: true, snapshot: state.snapshot },
+      }), 'A08', (data) => data?.caseId === state.caseId && hasRevision(data) && data.revision > state.bdRevision &&
+        data.locked === true && (data.reviewStatus === 'AWAITING_PAYMENT' || data.status === 'AWAITING_PAYMENT'),
+      'consented, locked, authoritative application finalize').data;
+      state.bdRevision = finalized.revision;
+      setJourney(results, metadataById, 'J07_ASSISTED_APPLICATION', 'PASS',
+        `Hosted A01 created ${state.caseId}; all three canonical A02 FM03/FM04/FM05 saves advanced revisions; A07 read the draft; A08 accepted consent and read back locked AWAITING_PAYMENT revision ${finalized.revision}.`, nowIso);
+    } catch (error) {
+      setJourney(results, metadataById, 'J07_ASSISTED_APPLICATION', 'FAIL', `A08 hosted finalize failed: ${error instanceof Error ? error.message : String(error)}`, nowIso);
+    }
+  } else if (draftCreated) {
+    setJourney(results, metadataById, 'J07_ASSISTED_APPLICATION', 'FAIL', 'A08 was not attempted because both required synthetic document attachments were not verified.', nowIso);
   }
 
-  const bundleBackendVersion =
-    typeof metadata.backendVersion === 'string' ? metadata.backendVersion.trim() : '';
-  if (!bundleBackendVersion || FORBIDDEN_VERSION_VALUES.test(bundleBackendVersion)) {
-    errors.push(
-      'SUPPLEMENTAL_BACKEND_VERSION_MISSING: Supplemental bundle must specify a valid non-placeholder backendVersion.',
-    );
-  } else if (cfg.backendVersion && bundleBackendVersion !== cfg.backendVersion) {
-    errors.push(
-      `SUPPLEMENTAL_BACKEND_VERSION_MISMATCH: Supplemental bundle backendVersion (${bundleBackendVersion}) does not match expected backendVersion (${cfg.backendVersion}).`,
-    );
+  if (!state.caseId || results.get('J07_ASSISTED_APPLICATION')?.status !== 'PASS' || results.get('J08_PRIVATE_DOCUMENT_LIFECYCLE')?.status !== 'PASS') {
+    blockJourneys(results, metadataById, [
+      'J09_SIMULATED_PAYMENTS', 'J10_EVIDENCE_REQUEST_RESOLUTION', 'J11_CROSS_OFFICE_TRANSFER',
+      'J12_SERBIA_INSPECTION_DECISION', 'J13_REPORT_RELEASE_DISTRIBUTION',
+      'J14_CITIZEN_VISIBILITY_SYNC', 'J16_PERSISTENT_SQL_VERIFICATION',
+    ], 'Depends on the hosted synthetic application, private attachments, and finalize journey.', nowIso);
+    return state;
   }
 
-  const executionId = typeof metadata.executionId === 'string' ? metadata.executionId.trim() : '';
-  if (executionId.length < 6 || FORBIDDEN_VERSION_VALUES.test(executionId)) {
-    errors.push('SUPPLEMENTAL_EXECUTION_ID_INVALID: Supplemental bundle requires a valid executionId.');
+  // J10 uses A26/A28 before payment so the released request is resolved before transfer eligibility is evaluated.
+  try {
+    const dueAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const issued = requireOperationData(await bd({
+      operationId: 'A26', method: 'POST', route: `/reviews/${encodeURIComponent(state.caseId)}/requests`,
+      body: {
+        requestType: 'DOCUMENT_CLARIFICATION', category: 'IDENTITY_DOCUMENT', dueAt,
+        note: `Authorized synthetic acceptance request ${marker}: confirm the generated passport attachment.`,
+      },
+    }), 'A26', (data) => data?.caseId === state.caseId && Array.isArray(data.evidenceRequests),
+    'structured FM15 evidence request record').data;
+    const request = issued.evidenceRequests.find((item) => item?.status === 'OPEN' && item?.category === 'IDENTITY_DOCUMENT');
+    if (!request?.requestId) throw new Error('A26 response omitted the newly issued open evidence request ID.');
+    state.evidenceRequestId = request.requestId;
+    const resolved = await bd({
+      operationId: 'A28', method: 'POST', route: `/requests/${encodeURIComponent(request.requestId)}/resolve`,
+      body: { disposition: 'ACCEPTED', reason: `Reviewed the authorized synthetic response for ${marker}; the attached synthetic PDF is present.` },
+    });
+    requireOperationData(resolved, 'A28', (data) => data?.caseId === state.caseId && Array.isArray(data.evidenceRequests), 'resolved FM15 request');
+    const requestList = requireOperationData(await bd({
+      operationId: 'A70', method: 'GET', route: `/cases/${encodeURIComponent(state.caseId)}/requests`,
+    }), 'A70', (data) => Array.isArray(data) || Array.isArray(data?.items), 'authoritative evidence-request read-back').data;
+    const requests = Array.isArray(requestList) ? requestList : requestList.items;
+    const resolvedRequest = requests.find((item) => item?.requestId === request.requestId);
+    if (resolvedRequest?.status !== 'RESOLVED' || resolvedRequest?.resolutionDisposition !== 'ACCEPTED') {
+      throw new Error('A70 did not read back the A26 request as accepted and resolved after A28.');
+    }
+    setJourney(results, metadataById, 'J10_EVIDENCE_REQUEST_RESOLUTION', 'PASS',
+      `Hosted A26 issued ${request.requestId}; A28 resolved the authorized synthetic response; A70 read back RESOLVED/ACCEPTED for ${state.caseId}.`, nowIso);
+  } catch (error) {
+    setJourney(results, metadataById, 'J10_EVIDENCE_REQUEST_RESOLUTION', 'FAIL', `A26/A28 hosted evidence-request lifecycle failed: ${error instanceof Error ? error.message : String(error)}`, nowIso);
   }
 
-  const executedAt = typeof metadata.executedAt === 'string' ? metadata.executedAt.trim() : '';
-  if (!executedAt || !Number.isFinite(Date.parse(executedAt))) {
-    errors.push('SUPPLEMENTAL_TIMESTAMP_INVALID: Supplemental bundle requires a valid executedAt timestamp.');
+  // J09 creates and settles only the API's explicitly simulated payment method, then reads the receipt back.
+  try {
+    const order = requireOperationData(await bd({
+      operationId: 'A09', method: 'POST', route: `/payments/${encodeURIComponent(state.caseId)}/order`,
+      idempotencyKey: randomUUID(), body: { channel: 'ONLINE' },
+    }), 'A09', (data) => typeof data?.orderId === 'string' || typeof data?.paymentId === 'string', 'created simulated payment order').data;
+    state.orderId = String(order.orderId ?? order.paymentId);
+    const settled = requireOperationData(await bd({
+      operationId: 'A10', method: 'POST', route: `/orders/${encodeURIComponent(state.orderId)}/simulate`,
+      idempotencyKey: randomUUID(),
+      body: { channel: 'ONLINE', methodGroup: 'MOBILE_BANKING', selectedMethod: 'bKash (Simulated)', outcome: 'PAID' },
+    }), 'A10', (data) => data?.caseId === state.caseId && hasRevision(data) &&
+      (data.paidStatus === 'PAID' || data.paymentStatus === 'PAID'), 'paid synthetic application record').data;
+    state.bdRevision = settled.revision;
+    const paymentStatus = requireOperationData(await bd({
+      operationId: 'A12', method: 'GET', route: `/orders/${encodeURIComponent(state.orderId)}/status`,
+    }), 'A12', (data) => data?.orderId === state.orderId && data?.status === 'PAID', 'settled authoritative payment status').data;
+    const receipt = requireOperationData(await bd({
+      operationId: 'A14', method: 'GET', route: `/cases/${encodeURIComponent(state.caseId)}/receipt`,
+    }), 'A14', (data) => data?.caseId === state.caseId && typeof data.receiptId === 'string' &&
+      typeof data.receiptNumber === 'string' && data.receiptNumber.length > 0 &&
+      Number.isFinite(data.amountBdt) && typeof data.issuedAt === 'string' && Number.isFinite(Date.parse(data.issuedAt)),
+    'committed receipt ID, case parent, amount, and issued timestamp').data;
+    if (!(Number(receipt.amountBdt) > 0)) throw new Error('A14 receipt amount was not positive.');
+    state.receiptId = receipt.receiptId;
+    state.receiptNumber = receipt.receiptNumber;
+    setJourney(results, metadataById, 'J09_SIMULATED_PAYMENTS', 'PASS',
+      `Hosted A09 created order ${state.orderId}; A10 recorded explicit ONLINE/bKash simulated PAID; A12 read PAID and A14 read receipt ${receipt.receiptNumber} for ${state.caseId}.`, nowIso);
+    state.paymentStatus = paymentStatus.status;
+  } catch (error) {
+    setJourney(results, metadataById, 'J09_SIMULATED_PAYMENTS', 'FAIL', `A09/A10/A12/A14 hosted simulated-payment lifecycle failed: ${error instanceof Error ? error.message : String(error)}`, nowIso);
   }
 
-  if (!Array.isArray(metadata.testResults) || metadata.testResults.length === 0) {
-    errors.push('SUPPLEMENTAL_TEST_RESULTS_MISSING: Supplemental bundle object must contain a non-empty testResults array.');
+  if (results.get('J10_EVIDENCE_REQUEST_RESOLUTION')?.status !== 'PASS' || results.get('J09_SIMULATED_PAYMENTS')?.status !== 'PASS') {
+    blockJourneys(results, metadataById, ['J11_CROSS_OFFICE_TRANSFER', 'J12_SERBIA_INSPECTION_DECISION',
+      'J13_REPORT_RELEASE_DISTRIBUTION', 'J14_CITIZEN_VISIBILITY_SYNC', 'J16_PERSISTENT_SQL_VERIFICATION'],
+    'Depends on a resolved A26/A28 evidence request and A09/A10 committed simulated payment.', nowIso);
+    return state;
   }
 
-  return errors;
+  // J11 moves the exact paid Bangladesh case and receives that same transfer in the Serbia queue.
+  try {
+    const currentBd = (await getBdCase('A17')).data;
+    const transfer = requireOperationData(await bd({
+      operationId: 'A29', method: 'POST', route: `/handoff/${encodeURIComponent(state.caseId)}`,
+      expectedRevision: currentBd.revision, idempotencyKey: `transfer-${state.caseId}-rev-${currentBd.revision}`,
+      body: { reason: `Authorized synthetic ADM-121 direct paid case ${marker}; all requests resolved.` },
+    }), 'A29', (data) => data?.caseId === state.caseId && hasRevision(data) &&
+      typeof data.transferId === 'string' && typeof data.transferReference === 'string', 'committed cross-office transfer').data;
+    state.transferId = transfer.transferId;
+    state.transferReference = transfer.transferReference;
+    const received = requireOperationData(await rs({
+      operationId: 'A30', method: 'POST', route: `/handoff/${encodeURIComponent(state.transferId)}/receive`,
+      expectedRevision: transfer.revision, idempotencyKey: randomUUID(),
+    }), 'A30', (data) => data?.caseId === state.caseId && data?.transferId === state.transferId &&
+      data.transferReceived === true && hasRevision(data), 'Serbia acknowledgement of the same transfer ID').data;
+    state.rsRevision = received.revision;
+    state.rsCaseId = received.caseId;
+    setJourney(results, metadataById, 'J11_CROSS_OFFICE_TRANSFER', 'PASS',
+      `Hosted A29 committed ${state.transferId} (${state.transferReference}) for ${state.caseId}; A30 read back transferReceived=true on the same Serbia case ID.`, nowIso);
+  } catch (error) {
+    setJourney(results, metadataById, 'J11_CROSS_OFFICE_TRANSFER', 'FAIL', `A29/A30 hosted transfer lifecycle failed: ${error instanceof Error ? error.message : String(error)}`, nowIso);
+  }
+
+  if (results.get('J11_CROSS_OFFICE_TRANSFER')?.status !== 'PASS') {
+    blockJourneys(results, metadataById, ['J12_SERBIA_INSPECTION_DECISION', 'J13_REPORT_RELEASE_DISTRIBUTION',
+      'J14_CITIZEN_VISIBILITY_SYNC', 'J16_PERSISTENT_SQL_VERIFICATION'], 'Depends on the committed and Serbia-received transfer.', nowIso);
+    return state;
+  }
+
+  // J12 runs a complete synthetic Serbia employer/site inspection and decision with real private evidence bytes.
+  try {
+    if (!cfg.syntheticEmployerId) throw new Error('OWBD_TEST_EMPLOYER_ID must identify an authorized synthetic verified employer for J12.');
+    const queue = requireOperationData(await rs({
+      operationId: 'A31', method: 'GET', route: '/rs/queue?page=0&pageSize=100',
+    }), 'A31', (data) => Array.isArray(data?.employers), 'verified Serbia employer registry collection').data;
+    const employer = queue.employers.find((item) => item?.employerId === cfg.syntheticEmployerId);
+    if (!employer || !employer.legalName || !employer.registryAuthority || !employer.registryCode || !employer.verifiedAt) {
+      throw new Error('A31 did not find the configured synthetic employer as an authoritative verified employer record.');
+    }
+    const linked = requireOperationData(await rs({
+      operationId: 'A32', method: 'POST', route: `/rs/cases/${encodeURIComponent(state.caseId)}/link-employer`,
+      expectedRevision: state.rsRevision,
+      body: { employerId: employer.employerId, employerCheckId: `synthetic-employer-check-${marker}`,
+        registryAuthority: employer.registryAuthority, registryCode: employer.registryCode },
+    }), 'A32', (data) => data?.caseId === state.caseId && hasRevision(data) &&
+      data.verifiedEmployerId === employer.employerId && data.verifiedEmployerRegistryCode === employer.registryCode,
+    'verified employer link bound to the selected registry record').data;
+    state.rsRevision = linked.revision;
+    const started = requireOperationData(await rs({
+      operationId: 'A34', method: 'POST', route: `/rs/cases/${encodeURIComponent(state.caseId)}/start`,
+      expectedRevision: state.rsRevision,
+    }), 'A34', (data) => data?.caseId === state.caseId && hasRevision(data) &&
+      typeof data.inspectionAttemptId === 'string' && Array.isArray(data.inspectionCriteria),
+    'started inspection attempt with canonical pinned criteria').data;
+    state.rsRevision = started.revision;
+    state.attemptId = started.inspectionAttemptId;
+    if (started.inspectionCriteria.length !== 30 || new Set(started.inspectionCriteria.map((item) => item.criterionId)).size !== 30) {
+      throw new Error(`A34 returned ${started.inspectionCriteria.length} unique inspection criteria; exactly 30 are required.`);
+    }
+
+    let rsRecord = started;
+    const addSite = async (siteType, address, capacityCount) => {
+      const result = requireOperationData(await rs({
+        operationId: 'A35', method: 'POST', route: `/rs/cases/${encodeURIComponent(state.caseId)}/sites`,
+        expectedRevision: rsRecord.revision,
+        body: { siteType, address, municipality: 'Belgrade', capacityCount,
+          provenance: `Synthetic ADM-121 test site ${marker}; no real site is represented.`, accessStatus: 'CONFIRMED' },
+      }), 'A35', (data) => data?.caseId === state.caseId && hasRevision(data) && Array.isArray(data.sites),
+      'versioned synthetic site record').data;
+      rsRecord = result;
+      const site = result.sites.find((item) => item?.siteType === siteType && item?.address === address);
+      if (!site?.siteId) throw new Error(`A35 did not return the new ${siteType} site ID.`);
+      return site;
+    };
+    const workplace = await addSite('WORKPLACE', `Synthetic Acceptance Workplace ${marker}`, 20);
+    const accommodation = await addSite('ACCOMMODATION', `Synthetic Acceptance Accommodation ${marker}`, 20);
+    state.siteIds = [workplace.siteId, accommodation.siteId];
+
+    const employerEvidence = makeSyntheticPdf([
+      'SYNTHETIC ACCEPTANCE EMPLOYER EVIDENCE — NOT AN OFFICIAL REGISTRY EXTRACT',
+      `Synthetic test marker: ${marker}`,
+      `Verified employer ID: ${employer.employerId}`,
+      `Registry authority/code: ${employer.registryAuthority} / ${employer.registryCode}`,
+      'This file is generated only to exercise private acceptance evidence storage.',
+    ]);
+    const workplaceEvidence = makeSyntheticSitePng('workplace');
+    const accommodationEvidence = makeSyntheticSitePng('accommodation');
+    const reportEvidence = makeSyntheticPdf([
+      'SYNTHETIC ACCEPTANCE FIELD REPORT — NOT AN OFFICIAL INSPECTION',
+      `Synthetic test marker: ${marker}`,
+      'Observations are generated synthetic data used only to exercise ADM-121.',
+    ]);
+    const uploadInspection = async (fieldId, fileName, mimeType, bytes) => {
+      const record = (await getRsCase()).data;
+      rsRecord = record;
+      const upload = await uploadSyntheticDocument(cfg, anonKey, tokens.rs, fetchImpl, {
+        workspace: 'serbia', caseId: state.caseId, parentType: 'INSPECTION', parentId: state.attemptId,
+        fieldId, fileName, mimeType, bytes, expectedRevision: record.revision,
+      });
+      rsRecord = (await getRsCase()).data;
+      return upload.file;
+    };
+    const employerFile = await uploadInspection('F-0281', `synthetic-employer-${marker}.pdf`, 'application/pdf', employerEvidence);
+    const workplaceFile = await uploadInspection('F-0276', `synthetic-workplace-${marker}.png`, 'image/png', workplaceEvidence);
+    const accommodationFile = await uploadInspection('F-0277', `synthetic-accommodation-${marker}.png`, 'image/png', accommodationEvidence);
+    const inspectionReportFile = await uploadInspection('F-0279', `synthetic-inspection-report-${marker}.pdf`, 'application/pdf', reportEvidence);
+    const evidenceByArea = { EMPLOYER: employerFile, WORKPLACE: workplaceFile, ACCOMMODATION: accommodationFile };
+    const criteria = started.inspectionCriteria.map((item) => {
+      const file = evidenceByArea[item.area];
+      if (!file || !item.criterionId || !item.labelEn || !item.labelBn) throw new Error('A34 criterion omitted its canonical area or bilingual labels.');
+      return {
+        ...item,
+        outcome: 'SATISFACTORY',
+        observation: `Synthetic acceptance evidence ${file.fileName} attached for test criterion ${item.criterionId}.`,
+        reason: '', naTrigger: '', evidenceAttached: true, evidenceFileName: file.fileName,
+      };
+    });
+    const header = {
+      workplaceSiteId: workplace.siteId,
+      accommodationSiteId: accommodation.siteId,
+      inspectionDate: new Date().toISOString().slice(0, 10),
+      locationSummary: `${workplace.address}; ${accommodation.address}; Belgrade (synthetic acceptance test)`,
+      employerCheckId: String(rsRecord.employerCheckId ?? linked.employerCheckId ?? `synthetic-employer-check-${marker}`),
+    };
+    const evidence = {
+      workplacePhotos: [workplaceFile], accommodationPhotos: [accommodationFile],
+      findingsSummary: `Synthetic acceptance test ${marker}: generated worksite and accommodation evidence attached.`,
+      reportFile: inspectionReportFile,
+      inspectionComments: `This is an authorized synthetic acceptance journey; no real site visit or inspection finding is represented.`,
+      attachment1: employerFile, attachment2: null,
+    };
+    rsRecord = requireOperationData(await rs({
+      operationId: 'A37', method: 'PATCH', route: `/inspections/${encodeURIComponent(state.attemptId)}`,
+      expectedRevision: rsRecord.revision, body: { header, criteria, evidence },
+    }), 'A37', (data) => data?.caseId === state.caseId && hasRevision(data) &&
+      data.inspectionCriteria?.length === 30 && data.inspectionEvidence?.reportFile?.fileId === inspectionReportFile.fileId,
+    'saved 30 criteria, header, and attached inspection evidence').data;
+    const recordedAt = new Date().toISOString();
+    for (const area of ['EMPLOYER', 'WORKPLACE', 'ACCOMMODATION']) {
+      rsRecord = requireOperationData(await rs({
+        operationId: 'A38', method: 'POST', route: `/inspections/${encodeURIComponent(state.attemptId)}/access`,
+        expectedRevision: rsRecord.revision,
+        body: { area, result: 'GRANTED', actualVisitAt: recordedAt,
+          note: `Synthetic ADM-121 acceptance access simulation for ${area}; no real site visit is claimed.` },
+      }), 'A38', (data) => data?.caseId === state.caseId && hasRevision(data) &&
+        data.inspectionAccessEvents?.some((event) => event.area === area && event.result === 'GRANTED' && event.actualVisitAt),
+      `FM19 ${area} synthetic access event`).data;
+    }
+    const attemptPreview = requireOperationData(await rs({
+      operationId: 'A39', method: 'GET', route: `/inspections/${encodeURIComponent(state.attemptId)}/preview`,
+    }), 'A39', (data) => data?.attemptId === state.attemptId && data.canLock === true, 'server-derived lock readiness').data;
+    state.canLock = attemptPreview.canLock;
+    const locked = requireOperationData(await rs({
+      operationId: 'A40', method: 'POST', route: `/inspections/${encodeURIComponent(state.attemptId)}/lock`,
+      expectedRevision: rsRecord.revision, idempotencyKey: randomUUID(),
+    }), 'A40', (data) => data?.caseId === state.caseId && data.inspectionLocked === true && hasRevision(data) &&
+      data.inspectionCriteria?.length === 30,
+    'locked 30-criterion inspection attempt').data;
+    state.rsRevision = locked.revision;
+    const decision = requireOperationData(await rs({
+      operationId: 'A42', method: 'POST', route: '/decisions', expectedRevision: locked.revision,
+      idempotencyKey: randomUUID(),
+      body: { caseId: state.caseId, expectedRevision: locked.revision, outcome: 'APPROVED',
+        reason: `Authorized synthetic ADM-121 acceptance decision ${marker}; based on generated evidence only.`,
+        explanationEn: 'Approved for the synthetic acceptance journey only; no real applicant or employer finding is made.',
+        explanationBn: 'শুধু সিন্থেটিক গ্রহণযোগ্যতা পরীক্ষার জন্য অনুমোদিত; কোনো বাস্তব আবেদনকারী বা নিয়োগকর্তা সম্পর্কে সিদ্ধান্ত নয়।' },
+    }), 'A42', (data) => data?.caseId === state.caseId && data.inspectionLocked === true &&
+      data.decisionOutcome === 'APPROVED' && hasRevision(data), 'decision committed against locked synthetic inspection').data;
+    state.rsRevision = decision.revision;
+    state.decisionOutcome = decision.decisionOutcome;
+    setJourney(results, metadataById, 'J12_SERBIA_INSPECTION_DECISION', 'PASS',
+      `Hosted A32 linked verified employer ${employer.employerId}; A34 initialized attempt ${state.attemptId}; A35 wrote two synthetic sites; A04/A05 attached four real synthetic evidence files; A37 saved 30 bilingual criteria; A38 recorded 3 marked-synthetic access events; A40 locked and A42 committed the test decision.`, nowIso);
+  } catch (error) {
+    setJourney(results, metadataById, 'J12_SERBIA_INSPECTION_DECISION', 'FAIL', `A32/A34/A35/A37/A38/A40/A42 hosted Serbia inspection lifecycle failed: ${error instanceof Error ? error.message : String(error)}`, nowIso);
+  }
+
+  if (results.get('J12_SERBIA_INSPECTION_DECISION')?.status !== 'PASS') {
+    blockJourneys(results, metadataById, ['J13_REPORT_RELEASE_DISTRIBUTION', 'J14_CITIZEN_VISIBILITY_SYNC',
+      'J16_PERSISTENT_SQL_VERIFICATION'], 'Depends on a locked and decided Serbia inspection record.', nowIso);
+    return state;
+  }
+
+  // J13 renders, previews, releases and reads the six-category simulated distribution ledger.
+  try {
+    const rendered = requireOperationData(await rs({
+      operationId: 'A45', method: 'POST', route: '/reports/render',
+      expectedRevision: state.rsRevision, idempotencyKey: randomUUID(), body: { caseId: state.caseId },
+    }), 'A45', (data) => data?.caseId === state.caseId && hasRevision(data) &&
+      typeof data.reportId === 'string' && data.reportRendered === true && typeof data.reportContentHash === 'string',
+    'canonical bilingual report render').data;
+    state.rsRevision = rendered.revision;
+    state.reportId = rendered.reportId;
+    state.reportReference = rendered.reportReference;
+    const preview = requireOperationData(await rs({
+      operationId: 'A46', method: 'GET', route: `/reports/${encodeURIComponent(state.reportId)}/preview`,
+    }), 'A46', (data) => data?.reportId === state.reportId && data.reportReference === state.reportReference,
+    'report preview bound to the rendered report ID').data;
+    const context = requireOperationData(await rs({
+      operationId: 'A86', method: 'GET', route: `/cases/${encodeURIComponent(state.caseId)}/report-preview-context`,
+    }), 'A86', (data) => typeof data?.explanationEn === 'string' && data.explanationEn.trim().length >= 10 &&
+      typeof data?.explanationBn === 'string' && data.explanationBn.trim().length >= 10,
+    'non-empty English and Bengali report content').data;
+    state.bilingualReport = Boolean(context.explanationEn && context.explanationBn && preview.reportId);
+    const released = requireOperationData(await rs({
+      operationId: 'A47', method: 'POST', route: `/reports/${encodeURIComponent(state.reportId)}/release`,
+      expectedRevision: state.rsRevision, idempotencyKey: `release-${state.reportId}-rev-${state.rsRevision}`,
+      body: { reason: `Authorized synthetic ADM-121 release ${marker}; simulated distribution only.` },
+    }), 'A47', (data) => data?.caseId === state.caseId && data.reportId === state.reportId &&
+      data.reportReleased === true && hasRevision(data), 'released canonical bilingual report').data;
+    state.rsRevision = released.revision;
+    const distribution = requireOperationData(await rs({
+      operationId: 'A51', method: 'GET', route: `/cases/${encodeURIComponent(state.caseId)}/distribution`,
+    }), 'A51', (data) => Array.isArray(data) && data.length === 6, 'six-category report distribution ledger').data;
+    const categories = new Set(distribution.map((item) => item?.recipientCategory));
+    if (['CLIENT', 'MINISTRY', 'BMET', 'EMBASSY_ROME', 'BANGLADESH_OFFICE', 'SERBIA_OFFICE'].some((category) => !categories.has(category)) ||
+      distribution.some((item) => item.reportVersion !== released.reportVersion || item.status !== 'DELIVERED_SIMULATED')) {
+      throw new Error('A51 did not read back all six current-version simulated distribution deliveries.');
+    }
+    setJourney(results, metadataById, 'J13_REPORT_RELEASE_DISTRIBUTION', 'PASS',
+      `Hosted A45 rendered ${state.reportId}; A46 previewed it; A86 verified English and Bengali text; A47 released version ${released.reportVersion}; A51 read all six simulated delivery categories.`, nowIso);
+  } catch (error) {
+    setJourney(results, metadataById, 'J13_REPORT_RELEASE_DISTRIBUTION', 'FAIL', `A45/A46/A47/A51 hosted report lifecycle failed: ${error instanceof Error ? error.message : String(error)}`, nowIso);
+  }
+
+  if (results.get('J13_REPORT_RELEASE_DISTRIBUTION')?.status !== 'PASS') {
+    blockJourneys(results, metadataById, ['J14_CITIZEN_VISIBILITY_SYNC', 'J16_PERSISTENT_SQL_VERIFICATION'],
+      'Depends on the released bilingual verification report.', nowIso);
+    return state;
+  }
+
+  // J14 proves the report projection changes immediately after an authorized withdrawal.
+  try {
+    const before = requireOperationData(await rs({
+      operationId: 'A80', method: 'GET', route: `/cases/${encodeURIComponent(state.caseId)}/released-report`,
+    }), 'A80', (data) => data?.reportId === state.reportId && data.withdrawn === false &&
+      typeof data.explanationEn === 'string' && typeof data.explanationBn === 'string',
+    'released report projection visible to the authorized RS actor').data;
+    const latestRs = (await getRsCase()).data;
+    if (latestRs.reportId !== state.reportId || latestRs.revision < state.rsRevision) throw new Error('A79 case revision/report ID drifted before withdrawal.');
+    const reason = `Authorized synthetic ADM-121 withdrawal ${marker}; no citizen report should remain current.`;
+    const withdrawn = requireOperationData(await rs({
+      operationId: 'A48', method: 'POST', route: `/reports/${encodeURIComponent(state.reportId)}/withdraw`,
+      expectedRevision: latestRs.revision, body: { reason },
+    }), 'A48', (data) => data?.caseId === state.caseId && data.reportId === state.reportId &&
+      data.reportWithdrawn === true && data.reportWithdrawalReason === reason && hasRevision(data),
+    'withdrawal with persisted reason').data;
+    const after = requireOperationData(await rs({
+      operationId: 'A80', method: 'GET', route: `/cases/${encodeURIComponent(state.caseId)}/released-report`,
+    }), 'A80', (data) => data?.reportId === state.reportId && data.withdrawn === true &&
+      data.withdrawalReason === reason,
+    'immediately synchronized withdrawn citizen-facing report projection').data;
+    state.rsRevision = withdrawn.revision;
+    state.withdrawalReason = after.withdrawalReason;
+    setJourney(results, metadataById, 'J14_CITIZEN_VISIBILITY_SYNC', 'PASS',
+      `Hosted A80 read released report ${before.reportId}; A48 persisted withdrawal; a second A80 read immediately returned withdrawn=true and the matching reason.`, nowIso);
+  } catch (error) {
+    setJourney(results, metadataById, 'J14_CITIZEN_VISIBILITY_SYNC', 'FAIL', `A80/A48 hosted citizen-visibility synchronization failed: ${error instanceof Error ? error.message : String(error)}`, nowIso);
+  }
+
+  // J16 verifies current-run parent IDs and revisions through canonical authoritative reads, plus A60 audit events.
+  try {
+    const [bdRead, paymentRows, requestRows, rsRead, releasedProjection, distributionRows] = await Promise.all([
+      getBdCase('A17'),
+      bd({ operationId: 'A83', method: 'GET', route: `/bd/cases/${encodeURIComponent(state.caseId)}/payments` }),
+      bd({ operationId: 'A70', method: 'GET', route: `/cases/${encodeURIComponent(state.caseId)}/requests` }),
+      getRsCase(),
+      rs({ operationId: 'A80', method: 'GET', route: `/cases/${encodeURIComponent(state.caseId)}/released-report` }),
+      rs({ operationId: 'A51', method: 'GET', route: `/cases/${encodeURIComponent(state.caseId)}/distribution` }),
+    ]);
+    const bdRecord = bdRead.data;
+    const paymentsRaw = requireOperationData(paymentRows, 'A83', (data) => Array.isArray(data) || Array.isArray(data?.items), 'payment attempt rows').data;
+    const payments = Array.isArray(paymentsRaw) ? paymentsRaw : paymentsRaw.items;
+    const requestsRaw = requireOperationData(requestRows, 'A70', (data) => Array.isArray(data) || Array.isArray(data?.items), 'evidence request rows').data;
+    const requests = Array.isArray(requestsRaw) ? requestsRaw : requestsRaw.items;
+    const rsRecord = rsRead.data;
+    const projection = requireOperationData(releasedProjection, 'A80', (data) => data?.reportId === state.reportId && data.withdrawn === true,
+      'withdrawn report projection').data;
+    const dist = requireOperationData(distributionRows, 'A51', (data) => Array.isArray(data) && data.length === 6,
+      'withdrawn six-category distribution rows').data;
+    const exactPayment = payments.find((item) => item?.paymentOrderId === state.orderId && item?.status === 'PAID');
+    const exactRequest = requests.find((item) => item?.requestId === state.evidenceRequestId && item?.status === 'RESOLVED');
+    const parentConsistent = bdRecord.transferId === state.transferId && bdRecord.serbiaAcknowledged === true &&
+      rsRecord.caseId === state.caseId && rsRecord.transferId === state.transferId && rsRecord.transferReceived === true;
+    const revisionsConsistent = bdRecord.revision >= state.bdRevision && rsRecord.revision >= state.rsRevision;
+    const reportConsistent = rsRecord.reportId === state.reportId && rsRecord.reportWithdrawn === true &&
+      rsRecord.reportWithdrawalReason === state.withdrawalReason && projection.reportId === state.reportId;
+    if (!exactPayment || !exactRequest || !parentConsistent || !revisionsConsistent || !reportConsistent ||
+      !rsRecord.inspectionLocked || rsRecord.inspectionCriteria?.length !== 30 ||
+      dist.some((item) => item.status !== 'WITHDRAWN' || item.reportVersion !== rsRecord.reportVersion)) {
+      throw new Error('Canonical API read-backs did not reconcile exact payment, request, transfer parent IDs, revisions, inspection, report withdrawal, and six delivery rows.');
+    }
+
+    const auditById = new Map();
+    for (const search of [state.caseId, state.reference]) {
+      const qs = new URLSearchParams({ locale: 'EN', purpose: 'ADMIN_ACTIVITY_REVIEW', sort: 'NEWEST', limit: '50', q: search });
+      const audit = requireOperationData(await admin({
+        operationId: 'A60', method: 'GET', route: `/admin/activity?${qs.toString()}`,
+      }), 'A60', (data) => Array.isArray(data?.items), 'current-run redacted audit page').data;
+      for (const event of audit.items) {
+        if (event?.eventId && (event.entityRef === state.caseId || event.entityRef === state.reference)) {
+          auditById.set(event.eventId, event);
+        }
+      }
+    }
+    if (auditById.size < 4 || !Array.from(auditById.values()).every((event) =>
+      typeof event.action === 'string' && typeof event.entityType === 'string' &&
+      typeof event.correlationId === 'string' && typeof event.result === 'string')) {
+      throw new Error(`A60 returned ${auditById.size} current-run audit events bound to the created case ID/reference; at least four canonical events are required.`);
+    }
+    state.readback = {
+      bdRevision: bdRecord.revision, rsRevision: rsRecord.revision, paymentOrderId: state.orderId,
+      receiptId: state.receiptId, evidenceRequestId: state.evidenceRequestId, transferId: state.transferId,
+      inspectionAttemptId: state.attemptId, reportId: state.reportId, auditEventCount: auditById.size,
+    };
+    setJourney(results, metadataById, 'J16_PERSISTENT_SQL_VERIFICATION', 'PASS',
+      `Hosted canonical API read-back verified current-run Bangladesh case ${state.caseId} revision ${bdRecord.revision}, paid order ${state.orderId}, receipt ${state.receiptId}, resolved request ${state.evidenceRequestId}, same-parent transfer ${state.transferId}, Serbia revision ${rsRecord.revision}, 30 locked criteria, withdrawn report ${state.reportId}, and six withdrawn delivery rows. A60 returned ${auditById.size} matching audit events bound to the current case ID/reference. Evidence scope: hosted API read-back plus audit; this runner did not issue direct SQL.`, nowIso);
+  } catch (error) {
+    setJourney(results, metadataById, 'J16_PERSISTENT_SQL_VERIFICATION', 'FAIL',
+      `Hosted API read-back/audit reconciliation failed: ${error instanceof Error ? error.message : String(error)}. Direct SQL was not issued by this runner.`, nowIso);
+  }
+
+  return state;
 }
 
 export async function runHostedAcceptanceHandoff(options = {}) {
@@ -366,22 +1167,12 @@ export async function runHostedAcceptanceHandoff(options = {}) {
   }
 
   const cfg = validation.config;
-  const loadedSupplemental = loadSupplementalResults(options, env);
+  const loadedSupplemental = loadSupplementalResults(options);
   if (!loadedSupplemental.ok) {
     return {
       passed: false,
       blocked: true,
       errors: [loadedSupplemental.error],
-      evidence: null,
-    };
-  }
-
-  const bundleErrors = validateSupplementalBundleMetadata(loadedSupplemental.metadata, cfg);
-  if (bundleErrors.length > 0) {
-    return {
-      passed: false,
-      blocked: true,
-      errors: bundleErrors,
       evidence: null,
     };
   }
@@ -396,15 +1187,12 @@ export async function runHostedAcceptanceHandoff(options = {}) {
         id: j.id,
         name: j.name,
         status: 'BLOCKED',
-        detail: j.automatedByRunner
-          ? 'Not yet executed.'
-          : 'Requires separately verified hosted backend acceptance evidence.',
+        detail: 'Not yet executed against the approved hosted API.',
       },
     ]),
   );
 
-  // Accept ONLY validated non-runner supplemental evidence; reject duplicates, unknown IDs, or runner overrides
-  const seenSupplementalIds = new Set();
+  // Caller-provided outcomes cannot certify any mandatory hosted journey.
   const supplementalItemErrors = [];
   for (const item of supplementalJourneyResults) {
     if (!item || typeof item !== 'object' || Array.isArray(item) || typeof item.id !== 'string') {
@@ -414,57 +1202,15 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       continue;
     }
     const id = item.id.trim();
-    const meta = journeyMetaById.get(id);
-    if (!meta) {
+    if (!journeyMetaById.has(id)) {
       supplementalItemErrors.push(
         `SUPPLEMENTAL_UNKNOWN_JOURNEY_ID: Supplemental evidence references unknown journey ID (${id || 'missing'}).`,
       );
       continue;
     }
-    if (meta.automatedByRunner) {
-      supplementalItemErrors.push(
-        `SUPPLEMENTAL_RUNNER_JOURNEY_FORBIDDEN: Runner-owned journey ${id} cannot be supplied via supplemental evidence.`,
-      );
-      continue;
-    }
-    if (seenSupplementalIds.has(id)) {
-      supplementalItemErrors.push(
-        `SUPPLEMENTAL_DUPLICATE_JOURNEY_ID: Duplicate supplemental journey ID (${id}) rejected.`,
-      );
-      results.set(id, {
-        id,
-        name: meta.name,
-        status: 'FAIL',
-        detail: `Duplicate supplemental evidence entry detected for ${id}.`,
-      });
-      continue;
-    }
-    seenSupplementalIds.add(id);
-
-    const detailText =
-      typeof item.evidence === 'string' && item.evidence.trim()
-        ? item.evidence.trim()
-        : typeof item.detail === 'string'
-          ? item.detail.trim()
-          : '';
-    const validTs =
-      typeof item.executedAt === 'string' && Number.isFinite(Date.parse(item.executedAt));
-    const validPass =
-      item.status === 'PASS' &&
-      item.passed !== false &&
-      item.blocked !== true &&
-      detailText.length >= 8 &&
-      !FORBIDDEN_SUPPLEMENTAL_EVIDENCE.test(detailText) &&
-      validTs;
-    results.set(id, {
-      id,
-      name: meta.name,
-      status: validPass ? 'PASS' : item.status === 'FAIL' ? 'FAIL' : 'BLOCKED',
-      detail: validPass
-        ? detailText
-        : `Supplemental evidence for ${id} rejected (explicit PASS, real execution detail, and valid executedAt required).`,
-      ...(validTs ? { executedAt: item.executedAt } : {}),
-    });
+    supplementalItemErrors.push(
+      `SUPPLEMENTAL_RUNNER_JOURNEY_FORBIDDEN: Runner-owned journey ${id} cannot be supplied via supplemental evidence.`,
+    );
   }
 
   if (supplementalItemErrors.length > 0) {
@@ -534,6 +1280,7 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       executedAt: nowIso(),
     });
 
+    let adminAcceptanceState = {};
     if (authOk) {
       const [bdQueue, rsQueue, adminConfig, wrongBdToRs, wrongRsToBd, wrongBdToAdmin] =
         await Promise.all([
@@ -609,6 +1356,15 @@ export async function runHostedAcceptanceHandoff(options = {}) {
             : `Queue verification failed: bd=${bdQueueCheck.ok ? 'ok' : bdQueueCheck.reason}, rs=${rsQueueCheck.ok ? 'ok' : rsQueueCheck.reason}.`,
         executedAt: nowIso(),
       });
+      adminAcceptanceState = await executeAdminAcceptanceJourneys(
+        cfg, tokens, cfg.anonKey, fetchImpl, results, journeyMetaById, nowIso,
+      );
+    } else {
+      blockJourneys(results, journeyMetaById, [
+        'J07_ASSISTED_APPLICATION', 'J08_PRIVATE_DOCUMENT_LIFECYCLE', 'J09_SIMULATED_PAYMENTS',
+        'J10_EVIDENCE_REQUEST_RESOLUTION', 'J11_CROSS_OFFICE_TRANSFER', 'J12_SERBIA_INSPECTION_DECISION',
+        'J13_REPORT_RELEASE_DISTRIBUTION', 'J14_CITIZEN_VISIBILITY_SYNC', 'J16_PERSISTENT_SQL_VERIFICATION',
+      ], 'Depends on verified BD, RS, and Super Admin managed staff scopes.', nowIso);
     }
 
     // J15: Exercise the SAME real, previously readable A50/A71 grant before A77,
@@ -618,28 +1374,46 @@ export async function runHostedAcceptanceHandoff(options = {}) {
     let preRevokeGrantOk = false;
     let preRevokeGrantStatus = 'not-configured';
     let preRevokeBytes = 0;
-    if (UUID.test(cfg.testFileId) && ['INTAKE','REVIEW','REPORT'].includes(cfg.testFilePurpose)) {
+    const runnerFile = adminAcceptanceState?.passportUpload?.file;
+    const revokeFileId = runnerFile?.fileId ?? cfg.testFileId;
+    const revokeFileMime = runnerFile?.mimeType ?? '';
+    const revokeFileSize = runnerFile?.sizeBytes ?? 0;
+    const revokeFileSha = String(runnerFile?.sha256 ?? '').replace(/^sha256:/i, '').toLowerCase();
+    if (UUID.test(revokeFileId)) {
       try {
-        const grantRes = await callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'POST',
-          `/files/${encodeURIComponent(cfg.testFileId)}/grant`,
-          {purpose:cfg.testFilePurpose, requestKey:crypto.randomUUID()}, fetchImpl);
+        const grantRes = await callOperation(cfg, cfg.anonKey, tokens.bd, {
+          operationId: 'A50', workspace: 'bangladesh', method: 'POST',
+          route: `/files/${encodeURIComponent(revokeFileId)}/grant`,
+        }, fetchImpl);
         const d = grantRes.json?.data;
         const api = new URL(cfg.apiBaseUrl);
-        if (grantRes.status === 200 && isCanonicalApiEnvelope(grantRes.json) && d.fileId === cfg.testFileId &&
-            typeof d.filename === 'string' && d.filename.length > 0 && ['application/pdf','image/jpeg','image/png'].includes(d.mimeType) &&
-            typeof d.expiresAt === 'string' && Date.parse(d.expiresAt) > Date.now() && typeof d.grantUrl === 'string') {
-          const grant = new URL(d.grantUrl);
+        const grantValue = d?.grantUrl ?? d?.redeemUrl ?? d?.redeemPath ??
+          (typeof d?.opaqueToken === 'string' ? `${cfg.apiBaseUrl}/files/grants/${d.opaqueToken}` : '');
+        const grant = grantValue.startsWith('/files/grants/')
+          ? new URL(`${cfg.apiBaseUrl}${grantValue}`)
+          : new URL(grantValue, cfg.apiBaseUrl);
+        const expectedMime = revokeFileMime || d?.mimeType;
+        if (grantRes.status >= 200 && grantRes.status < 300 && isCanonicalApiEnvelope(grantRes.json) &&
+            d?.fileId === revokeFileId && ['application/pdf','image/jpeg','image/png'].includes(expectedMime) &&
+            typeof d.expiresAt === 'string' && Date.parse(d.expiresAt) > Date.now() && grantValue) {
           const prefix = api.pathname.replace(/\/+$/, '') + '/files/grants/';
-          if (grant.origin === api.origin && !grant.username && !grant.password && !grant.search && !grant.hash && grant.pathname.startsWith(prefix) && /^[a-f0-9]{64}$/.test(grant.pathname.slice(prefix.length))) {
+          if (grant.origin === api.origin && !grant.username && !grant.password && !grant.search && !grant.hash && grant.pathname.startsWith(prefix) && /^[a-f0-9]{64}$/i.test(grant.pathname.slice(prefix.length)) && (!d.opaqueToken || d.opaqueToken === grant.pathname.slice(prefix.length))) {
             issuedGrantRoute = '/files/grants/' + grant.pathname.slice(prefix.length);
-            const pre = await fetchImpl(cfg.apiBaseUrl + issuedGrantRoute, {method:'GET',redirect:'error',headers:{apikey:cfg.anonKey,Authorization:`Bearer ${tokens.bd}`}});
+            const preUrl = new URL(cfg.apiBaseUrl + issuedGrantRoute);
+            const preHeaders = {Accept:expectedMime,apikey:cfg.anonKey,Authorization:`Bearer ${tokens.bd}`,'x-client-info':'owbd-admin-web/2.0','X-OWBD-Context':'admin:bangladesh'};
+            if (cfg.corsSafeHeaders) preUrl.searchParams.set('_op','A71');
+            else preHeaders['X-OWBD-Operation-Id'] = 'A71';
+            const pre = await fetchImpl(preUrl, {method:'GET',redirect:'error',headers:preHeaders});
             preRevokeGrantStatus = String(pre.status);
-            if (pre.status === 200 && !pre.redirected && pre.headers.get('content-type')?.split(';')[0].trim() === d.mimeType && pre.body) {
-              const reader = pre.body.getReader();
-              try {
-                while (true) { const part = await reader.read(); if (part.done) break; preRevokeBytes += part.value.byteLength; if (preRevokeBytes > 10*1024*1024) { await reader.cancel(); break; } }
-              } finally {reader.releaseLock();}
-              preRevokeGrantOk = preRevokeBytes > 0 && preRevokeBytes <= 10*1024*1024;
+            if (pre.status === 200 && !pre.redirected && pre.headers.get('content-type')?.split(';')[0].trim() === expectedMime && pre.body) {
+              const preBytes = new Uint8Array(await pre.arrayBuffer());
+              preRevokeBytes = preBytes.byteLength;
+              const expectedSize = revokeFileSize || d.sizeBytes;
+              const expectedSha = revokeFileSha || String(d.sha256 ?? '').replace(/^sha256:/i, '').toLowerCase();
+              const actualSha = createHash('sha256').update(preBytes).digest('hex');
+              preRevokeGrantOk = preRevokeBytes > 0 && preRevokeBytes <= 10*1024*1024 &&
+                Number.isInteger(expectedSize) && expectedSize === preRevokeBytes &&
+                /^[a-f0-9]{64}$/.test(expectedSha) && actualSha === expectedSha;
             }
           }
         }
@@ -652,8 +1426,13 @@ export async function runHostedAcceptanceHandoff(options = {}) {
     async function deniedGrant(afterLogout) {
       if (!issuedGrantRoute) return {status:'not-configured',denied:false};
       try {
-        const r = await callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', issuedGrantRoute, undefined, fetchImpl);
-        return {status:String(r.status),denied:(afterLogout?[401,403,404,410]:[403,404,410]).includes(r.status) && isStructuredErrorEnvelope(r.json)};
+        const deniedUrl = new URL(cfg.apiBaseUrl + issuedGrantRoute);
+        const deniedHeaders = {Accept:'application/json',apikey:cfg.anonKey,Authorization:`Bearer ${tokens.bd}`,'x-client-info':'owbd-admin-web/2.0','X-OWBD-Context':'admin:bangladesh'};
+        if (cfg.corsSafeHeaders) deniedUrl.searchParams.set('_op','A71');
+        else deniedHeaders['X-OWBD-Operation-Id'] = 'A71';
+        const response = await fetchImpl(deniedUrl,{method:'GET',redirect:'error',headers:deniedHeaders});
+        const json = await response.json().catch(()=>null);
+        return {status:String(response.status),denied:(afterLogout?[401,403,404,410]:[403,404,410]).includes(response.status) && isStructuredErrorEnvelope(json)};
       } catch { return {status:'grant-check-error',denied:false}; }
     }
     const afterA77 = await deniedGrant(false);

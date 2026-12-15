@@ -267,14 +267,18 @@ test('V4.8 Public Asset Hygiene & Release Workflow: Zero leaked aistudio/Paste_ 
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 
-  // 3. Workflow wires out-of-repo artifact download and transport verification cleanly
+  // 3. Workflow executes hosted acceptance and transports its same-run evidence to D10
   const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/admin-pages.yml'), 'utf8');
-  assert.match(workflow, /hosted_acceptance_artifact_run_id:/);
-  assert.match(workflow, /hosted_acceptance_artifact_name:/);
-  assert.match(workflow, /actions:\s*read/);
-  assert.match(workflow, /gh run download/);
+  assert.match(workflow, /hosted-acceptance:/);
+  assert.match(workflow, /name:\s*hosted-acceptance-evidence/);
+  assert.match(workflow, /actions\/download-artifact@v4/);
+  assert.match(workflow, /actions\/upload-artifact@v4/);
+  assert.match(workflow, /secrets\.OWBD_TEST_BD_EMAIL/);
+  assert.match(workflow, /secrets\.OWBD_TEST_RS_EMAIL/);
+  assert.match(workflow, /secrets\.OWBD_TEST_ADMIN_EMAIL/);
   assert.match(workflow, /scripts\/hosted-acceptance-transport\.mjs --write-github-env/);
   assert.match(workflow, /Verify hosted acceptance evidence file transport/);
+  assert.doesNotMatch(workflow, /hosted_acceptance_artifact_run_id|gh run download/);
   assert.doesNotMatch(workflow, /continue-on-error:\s*true/);
   assert.doesNotMatch(workflow, /--skip-live-probe|--connectivity-only/);
 });

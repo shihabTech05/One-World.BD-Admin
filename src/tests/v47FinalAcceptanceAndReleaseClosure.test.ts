@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { createHostedAcceptanceMock, TEST_FILE_ID } from './helpers/hostedAcceptanceMock';
+import { createHostedAcceptanceMock, TEST_EMPLOYER_ID } from './helpers/hostedAcceptanceMock';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -180,7 +180,7 @@ test('V4.7 Batch B #5 & #6: Release gate binds artifact frontendVersion and live
   }
 });
 
-test('V4.7 Batch B #3/#4 & Batch D: Handoff runner binds supplemental bundles, rejects duplicates/missing files, and enforces J15 post-revocation denial', async () => {
+test('V4.7 hosted handoff: runner executes every journey directly, ignores stale supplemental paths, and enforces J15 revocation', async () => {
   const baseEnv = {
     VITE_OWBD_DATA_MODE: 'connected',
     VITE_OWBD_API_BASE_URL: PROD_API_URL,
@@ -195,7 +195,7 @@ test('V4.7 Batch B #3/#4 & Batch D: Handoff runner binds supplemental bundles, r
     OWBD_TEST_RS_PASSWORD: 'synth-rs-password',
     OWBD_TEST_ADMIN_EMAIL: 'admin-synth@test.invalid',
     OWBD_TEST_ADMIN_PASSWORD: 'synth-admin-password',
-    OWBD_TEST_FILE_ID: TEST_FILE_ID,
+    OWBD_TEST_EMPLOYER_ID: TEST_EMPLOYER_ID,
   };
 
   const nonRunnerPassList = MANDATORY_HOSTED_JOURNEYS.filter(
@@ -211,15 +211,15 @@ test('V4.7 Batch B #3/#4 & Batch D: Handoff runner binds supplemental bundles, r
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'owbd-v47-handoff-'));
   try {
-    // 1. Missing configured OWBD_SUPPLEMENTAL_JOURNEY_EVIDENCE_PATH MUST FAIL closed
-    const missingSupp = await runHostedAcceptanceHandoff({
+    // 1. A stale external path does not gate current-run API execution and cannot write a local test artifact.
+    const staleExternalPath = await runHostedAcceptanceHandoff({
       env: { ...baseEnv, OWBD_SUPPLEMENTAL_JOURNEY_EVIDENCE_PATH: path.join(tmpDir, 'missing.json') },
       fetchImpl: createLiveFetchMock({ denyAfterRevoke: true }),
     });
-    assert.equal(missingSupp.passed, false);
-    assert.match(missingSupp.errors.join(' '), /SUPPLEMENTAL_EVIDENCE_FILE_MISSING/);
+    assert.equal(staleExternalPath.passed, true, staleExternalPath.errors.join('; '));
+    assert.equal(staleExternalPath.evidence?.testResults.length, 16);
 
-    // 2. Supplemental bundle bound to wrong sourceCommit MUST FAIL closed
+    // 2. External results are never used; even a wrong-commit bundle cannot replace current-run calls.
     const wrongCommitBundle = await runHostedAcceptanceHandoff({
       env: baseEnv,
       supplementalEvidenceBundle: {
@@ -233,21 +233,20 @@ test('V4.7 Batch B #3/#4 & Batch D: Handoff runner binds supplemental bundles, r
       fetchImpl: createLiveFetchMock({ denyAfterRevoke: true }),
     });
     assert.equal(wrongCommitBundle.passed, false);
-    assert.match(wrongCommitBundle.errors.join(' '), /SUPPLEMENTAL_COMMIT_MISMATCH/);
+    assert.match(wrongCommitBundle.errors.join(' '), /SUPPLEMENTAL_RUNNER_JOURNEY_FORBIDDEN/);
 
-    // 3. Duplicate IDs inside supplemental results MUST FAIL closed
+    // 3. Duplicate IDs inside supplemental results fail as runner-owned before duplicates can certify anything.
     const duplicateSupp = await runHostedAcceptanceHandoff({
       env: baseEnv,
       supplementalJourneyResults: [...nonRunnerPassList, nonRunnerPassList[0]],
       fetchImpl: createLiveFetchMock({ denyAfterRevoke: true }),
     });
     assert.equal(duplicateSupp.passed, false);
-    assert.match(duplicateSupp.errors.join(' '), /SUPPLEMENTAL_DUPLICATE_JOURNEY_ID/);
+    assert.match(duplicateSupp.errors.join(' '), /SUPPLEMENTAL_RUNNER_JOURNEY_FORBIDDEN/);
 
     // 4. J15 MUST FAIL if post-revocation /session/access still returns HTTP 200!
     const staleSessionRes = await runHostedAcceptanceHandoff({
       env: baseEnv,
-      supplementalJourneyResults: nonRunnerPassList,
       fetchImpl: createLiveFetchMock({ denyAfterRevoke: false }),
     });
     assert.equal(staleSessionRes.passed, false);
@@ -256,10 +255,9 @@ test('V4.7 Batch B #3/#4 & Batch D: Handoff runner binds supplemental bundles, r
     );
     assert.equal(j15Stale?.status, 'FAIL');
 
-    // 5. J15 MUST FAIL if OWBD_TEST_FILE_ID grant still streams HTTP 200 after A77 revocation!
+    // 5. J15 MUST FAIL if the runner's own uploaded synthetic document still streams after A77 revocation!
     const staleGrantRes = await runHostedAcceptanceHandoff({
-      env: { ...baseEnv, OWBD_TEST_FILE_ID: TEST_FILE_ID },
-      supplementalJourneyResults: nonRunnerPassList,
+      env: baseEnv,
       fetchImpl: createLiveFetchMock({ denyAfterRevoke: true, grantStillWorks: true }),
     });
     assert.equal(staleGrantRes.passed, false);
@@ -268,32 +266,6 @@ test('V4.7 Batch B #3/#4 & Batch D: Handoff runner binds supplemental bundles, r
     );
     assert.equal(j15GrantLeak?.status, 'FAIL');
 
-    // 6. Valid bound supplemental bundle on disk + real post-revocation session & grant denial -> PASSES and writes file!
-    const suppFile = path.join(tmpDir, 'supplemental-bundle.json');
-    const outFile = path.join(tmpDir, 'out-evidence.json');
-    fs.writeFileSync(
-      suppFile,
-      JSON.stringify({
-        sourceCommit: FULL_COMMIT_SHA,
-        approvedEndpoint: PROD_API_URL,
-        backendVersion: 'owbd-api-r30-live',
-        executionId: 'supp-exec-valid-001',
-        executedAt: new Date().toISOString(),
-        testResults: nonRunnerPassList,
-      }),
-      'utf8',
-    );
-    const validRes = await runHostedAcceptanceHandoff({
-      env: {
-        ...baseEnv,
-        OWBD_TEST_FILE_ID: TEST_FILE_ID,
-        OWBD_SUPPLEMENTAL_JOURNEY_EVIDENCE_PATH: suppFile,
-      },
-      outputPath: outFile,
-      fetchImpl: createLiveFetchMock({ denyAfterRevoke: true, grantStillWorks: false }),
-    });
-    assert.equal(validRes.passed, true, validRes.errors.join('; '));
-    assert.equal(fs.existsSync(outFile), true);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

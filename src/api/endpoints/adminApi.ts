@@ -9,7 +9,7 @@ import {
 } from '../client/apiClient';
 import {
   isValidQueueCaseItem,
-  validateAdminConfigPayload,
+  validateAdminConfigPagePayload,
   validateAuditActivityListPayload,
   validateCaseRecordPayload,
   validateCompanyRepresentativePayload,
@@ -74,6 +74,8 @@ import {
 } from '../client/fixtures';
 import type {
   ApiEnvelope,
+  AdminConfigKind,
+  AdminConfigRecordView,
   ApplicationIntakeSnapshot,
   AuditActivityRecord,
   BangladeshApplicationRecord,
@@ -81,7 +83,10 @@ import type {
   CalendarHolidayItem,
   CompanyRepresentativeRecord,
   ContentArticleRecord,
+  CursorPage,
   ContentLifecycleStatus,
+  CanonicalAuditActivityView,
+  CanonicalEscalationTaskView,
   CorrectionHistoryRecord,
   CorrectionPreviewResult,
   DecisionOutcome,
@@ -219,6 +224,73 @@ function isFixtureMode(): boolean {
 function stripActorPayload<T extends { actor?: unknown }>(params: T): Omit<T, 'actor'> {
   const { actor: _omittedActor, ...payload } = params;
   return payload;
+}
+
+function toApiLocale(locale: string | undefined): 'EN' | 'BN' {
+  return locale?.toLowerCase().startsWith('bn') ? 'BN' : 'EN';
+}
+
+function requiredAdminField(record: AdminConfigRecordView, fieldId: string): string {
+  const value = record.fields[fieldId];
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new OwbdApiError({ operationId: 'A67', code: 'INVALID_RESPONSE_SCHEMA', message: `The service returned an invalid ${record.kind} field (${fieldId}).` });
+  }
+  return value;
+}
+
+async function collectCursorPages<T>(
+  operationId: string,
+  loadPage: (cursor?: string) => Promise<ApiEnvelope<CursorPage<T>>>,
+): Promise<ApiEnvelope<CursorPage<T>>> {
+  const items: T[] = [];
+  const seenCursors = new Set<string>();
+  let cursor: string | undefined;
+  let total: number | undefined;
+  for (let pageNumber = 0; pageNumber < 100; pageNumber += 1) {
+    const envelope = await loadPage(cursor);
+    const page = envelope.data;
+    if (!page) {
+      throw new OwbdApiError({ operationId, code: 'INVALID_RESPONSE_SCHEMA', message: 'The service returned an empty page.' });
+    }
+    if (total !== undefined && page.total !== undefined && total !== page.total) {
+      throw new OwbdApiError({ operationId, code: 'INCONSISTENT_PAGE_TOTAL', message: 'The register changed while it was being read. Refresh and try again.' });
+    }
+    total ??= page.total;
+    items.push(...page.items);
+    cursor = page.nextCursor;
+    if (!cursor) {
+      if (total !== undefined && total !== items.length) {
+        throw new OwbdApiError({ operationId, code: 'INCOMPLETE_PAGE_SET', message: 'The register returned an incomplete page set. Refresh and try again.' });
+      }
+      return { ...envelope, data: { items, ...(total !== undefined ? { total } : {}) } };
+    }
+    if (seenCursors.has(cursor)) {
+      throw new OwbdApiError({ operationId, code: 'INVALID_CURSOR_SEQUENCE', message: 'The register returned a repeated page cursor.' });
+    }
+    seenCursors.add(cursor);
+  }
+  throw new OwbdApiError({ operationId, code: 'PAGE_LIMIT_EXCEEDED', message: 'The register exceeded the safe page limit.' });
+}
+
+/** Fetches every authoritative page from the canonical A67 allowlisted register. */
+async function getAdminConfigRecords(
+  kind: AdminConfigKind,
+  locale?: string,
+): Promise<ApiEnvelope<CursorPage<AdminConfigRecordView>>> {
+  return collectCursorPages('A67', async (cursor) => {
+    const query = new URLSearchParams({
+      locale: toApiLocale(locale),
+      sort: 'REFERENCE',
+      limit: '50',
+    });
+    if (cursor) query.set('cursor', cursor);
+    return executeConnectedRequest<CursorPage<AdminConfigRecordView>>({
+      operationId: 'A67',
+      method: 'GET',
+      path: `/admin/config/${kind}?${query.toString()}`,
+      responseValidator: (raw) => validateAdminConfigPagePayload<CursorPage<AdminConfigRecordView>>(raw, kind),
+    });
+  });
 }
 
 function appendAudit(entry: Omit<AuditActivityRecord, 'activityId' | 'timestamp'>): void {
@@ -3608,17 +3680,43 @@ export const adminApi = {
   async getEscalations(params?: {
     agingBand?: string;
     acknowledged?: 'ALL' | 'OPEN' | 'ACKNOWLEDGED';
+    locale?: string;
   }): Promise<ApiEnvelope<EscalationTaskRecord[]>> {
     if (!isFixtureMode()) {
-      const qs = new URLSearchParams();
-      if (params?.agingBand && params.agingBand !== 'ALL') qs.set('agingBand', params.agingBand);
-      if (params?.acknowledged && params.acknowledged !== 'ALL') qs.set('acknowledged', params.acknowledged);
-      return executeConnectedRequest<EscalationTaskRecord[]>({
-        operationId: 'A53',
-        method: 'GET',
-        path: `/escalations${qs.toString() ? `?${qs.toString()}` : ''}`,
-        responseValidator: validateEscalationListPayload<EscalationTaskRecord[]>,
+      const baseQuery = new URLSearchParams({ locale: toApiLocale(params?.locale), sort: 'OLDEST', limit: '50' });
+      if (params?.agingBand && params.agingBand !== 'ALL') {
+        const ageCode = params.agingBand === 'RED_15_30' ? 'RED' : params.agingBand === 'ESCALATED_31_PLUS' ? 'ESCALATED' : params.agingBand;
+        baseQuery.set('ageBand', ageCode);
+      }
+      if (params?.acknowledged && params.acknowledged !== 'ALL') baseQuery.set('acknowledged', String(params.acknowledged === 'ACKNOWLEDGED'));
+      const response = await collectCursorPages('A53', (cursor) => {
+        const qs = new URLSearchParams(baseQuery);
+        if (cursor) qs.set('cursor', cursor);
+        return executeConnectedRequest<CursorPage<CanonicalEscalationTaskView>>({
+          operationId: 'A53',
+          method: 'GET',
+          path: `/escalations?${qs.toString()}`,
+          responseValidator: validateEscalationListPayload<CursorPage<CanonicalEscalationTaskView>>,
+        });
       });
+      const items = (response.data?.items ?? []).map((row): EscalationTaskRecord => ({
+        taskId: row.taskId,
+        caseId: row.caseId,
+        clientReference: row.caseRef,
+        caseRef: row.caseRef,
+        office: 'RS',
+        firstReceiptAt: row.firstReceivedAt,
+        ageDays: row.ageDays,
+        agingBand: row.ageDays <= 9 ? 'YELLOW_1_9' : row.ageDays <= 14 ? 'ORANGE_10_14' : row.ageDays <= 30 ? 'RED_15_30' : 'ESCALATED_31_PLUS',
+        dueAt: row.dueAt,
+        officeId: row.officeId,
+        status: row.status,
+        acknowledged: row.status === 'ACKNOWLEDGED' || Boolean(row.acknowledgedAt),
+        acknowledgedAt: row.acknowledgedAt,
+        allowedActions: row.allowedActions,
+        revision: row.revision,
+      }));
+      return { ...response, data: items };
     }
     let items = [...devStore.escalations];
     if (params?.agingBand && params.agingBand !== 'ALL') {
@@ -3629,9 +3727,9 @@ export const adminApi = {
     } else if (params?.acknowledged === 'ACKNOWLEDGED') {
       items = items.filter((e) => e.acknowledged);
     }
-    return createFixtureEnvelope(
+      return createFixtureEnvelope(
       'A53',
-      items.map((e) => ({ ...e })),
+      items.map((e) => ({ ...e, allowedActions: e.acknowledged ? [] : ['A54'] })),
     );
   },
 
@@ -3688,7 +3786,7 @@ export const adminApi = {
   // =========================================================================
 
   /** SC44 — Super Admin Operations Overview */
-  async getSuperAdminOverview(): Promise<
+  async getSuperAdminOverview(locale?: string): Promise<
     ApiEnvelope<{
       metrics: SuperAdminMetrics;
       escalations: EscalationTaskRecord[];
@@ -3699,28 +3797,42 @@ export const adminApi = {
         deliveryId: string;
         recipientCategory: string;
         failureReason?: string;
-      }>;
+      }> | null;
     }>
   > {
     if (!isFixtureMode()) {
-      return executeConnectedRequest({
+      const [escalationResponse, auditResponse, policyRegisters, retentionRegister] = await Promise.all([
+        adminApi.getEscalations({ acknowledged: 'ALL', locale }),
+        adminApi.getAuditActivity({ purpose: 'SUPER_ADMIN_OVERVIEW', locale }),
+        Promise.all((['fees', 'approval', 'settings'] as const).map((kind) => getAdminConfigRecords(kind, locale))),
+        getAdminConfigRecords('retention', locale),
+      ]);
+      const escalations = escalationResponse.data ?? [];
+      const recentAudit = auditResponse.data ?? [];
+      const activePolicyVersions = [
+        ...policyRegisters.flatMap((response) => response.data?.items ?? []),
+        ...(retentionRegister.data?.items ?? []),
+      ].filter((row) => row.status === 'ACTIVE').length;
+      const retentionPendingReview = (retentionRegister.data?.items ?? []).filter((row) => row.status !== 'ACTIVE').length;
+      return {
+        ok: true,
         operationId: 'A67',
-        method: 'GET',
-        path: '/admin/config/overview',
-        responseValidator: (raw) =>
-          validateAdminConfigPayload<{
-            metrics: SuperAdminMetrics;
-            escalations: EscalationTaskRecord[];
-            recentAudit: AuditActivityRecord[];
-            failedDeliveries: Array<{
-              caseId: string;
-              clientReference: string;
-              deliveryId: string;
-              recipientCategory: string;
-              failureReason?: string;
-            }>;
-          }>(raw, 'overview'),
-      });
+        requestId: auditResponse.requestId,
+        timestamp: auditResponse.timestamp,
+        data: {
+          metrics: {
+            activeCases: null,
+            pendingTasks: null,
+            escalations: escalations.length,
+            failedDeliveries: null,
+            activePolicyVersions,
+            retentionPendingReview,
+          },
+          escalations,
+          recentAudit,
+          failedDeliveries: null,
+        },
+      };
     }
 
     const failedDeliveries: Array<{
@@ -3770,23 +3882,36 @@ export const adminApi = {
   async getStaffAndCompanyAccess(): Promise<
     ApiEnvelope<{
       staff: StaffAccountRecord[];
-      companyReps: CompanyRepresentativeRecord[];
+      companyReps: CompanyRepresentativeRecord[] | null;
     }>
   > {
     if (!isFixtureMode()) {
-      return executeConnectedRequest({
-        operationId: 'A67',
-        method: 'GET',
-        path: '/admin/config/staff',
-        responseValidator: (raw) =>
-          validateAdminConfigPayload<{
-            staff: StaffAccountRecord[];
-            companyReps: CompanyRepresentativeRecord[];
-          }>(raw, 'staff'),
+      const response = await getAdminConfigRecords('staff');
+      const staff = response.data!.items.map((record): StaffAccountRecord => {
+        const office = requiredAdminField(record, 'F-0540');
+        const role = requiredAdminField(record, 'F-0541');
+        if (!['BD', 'RS', 'GLOBAL'].includes(office) || !['BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD', 'RS_INTAKE', 'RS_INSPECTOR', 'RS_DECIDER', 'RS_RELEASER', 'RS_LEAD', 'SUPER_ADMIN'].includes(role)) {
+          throw new OwbdApiError({ operationId: 'A67', code: 'INVALID_RESPONSE_SCHEMA', message: 'The service returned an unsupported staff office or role code.' });
+        }
+        if (!['ACTIVE', 'PENDING', 'REVOKED'].includes(record.status)) {
+          throw new OwbdApiError({ operationId: 'A67', code: 'INVALID_RESPONSE_SCHEMA', message: 'The service returned an unsupported staff lifecycle status.' });
+        }
+        return {
+          staffId: record.recordId,
+          employeeId: requiredAdminField(record, 'F-0537'),
+          fullName: requiredAdminField(record, 'F-0538'),
+          email: requiredAdminField(record, 'F-0539'),
+          office: office as OfficeCode,
+          role: role as StaffRole,
+          status: record.status as StaffAccountRecord['status'],
+          revision: record.revision,
+          allowedActions: record.allowedActions,
+        };
       });
+      return { ...response, data: { staff, companyReps: null } };
     }
     return createFixtureEnvelope('A67', {
-      staff: devStore.staffAccounts.map((s) => ({ ...s })),
+      staff: devStore.staffAccounts.map((s) => ({ ...s, allowedActions: ['A58'] })),
       companyReps: devStore.companyReps.map((c) => ({ ...c })),
     });
   },
@@ -3985,22 +4110,10 @@ export const adminApi = {
     }>
   > {
     if (!isFixtureMode()) {
-      return executeConnectedRequest({
-        operationId: 'A67',
-        method: 'GET',
-        path: '/admin/config/corrections',
-        responseValidator: (raw) =>
-          validateAdminConfigPayload<{
-            lockedCases: Array<{
-              caseId: string;
-              reference: string;
-              applicantName: string;
-              passportNumber: string;
-              employerDeclaredName: string;
-              revision: number;
-            }>;
-            history: CorrectionHistoryRecord[];
-          }>(raw, 'corrections'),
+      throw new OwbdApiError({
+        operationId: 'A56',
+        code: 'UNAVAILABLE',
+        message: 'The current authoritative API does not expose a correction work queue or correction history register.',
       });
     }
     return createFixtureEnvelope('A67', {
@@ -4181,27 +4294,35 @@ export const adminApi = {
   },
 
   /** SC46-SC49 / A67 — Governance Policies, Calendars, Reference Data & Bilingual CMS */
-  async getGovernanceConfiguration(): Promise<
+  async getGovernanceConfiguration(locale?: string): Promise<
     ApiEnvelope<{
       policies: PolicyRecord[];
       calendars: WorkingCalendarRecord[];
       referenceDatasets: ReferenceDatasetRecord[];
       contentArticles: ContentArticleRecord[];
+      canonicalRegisters?: Partial<Record<AdminConfigKind, AdminConfigRecordView[]>>;
     }>
   > {
     if (!isFixtureMode()) {
-      return executeConnectedRequest({
-        operationId: 'A67',
-        method: 'GET',
-        path: '/admin/config/governance',
-        responseValidator: (raw) =>
-          validateAdminConfigPayload<{
-            policies: PolicyRecord[];
-            calendars: WorkingCalendarRecord[];
-            referenceDatasets: ReferenceDatasetRecord[];
-            contentArticles: ContentArticleRecord[];
-          }>(raw, 'governance'),
+      const kinds: AdminConfigKind[] = ['fees', 'approval', 'calendar', 'reference', 'content', 'retention', 'settings'];
+      const pages = await Promise.all(kinds.map((kind) => getAdminConfigRecords(kind, locale)));
+      const canonicalRegisters: Partial<Record<AdminConfigKind, AdminConfigRecordView[]>> = {};
+      kinds.forEach((kind, index) => {
+        canonicalRegisters[kind] = pages[index]?.data?.items ?? [];
       });
+      return {
+        ok: true,
+        operationId: 'A67',
+        requestId: pages.at(-1)?.requestId ?? generateRequestKey('a67'),
+        timestamp: pages.at(-1)?.timestamp ?? new Date().toISOString(),
+        data: {
+          policies: [],
+          calendars: [],
+          referenceDatasets: [],
+          contentArticles: [],
+          canonicalRegisters,
+        },
+      };
     }
     return createFixtureEnvelope('A67', {
       policies: devStore.policies.map((p) => ({ ...p })),
@@ -4500,7 +4621,7 @@ export const adminApi = {
         actorName: params.actor.fullName,
         actorRole: params.actor.activeRole,
         action: `Updated bilingual CMS content (${params.nextStatus})`,
-        targetReference: target.slug,
+        targetReference: target.slug ?? target.contentId,
         summary: `${target.titleEn} (v${target.version})`,
         revisionLabel: `v${target.version}`,
         purposeScope: 'CMS_PUBLISHING',
@@ -4545,7 +4666,7 @@ export const adminApi = {
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
       action: `Created bilingual CMS article (${created.status})`,
-      targetReference: created.slug,
+      targetReference: created.slug ?? created.contentId,
       summary: created.titleEn,
       revisionLabel: 'v1',
       purposeScope: 'CMS_PUBLISHING',
@@ -4558,18 +4679,39 @@ export const adminApi = {
     category?: string;
     search?: string;
     purpose?: string;
+    locale?: string;
   }): Promise<ApiEnvelope<AuditActivityRecord[]>> {
     if (!isFixtureMode()) {
-      const qs = new URLSearchParams();
-      if (params.category && params.category !== 'ALL') qs.set('category', params.category);
-      if (params.search) qs.set('search', params.search);
-      if (params.purpose && params.purpose !== 'ALL') qs.set('purpose', params.purpose);
-      return executeConnectedRequest<AuditActivityRecord[]>({
-        operationId: 'A60',
-        method: 'GET',
-        path: `/admin/activity?${qs.toString()}`,
-        responseValidator: validateAuditActivityListPayload<AuditActivityRecord[]>,
+      const baseQuery = new URLSearchParams({
+        locale: toApiLocale(params.locale),
+        purpose: params.purpose && params.purpose !== 'ALL' ? params.purpose : 'ADMIN_ACTIVITY_REVIEW',
+        sort: 'NEWEST',
+        limit: '50',
       });
+      if (params.category && params.category !== 'ALL') baseQuery.set('category', params.category);
+      if (params.search?.trim()) baseQuery.set('q', params.search.trim());
+      const response = await collectCursorPages('A60', (cursor) => {
+        const qs = new URLSearchParams(baseQuery);
+        if (cursor) qs.set('cursor', cursor);
+        return executeConnectedRequest<CursorPage<CanonicalAuditActivityView>>({
+          operationId: 'A60',
+          method: 'GET',
+          path: `/admin/activity?${qs.toString()}`,
+          responseValidator: validateAuditActivityListPayload<CursorPage<CanonicalAuditActivityView>>,
+        });
+      });
+      const items = (response.data?.items ?? []).map((row): AuditActivityRecord => ({
+        activityId: row.eventId,
+        timestamp: row.occurredAt,
+        category: row.entityType,
+        actorRef: row.actorRef,
+        action: row.action,
+        targetReference: row.entityRef ?? '',
+        result: row.result,
+        correlationId: row.correlationId,
+        summary: [row.result, row.entityType, row.entityRef].filter(Boolean).join(' · '),
+      }));
+      return { ...response, data: items };
     }
     let items = [...devStore.auditActivities];
     if (params.category && params.category !== 'ALL') {
@@ -4584,8 +4726,8 @@ export const adminApi = {
         (a) =>
           a.action.toLowerCase().includes(needle) ||
           a.targetReference.toLowerCase().includes(needle) ||
-          a.actorName.toLowerCase().includes(needle) ||
-          a.summary.toLowerCase().includes(needle),
+          (a.actorName ?? a.actorRef ?? '').toLowerCase().includes(needle) ||
+          (a.summary ?? '').toLowerCase().includes(needle),
       );
     }
     return createFixtureEnvelope('A60', items);
