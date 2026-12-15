@@ -242,7 +242,7 @@ export const StaffAccessPage: React.FC = () => {
         label: 'Last audit reason',
         minWidth: 240,
         hideOnMobile: true,
-        render: (row) => <Typography variant="body2">{row.lastActionReason}</Typography>,
+        render: (row) => <Typography variant="body2">{row.lastActionReason ?? 'Not returned by the authoritative register'}</Typography>,
       },
       {
         id: 'actions',
@@ -253,6 +253,9 @@ export const StaffAccessPage: React.FC = () => {
           const isSelf = session ? isSelfEscalationAttempt(session.staffId, row.staffId) : false;
           if (isSelf) {
             return <Typography variant="body2">Active actor (self-edit blocked)</Typography>;
+          }
+          if (!row.allowedActions?.includes('A58')) {
+            return <Typography variant="body2">No server action permitted</Typography>;
           }
           return (
             <OwButton
@@ -320,7 +323,7 @@ export const StaffAccessPage: React.FC = () => {
         hideOnMobile: true,
         render: (row) => (
           <Typography variant="body2" className="tabular-nums">
-            {formatDateTime(row.updatedAt, 'Asia/Dhaka')}
+            {row.updatedAt ? formatDateTime(row.updatedAt, 'Asia/Dhaka') : '—'}
           </Typography>
         ),
       },
@@ -403,16 +406,22 @@ export const StaffAccessPage: React.FC = () => {
         <Alert severity="info" sx={{ mb: 3 }}>
           Preserves one active representative at launch and requires verified authority evidence and mandatory audit reason. Previously revoked citizen delegations are never silently restored.
         </Alert>
-        <OwDataTable
-          rows={companyReps}
-          columns={companyColumns}
-          getRowId={(r) => r.membershipId}
-          totalCount={companyReps.length}
-          page={0}
-          rowsPerPage={10}
-          onPageChange={() => undefined}
-          loading={isLoading}
-        />
+        {data?.data?.companyReps === null ? (
+          <Alert severity="info">
+            The current authoritative API does not expose a global company representative register. No company membership records are inferred or presented here.
+          </Alert>
+        ) : (
+          <OwDataTable
+            rows={companyReps}
+            columns={companyColumns}
+            getRowId={(r) => r.membershipId}
+            totalCount={companyReps.length}
+            page={0}
+            rowsPerPage={10}
+            onPageChange={() => undefined}
+            loading={isLoading}
+          />
+        )}
       </Box>
 
       {/* FM26 — Create New Staff Assignment */}

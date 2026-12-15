@@ -1069,6 +1069,15 @@ export function isValidQueueCaseItem(raw: unknown): boolean {
  */
 export function isValidAuditActivityItem(raw: unknown): boolean {
   if (!isPlainRecord(raw)) return false;
+  const canonical =
+    isNonEmptyString(raw.eventId) &&
+    isValidIsoTimestamp(raw.occurredAt) &&
+    isNonEmptyString(raw.actorRef) &&
+    isNonEmptyString(raw.action) &&
+    isNonEmptyString(raw.entityType) &&
+    isNonEmptyString(raw.result) &&
+    isNonEmptyString(raw.correlationId);
+  if (canonical) return raw.entityRef === undefined || isNonEmptyString(raw.entityRef);
   return (
     isNonEmptyString(raw.activityId) &&
     isNonEmptyString(raw.category) &&
@@ -1082,6 +1091,24 @@ export function isValidAuditActivityItem(raw: unknown): boolean {
  */
 export function isValidEscalationTaskItem(raw: unknown): boolean {
   if (!isPlainRecord(raw)) return false;
+  const canonical =
+    isNonEmptyString(raw.taskId) &&
+    isNonEmptyString(raw.caseId) &&
+    isNonEmptyString(raw.caseRef) &&
+    typeof raw.ageDays === 'number' &&
+    Number.isFinite(raw.ageDays) &&
+    raw.ageDays >= 0 &&
+    typeof raw.revision === 'number' &&
+    Number.isInteger(raw.revision) &&
+    raw.revision >= 0 &&
+    isValidIsoTimestamp(raw.firstReceivedAt) &&
+    isNonEmptyString(raw.officeId) &&
+    isValidIsoTimestamp(raw.dueAt) &&
+    isNonEmptyString(raw.status) &&
+    Array.isArray(raw.allowedActions) &&
+    raw.allowedActions.every(isNonEmptyString) &&
+    (raw.acknowledgedAt === undefined || isValidIsoTimestamp(raw.acknowledgedAt));
+  if (canonical) return true;
   return (
     isNonEmptyString(raw.taskId) &&
     isNonEmptyString(raw.caseId) &&
@@ -1348,15 +1375,21 @@ export function validateDistributionLedgerPayload<T = unknown[]>(
 export function validateEscalationListPayload<T = unknown[]>(
   raw: unknown,
 ): PayloadValidationResult<T> {
-  const list = Array.isArray(raw)
-    ? raw
-    : isPlainRecord(raw) && Array.isArray(raw.items)
-      ? raw.items
-      : null;
+  const pagePayload = !Array.isArray(raw) && isPlainRecord(raw);
+  if (pagePayload) {
+    if (
+      !Array.isArray(raw.items) ||
+      (raw.total !== undefined && (typeof raw.total !== 'number' || !Number.isInteger(raw.total) || raw.total < 0)) ||
+      (raw.nextCursor !== undefined && !isNonEmptyString(raw.nextCursor))
+    ) {
+      return { valid: false, reason: 'Escalations cursor page has invalid items, total, or nextCursor.' };
+    }
+  }
+  const list = Array.isArray(raw) ? raw : isPlainRecord(raw) && Array.isArray(raw.items) ? raw.items : null;
   if (!list || !list.every(isValidEscalationTaskItem)) {
     return { valid: false, reason: 'Escalations payload must be an array of valid escalation tasks.' };
   }
-  return { valid: true, data: list as T };
+  return { valid: true, data: (pagePayload ? raw : list) as T };
 }
 
 /**
@@ -1531,6 +1564,7 @@ export function validateWorkingCalendarPayload<T = Record<string, unknown>>(
 export function validateAuditActivityListPayload<T = unknown[]>(
   raw: unknown,
 ): PayloadValidationResult<T> {
+  const pagePayload = !Array.isArray(raw) && isPlainRecord(raw);
   const list = Array.isArray(raw)
     ? raw
     : isPlainRecord(raw) && Array.isArray(raw.items)
@@ -1539,7 +1573,7 @@ export function validateAuditActivityListPayload<T = unknown[]>(
   if (!list || !list.every(isValidAuditActivityItem)) {
     return { valid: false, reason: 'Audit activity payload must be an array of valid entries.' };
   }
-  return { valid: true, data: list as T };
+  return { valid: true, data: (pagePayload ? raw : list) as T };
 }
 
 /**
@@ -1593,44 +1627,36 @@ export function validateReferenceDatasetRecordPayload<T = Record<string, unknown
   return { valid: true, data: raw as T };
 }
 
-/**
- * Operation-specific runtime validator for A67 allowlisted governance configuration registers.
- */
-export function validateAdminConfigPayload<T = Record<string, unknown>>(
+/** Validates the actual A67 cursor-page DTO and its canonical record rows. */
+export function validateAdminConfigPagePayload<T = Record<string, unknown>>(
   raw: unknown,
-  kind: 'overview' | 'staff' | 'corrections' | 'governance',
+  expectedKind: string,
 ): PayloadValidationResult<T> {
-  if (!isPlainRecord(raw)) {
-    return { valid: false, reason: `Admin config "${kind}" payload must be a JSON object.` };
+  if (!isPlainRecord(raw) || !Array.isArray(raw.items)) {
+    return { valid: false, reason: `A67 ${expectedKind} response must be a cursor page with an items array.` };
   }
-  if (kind === 'overview') {
+  if (
+    raw.total !== undefined &&
+    (typeof raw.total !== 'number' || !Number.isInteger(raw.total) || raw.total < 0)
+  ) {
+    return { valid: false, reason: 'A67 total must be a non-negative integer when present.' };
+  }
+  if (raw.nextCursor !== undefined && !isNonEmptyString(raw.nextCursor)) {
+    return { valid: false, reason: 'A67 nextCursor must be a non-empty opaque cursor when present.' };
+  }
+  for (const [index, row] of raw.items.entries()) {
     if (
-      !isPlainRecord(raw.metrics) ||
-      !Array.isArray(raw.escalations) ||
-      !Array.isArray(raw.recentAudit) ||
-      !Array.isArray(raw.failedDeliveries)
+      !isPlainRecord(row) ||
+      !isNonEmptyString(row.recordId) ||
+      row.kind !== expectedKind ||
+      typeof row.revision !== 'number' || !Number.isInteger(row.revision) || row.revision < 0 ||
+      typeof row.version !== 'number' || !Number.isInteger(row.version) || row.version < 1 ||
+      !isNonEmptyString(row.status) ||
+      !isPlainRecord(row.fields) ||
+      !Array.isArray(row.allowedActions) ||
+      !row.allowedActions.every(isNonEmptyString)
     ) {
-      return { valid: false, reason: 'Admin overview config is missing metrics, escalations, recentAudit, or failedDeliveries.' };
-    }
-  } else if (kind === 'staff') {
-    if (!Array.isArray(raw.staff) || !Array.isArray(raw.companyReps)) {
-      return { valid: false, reason: 'Admin staff config is missing staff or companyReps arrays.' };
-    }
-  } else if (kind === 'corrections') {
-    if (!Array.isArray(raw.lockedCases) || !Array.isArray(raw.history)) {
-      return { valid: false, reason: 'Admin corrections config is missing lockedCases or history arrays.' };
-    }
-  } else if (kind === 'governance') {
-    if (
-      !Array.isArray(raw.policies) ||
-      !Array.isArray(raw.calendars) ||
-      !Array.isArray(raw.referenceDatasets) ||
-      !Array.isArray(raw.contentArticles)
-    ) {
-      return {
-        valid: false,
-        reason: 'Admin governance config is missing policies, calendars, referenceDatasets, or contentArticles arrays.',
-      };
+      return { valid: false, reason: `A67 ${expectedKind} item ${index} does not match AdminRecordView.` };
     }
   }
   return { valid: true, data: raw as T };

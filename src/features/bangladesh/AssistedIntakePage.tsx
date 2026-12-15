@@ -215,7 +215,15 @@ export const AssistedIntakePage: React.FC = () => {
         'success',
       );
     },
-    onError: (err) => {
+    onError: async (err) => {
+      if (draftCaseId) {
+        try {
+          const refreshed = await adminApi.getBangladeshCase(draftCaseId);
+          if (refreshed.data) setDraftRecord(refreshed.data);
+        } catch {
+          // Keep the user's form values and surface the original save error.
+        }
+      }
       notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error');
     },
   });
@@ -483,6 +491,7 @@ export const AssistedIntakePage: React.FC = () => {
               label="Destination country"
               value={snapshot.destinationCountry}
               onChange={(val) => updateField('destinationCountry', val)}
+              disabled
               required
               errorText={errors.destinationCountry}
               options={[{ value: 'Serbia', label: 'Republic of Serbia' }]}
@@ -492,11 +501,11 @@ export const AssistedIntakePage: React.FC = () => {
               label="Verification service"
               value={snapshot.serviceType}
               onChange={(val) => updateField('serviceType', val)}
+              disabled
               required
               errorText={errors.serviceType}
               options={[
                 { value: 'Serbia Employment Verification', label: 'Serbia Employment Verification' },
-                { value: 'Serbia Skilled Trade Verification', label: 'Serbia Skilled Trade Verification' },
               ]}
             />
             <Box sx={{ gridColumn: { xs: 'auto', md: 'span 2' } }}>
@@ -506,11 +515,11 @@ export const AssistedIntakePage: React.FC = () => {
                 row
                 value={snapshot.employmentBasis}
                 onChange={(val) => updateField('employmentBasis', val)}
+                disabled
                 required
                 errorText={errors.employmentBasis}
                 options={[
                   { value: 'Direct Employer Contract', label: 'Direct Employer Contract' },
-                  { value: 'Agency Facilitated Offer', label: 'Agency Facilitated Offer' },
                 ]}
               />
             </Box>

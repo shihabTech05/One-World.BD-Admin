@@ -363,8 +363,18 @@ test('V4.5 P04-03 & P04-08: D10 workflow downloads admin-dist, verifies provenan
   assert.match(releaseGateSection, /path:\s*dist/);
   assert.match(releaseGateSection, /dist\/version\.json/);
   assert.match(releaseGateSection, /OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH:/);
+  assert.match(releaseGateSection, /name:\s*hosted-acceptance-evidence/);
+  assert.match(releaseGateSection, /scripts\/hosted-acceptance-transport\.mjs --write-github-env/);
   assert.match(releaseGateSection, /EXPECTED_SOURCE_COMMIT:\s*\$\{\{\s*github\.sha\s*\}\}/);
   assert.match(releaseGateSection, /EXPECTED_RUN_ID:\s*\$\{\{\s*github\.run_id\s*\}\}/);
+  const hostedAcceptanceSection = workflow.slice(workflow.indexOf('  hosted-acceptance:'), workflow.indexOf('  release-gate:'));
+  assert.match(hostedAcceptanceSection, /ADM-121 hosted synthetic acceptance/);
+  assert.match(hostedAcceptanceSection, /EXPECTED_SOURCE_COMMIT:\s*\$\{\{\s*github\.sha\s*\}\}/);
+  assert.match(hostedAcceptanceSection, /secrets\.OWBD_TEST_BD_EMAIL/);
+  assert.match(hostedAcceptanceSection, /secrets\.OWBD_TEST_RS_PASSWORD/);
+  assert.match(hostedAcceptanceSection, /secrets\.OWBD_TEST_ADMIN_PASSWORD/);
+  assert.match(hostedAcceptanceSection, /node scripts\/hosted-acceptance-handoff\.mjs/);
+  assert.match(hostedAcceptanceSection, /actions\/upload-artifact@v4/);
   assert.doesNotMatch(releaseGateSection, /--skip-live-probe/);
   assert.doesNotMatch(releaseGateSection, /--connectivity-only/);
   assert.doesNotMatch(workflow, /continue-on-error:\s*true/);

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
@@ -7,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
 import { createScopedQueryKey } from '../../api/client/queryKeys';
 import type { AuditActivityRecord } from '../../api/contracts/types';
+import { getAppEnvironment } from '../../app/configuration/env';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
@@ -27,6 +29,8 @@ export const ActivityAuditPage: React.FC = () => {
   const { t, locale, formatDateTime } = useLocalization();
   const { session } = useAuth();
   const navigate = useNavigate();
+  const env = getAppEnvironment();
+  const connectedApi = env.isProductionBuild || env.dataMode === 'connected';
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('ALL');
   const [purpose, setPurpose] = useState('ALL');
@@ -35,8 +39,18 @@ export const ActivityAuditPage: React.FC = () => {
   const [selectedEvent, setSelectedEvent] = useState<AuditActivityRecord | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: createScopedQueryKey(session, 'administration', 'audit', { search, category, purpose }),
-    queryFn: () => adminApi.getAuditActivity({ search, category, purpose }),
+    queryKey: createScopedQueryKey(session, 'administration', 'audit', {
+      search,
+      category,
+      purpose: connectedApi ? 'ADMIN_ACTIVITY_REVIEW' : purpose,
+      locale,
+    }),
+    queryFn: () => adminApi.getAuditActivity({
+      search,
+      category,
+      purpose: connectedApi ? 'ADMIN_ACTIVITY_REVIEW' : purpose,
+      locale,
+    }),
   });
 
   const allRows = data?.data ?? [];
@@ -69,7 +83,7 @@ export const ActivityAuditPage: React.FC = () => {
               tone="neutral"
               size="compact"
             />
-            {row.purposeScope && (
+            {!connectedApi && row.purposeScope && (
               <Typography variant="body2">{formatStatusLabel(row.purposeScope, locale)}</Typography>
             )}
           </Box>
@@ -82,7 +96,7 @@ export const ActivityAuditPage: React.FC = () => {
         render: (row) => (
           <Box>
             <Typography variant="subtitle1">{row.action}</Typography>
-            <Typography variant="body2">{row.summary}</Typography>
+            <Typography variant="body2">{row.summary ?? row.action}</Typography>
           </Box>
         ),
       },
@@ -104,8 +118,8 @@ export const ActivityAuditPage: React.FC = () => {
         hideOnMobile: true,
         render: (row) => (
           <Box>
-            <Typography variant="body1">{row.actorName}</Typography>
-            <Typography variant="body2">{row.actorRole}</Typography>
+            <Typography variant="body1">{row.actorName ?? row.actorRef ?? '—'}</Typography>
+            <Typography variant="body2">{row.actorRole ?? '—'}</Typography>
           </Box>
         ),
       },
@@ -123,6 +137,12 @@ export const ActivityAuditPage: React.FC = () => {
           { label: t('navAdminAudit') },
         ]}
       />
+
+      {connectedApi && (
+        <Alert severity="info" sx={{ mb: 3 }}>
+          This view is opened for the fixed purpose “Admin activity review.” Event purpose is not exposed by the authorized audit projection.
+        </Alert>
+      )}
 
       <OwDataTable
         data-testid="audit-activity-table"
@@ -148,7 +168,7 @@ export const ActivityAuditPage: React.FC = () => {
         loading={isLoading}
         error={error ? resolveLocalizedErrorMessage(error, t) : null}
         onRetry={() => refetch()}
-        hasActiveFilters={category !== 'ALL' || purpose !== 'ALL'}
+        hasActiveFilters={category !== 'ALL' || (!connectedApi && purpose !== 'ALL')}
         onResetFilters={() => {
           setSearch('');
           setCategory('ALL');
@@ -167,7 +187,22 @@ export const ActivityAuditPage: React.FC = () => {
               }}
               fullWidth={false}
               minWidth={175}
-              options={[
+              options={connectedApi ? [
+                { value: 'ALL', label: 'All entity types' },
+                { value: 'CASE', label: 'Case' },
+                { value: 'DOCUMENT', label: 'Document' },
+                { value: 'EMPLOYER', label: 'Employer' },
+                { value: 'SITE', label: 'Work site' },
+                { value: 'INSPECTION', label: 'Inspection' },
+                { value: 'DECISION', label: 'Decision' },
+                { value: 'REPORT_RELEASE', label: 'Report release' },
+                { value: 'STAFF_ACCESS', label: 'Staff access' },
+                { value: 'CMS', label: 'Content' },
+                { value: 'FEE_POLICY', label: 'Fee policy' },
+                { value: 'APPROVAL_POLICY', label: 'Approval policy' },
+                { value: 'WORKING_CALENDAR', label: 'Working calendar' },
+                { value: 'REFERENCE_DATASET', label: 'Reference data' },
+              ] : [
                 { value: 'ALL', label: 'All categories' },
                 { value: 'AUTH', label: 'Authentication' },
                 { value: 'REVIEW', label: 'Evidence review' },
@@ -178,7 +213,7 @@ export const ActivityAuditPage: React.FC = () => {
                 { value: 'GOVERNANCE', label: 'Governance' },
               ]}
             />
-            <OwSelectField
+            {!connectedApi && <OwSelectField
               id="audit-purpose-filter"
               label="Purpose scope (A60)"
               value={purpose}
@@ -214,7 +249,7 @@ export const ActivityAuditPage: React.FC = () => {
                 { value: 'REFERENCE_DATA', label: 'Reference data' },
                 { value: 'CMS_PUBLISHING', label: 'CMS publishing' },
               ]}
-            />
+            />}
           </Box>
         }
       />
@@ -233,7 +268,7 @@ export const ActivityAuditPage: React.FC = () => {
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
               <OwStatusChip label={formatStatusLabel(selectedEvent.category, locale)} tone="neutral" />
-              {selectedEvent.purposeScope && (
+              {!connectedApi && selectedEvent.purposeScope && (
                 <OwStatusChip label={formatStatusLabel(selectedEvent.purposeScope, locale)} tone="neutral" />
               )}
               {selectedEvent.revisionLabel && (
@@ -250,7 +285,7 @@ export const ActivityAuditPage: React.FC = () => {
               <Typography variant="subtitle2" sx={{ color: OW09_COLORS.secondaryText }}>
                 Summary (redacted operational projection)
               </Typography>
-              <Typography variant="body1">{selectedEvent.summary}</Typography>
+              <Typography variant="body1">{selectedEvent.summary ?? selectedEvent.action}</Typography>
             </Box>
             <Divider />
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 3 }}>
@@ -258,8 +293,8 @@ export const ActivityAuditPage: React.FC = () => {
                 <Typography variant="subtitle2" sx={{ color: OW09_COLORS.secondaryText }}>
                   Actor
                 </Typography>
-                <Typography variant="body1">{selectedEvent.actorName}</Typography>
-                <Typography variant="body2">{selectedEvent.actorRole}</Typography>
+                <Typography variant="body1">{selectedEvent.actorName ?? selectedEvent.actorRef ?? '—'}</Typography>
+                <Typography variant="body2">{selectedEvent.actorRole ?? '—'}</Typography>
               </Box>
               <Box>
                 <Typography variant="subtitle2" sx={{ color: OW09_COLORS.secondaryText }}>

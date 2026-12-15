@@ -1,24 +1,11 @@
 name: Admin Pages
 on:
   push:
-    branches: [main, admin-pages-recovery]
+    branches: [main, admin-pages-recovery, 'fix/legacy-pages-entry-safety']
   pull_request:
     branches: [main]
   workflow_dispatch:
     inputs:
-      hosted_acceptance_artifact_run_id:
-        description: 'GitHub Actions workflow run ID containing the out-of-repo commit-bound 16-journey ADM-121 hosted acceptance evidence artifact'
-        required: false
-        type: string
-      hosted_acceptance_artifact_name:
-        description: 'Artifact name in the hosted acceptance run (default: hosted-acceptance-evidence)'
-        required: false
-        default: 'hosted-acceptance-evidence'
-        type: string
-      hosted_acceptance_evidence_path:
-        description: 'Optional runner-staged path (or artifact-relative subpath) to commit-bound 16-journey ADM-121 hosted acceptance evidence JSON'
-        required: false
-        type: string
       expected_frontend_version:
         description: 'Expected frontend release version bound in hosted acceptance evidence'
         required: false
@@ -80,10 +67,11 @@ jobs:
           NODE_ENV: production
           VITE_OWBD_DATA_MODE: connected
           VITE_OWBD_SUPABASE_PROJECT_REF: kxnwyeqyutuedowmrjll
-          VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL }}
-          VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY }}
+          VITE_OWBD_SUPABASE_URL: ${{ vars.VITE_OWBD_SUPABASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co' }}
+          VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co/functions/v1/owbd-api' }}
+          VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY || 'sb_publishable_IuJdJVxfH8_zoGgcw_hO5A_0GX7LQX-' }}
           VITE_OWBD_CORS_SAFE_HEADERS: ${{ vars.VITE_OWBD_CORS_SAFE_HEADERS }}
-          VITE_OWBD_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION }}
+          VITE_OWBD_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION || format('v4.8.0-{0}', github.sha) }}
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_RUN_ID: ${{ github.run_id }}
       - uses: actions/upload-artifact@v4
@@ -162,12 +150,57 @@ jobs:
           name: chrome-prod-compiled-diagnostics
           path: ${{ runner.temp }}/smoke-prod-diagnostics
           if-no-files-found: ignore
-  release-gate:
-    name: Mandatory hosted production release gate (D10)
-    needs: [build, browser-dev-login, browser-prod-compiled]
+  hosted-acceptance:
+    name: ADM-121 hosted synthetic acceptance (16 journeys)
+    if: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fix/legacy-pages-entry-safety') }}
+    needs: [build]
     runs-on: ubuntu-latest
     permissions:
-      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Run all 16 canonical journeys against production with authorized synthetic accounts
+        env:
+          VITE_OWBD_DATA_MODE: connected
+          VITE_OWBD_SUPABASE_PROJECT_REF: kxnwyeqyutuedowmrjll
+          VITE_OWBD_SUPABASE_URL: ${{ vars.VITE_OWBD_SUPABASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co' }}
+          VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co/functions/v1/owbd-api' }}
+          VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY || 'sb_publishable_IuJdJVxfH8_zoGgcw_hO5A_0GX7LQX-' }}
+          EXPECTED_SOURCE_COMMIT: ${{ github.sha }}
+          OWBD_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION || format('v4.8.0-{0}', github.sha) }}
+          OWBD_BACKEND_VERSION: ${{ inputs.expected_backend_version || vars.EXPECTED_BACKEND_VERSION || 'owbd-api-v2' }}
+          OWBD_TEST_BD_EMAIL: ${{ secrets.OWBD_TEST_BD_EMAIL }}
+          OWBD_TEST_BD_PASSWORD: ${{ secrets.OWBD_TEST_BD_PASSWORD }}
+          OWBD_TEST_RS_EMAIL: ${{ secrets.OWBD_TEST_RS_EMAIL }}
+          OWBD_TEST_RS_PASSWORD: ${{ secrets.OWBD_TEST_RS_PASSWORD }}
+          OWBD_TEST_ADMIN_EMAIL: ${{ secrets.OWBD_TEST_ADMIN_EMAIL }}
+          OWBD_TEST_ADMIN_PASSWORD: ${{ secrets.OWBD_TEST_ADMIN_PASSWORD }}
+          OWBD_TEST_EMPLOYER_ID: ${{ vars.OWBD_TEST_EMPLOYER_ID || 'a6da4f52-441a-4893-a19d-2a2368de0a15' }}
+          OWBD_TEST_FILE_ID: ${{ vars.OWBD_TEST_FILE_ID }}
+          OWBD_TEST_FILE_PURPOSE: ${{ vars.OWBD_TEST_FILE_PURPOSE || 'INTAKE' }}
+          OWBD_HOSTED_ACCEPTANCE_OUTPUT_PATH: ${{ runner.temp }}/hosted-acceptance/hosted-acceptance-evidence.json
+        run: node scripts/hosted-acceptance-handoff.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hosted-acceptance-evidence
+          path: ${{ runner.temp }}/hosted-acceptance/hosted-acceptance-evidence.json
+          if-no-files-found: error
+          retention-days: 7
+  release-gate:
+    name: Mandatory hosted production release gate (D10)
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [build, browser-dev-login, browser-prod-compiled, hosted-acceptance]
+    runs-on: ubuntu-latest
+    permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
@@ -184,36 +217,18 @@ jobs:
         run: |
           test -f dist/version.json
           jq -e '.sha == env.GITHUB_SHA and .build == env.GITHUB_RUN_ID and (.frontendVersion | type == "string" and length > 0)' dist/version.json
-      - name: Transport hosted acceptance evidence artifact (out-of-repo)
+      - uses: actions/download-artifact@v4
+        with:
+          name: hosted-acceptance-evidence
+          path: ${{ runner.temp }}/hosted-acceptance
+      - name: Resolve and verify hosted acceptance evidence transport
         env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_RUN_ID: ${{ inputs.hosted_acceptance_artifact_run_id || vars.OWBD_HOSTED_ACCEPTANCE_ARTIFACT_RUN_ID }}
-          ARTIFACT_NAME: ${{ inputs.hosted_acceptance_artifact_name || vars.OWBD_HOSTED_ACCEPTANCE_ARTIFACT_NAME || 'hosted-acceptance-evidence' }}
-          OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH: ${{ inputs.hosted_acceptance_evidence_path || vars.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH }}
+          OWBD_HOSTED_ACCEPTANCE_ARTIFACT_DIR: ${{ runner.temp }}/hosted-acceptance
           EXPECTED_SOURCE_COMMIT: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          if [ -n "$ARTIFACT_RUN_ID" ]; then
-            if ! [[ "$ARTIFACT_RUN_ID" =~ ^[0-9]{1,20}$ ]]; then
-              echo "::error::Invalid hosted_acceptance_artifact_run_id: must be numeric."
-              exit 1
-            fi
-            if ! [[ "$ARTIFACT_NAME" =~ ^[A-Za-z0-9._-]{1,128}$ ]] || [[ "$ARTIFACT_NAME" == *".."* ]]; then
-              echo "::error::Invalid hosted_acceptance_artifact_name."
-              exit 1
-            fi
-            rm -rf "$RUNNER_TEMP/hosted-acceptance"
-            mkdir -p "$RUNNER_TEMP/hosted-acceptance"
-            gh run download "$ARTIFACT_RUN_ID" -R "$GITHUB_REPOSITORY" -n "$ARTIFACT_NAME" -D "$RUNNER_TEMP/hosted-acceptance"
-            OWBD_HOSTED_ACCEPTANCE_ARTIFACT_DIR="$RUNNER_TEMP/hosted-acceptance" \
-              node scripts/hosted-acceptance-transport.mjs --write-github-env
-          elif [ -n "$OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH" ]; then
-            node scripts/hosted-acceptance-transport.mjs --write-github-env
-          else
-            echo "::error::Neither hosted_acceptance_artifact_run_id nor OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH was supplied; release gate will fail closed."
-            exit 1
-          fi
+        run: node scripts/hosted-acceptance-transport.mjs --write-github-env
       - name: Verify hosted acceptance evidence file transport
+        env:
+          OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH: ${{ runner.temp }}/hosted-acceptance/hosted-acceptance-evidence.json
         run: |
           if [ -z "${OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH:-}" ]; then
             echo "::error::OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH is empty; release gate will fail closed."
@@ -227,13 +242,14 @@ jobs:
       - name: Mandatory hosted production release gate (D10)
         run: node scripts/release-gate.mjs
         env:
-          VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL }}
-          VITE_OWBD_SUPABASE_URL: ${{ vars.VITE_OWBD_SUPABASE_URL }}
-          VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY }}
+          OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH: ${{ runner.temp }}/hosted-acceptance/hosted-acceptance-evidence.json
+          VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co/functions/v1/owbd-api' }}
+          VITE_OWBD_SUPABASE_URL: ${{ vars.VITE_OWBD_SUPABASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co' }}
+          VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY || 'sb_publishable_IuJdJVxfH8_zoGgcw_hO5A_0GX7LQX-' }}
           EXPECTED_SOURCE_COMMIT: ${{ github.sha }}
           EXPECTED_RUN_ID: ${{ github.run_id }}
-          EXPECTED_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION }}
-          EXPECTED_BACKEND_VERSION: ${{ inputs.expected_backend_version || vars.EXPECTED_BACKEND_VERSION }}
+          EXPECTED_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION || format('v4.8.0-{0}', github.sha) }}
+          EXPECTED_BACKEND_VERSION: ${{ inputs.expected_backend_version || vars.EXPECTED_BACKEND_VERSION || 'owbd-api-v2' }}
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [build, browser-dev-login, browser-prod-compiled, release-gate]

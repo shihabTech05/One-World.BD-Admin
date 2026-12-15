@@ -459,20 +459,24 @@ test('V4.4 B03 Connected Contracts: all 26 Serbia operations validate canonical 
       {
         opId: 'A53',
         method: 'GET',
-        pathPattern: /\/escalations\?agingBand=OVERDUE_CRITICAL&acknowledged=OPEN$/,
-        validData: [
-          {
+        pathPattern: /\/escalations\?locale=EN.*ageBand=ORANGE.*acknowledged=false/,
+        validData: {
+          items: [{
             taskId: 'esc-1',
             caseId: 'case-rs-conn-1',
-            clientReference: 'OWBD-2026-00999',
-            ageDays: 14,
-            agingBand: 'OVERDUE_CRITICAL',
-            acknowledged: false,
+            caseRef: 'OWBD-2026-00999',
             revision: 1,
-          },
-        ],
-        malformedData: [{ taskId: '' }],
-        invoke: () => adminApi.getEscalations({ agingBand: 'OVERDUE_CRITICAL', acknowledged: 'OPEN' }),
+            firstReceivedAt: new Date().toISOString(),
+            ageDays: 14,
+            officeId: 'RS',
+            dueAt: new Date(Date.now() + 86_400_000).toISOString(),
+            status: 'OPEN',
+            allowedActions: ['A54'],
+          }],
+          total: 1,
+        },
+        malformedData: { items: [{ taskId: '' }], total: 1 },
+        invoke: () => adminApi.getEscalations({ agingBand: 'ORANGE_10_14', acknowledged: 'OPEN', locale: 'en-US' }),
       },
       {
         opId: 'A54',

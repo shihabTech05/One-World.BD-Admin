@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/endpoints/adminApi';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type {
+  AdminConfigRecordView,
   ContentArticleRecord,
   ContentLifecycleStatus,
   PolicyLifecycleStatus,
@@ -17,6 +18,7 @@ import type {
   ReferenceDatasetRecord,
   WorkingCalendarRecord,
 } from '../../api/contracts/types';
+import { getAppEnvironment } from '../../app/configuration/env';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
@@ -62,6 +64,8 @@ const FORM_DEFAULT_PARAMS: Record<PolicyRecord['formId'], { paramA: string; para
 export const PoliciesCalendarPage: React.FC = () => {
   const { t, locale, formatDateTime } = useLocalization();
   const { session } = useAuth();
+  const env = getAppEnvironment();
+  const connectedApi = env.isProductionBuild || env.dataMode === 'connected';
   const { notify } = useNotification();
   const queryClient = useQueryClient();
 
@@ -118,10 +122,55 @@ export const PoliciesCalendarPage: React.FC = () => {
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: createScopedQueryKey(session, 'administration', 'governance-configuration'),
-    queryFn: () => adminApi.getGovernanceConfiguration(),
+    queryFn: () => adminApi.getGovernanceConfiguration(locale),
   });
 
   const payload = data?.data;
+  const canonicalRegisters = payload?.canonicalRegisters;
+  const canonicalPolicyRows = [
+    ...(canonicalRegisters?.fees ?? []),
+    ...(canonicalRegisters?.approval ?? []),
+    ...(canonicalRegisters?.retention ?? []),
+    ...(canonicalRegisters?.settings ?? []),
+  ];
+  const canonicalRecordColumns = useMemo<OwTableColumn<AdminConfigRecordView>[]>(
+    () => [
+      {
+        id: 'record',
+        label: 'Authoritative record',
+        minWidth: 220,
+        render: (row) => (
+          <Box>
+            <Typography variant="subtitle1">{formatStatusLabel(row.kind, locale)}</Typography>
+            <Typography variant="body2" className="tabular-nums">{row.recordId}</Typography>
+          </Box>
+        ),
+      },
+      {
+        id: 'fields',
+        label: 'Canonical fields',
+        minWidth: 360,
+        render: (row) => (
+          <Typography variant="body2" sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+            {Object.entries(row.fields).map(([fieldId, value]) => `${fieldId}: ${String(value)}`).join(' · ') || '—'}
+          </Typography>
+        ),
+      },
+      {
+        id: 'lifecycle',
+        label: 'Lifecycle and revision',
+        minWidth: 180,
+        render: (row) => (
+          <Box>
+            <OwStatusChip label={formatStatusLabel(row.status, locale)} tone={getPolicyTone(row.status as PolicyLifecycleStatus)} size="compact" />
+            <Typography variant="body2" className="tabular-nums">v{row.version} · Rev {row.revision}</Typography>
+            <Typography variant="body2">{row.allowedActions.length ? row.allowedActions.join(', ') : 'No server action permitted'}</Typography>
+          </Box>
+        ),
+      },
+    ],
+    [locale],
+  );
 
   const stagePolicyMutation = useMutation({
     mutationFn: () => {
@@ -561,7 +610,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       hideOnMobile: true,
       render: (row) => (
         <Typography variant="body2" className="tabular-nums">
-          v{row.version} · {formatDateTime(row.updatedAt, 'Asia/Dhaka')}
+          v{row.version} · {row.updatedAt ? formatDateTime(row.updatedAt, 'Asia/Dhaka') : '—'}
         </Typography>
       ),
     },
@@ -626,7 +675,7 @@ export const PoliciesCalendarPage: React.FC = () => {
           { label: t('navAdminPolicies') },
         ]}
         actions={
-          tab === 0 ? (
+          !connectedApi && tab === 0 ? (
             <OwButton
               intent="primary"
               startIcon={<AddOutlinedIcon />}
@@ -640,7 +689,7 @@ export const PoliciesCalendarPage: React.FC = () => {
             >
               Stage new policy (A59)
             </OwButton>
-          ) : tab === 2 ? (
+          ) : !connectedApi && tab === 2 ? (
             <OwButton
               intent="primary"
               startIcon={<AddOutlinedIcon />}
@@ -648,7 +697,7 @@ export const PoliciesCalendarPage: React.FC = () => {
             >
               Stage dataset (FM28)
             </OwButton>
-          ) : tab === 3 ? (
+          ) : !connectedApi && tab === 3 ? (
             <OwButton
               intent="primary"
               startIcon={<AddOutlinedIcon />}
@@ -680,34 +729,70 @@ export const PoliciesCalendarPage: React.FC = () => {
           <Alert severity="info">
             Active historical policy snapshots are immutable. Retention administration configures policy only and never deletes files directly from the browser (worker A81 remains backend-internal).
           </Alert>
-          <OwDataTable
-            rows={payload?.policies ?? []}
-            columns={policyColumns}
-            getRowId={(r) => r.policyId}
-            totalCount={payload?.policies.length ?? 0}
-            page={0}
-            rowsPerPage={10}
-            onPageChange={() => undefined}
-            loading={isLoading}
-            error={error ? resolveLocalizedErrorMessage(error, t) : null}
-            onRetry={() => refetch()}
-          />
+          {canonicalRegisters ? (
+            <>
+              <Alert severity="info">Connected values are displayed from the exact A67 canonical FieldMap. Mutations stay unavailable because this register returns no permitted actions.</Alert>
+              <OwDataTable
+                rows={canonicalPolicyRows}
+                columns={canonicalRecordColumns}
+                getRowId={(row) => row.recordId}
+                totalCount={canonicalPolicyRows.length}
+                page={0}
+                rowsPerPage={10}
+                onPageChange={() => undefined}
+                loading={isLoading}
+                error={error ? resolveLocalizedErrorMessage(error, t) : null}
+                onRetry={() => refetch()}
+              />
+            </>
+          ) : (
+            <OwDataTable
+              rows={payload?.policies ?? []}
+              columns={policyColumns}
+              getRowId={(r) => r.policyId}
+              totalCount={payload?.policies.length ?? 0}
+              page={0}
+              rowsPerPage={10}
+              onPageChange={() => undefined}
+              loading={isLoading}
+              error={error ? resolveLocalizedErrorMessage(error, t) : null}
+              onRetry={() => refetch()}
+            />
+          )}
         </Box>
       )}
 
       {tab === 1 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <OwDataTable
-            rows={payload?.calendars ?? []}
-            columns={calendarColumns}
-            getRowId={(r) => r.calendarId}
-            totalCount={payload?.calendars.length ?? 0}
-            page={0}
-            rowsPerPage={10}
-            onPageChange={() => undefined}
-            loading={isLoading}
-          />
-          {primaryCalendar && (
+          {canonicalRegisters ? (
+            <>
+              <Alert severity="info">A67 currently returns only the calendar fields present in each canonical record. The view does not infer labels, working hours, or publication actions that the API omits.</Alert>
+              <OwDataTable
+                rows={canonicalRegisters.calendar ?? []}
+                columns={canonicalRecordColumns}
+                getRowId={(row) => row.recordId}
+                totalCount={canonicalRegisters.calendar?.length ?? 0}
+                page={0}
+                rowsPerPage={10}
+                onPageChange={() => undefined}
+                loading={isLoading}
+                error={error ? resolveLocalizedErrorMessage(error, t) : null}
+                onRetry={() => refetch()}
+              />
+            </>
+          ) : (
+            <OwDataTable
+              rows={payload?.calendars ?? []}
+              columns={calendarColumns}
+              getRowId={(r) => r.calendarId}
+              totalCount={payload?.calendars.length ?? 0}
+              page={0}
+              rowsPerPage={10}
+              onPageChange={() => undefined}
+              loading={isLoading}
+            />
+          )}
+          {!canonicalRegisters && primaryCalendar && (
             <OwSurfaceCard
               title={`Published holidays & closures — ${primaryCalendar.version} (${primaryCalendar.timezone})`}
               subtitle="Authoritative Serbia public holidays and office closures driving 30/35/45-day SLA calculations."
@@ -746,29 +831,65 @@ export const PoliciesCalendarPage: React.FC = () => {
       )}
 
       {tab === 2 && (
-        <OwDataTable
-          rows={payload?.referenceDatasets ?? []}
-          columns={referenceColumns}
-          getRowId={(r) => r.datasetId}
-          totalCount={payload?.referenceDatasets.length ?? 0}
-          page={0}
-          rowsPerPage={10}
-          onPageChange={() => undefined}
-          loading={isLoading}
-        />
+        canonicalRegisters ? (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <Alert severity="info">The A67 response contains reference value rows, not a version-level dataset summary. Records are shown as returned and are read-only until the API provides a corresponding action.</Alert>
+            <OwDataTable
+              rows={canonicalRegisters.reference ?? []}
+              columns={canonicalRecordColumns}
+              getRowId={(row) => row.recordId}
+              totalCount={canonicalRegisters.reference?.length ?? 0}
+              page={0}
+              rowsPerPage={10}
+              onPageChange={() => undefined}
+              loading={isLoading}
+              error={error ? resolveLocalizedErrorMessage(error, t) : null}
+              onRetry={() => refetch()}
+            />
+          </Box>
+        ) : (
+          <OwDataTable
+            rows={payload?.referenceDatasets ?? []}
+            columns={referenceColumns}
+            getRowId={(r) => r.datasetId}
+            totalCount={payload?.referenceDatasets.length ?? 0}
+            page={0}
+            rowsPerPage={10}
+            onPageChange={() => undefined}
+            loading={isLoading}
+          />
+        )
       )}
 
       {tab === 3 && (
-        <OwDataTable
-          rows={payload?.contentArticles ?? []}
-          columns={contentColumns}
-          getRowId={(r) => r.contentId}
-          totalCount={payload?.contentArticles.length ?? 0}
-          page={0}
-          rowsPerPage={10}
-          onPageChange={() => undefined}
-          loading={isLoading}
-        />
+        canonicalRegisters ? (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <Alert severity="info">The current A67 content projection is displayed with its canonical field IDs. No edit or publish action is shown because the response grants none.</Alert>
+            <OwDataTable
+              rows={canonicalRegisters.content ?? []}
+              columns={canonicalRecordColumns}
+              getRowId={(row) => row.recordId}
+              totalCount={canonicalRegisters.content?.length ?? 0}
+              page={0}
+              rowsPerPage={10}
+              onPageChange={() => undefined}
+              loading={isLoading}
+              error={error ? resolveLocalizedErrorMessage(error, t) : null}
+              onRetry={() => refetch()}
+            />
+          </Box>
+        ) : (
+          <OwDataTable
+            rows={payload?.contentArticles ?? []}
+            columns={contentColumns}
+            getRowId={(r) => r.contentId}
+            totalCount={payload?.contentArticles.length ?? 0}
+            page={0}
+            rowsPerPage={10}
+            onPageChange={() => undefined}
+            loading={isLoading}
+          />
+        )
       )}
 
       {/* A59 — Stage Typed Policy Modal (Zero Raw JSON) */}
