@@ -1,6 +1,6 @@
 import type { ApplicationIntakeSnapshot } from '../../api/contracts/types';
 
-export type AssistedIntakeFormId = 'FM02' | 'FM03' | 'FM04' | 'FM05';
+export type AssistedIntakeFormId = 'FM03' | 'FM04' | 'FM05';
 export type CanonicalIntakeFieldValue = string | string[] | null;
 
 export interface SerializedAssistedIntakeForm {
@@ -147,8 +147,9 @@ function passportTypeCode(value: string): string | null {
 
 /**
  * Serializes Admin's intake view model into the same canonical FieldMap forms
- * used by A02. FM02 identifiers are server-fixed and do not come from editable
- * workspace aliases. The server owns F-0329 and R7X01, so neither is written.
+ * used by A02. FM02 is server-fixed and is not an editable A02 form; its
+ * selection remains in the A01 create snapshot. The server owns F-0329 and
+ * R7X01, so neither is written.
  */
 export function serializeAssistedIntakeSnapshot(
   snapshot: ApplicationIntakeSnapshot,
@@ -158,14 +159,6 @@ export function serializeAssistedIntakeSnapshot(
   const passportType = passportTypeCode(snapshot.passportType);
 
   return [
-    {
-      formId: 'FM02',
-      fields: {
-        'F-0029': 'RS',
-        'F-0320': 'RS_EMPLOYMENT',
-        'F-0321': 'EMPLOYMENT_CONTRACT',
-      },
-    },
     {
       formId: 'FM03',
       contactRoute: snapshot.contactRoute,
