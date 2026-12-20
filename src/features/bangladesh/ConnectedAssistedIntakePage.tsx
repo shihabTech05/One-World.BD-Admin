@@ -8,7 +8,7 @@ import Stepper from '@mui/material/Stepper';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { createConnectedOfficeWorkflow, runOffice } from '../../api/office/officeWorkflow';
 import type { OfficeCompany, OfficeIntakeDocument, OfficeIntakeResult, OfficePaymentView } from '../../api/office/office-client.mjs';
 import type { ApplicationIntakeSnapshot } from '../../api/contracts/types';
@@ -109,7 +109,8 @@ const empty: ApplicationIntakeSnapshot = {
   employerContactPerson:'',employerContactPhone:'',employerContactEmail:'',jobTitle:'',monthlySalary:'',
   salaryCurrency:'',representativeActing:false,applicationComments:'',
 };
-const rows = [...applicant,...employer];
+export const connectedIntakeRows = [...applicant,...employer];
+const rows = connectedIntakeRows;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function validView(v: OfficeIntakeResult | undefined, expected?: string): OfficeIntakeResult {
   if (!v || !uuid.test(v.caseId) || (expected && v.caseId !== expected) ||
@@ -141,6 +142,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const { session } = useAuth();
   const allowed = canPerformAction({ session, action:'BD_ASSISTED_CREATE', requiredOffice:'BD' });
   const navigate = useNavigate();
+  const location = useLocation();
   const client = useMemo(() => createConnectedOfficeWorkflow().client, []);
   const keys = useRef(new Map<string,string>());
   const fileKeys = useRef(new WeakMap<File,string>());
@@ -168,7 +170,11 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const [consent,setConsent] = useState(false);
   const [attempted,setAttempted] = useState(false);
   const [createNew,setCreateNew] = useState(false);
-  const [selected,setSelected] = useState<OfficeCompany | null>(null);
+  const [selected,setSelected] = useState<OfficeCompany | null>(() => {
+    const company=(location.state as {selectedCompany?:OfficeCompany} | null)?.selectedCompany;
+    return company && uuid.test(company.id) && uuid.test(company.profileId) &&
+      typeof company.legalName==='string' && typeof company.registrationNumber==='string' ? company : null;
+  });
   const [searchInput,setSearchInput] = useState('');
   const [search,setSearch] = useState('');
   const [after,setAfter] = useState<string | undefined>();
@@ -467,8 +473,9 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
             <OwButton intent="secondary" onClick={()=>{setSearch(searchInput.trim().slice(0,128));setAfter(undefined);setSelected(null);}}>{tr('Search','অনুসন্ধান')}</OwButton>
           </Box>
           <OwSelectField id="company" label={labels[0]} value={selected?.id??''}
-            options={(companies.data?.data??[]).map(c=>({value:c.id,label:c.legalName+' · '+c.registrationNumber}))}
-            onChange={id=>{setSelected(companies.data?.data.find(c=>c.id===id)??null);setAuthority(false);}} disabled={busy||companies.isLoading}/>
+            options={[...(selected&&!(companies.data?.data??[]).some(c=>c.id===selected.id)?[selected]:[]),...(companies.data?.data??[])]
+              .map(c=>({value:c.id,label:c.legalName+' · '+c.registrationNumber}))}
+            onChange={id=>{setSelected(companies.data?.data.find(c=>c.id===id)??(selected?.id===id?selected:null));setAuthority(false);}} disabled={busy||companies.isLoading}/>
           {(companies.data?.data.length??0)>=20 && <OwButton intent="text" onClick={()=>{setAfter(companies.data?.data.at(-1)?.id);}}>{tr('Next page','পরের পৃষ্ঠা')}</OwButton>}
         </>}
         {createNew && <>

@@ -1,0 +1,183 @@
+import React, { useMemo, useState } from 'react';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import AddIcon from '@mui/icons-material/Add';
+import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
+import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import { readBangladeshIntakeQueue } from '../../api/office/bangladesh-intake-queue';
+import { createScopedQueryKey } from '../../api/client/queryKeys';
+import { createConnectedOfficeWorkflow, runOffice } from '../../api/office/officeWorkflow';
+import type { BangladeshIntakeRole, BangladeshIntakeRow, OfficeCompany } from '../../api/office/office-client.mjs';
+import { OwButton } from '../../design-system/components/OwButton';
+import { OwMetricCard } from '../../design-system/components/OwMetricCard';
+import { OwPageHeader } from '../../design-system/components/OwPageHeader';
+import { OwStatusChip } from '../../design-system/components/OwStatusChip';
+import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
+import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
+import { OwDialog } from '../../shared/overlays/OwDialog';
+import { OwTextField } from '../../shared/forms/OwTextField';
+import { useLocalization } from '../../localization/LocalizationContext';
+import { intakeText } from '../../localization/connectedIntake';
+import { formatStatusLabel } from '../../utilities/formatters';
+import { useAuth } from '../authentication/AuthContext';
+import { canPerformAction } from '../authentication/permissions';
+import { connectedIntakeRows } from './ConnectedAssistedIntakePage';
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole }) {
+  const { session } = useAuth();
+  const { t, locale, formatDate } = useLocalization();
+  const tr = (en: string, bn: string) => intakeText(locale,en,bn);
+  const navigate = useNavigate();
+  const [search,setSearch] = useState('');
+  const [page,setPage] = useState(0);
+  const [size,setSize] = useState(20);
+  const [selected,setSelected] = useState<{caseId:string;reference:string} | null>(null);
+  const [registry,setRegistry] = useState(false);
+  const [companySearch,setCompanySearch] = useState('');
+  const [selectedCompany,setSelectedCompany] = useState<OfficeCompany | null>(null);
+  const [downloadError,setDownloadError] = useState(false);
+  const client = useMemo(() => createConnectedOfficeWorkflow().client, []);
+  const lang = ({en:'EN','bn-BD':'BN','sr-Cyrl-RS':'EN'} as const)[locale];
+  const canCreate = canPerformAction({ session, action:'BD_ASSISTED_CREATE', requiredOffice:'BD' });
+  const queue = useQuery({
+    queryKey:createScopedQueryKey(session,'bangladesh','connected-intake-queue',role,search),
+    enabled:!!session,
+    queryFn:()=>runOffice('BD_INTAKE_QUEUE',()=>readBangladeshIntakeQueue(client,role,search)),
+  });
+  const detail = useQuery({
+    queryKey:createScopedQueryKey(session,'bangladesh','connected-intake-detail',selected?.caseId,lang),
+    enabled:!!session && !!selected,
+    queryFn:()=>runOffice('BD_INTAKE_READ',async()=>{
+      const data=(await client.readIntake(selected!.caseId,lang)).data;
+      if(data.caseId!==selected!.caseId||!data.fields||!Array.isArray(data.documents)) throw Error('INVALID_RESPONSE');
+      return data;
+    }),
+  });
+  const companies=useQuery({
+    queryKey:createScopedQueryKey(session,'bangladesh','connected-company-directory',companySearch),
+    enabled:!!session&&registry&&canCreate,
+    queryFn:()=>runOffice('BD_COMPANIES',async()=>{
+      const rows=[] as import('../../api/office/office-client.mjs').OfficeCompany[];
+      const seen=new Set<string>();let after:string|undefined;
+      do {
+        const page=(await client.companies({search:companySearch,after})).data;
+        if(!Array.isArray(page))throw Error('INVALID_RESPONSE');
+        rows.push(...page);
+        if(page.length<20)break;
+        after=page[page.length-1].id;
+        if(!uuid.test(after)||seen.has(after))throw Error('INVALID_RESPONSE');seen.add(after);
+      } while(after);
+      return rows;
+    }),
+  });
+  const roster=useQuery({
+    queryKey:createScopedQueryKey(session,'bangladesh','connected-company-roster',selectedCompany?.id),
+    enabled:!!session&&registry&&canCreate&&!!selectedCompany,
+    queryFn:()=>runOffice('BD_COMPANY_ROSTER',async()=>{
+      const rows:{caseId:string;status:string;revision:number}[]=[];const seen=new Set<string>();let after:string|undefined;
+      do {
+        const page=(await client.roster(selectedCompany!.id,after)).data;
+        if(!Array.isArray(page)||page.some(r=>!r||!uuid.test(r.caseId)||typeof r.status!=='string'||!Number.isSafeInteger(r.revision))) throw Error('INVALID_RESPONSE');
+        rows.push(...page);
+        if(page.length<20)break;
+        const next:string=page[page.length-1].caseId;
+        if(seen.has(next))throw Error('INVALID_RESPONSE');seen.add(next);after=next;
+      }while(after);
+      return rows;
+    }),
+  });
+  const startCompany=(company:OfficeCompany)=>{
+    setRegistry(false);navigate('/bangladesh/assisted-intake',{state:{selectedCompany:company}});
+  };
+  const columns:OwTableColumn<BangladeshIntakeRow>[]=[
+    {id:'reference',label:t('bdColReference'),render:r=><Typography variant="subtitle2">{r.reference}</Typography>},
+    {id:'applicant',label:t('bdColApplicant'),render:r=>r.applicantName||'—'},
+    {id:'company',label:t('bdColSource'),hideOnMobile:true,render:r=>r.companyName||'—'},
+    {id:'date',label:t('bdColSubmitted'),hideOnMobile:true,render:r=>formatDate(r.recordedAt,'Asia/Dhaka')},
+    {id:'paid',label:t('bdColPaidStatus'),render:r=><OwStatusChip size="compact" tone={r.paid?'success':'warning'} label={r.paid?tr('Paid','পরিশোধিত'):tr('Unpaid','অপরিশোধিত')}/>},
+    {id:'status',label:t('bdColReviewStatus'),render:r=><OwStatusChip size="compact" label={formatStatusLabel(r.status,locale)}/>},
+    {id:'action',label:t('bdColAction'),align:'right',render:r=><OwButton intent={r.status==='DRAFT'&&canCreate?'primary':'secondary'}
+      onClick={e=>{e.stopPropagation();if(r.status==='DRAFT'&&canCreate)navigate('/bangladesh/assisted-intake/'+r.caseId);
+        else {setDownloadError(false);setSelected(r);}}}>{r.status==='DRAFT'&&canCreate?t('resumeDraft'):t('viewDetails')}</OwButton>},
+  ];
+  const rows=queue.data??[];
+  const open=(r:BangladeshIntakeRow)=>{setDownloadError(false);setSelected(r);};
+  async function download(document:import('../../api/office/office-client.mjs').OfficeIntakeDocument) {
+    setDownloadError(false);
+    try {
+      const blob=await client.downloadIntake(document,crypto.randomUUID());
+      const url=URL.createObjectURL(blob);const a=window.document.createElement('a');
+      a.href=url;a.download=document.filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    } catch {setDownloadError(true);}
+  }
+  return <Box>
+    <OwPageHeader title={t('bdPageTitle')} subtitle={t('bdPageSubtitle')}
+      breadcrumbs={[{label:t('workspaceBangladesh')},{label:t('navBdDashboard')}]}
+      actions={canCreate&&<Stack direction="row" spacing={1}>
+        <OwButton intent="secondary" startIcon={<BusinessOutlinedIcon/>} onClick={()=>{setSelectedCompany(null);setRegistry(true);}}>{t('ow14OpenCompanyRegistry')}</OwButton>
+        <OwButton intent="primary" startIcon={<AddIcon/>} onClick={()=>navigate('/bangladesh/assisted-intake')}>{t('bdStartAssistedIntake')}</OwButton>
+      </Stack>}/>
+    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(3,1fr)'},gap:2,mb:3}}>
+      <OwMetricCard label={tr('Applications','আবেদন')} value={queue.isLoading?'—':rows.length}/>
+      <OwMetricCard label={tr('Draft / unpaid','খসড়া / অপরিশোধিত')} value={queue.isLoading?'—':rows.filter(r=>r.status==='DRAFT'||!r.paid).length} tone="warning"/>
+      <OwMetricCard label={tr('Paid applications','পরিশোধিত আবেদন')} value={queue.isLoading?'—':rows.filter(r=>r.paid).length} tone="success"/>
+    </Box>
+    <OwSurfaceCard>
+      <OwDataTable rows={rows.slice(page*size,(page+1)*size)} columns={columns} getRowId={r=>r.caseId}
+        totalCount={rows.length} page={page} rowsPerPage={size} onPageChange={setPage}
+        onRowsPerPageChange={n=>{setSize(n);setPage(0);}} searchValue={search}
+        onSearchChange={q=>{setSearch(q);setPage(0);}} searchLabel={t('searchLabel')}
+        searchPlaceholder={t('searchPlaceholder')} onRowClick={open} loading={queue.isLoading}
+        error={queue.isError?tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।'):null}
+        onRetry={()=>void queue.refetch()} emptyTitle={t('noRecords')} noResultsTitle={t('noMatchingRecords')}/>
+    </OwSurfaceCard>
+    <OwDialog open={!!selected} onClose={()=>setSelected(null)} title={selected?.reference??t('viewDetails')} size="review" closeLabel={tr('Close','বন্ধ করুন')}>
+      {detail.isLoading&&<Typography>{tr('Loading','লোড হচ্ছে')}</Typography>}
+      {(detail.isError||downloadError)&&<Alert severity="error">{tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।')}</Alert>}
+      {detail.data&&<Stack spacing={2}>
+        <Typography variant="h6">{tr('Applicant details','আবেদনকারীর তথ্য')}</Typography>
+        <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(2,1fr)'},gap:2}}>
+          {connectedIntakeRows.map(([,id,en,bn])=>{
+            const value=detail.data.fields[id];if(value===null||value===undefined||value==='')return null;
+            return <Box key={id}><Typography variant="caption">{tr(en,bn)}</Typography>
+              <Typography sx={{overflowWrap:'anywhere'}}>{Array.isArray(value)?value.join(', '):String(value)}</Typography></Box>;
+          })}
+        </Box>
+        {detail.data.contactRoute&&<Typography>{tr('Contact route','যোগাযোগের মাধ্যম')} · {detail.data.contactRoute}</Typography>}
+        {detail.data.fields.R7X01===true&&<Typography>{tr('Representation is authorized for this individual application','এই আবেদনের জন্য প্রতিনিধিত্ব অনুমোদিত')}</Typography>}
+        <Typography variant="h6">{tr('Documents','নথি')}</Typography>
+        {detail.data.documents.map(doc=><OwButton key={doc.linkId} intent="secondary" onClick={()=>void download(doc)}>{doc.filename}</OwButton>)}
+      </Stack>}
+    </OwDialog>
+    <OwDialog open={registry} onClose={()=>setRegistry(false)} title={t('ow14OpenCompanyRegistry')} size="review" closeLabel={tr('Close','বন্ধ করুন')}>
+      <Stack spacing={2}>
+        <OwTextField id="connected-company-search" label={t('searchLabel')} value={companySearch} onChange={e=>setCompanySearch(e.target.value)}/>
+        {companies.isError&&<Alert severity="error">{tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।')}</Alert>}
+        {!selectedCompany&&(companies.data??[]).map(c=><Box key={c.id}>
+          <OwButton intent="secondary" onClick={()=>setSelectedCompany(c)}>{c.legalName} · {c.registrationNumber}</OwButton>
+        </Box>)}
+        {selectedCompany&&<>
+          <Typography variant="h6">{selectedCompany.legalName}</Typography>
+          <Typography>{selectedCompany.registrationNumber}</Typography>
+          {roster.isError&&<Alert severity="error">{tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।')}</Alert>}
+          {(roster.data??[]).map(r=><Stack key={r.caseId} direction="row" spacing={1}>
+            <Typography>{formatStatusLabel(r.status,locale)}</Typography>
+            <OwButton intent="secondary" onClick={()=>{
+              setRegistry(false);
+              if(r.status==='DRAFT')navigate('/bangladesh/assisted-intake/'+r.caseId);
+              else {setDownloadError(false);setSelected({caseId:r.caseId,reference:r.caseId});}
+            }}>{r.status==='DRAFT'?t('resumeDraft'):t('viewDetails')}</OwButton>
+          </Stack>)}
+          <OwButton intent="primary" onClick={()=>startCompany(selectedCompany)}>{t('bdStartAssistedIntake')}</OwButton>
+          <OwButton intent="secondary" onClick={()=>setSelectedCompany(null)}>{tr('Back','ফিরুন')}</OwButton>
+        </>}
+        {!selectedCompany&&<OwButton intent="primary" onClick={()=>{setRegistry(false);navigate('/bangladesh/assisted-intake');}}>{t('bdStartAssistedIntake')}</OwButton>}
+      </Stack>
+    </OwDialog>
+  </Box>;
+}

@@ -79,6 +79,11 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
       a.sizeBytes!==file.size||a.mimeType!==file.type||!Number.isSafeInteger(a.parentVersion)||a.parentVersion<=revision)throw Error('INVALID_RESPONSE');
    return attached;
   },
+  bdIntakeQueue:(role,{after,search=''}={})=>{
+   choice(role,['BD_INTAKE','BD_REVIEWER','BD_LEAD']);if(after!==undefined)id(after);
+   if(typeof search!=='string'||search.length>128)invalid();
+   const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/intake-queue/'+role+'?'+q);
+  },
   companies:({after,search=''}={})=>{if(after!==undefined)id(after);if(typeof search!=='string'||search.length>128)invalid();const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/companies?'+q);},
   roster:(company,after)=>json('/office/companies/'+id(company)+'/roster'+(after?'?after='+id(after):'')),
   saveProfile:body=>json('/office/profiles',body),

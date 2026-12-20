@@ -4,6 +4,11 @@ export type OfficeQueueRow={caseId:string;clientReference:string;applicantName:s
  legalEnFileName:string|null;legalSrFileName:string|null;referralReason:string|null;
  legalStatus?:string;translationStatus?:string;decisionOutcome?:string;employerDeclaredName?:string};
 export type OfficeQueuePage={items:OfficeQueueRow[];nextCursor:string|null};
+export type BangladeshIntakeRole='BD_INTAKE'|'BD_REVIEWER'|'BD_LEAD';
+export type BangladeshIntakeRow={caseId:string;reference:string;companyId:string|null;companyName:string|null;
+ applicantName:string;status:string;revision:number;recordedAt:string;paid:boolean};
+export type BangladeshIntakePage={items:BangladeshIntakeRow[];nextCursor:string|null};
+
 export type OfficeLocale='EN'|'BN';
 export type OfficeRole='RS_LEGAL'|'RS_DECIDER'|'BD_TRANSLATOR'|'BD_GOV_RECORDER';
 export type OfficeAction='N02'|'N03'|'N04'|'N06'|'N07'|'N08'|'A42';
@@ -52,6 +57,7 @@ export interface OfficeApiClient{
  cancelPayment(attemptId:string,body:VersionedCommand):Promise<OfficeEnvelope<OfficePaymentView>>;
  uploadIntake(version:string,revision:number,field:string,file:File,stageKey:string,attachKey:string):Promise<OfficeEnvelope<OfficeIntakeDocument&{parentVersion:number}>>;
  queue(role:OfficeQueueRole,query?:{after?:string;search?:string}):Promise<OfficeEnvelope<OfficeQueuePage>>;
+ bdIntakeQueue(role:BangladeshIntakeRole,query?:{after?:string;search?:string}):Promise<OfficeEnvelope<BangladeshIntakePage>>;
  companies(query?:{after?:string;search?:string}):Promise<OfficeEnvelope<OfficeCompany[]>>;
  roster(company:string,after?:string):Promise<OfficeEnvelope<unknown>>;
  saveProfile(body:{fields:Record<string,string|null>;consentVersion:string;accepted:true;requestKey:string;companyId?:string;previousProfileId?:string}):Promise<OfficeEnvelope<OfficeProfileResult>>;
