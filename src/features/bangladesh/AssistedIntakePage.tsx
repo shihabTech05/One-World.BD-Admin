@@ -40,6 +40,8 @@ import { OwEmptyState } from '../../design-system/components/OwEmptyState';
 import { useAuth } from '../authentication/AuthContext';
 import { canPerformAction } from '../authentication/permissions';
 import { validateFullApplicationIntake } from '../../utilities/validation';
+import { getAppEnvironment } from '../../app/configuration/env';
+import { ConnectedAssistedIntakePage } from './ConnectedAssistedIntakePage';
 
 const DEFAULT_SNAPSHOT: ApplicationIntakeSnapshot = {
   destinationCountry: 'Serbia',
@@ -96,7 +98,10 @@ const PAYMENT_METHODS: Record<'MOBILE_BANKING' | 'CARD' | 'INTERNET_BANKING', st
  * Covers ADM-14 through ADM-20: full field parity, real file staging, draft save/reopen/cancel,
  * consent-gated finalization (A08), and approved simulated payment + receipt (A09–A14).
  */
-export const AssistedIntakePage: React.FC = () => {
+export const AssistedIntakePage: React.FC = () =>
+  getAppEnvironment().dataMode === 'connected' ? <ConnectedAssistedIntakePage /> : <LegacyAssistedIntakePage />;
+
+const LegacyAssistedIntakePage: React.FC = () => {
   const { caseId: routeCaseId } = useParams();
   const { t, locale, formatBdt, formatDateTime } = useLocalization();
   const { session } = useAuth();

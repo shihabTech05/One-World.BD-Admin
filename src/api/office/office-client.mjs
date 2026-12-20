@@ -30,6 +30,55 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
   return (await send(path,{method:'PUT',headers,body:file})).json();
  }
  return {
+  intakeContext:()=>json('/office/intake-context'),
+  intakeOptions:(set,locale)=>json('/reference/'+choice(set,['passport_type','salary_currency'])+
+   '?'+new URLSearchParams({locale:choice(locale,['EN','BN']),limit:'50'})),
+  paymentMethods:(group,locale)=>json('/reference/payment_method?'+new URLSearchParams({
+   locale:choice(locale,['EN','BN']),parent:choice(group,['MOBILE','BANKING','CARD','BRANCH']),limit:'50'})),
+  readReceipt:(caseId,locale)=>json('/cases/'+id(caseId)+'/receipt'+localeQuery(locale)),
+  readIntake:(caseId,locale)=>json('/cases/'+id(caseId)+'?locale='+choice(locale,['EN','BN'])),
+  saveIntakeForm:(caseId,body)=>patch('/cases/'+id(caseId)+'/draft',body),
+  finalizeIntake:(caseId,body)=>json('/cases/'+id(caseId)+'/finalize',body),
+  cancelIntake:(caseId,body)=>json('/cases/'+id(caseId)+'/cancel',body),
+  createPayment:(caseId,body)=>json('/payments/'+id(caseId)+'/order',body),
+  simulatePayment:(orderId,body)=>json('/orders/'+id(orderId)+'/simulate',body),
+  paymentStatus:orderId=>json('/orders/'+id(orderId)+'/status'),
+  cancelPayment:(attemptId,body)=>json('/attempts/'+id(attemptId)+'/cancel',body),
+  removeIntakeFile:async(linkId,revision,requestKey)=>{
+   id(linkId);rev(revision);id(requestKey);
+   const result=await (await send('/uploads/'+linkId,{method:'DELETE',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({expectedVersion:revision,requestKey})})).json();
+   if(!Number.isSafeInteger(result?.data?.parentVersion)||result.data.parentVersion<=revision)throw Error('INVALID_RESPONSE');
+   return result;
+  },
+  downloadIntake:async(document,requestKey)=>{
+   id(document?.fileId);id(requestKey);
+   if(!/^[0-9a-f]{64}$/.test(document.sha256)||!Number.isSafeInteger(document.sizeBytes))invalid();
+   const grant=(await json('/files/'+document.fileId+'/grant',{purpose:'INTAKE',requestKey})).data;
+   const prefix=base+'/files/grants/';
+   if(typeof grant?.grantUrl!=='string'||!grant.grantUrl.startsWith(prefix)||
+      !/^[0-9a-f]{64}$/.test(grant.grantUrl.slice(prefix.length))||grant.fileId!==document.fileId)throw Error('INVALID_RESPONSE');
+   const blob=await (await send('/files/grants/'+grant.grantUrl.slice(prefix.length))).blob();
+   if(blob.size!==document.sizeBytes||await hash(blob)!==document.sha256)throw Error('INVALID_RESPONSE');
+   return blob;
+  },
+  uploadIntake:async(version,revision,field,file,stageKey,attachKey)=>{
+   id(version);rev(revision);id(stageKey);id(attachKey);
+   if(!['F-0260','F-0261','F-0262','F-0263','F-0264','OW14-F01','OW14-F02','OW14-F03'].includes(field)||
+      !(file instanceof Blob)||!mime.includes(file.type)||file.size<1||file.size>10485760||
+      typeof file.name!=='string'||!file.name||file.name.length>255||/[\x00-\x1f/\\]/.test(file.name))invalid();
+   const sha256=await hash(file);
+   const staged=await json('/uploads/stage',{parentType:'APPLICATION_DRAFT',parentId:version,
+    expectedVersion:revision,fieldId:field,filename:file.name,mimeType:file.type,sizeBytes:file.size,sha256,requestKey:stageKey});
+   const d=staged?.data;
+   if(!d||!uuid.test(d.stageId)||d.uploadUrl!==base+'/uploads/'+d.stageId+'/bytes'||d.maxBytes<file.size)throw Error('INVALID_RESPONSE');
+   await send('/uploads/'+d.stageId+'/bytes',{method:'PUT',headers:{'Content-Type':file.type},body:file});
+   const attached=await json('/uploads/'+d.stageId+'/attach',{expectedVersion:revision,requestKey:attachKey});
+   const a=attached?.data;
+   if(!a||!uuid.test(a.fileId)||!uuid.test(a.linkId)||a.fieldId!==field||a.sha256!==sha256||
+      a.sizeBytes!==file.size||a.mimeType!==file.type||!Number.isSafeInteger(a.parentVersion)||a.parentVersion<=revision)throw Error('INVALID_RESPONSE');
+   return attached;
+  },
   companies:({after,search=''}={})=>{if(after!==undefined)id(after);if(typeof search!=='string'||search.length>128)invalid();const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/companies?'+q);},
   roster:(company,after)=>json('/office/companies/'+id(company)+'/roster'+(after?'?after='+id(after):'')),
   saveProfile:body=>json('/office/profiles',body),
