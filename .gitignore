@@ -6,3 +6,9 @@ coverage/
 *.log
 .env*
 !.env.example
+.aistudio/
+.playwright-cli/
+public/assets/aistudio/
+**/Paste_*
+*Execution_Master*.txt
+*Gemini_Admin_Master_Prompt*.txt

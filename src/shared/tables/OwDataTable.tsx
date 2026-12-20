@@ -41,6 +41,7 @@ export interface OwDataTableProps<T> {
   onRowsPerPageChange?: (rowsPerPage: number) => void;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
+  searchDebounceMs?: number;
   searchLabel?: string;
   searchPlaceholder?: string;
   searchAriaLabel?: string;
@@ -84,6 +85,7 @@ export function OwDataTable<T>({
   onRowsPerPageChange,
   searchValue,
   onSearchChange,
+  searchDebounceMs = 300,
   searchLabel = 'Search',
   searchPlaceholder = 'Search records',
   searchAriaLabel = 'Search table records',
@@ -110,6 +112,48 @@ export function OwDataTable<T>({
   rowsPerPageLabel = 'Rows per page',
   'data-testid': testId,
 }: OwDataTableProps<T>) {
+  const [localSearch, setLocalSearch] = React.useState(searchValue ?? '');
+  const debounceTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onSearchChangeRef = React.useRef(onSearchChange);
+
+  React.useEffect(() => {
+    onSearchChangeRef.current = onSearchChange;
+  }, [onSearchChange]);
+
+  const clearPendingSearch = React.useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
+
+  React.useEffect(() => {
+    clearPendingSearch();
+    setLocalSearch(searchValue ?? '');
+  }, [searchValue, clearPendingSearch]);
+
+  React.useEffect(() => clearPendingSearch, [clearPendingSearch]);
+
+  const handleSearchInputChange = (nextValue: string) => {
+    setLocalSearch(nextValue);
+    if (!onSearchChangeRef.current) return;
+    clearPendingSearch();
+    if (searchDebounceMs <= 0) {
+      onSearchChangeRef.current(nextValue);
+      return;
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
+      onSearchChangeRef.current?.(nextValue);
+    }, searchDebounceMs);
+  };
+
+  const handleSearchClear = () => {
+    clearPendingSearch();
+    setLocalSearch('');
+    onSearchChangeRef.current?.('');
+  };
+
   const allVisibleSelected =
     rows.length > 0 && rows.every((row) => selectedIds.includes(getRowId(row)));
   const someVisibleSelected =
@@ -182,8 +226,8 @@ export function OwDataTable<T>({
                   variant="outlined"
                   hiddenLabel
                   fullWidth
-                  value={searchValue ?? ''}
-                  onChange={(e) => onSearchChange(e.target.value)}
+                  value={localSearch}
+                  onChange={(e) => handleSearchInputChange(e.target.value)}
                   placeholder={searchPlaceholder}
                   slotProps={{
                     htmlInput: { 'aria-label': searchAriaLabel },
@@ -193,14 +237,14 @@ export function OwDataTable<T>({
                           <SearchIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />
                         </InputAdornment>
                       ),
-                      endAdornment: searchValue ? (
+                      endAdornment: localSearch ? (
                         <InputAdornment position="end">
                           <IconButton
                             type="button"
                             size="small"
                             edge="end"
                             aria-label={resetFiltersLabel}
-                            onClick={() => onSearchChange('')}
+                            onClick={handleSearchClear}
                             sx={{ minWidth: 32, minHeight: 32, color: OW09_COLORS.secondaryText }}
                           >
                             <CloseIcon fontSize="small" />
