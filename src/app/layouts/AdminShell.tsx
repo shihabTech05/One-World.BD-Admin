@@ -33,6 +33,7 @@ import LogoutIcon from '@mui/icons-material/Logout';
 import MenuIcon from '@mui/icons-material/Menu';
 import NoteAddOutlinedIcon from '@mui/icons-material/NoteAddOutlined';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
+import TranslateOutlinedIcon from '@mui/icons-material/TranslateOutlined';
 import ViewQuiltOutlinedIcon from '@mui/icons-material/ViewQuiltOutlined';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
@@ -107,11 +108,39 @@ export const AdminShell: React.FC = () => {
           icon: <NoteAddOutlinedIcon />,
         });
       }
+      if (
+        canPerformAction({
+          session,
+          action: 'BD_TRANSLATION_EDIT',
+          requiredOffice: 'BD',
+        })
+      ) {
+        items.push({
+          id: 'bd-translation',
+          label: t('navBdTranslationQueue'),
+          to: '/bangladesh/translation',
+          icon: <TranslateOutlinedIcon />,
+        });
+      }
+      if (
+        canPerformAction({
+          session,
+          action: 'BD_RECORD_GOV_DECISION',
+          requiredOffice: 'BD',
+        })
+      ) {
+        items.push({
+          id: 'bd-referrals',
+          label: t('navBdReferralsQueue'),
+          to: '/bangladesh/referrals',
+          icon: <GavelOutlinedIcon />,
+        });
+      }
       return items;
     }
 
     if (currentWorkspace === 'serbia') {
-      return [
+      const items: NavEntry[] = [
         {
           id: 'rs-cases',
           label: t('navRsDashboard'),
@@ -132,6 +161,21 @@ export const AdminShell: React.FC = () => {
           icon: <ScheduleOutlinedIcon />,
         },
       ];
+      if (
+        canPerformAction({
+          session,
+          action: 'RS_LEGAL_EDIT',
+          requiredOffice: 'RS',
+        })
+      ) {
+        items.push({
+          id: 'rs-legal',
+          label: t('navRsLegalQueue'),
+          to: '/serbia/legal',
+          icon: <GavelOutlinedIcon />,
+        });
+      }
+      return items;
     }
 
     // Super Admin workspace navigation

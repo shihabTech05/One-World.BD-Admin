@@ -1016,6 +1016,12 @@ export const AssistedIntakePage: React.FC = () => {
               Internal payment simulation flow per FINAL R3. Committed payment orders are authoritative and read-only after settlement.
             </Alert>
 
+            {draftRecord.provisioningStatus === 'PAID_PROVISIONING_PENDING' && (
+              <Alert severity="warning" sx={{ mb: 4 }}>
+                {t('ow14ProvisioningPendingNotice')}
+              </Alert>
+            )}
+
             {draftRecord.paidStatus === 'PAID' ? (
               <Alert severity="success" sx={{ mb: 4 }}>
                 Payment order settled ({draftRecord.paymentHistory[0]?.receiptReference}). This case is now eligible in the Bangladesh Office queue.

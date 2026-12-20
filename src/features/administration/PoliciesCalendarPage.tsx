@@ -12,6 +12,7 @@ import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/
 import type {
   ContentArticleRecord,
   ContentLifecycleStatus,
+  PendingDurationOption,
   PolicyLifecycleStatus,
   PolicyRecord,
   ReferenceDatasetRecord,
@@ -116,9 +117,33 @@ export const PoliciesCalendarPage: React.FC = () => {
   const [cmsError, setCmsError] = useState<string | null>(null);
   const [previewArticle, setPreviewArticle] = useState<ContentArticleRecord | null>(null);
 
+  const [newPendingLabel, setNewPendingLabel] = useState('');
+  const [newPendingDays, setNewPendingDays] = useState('7');
+
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: createScopedQueryKey(session, 'administration', 'governance-configuration'),
     queryFn: () => adminApi.getGovernanceConfiguration(),
+  });
+
+  const pendingOptionsQuery = useQuery({
+    queryKey: createScopedQueryKey(session, 'administration', 'pending-duration-options'),
+    queryFn: () => adminApi.getPendingDurationPolicyOptions(),
+    enabled: Boolean(session),
+  });
+
+  const savePendingOptionsMutation = useMutation({
+    mutationFn: (options: PendingDurationOption[]) => {
+      if (!session) throw new Error('Missing authenticated session.');
+      return adminApi.savePendingDurationPolicyOptions({ options, actor: session });
+    },
+    onSuccess: () => {
+      setNewPendingLabel('');
+      void queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'administration', 'pending-duration-options'),
+      });
+      notify(t('ow14PendingPoliciesTitle'), 'success');
+    },
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
   const payload = data?.data;
@@ -771,7 +796,94 @@ export const PoliciesCalendarPage: React.FC = () => {
         />
       )}
 
-      {/* A59 — Stage Typed Policy Modal (Zero Raw JSON) */}
+      {/* OW14 Pending Duration Policy Configuration (never invents active defaults) */}
+      {tab === 0 && (
+        <Box sx={{ mt: 5 }}>
+          <OwSurfaceCard
+            title={t('ow14PendingPoliciesTitle')}
+            subtitle={t('ow14ExcludedFm24Notice')}
+          >
+            {(pendingOptionsQuery.data?.data ?? []).length === 0 ? (
+              <Alert severity="info" sx={{ mb: 3 }}>
+                {t('ow14PendingPoliciesEmpty')}
+              </Alert>
+            ) : (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mb: 3 }}>
+                {(pendingOptionsQuery.data?.data ?? []).map((opt) => (
+                  <Box
+                    key={opt.optionId}
+                    sx={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      p: 2,
+                      border: `1px solid ${OW09_COLORS.borderSubtle}`,
+                      borderRadius: 1,
+                    }}
+                  >
+                    <Typography variant="body2">
+                      {opt.label} · {opt.durationDays} days ({opt.active ? 'Active' : 'Inactive'})
+                    </Typography>
+                    <OwButton
+                      size="small"
+                      intent="secondary"
+                      loading={savePendingOptionsMutation.isPending}
+                      onClick={() => {
+                        const updated = (pendingOptionsQuery.data?.data ?? []).map((item) =>
+                          item.optionId === opt.optionId
+                            ? { ...item, active: !item.active }
+                            : item,
+                        );
+                        savePendingOptionsMutation.mutate(updated);
+                      }}
+                    >
+                      {opt.active ? 'Disable' : 'Activate'}
+                    </OwButton>
+                  </Box>
+                ))}
+              </Box>
+            )}
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '2fr 1fr auto' }, gap: 2, alignItems: 'end' }}>
+              <OwTextField
+                id="ow14-pending-label"
+                label="Pending policy label"
+                value={newPendingLabel}
+                onChange={(e) => setNewPendingLabel(e.target.value)}
+                placeholder="e.g. Standard follow-up window"
+              />
+              <OwTextField
+                id="ow14-pending-days"
+                label="Duration (days)"
+                type="number"
+                value={newPendingDays}
+                onChange={(e) => setNewPendingDays(e.target.value)}
+              />
+              <OwButton
+                intent="primary"
+                disabled={newPendingLabel.trim().length < 3 || Number(newPendingDays) < 1}
+                loading={savePendingOptionsMutation.isPending}
+                onClick={() => {
+                  const next: PendingDurationOption[] = [
+                    ...(pendingOptionsQuery.data?.data ?? []),
+                    {
+                      optionId: `pend-${Date.now().toString(36)}`,
+                      label: newPendingLabel.trim(),
+                      durationDays: Math.max(1, Math.floor(Number(newPendingDays) || 1)),
+                      policyVersion: 'OW14-PENDING-v1',
+                      active: true,
+                    },
+                  ];
+                  savePendingOptionsMutation.mutate(next);
+                }}
+              >
+                Add & publish
+              </OwButton>
+            </Box>
+          </OwSurfaceCard>
+        </Box>
+      )}
+
+      {/* A59 — Stage Typed Policy Modal (Zero Raw JSON; FM24 excluded per OW14) */}
       <OwDialog
         open={stagePolicyOpen}
         onClose={() => setStagePolicyOpen(false)}
@@ -807,7 +919,6 @@ export const PoliciesCalendarPage: React.FC = () => {
             }}
             options={[
               { value: 'FM23', label: 'FM23 — Fee Schedule Policy' },
-              { value: 'FM24', label: 'FM24 — Automated Approval Rule (Positive-only)' },
               { value: 'FM30', label: 'FM30 — Document Retention Policy (Config only)' },
               { value: 'FM31', label: 'FM31 — Route & Support Channel Settings' },
             ]}

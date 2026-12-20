@@ -10,12 +10,16 @@ export const BANGLADESH_ROLES: readonly StaffRole[] = [
   'BD_INTAKE',
   'BD_REVIEWER',
   'BD_LEAD',
+  'BD_TRANSLATOR',
+  'BD_GOV_RECORDER',
 ] as const;
 
 export const SERBIA_ROLES: readonly StaffRole[] = [
   'RS_INTAKE',
   'RS_LEAD',
   'RS_INSPECTOR',
+  'RS_LEGAL',
+  'RS_FINAL',
   'RS_DECIDER',
   'RS_RELEASER',
 ] as const;
@@ -70,8 +74,11 @@ export function getDefaultWorkspaceRoute(session: StaffSession): string {
 
   switch (chosen) {
     case 'bangladesh':
+      if (session.activeRole === 'BD_TRANSLATOR') return '/bangladesh/translation';
+      if (session.activeRole === 'BD_GOV_RECORDER') return '/bangladesh/referrals';
       return '/bangladesh';
     case 'serbia':
+      if (session.activeRole === 'RS_LEGAL') return '/serbia/legal';
       return '/serbia';
     case 'administration':
       return '/administration';
@@ -90,9 +97,10 @@ export interface PermissionCheckContext {
 }
 
 /**
- * Effective permission intersection (FINAL R3 Section 11):
+ * Effective permission intersection (FINAL R3 Section 11 + OW14 Execution Master):
  * Active Session + Role + Office + Assignment + Current Record State (server allowedActions).
- * Note: SUPER_ADMIN does NOT automatically inherit office-level operational mutations.
+ * Note: SUPER_ADMIN does NOT automatically inherit office-level operational, legal,
+ * final-decision, translation, or government-decision powers.
  */
 export function canPerformAction(ctx: PermissionCheckContext): boolean {
   const { session, action, requiredOffice, assignedStaffId, requireAssignmentMatch, recordAllowedActions } =
@@ -140,7 +148,7 @@ export function canPerformAction(ctx: PermissionCheckContext): boolean {
 
   // Role capability matrix (frontend rendering guard; backend enforces authoritatively)
   const roleCapabilities: Record<StaffRole, readonly ServerActionCode[]> = {
-    BD_INTAKE: ['CASE_VIEW', 'BD_ASSISTED_CREATE'],
+    BD_INTAKE: ['CASE_VIEW', 'BD_ASSISTED_CREATE', 'BD_MANAGE_COMPANIES'],
     BD_REVIEWER: [
       'CASE_VIEW',
       'BD_SAVE_REVIEW',
@@ -152,6 +160,7 @@ export function canPerformAction(ctx: PermissionCheckContext): boolean {
     BD_LEAD: [
       'CASE_VIEW',
       'BD_ASSISTED_CREATE',
+      'BD_MANAGE_COMPANIES',
       'BD_ASSIGN_REVIEWER',
       'BD_SAVE_REVIEW',
       'BD_COMPLETE_REVIEW',
@@ -159,6 +168,18 @@ export function canPerformAction(ctx: PermissionCheckContext): boolean {
       'BD_ISSUE_EVIDENCE_REQUEST',
       'BD_RESOLVE_REQUEST',
       'BD_TRANSFER_TO_SERBIA',
+      'BD_TRANSLATION_EDIT',
+      'BD_TRANSLATION_SUBMIT',
+      'BD_RECORD_GOV_DECISION',
+    ],
+    BD_TRANSLATOR: [
+      'CASE_VIEW',
+      'BD_TRANSLATION_EDIT',
+      'BD_TRANSLATION_SUBMIT',
+    ],
+    BD_GOV_RECORDER: [
+      'CASE_VIEW',
+      'BD_RECORD_GOV_DECISION',
     ],
     RS_INTAKE: ['CASE_VIEW', 'RS_RECEIVE_TRANSFER', 'RS_LINK_EMPLOYER'],
     RS_LEAD: [
@@ -172,8 +193,11 @@ export function canPerformAction(ctx: PermissionCheckContext): boolean {
       'RS_EDIT_INSPECTION',
       'RS_LOCK_INSPECTION',
       'RS_START_REINSPECTION',
+      'RS_LEGAL_EDIT',
+      'RS_LEGAL_SUBMIT',
+      'RS_FINAL_DECIDE',
+      'RS_REFER_TO_GOV',
       'RS_SUBMIT_DECISION',
-      'RS_VETO_AUTO_APPROVAL',
       'RS_RENDER_REPORT',
       'RS_RELEASE_REPORT',
       'RS_WITHDRAW_REPORT',
@@ -192,10 +216,23 @@ export function canPerformAction(ctx: PermissionCheckContext): boolean {
       'BD_ISSUE_EVIDENCE_REQUEST',
       'RS_ACK_ESCALATION',
     ],
+    RS_LEGAL: [
+      'CASE_VIEW',
+      'RS_LEGAL_EDIT',
+      'RS_LEGAL_SUBMIT',
+    ],
+    RS_FINAL: [
+      'CASE_VIEW',
+      'RS_FINAL_DECIDE',
+      'RS_REFER_TO_GOV',
+      'RS_SUBMIT_DECISION',
+      'RS_ACK_ESCALATION',
+    ],
     RS_DECIDER: [
       'CASE_VIEW',
+      'RS_FINAL_DECIDE',
+      'RS_REFER_TO_GOV',
       'RS_SUBMIT_DECISION',
-      'RS_VETO_AUTO_APPROVAL',
       'RS_RESOLVE_REQUEST',
       'BD_ISSUE_EVIDENCE_REQUEST',
       'RS_ACK_ESCALATION',

@@ -6,17 +6,22 @@ import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi, type BangladeshQueueQuery } from '../../api/endpoints/adminApi';
-import { createScopedQueryKey } from '../../api/client/queryKeys';
-import type { BangladeshApplicationRecord } from '../../api/contracts/types';
+import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
+import type {
+  BangladeshApplicationRecord,
+  CompanyRegistryRecord,
+} from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwMetricCard } from '../../design-system/components/OwMetricCard';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
+import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
@@ -52,7 +57,9 @@ function getReviewTone(status: BangladeshApplicationRecord['reviewStatus']): OwS
 export const BangladeshDashboardPage: React.FC = () => {
   const { t, locale, formatDate, formatNumber } = useLocalization();
   const { session } = useAuth();
+  const { notify } = useNotification();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const [search, setSearch] = useState('');
   const [sourceFilter, setSourceFilter] = useState('ALL');
@@ -61,13 +68,32 @@ export const BangladeshDashboardPage: React.FC = () => {
   const [metricFilter, setMetricFilter] =
     useState<BangladeshQueueQuery['metricFilter']>('ALL');
   const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [rowsPerPage, setRowsPerPage] = useState(20);
 
   // Submitting company drill-down drawer (ADM-12)
   const [drilldownCompany, setDrilldownCompany] = useState<{
     id: string;
     name: string;
   } | null>(null);
+
+  // Staff-only Company Registry drawer (OW14 N09 / OW13-S02..S05)
+  const [registryOpen, setRegistryOpen] = useState(false);
+  const [registrySearch, setRegistrySearch] = useState('');
+  const [selectedRosterCompany, setSelectedRosterCompany] =
+    useState<CompanyRegistryRecord | null>(null);
+  const [editingCompanyId, setEditingCompanyId] = useState<string | undefined>(undefined);
+  const [companyFormOpen, setCompanyFormOpen] = useState(false);
+  const [companyForm, setCompanyForm] = useState({
+    legalName: '',
+    registrationCode: '',
+    tradeLicenseNumber: '',
+    recruitingLicenseNumber: '',
+    contactPerson: '',
+    contactEmail: '',
+    contactPhone: '',
+    address: '',
+    district: 'Dhaka',
+  });
 
   const queryParams: BangladeshQueueQuery = {
     search,
@@ -100,6 +126,91 @@ export const BangladeshDashboardPage: React.FC = () => {
       }),
     enabled: Boolean(session) && Boolean(drilldownCompany?.id),
   });
+
+  const {
+    data: registryData,
+    isLoading: registryLoading,
+    error: registryError,
+    refetch: refetchRegistry,
+  } = useQuery({
+    queryKey: createScopedQueryKey(session, 'bangladesh', 'company-registry', registrySearch),
+    queryFn: () => adminApi.listBangladeshCompanies(registrySearch),
+    enabled: Boolean(session) && registryOpen,
+  });
+
+  const {
+    data: rosterData,
+    isLoading: rosterLoading,
+    error: rosterError,
+  } = useQuery({
+    queryKey: createScopedQueryKey(
+      session,
+      'bangladesh',
+      'company-roster',
+      selectedRosterCompany?.companyId ?? '',
+    ),
+    queryFn: () => adminApi.getBangladeshCompanyRoster(selectedRosterCompany!.companyId),
+    enabled: Boolean(session) && registryOpen && Boolean(selectedRosterCompany?.companyId),
+  });
+
+  const saveCompanyMutation = useMutation({
+    mutationFn: () => {
+      if (!session) throw new Error('Authorized session required.');
+      return adminApi.saveBangladeshCompany({
+        companyId: editingCompanyId,
+        ...companyForm,
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      setCompanyFormOpen(false);
+      setEditingCompanyId(undefined);
+      queryClient.invalidateQueries({
+        queryKey: createScopedQueryPrefix(session, 'bangladesh', 'company-registry'),
+      });
+      notify(editingCompanyId ? 'Company updated.' : 'Company registered.', 'success');
+    },
+    onError: (err) => {
+      notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error');
+    },
+  });
+
+  const openNewCompanyForm = () => {
+    setEditingCompanyId(undefined);
+    setSelectedRosterCompany(null);
+    setCompanyForm({
+      legalName: '',
+      registrationCode: '',
+      tradeLicenseNumber: '',
+      recruitingLicenseNumber: '',
+      contactPerson: '',
+      contactEmail: '',
+      contactPhone: '',
+      address: '',
+      district: 'Dhaka',
+    });
+    setCompanyFormOpen(true);
+  };
+
+  const openEditCompanyForm = (company: CompanyRegistryRecord) => {
+    setEditingCompanyId(company.companyId);
+    setSelectedRosterCompany(null);
+    setCompanyForm({
+      legalName: company.legalName,
+      registrationCode: company.registrationCode,
+      tradeLicenseNumber: company.tradeLicenseNumber,
+      recruitingLicenseNumber: company.recruitingLicenseNumber,
+      contactPerson: company.contactPerson,
+      contactEmail: company.contactEmail,
+      contactPhone: company.contactPhone,
+      address: company.address,
+      district: company.district,
+    });
+    setCompanyFormOpen(true);
+  };
+
+  const registryCompanies = registryData?.data ?? [];
+  const rosterItems = rosterData?.data ?? [];
 
   const payload = data?.data;
   const metrics = payload?.metrics;
@@ -300,15 +411,29 @@ export const BangladeshDashboardPage: React.FC = () => {
           { label: t('navBdDashboard') },
         ]}
         actions={
-          canCreateAssisted ? (
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
             <OwButton
-              intent="primary"
-              startIcon={<AddIcon />}
-              onClick={() => navigate('/bangladesh/assisted-intake')}
+              data-testid="bd-open-company-registry"
+              intent="secondary"
+              startIcon={<BusinessOutlinedIcon />}
+              onClick={() => {
+                setSelectedRosterCompany(null);
+                setCompanyFormOpen(false);
+                setRegistryOpen(true);
+              }}
             >
-              {t('bdStartAssistedIntake')}
+              {t('ow14OpenCompanyRegistry')}
             </OwButton>
-          ) : undefined
+            {canCreateAssisted && (
+              <OwButton
+                intent="primary"
+                startIcon={<AddIcon />}
+                onClick={() => navigate('/bangladesh/assisted-intake')}
+              >
+                {t('bdStartAssistedIntake')}
+              </OwButton>
+            )}
+          </Box>
         }
       />
 
@@ -571,6 +696,269 @@ export const BangladeshDashboardPage: React.FC = () => {
               </Box>
             </Box>
           ))}
+        </Box>
+      </OwDrawer>
+
+      {/* Staff-Only Company Registry Drawer (OW14 N09 / OW13-S02..S05) */}
+      <OwDrawer
+        open={registryOpen}
+        onClose={() => {
+          setRegistryOpen(false);
+          setSelectedRosterCompany(null);
+          setCompanyFormOpen(false);
+        }}
+        title={t('ow14CompanyRegistryTitle')}
+        subtitle={t('ow14CompanyRegistrySubtitle')}
+        width={720}
+        footer={
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: 2 }}>
+            <OwButton intent="secondary" onClick={openNewCompanyForm}>
+              {t('ow14AddCompany')}
+            </OwButton>
+            <OwButton
+              intent="primary"
+              onClick={() => {
+                setRegistryOpen(false);
+                setSelectedRosterCompany(null);
+                setCompanyFormOpen(false);
+              }}
+            >
+              {t('close')}
+            </OwButton>
+          </Box>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <Alert severity="info">{t('ow14BackendPendingNotice')}</Alert>
+          <OwTextField
+            id="bd-company-registry-search"
+            label={t('searchLabel')}
+            value={registrySearch}
+            onChange={(e) => {
+              setRegistrySearch(e.target.value);
+              setSelectedRosterCompany(null);
+            }}
+            placeholder="Search legal name, registration code, or RL license"
+          />
+
+          {registryError && (
+            <Alert
+              severity="error"
+              action={
+                <OwButton intent="text" onClick={() => refetchRegistry()}>
+                  {t('retry')}
+                </OwButton>
+              }
+            >
+              {resolveLocalizedErrorMessage(registryError, t)}
+            </Alert>
+          )}
+
+          {companyFormOpen && (
+            <Box
+              sx={{
+                p: 4,
+                borderRadius: `${OW09_RADIUS.control}px`,
+                border: `1px solid ${OW09_COLORS.border}`,
+                backgroundColor: OW09_COLORS.surfaceSubtle,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 3,
+              }}
+            >
+              <Typography variant="subtitle1">
+                {editingCompanyId ? t('ow14EditCompany') : t('ow14AddCompany')}
+              </Typography>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3 }}>
+                <OwTextField
+                  id="comp-legal-name"
+                  label="Legal company name"
+                  value={companyForm.legalName}
+                  onChange={(e) => setCompanyForm((p) => ({ ...p, legalName: e.target.value }))}
+                  required
+                />
+                <OwTextField
+                  id="comp-reg-code"
+                  label="Registration code"
+                  value={companyForm.registrationCode}
+                  onChange={(e) => setCompanyForm((p) => ({ ...p, registrationCode: e.target.value }))}
+                  required
+                />
+                <OwTextField
+                  id="comp-trade-license"
+                  label="Trade license number"
+                  value={companyForm.tradeLicenseNumber}
+                  onChange={(e) => setCompanyForm((p) => ({ ...p, tradeLicenseNumber: e.target.value }))}
+                  required
+                />
+                <OwTextField
+                  id="comp-rl-license"
+                  label="Recruiting agency license (RL)"
+                  value={companyForm.recruitingLicenseNumber}
+                  onChange={(e) =>
+                    setCompanyForm((p) => ({ ...p, recruitingLicenseNumber: e.target.value }))
+                  }
+                  required
+                />
+                <OwTextField
+                  id="comp-contact-person"
+                  label="Contact person"
+                  value={companyForm.contactPerson}
+                  onChange={(e) => setCompanyForm((p) => ({ ...p, contactPerson: e.target.value }))}
+                  required
+                />
+                <OwTextField
+                  id="comp-contact-email"
+                  label="Contact email"
+                  value={companyForm.contactEmail}
+                  onChange={(e) => setCompanyForm((p) => ({ ...p, contactEmail: e.target.value }))}
+                  required
+                />
+                <OwTextField
+                  id="comp-contact-phone"
+                  label="Contact phone"
+                  value={companyForm.contactPhone}
+                  onChange={(e) => setCompanyForm((p) => ({ ...p, contactPhone: e.target.value }))}
+                  required
+                />
+                <OwTextField
+                  id="comp-district"
+                  label="District"
+                  value={companyForm.district}
+                  onChange={(e) => setCompanyForm((p) => ({ ...p, district: e.target.value }))}
+                  required
+                />
+              </Box>
+              <OwTextField
+                id="comp-address"
+                label="Registered office address"
+                value={companyForm.address}
+                onChange={(e) => setCompanyForm((p) => ({ ...p, address: e.target.value }))}
+                required
+              />
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
+                <OwButton intent="secondary" onClick={() => setCompanyFormOpen(false)}>
+                  {t('cancel')}
+                </OwButton>
+                <OwButton
+                  intent="primary"
+                  loading={saveCompanyMutation.isPending}
+                  onClick={() => saveCompanyMutation.mutate()}
+                >
+                  {t('save')}
+                </OwButton>
+              </Box>
+            </Box>
+          )}
+
+          {registryLoading ? (
+            <Typography variant="body2">{t('loadingOptions')}</Typography>
+          ) : (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              {registryCompanies.map((comp) => (
+                <Box
+                  key={comp.companyId}
+                  sx={{
+                    p: 4,
+                    borderRadius: `${OW09_RADIUS.control}px`,
+                    border: `1px solid ${OW09_COLORS.border}`,
+                    backgroundColor: OW09_COLORS.surface,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 1.5,
+                  }}
+                >
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
+                    <Typography variant="subtitle1">{comp.legalName}</Typography>
+                    <OwStatusChip
+                      label={formatStatusLabel(comp.status, locale)}
+                      tone={comp.status === 'ACTIVE' ? 'success' : 'warning'}
+                      size="compact"
+                    />
+                  </Box>
+                  <Typography variant="body2" className="tabular-nums">
+                    Reg: {comp.registrationCode} · RL: {comp.recruitingLicenseNumber} · Trade: {comp.tradeLicenseNumber}
+                  </Typography>
+                  <Typography variant="body2">
+                    {comp.contactPerson} · {comp.contactPhone} · {comp.district}
+                  </Typography>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mt: 1 }}>
+                    <OwButton intent="secondary" onClick={() => openEditCompanyForm(comp)}>
+                      {t('ow14EditCompany')}
+                    </OwButton>
+                    <OwButton
+                      intent={selectedRosterCompany?.companyId === comp.companyId ? 'primary' : 'secondary'}
+                      onClick={() => {
+                        setCompanyFormOpen(false);
+                        setSelectedRosterCompany(comp);
+                      }}
+                    >
+                      {t('ow14ViewRoster')} ({formatNumber(comp.linkedApplicationCount)})
+                    </OwButton>
+                  </Box>
+                </Box>
+              ))}
+            </Box>
+          )}
+
+          {selectedRosterCompany && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+              <Divider />
+              <Typography variant="subtitle1">
+                {selectedRosterCompany.legalName} — {t('ow14ViewRoster')}
+              </Typography>
+              {rosterError && (
+                <Alert severity="error">{resolveLocalizedErrorMessage(rosterError, t)}</Alert>
+              )}
+              {rosterLoading ? (
+                <Typography variant="body2">{t('loadingCompanyApplications')}</Typography>
+              ) : rosterItems.length === 0 ? (
+                <Typography variant="body2">{t('noRecords')}</Typography>
+              ) : (
+                rosterItems.map((item) => (
+                  <Box
+                    key={item.caseId}
+                    sx={{
+                      p: 3,
+                      borderRadius: `${OW09_RADIUS.control}px`,
+                      border: `1px solid ${OW09_COLORS.borderSubtle}`,
+                      backgroundColor: OW09_COLORS.surfaceSubtle,
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 2,
+                    }}
+                  >
+                    <Box>
+                      <Typography variant="subtitle2" className="tabular-nums">
+                        {item.reference} · {item.applicantName}
+                      </Typography>
+                      <Typography variant="body2" className="tabular-nums">
+                        {item.passportNumber} · {formatDate(item.submittedAt, 'Asia/Dhaka')}
+                      </Typography>
+                    </Box>
+                    <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
+                      <OwStatusChip
+                        label={formatStatusLabel(item.reviewStatus, locale)}
+                        tone={getReviewTone(item.reviewStatus)}
+                        size="compact"
+                      />
+                      <OwButton
+                        intent="secondary"
+                        onClick={() => {
+                          setRegistryOpen(false);
+                          navigate(`/bangladesh/cases/${item.caseId}`);
+                        }}
+                      >
+                        {t('viewDetails')}
+                      </OwButton>
+                    </Box>
+                  </Box>
+                ))
+              )}
+            </Box>
+          )}
         </Box>
       </OwDrawer>
     </Box>

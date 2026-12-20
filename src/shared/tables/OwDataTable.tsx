@@ -395,7 +395,7 @@ export function OwDataTable<T>({
                   ? (event) => onRowsPerPageChange(parseInt(event.target.value, 10))
                   : undefined
               }
-              rowsPerPageOptions={onRowsPerPageChange ? [5, 10, 25] : [rowsPerPage]}
+              rowsPerPageOptions={onRowsPerPageChange ? [10, 20, 50] : [rowsPerPage]}
               labelRowsPerPage={rowsPerPageLabel}
               sx={{
                 borderTop: `1px solid ${OW09_COLORS.borderSubtle}`,

@@ -9,9 +9,13 @@ export type StaffRole =
   | 'BD_INTAKE'
   | 'BD_REVIEWER'
   | 'BD_LEAD'
+  | 'BD_TRANSLATOR'
+  | 'BD_GOV_RECORDER'
   | 'RS_INTAKE'
   | 'RS_LEAD'
   | 'RS_INSPECTOR'
+  | 'RS_LEGAL'
+  | 'RS_FINAL'
   | 'RS_DECIDER'
   | 'RS_RELEASER'
   | 'SUPER_ADMIN';
@@ -23,6 +27,8 @@ export type ApplicationSource = 'SELF_SERVICE' | 'BD_ASSISTED' | 'COMPANY_ASSIST
 export type ApplicantAccountType = 'INDIVIDUAL' | 'COMPANY';
 
 export type PaymentStatus = 'UNPAID' | 'PENDING' | 'PAID' | 'FAILED';
+
+export type ProvisioningStatus = 'NOT_APPLICABLE' | 'PROVISIONED' | 'PAID_PROVISIONING_PENDING' | 'FAILED';
 
 export type RoutingRoute = 'DIRECT_DEFAULT' | 'OPTIONAL_REVIEW';
 
@@ -42,8 +48,14 @@ export type SerbiaCaseStatus =
   | 'IN_PROCESSING'
   | 'INSPECTION_IN_PROGRESS'
   | 'INSPECTION_LOCKED'
+  | 'LEGAL_REVIEW_PENDING'
+  | 'LEGAL_IN_PROGRESS'
   | 'DECISION_PENDING'
+  | 'PENDING_HOLD'
+  | 'REFERRED_TO_GOV'
   | 'DECIDED'
+  | 'TRANSLATION_PENDING'
+  | 'GOV_DECISION_PENDING'
   | 'REPORT_RELEASED';
 
 export type AgingBand = 'NORMAL' | 'YELLOW_1_9' | 'ORANGE_10_14' | 'RED_15_30' | 'ESCALATED_31_PLUS';
@@ -62,15 +74,36 @@ export type VerificationResultCode = 'MATCH' | 'MISMATCH' | 'UNVERIFIED' | 'NOT_
 
 export type DecisionOutcome = 'APPROVED' | 'NOT_APPROVED' | 'ADDITIONAL_EVIDENCE_REQUIRED';
 
-export type SerbiaDutyCode = 'RS_INSPECTOR' | 'RS_DECIDER' | 'RS_RELEASER' | 'RS_LEAD';
+export type FinalCheckerAction = 'ACCEPT' | 'REJECT' | 'PENDING';
 
-export type ReportRecipientCategory =
+export type GovernmentDecisionOutcome = 'GOV_APPROVED' | 'GOV_REJECTED';
+
+export type SerbiaDutyCode =
+  | 'RS_INSPECTOR'
+  | 'RS_LEGAL'
+  | 'RS_FINAL'
+  | 'RS_DECIDER'
+  | 'RS_RELEASER'
+  | 'RS_LEAD';
+
+export type Ow14DistributionDestination =
+  | 'OWBD'
+  | 'BD_MINISTRY'
+  | 'BMET'
+  | 'RS_OFFICE'
+  | 'ARCHIVE';
+
+export type LegacyReportRecipientCategory =
   | 'CLIENT'
   | 'MINISTRY'
   | 'BMET'
   | 'EMBASSY_ROME'
   | 'BANGLADESH_OFFICE'
   | 'SERBIA_OFFICE';
+
+export type ReportRecipientCategory =
+  | Ow14DistributionDestination
+  | LegacyReportRecipientCategory;
 
 export type DeliveryStatus = 'QUEUED' | 'DELIVERED_SIMULATED' | 'FAILED' | 'WITHDRAWN';
 
@@ -83,6 +116,7 @@ export type ContentLifecycleStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 export type ServerActionCode =
   | 'CASE_VIEW'
   | 'BD_ASSISTED_CREATE'
+  | 'BD_MANAGE_COMPANIES'
   | 'BD_ASSIGN_REVIEWER'
   | 'BD_SAVE_REVIEW'
   | 'BD_COMPLETE_REVIEW'
@@ -90,6 +124,9 @@ export type ServerActionCode =
   | 'BD_ISSUE_EVIDENCE_REQUEST'
   | 'BD_RESOLVE_REQUEST'
   | 'BD_TRANSFER_TO_SERBIA'
+  | 'BD_TRANSLATION_EDIT'
+  | 'BD_TRANSLATION_SUBMIT'
+  | 'BD_RECORD_GOV_DECISION'
   | 'RS_RECEIVE_TRANSFER'
   | 'RS_LINK_EMPLOYER'
   | 'RS_ASSIGN_OFFICER'
@@ -100,6 +137,10 @@ export type ServerActionCode =
   | 'RS_EDIT_INSPECTION'
   | 'RS_LOCK_INSPECTION'
   | 'RS_START_REINSPECTION'
+  | 'RS_LEGAL_EDIT'
+  | 'RS_LEGAL_SUBMIT'
+  | 'RS_FINAL_DECIDE'
+  | 'RS_REFER_TO_GOV'
   | 'RS_SUBMIT_DECISION'
   | 'RS_VETO_AUTO_APPROVAL'
   | 'RS_RENDER_REPORT'
@@ -305,9 +346,12 @@ export interface BangladeshApplicationRecord {
   source: ApplicationSource;
   submittingCompanyId: string | null;
   submittingCompanyName: string | null;
+  recruitingAgencyName?: string | null;
   employerDeclaredName: string;
   submittedAt: string;
   paidStatus: PaymentStatus;
+  provisioningStatus?: ProvisioningStatus;
+  provisionedClientId?: string | null;
   amountBdt: number;
   routing: RoutingRoute;
   reviewStatus: BangladeshReviewStatus;
@@ -478,9 +522,20 @@ export interface SerbiaCaseRecord {
   autoApprovalVetoed: boolean;
   autoApprovalVetoReason?: string;
   decisionOutcome: DecisionOutcome | null;
+  finalCheckerAction?: FinalCheckerAction | null;
+  finalCheckerComment?: string;
+  pendingOptionId?: string | null;
+  pendingDurationLabel?: string | null;
+  pendingDueAt?: string | null;
+  pendingComment?: string;
   verificationResultLabel?: string; // F-0284
   decisionReason: string; // F-0286
   decisionCommittedAt: string | null;
+  recruitingAgencyName?: string | null;
+  legalAssessment?: LegalAssessmentRecord | null;
+  referralRecord?: ReferralRecord | null;
+  translationRecord?: TranslationRecord | null;
+  governmentDecision?: GovernmentDecisionRecord | null;
   reportId?: string | null;
   reportVersion: number;
   reportReference: string | null;
@@ -652,4 +707,122 @@ export interface SuperAdminMetrics {
   failedDeliveries: number;
   activePolicyVersions: number;
   retentionPendingReview: number;
+}
+
+export interface PendingDurationOption {
+  optionId: string;
+  label: string;
+  durationDays: number;
+  policyVersion: string;
+  active: boolean;
+  publishedAt?: string;
+  publishedBy?: string;
+}
+
+export interface LegalArtifactVersion {
+  version: number;
+  language: 'EN' | 'SR';
+  fileName: string;
+  digest: string;
+  summaryText: string;
+  uploadedAt: string;
+  uploadedBy: string;
+}
+
+export interface LegalAssessmentRecord {
+  caseId: string;
+  revision: number;
+  status: 'PENDING' | 'DRAFT' | 'SUBMITTED';
+  pinnedPhysicalReportFileId: string | null;
+  pinnedPhysicalReportFileName: string | null;
+  pinnedPhysicalReportDigest: string | null;
+  sourceVersion: number;
+  enSummary: string;
+  srSummary: string;
+  enFile: UploadedFileSlotRecord | null;
+  srFile: UploadedFileSlotRecord | null;
+  enHistory: LegalArtifactVersion[];
+  srHistory: LegalArtifactVersion[];
+  submittedAt: string | null;
+  submittedBy: string | null;
+}
+
+export interface ReferralRecord {
+  referralId: string;
+  caseId: string;
+  reason: string;
+  referredAt: string;
+  referredBy: string;
+  sourceVersion: number;
+  status: 'OPEN' | 'DECIDED';
+}
+
+export interface TranslationArtifactVersion {
+  version: number;
+  fileName: string;
+  digest: string;
+  textContent: string;
+  sourceLegalEnDigest: string;
+  sourceLegalSrDigest: string;
+  uploadedAt: string;
+  uploadedBy: string;
+}
+
+export interface TranslationRecord {
+  caseId: string;
+  revision: number;
+  status: 'PENDING' | 'DRAFT' | 'SUBMITTED';
+  sourceLegalEnDigest: string;
+  sourceLegalSrDigest: string;
+  sourceLegalEnFileName: string;
+  sourceLegalSrFileName: string;
+  sourceLegalEnSummary: string;
+  sourceLegalSrSummary: string;
+  banglaText: string;
+  banglaFile: UploadedFileSlotRecord | null;
+  history: TranslationArtifactVersion[];
+  submittedAt: string | null;
+  submittedBy: string | null;
+  staleSourceDetected: boolean;
+}
+
+export interface GovernmentDecisionRecord {
+  decisionId: string;
+  caseId: string;
+  outcome: GovernmentDecisionOutcome;
+  provenanceReference: string;
+  evidenceNote: string;
+  evidenceFileName?: string;
+  simulated: true;
+  recordedAt: string;
+  recordedBy: string;
+  revision: number;
+}
+
+export interface CompanyRegistryRecord {
+  companyId: string;
+  legalName: string;
+  registrationCode: string;
+  tradeLicenseNumber: string;
+  recruitingLicenseNumber: string;
+  contactPerson: string;
+  contactEmail: string;
+  contactPhone: string;
+  address: string;
+  district: string;
+  status: 'ACTIVE' | 'PENDING_REVIEW' | 'SUSPENDED';
+  revision: number;
+  updatedAt: string;
+  linkedApplicationCount: number;
+}
+
+export interface BangladeshCompanyRosterItem {
+  caseId: string;
+  reference: string;
+  applicantName: string;
+  passportNumber: string;
+  paidStatus: PaymentStatus;
+  reviewStatus: BangladeshReviewStatus;
+  provisioningStatus?: ProvisioningStatus;
+  submittedAt: string;
 }

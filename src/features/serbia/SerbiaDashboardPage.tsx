@@ -107,7 +107,7 @@ export const SerbiaDashboardPage: React.FC = () => {
     useState<SerbiaQueueQuery['employerFilter']>('ALL');
   const [companyFilter, setCompanyFilter] = useState('ALL');
   const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [rowsPerPage, setRowsPerPage] = useState(20);
 
   // Separate Submitting Company Drill-Down Drawer (ADM-33)
   const [drilldownCompany, setDrilldownCompany] = useState<{
@@ -396,6 +396,17 @@ export const SerbiaDashboardPage: React.FC = () => {
         title={t('rsPageTitle')}
         subtitle={t('rsPageSubtitle')}
         breadcrumbs={[{ label: t('workspaceSerbia') }, { label: t('navRsDashboard') }]}
+        actions={
+          canPerformAction({
+            session,
+            action: 'RS_LEGAL_EDIT',
+            requiredOffice: 'RS',
+          }) ? (
+            <OwButton intent="secondary" onClick={() => navigate('/serbia/legal')}>
+              {t('navRsLegalQueue')}
+            </OwButton>
+          ) : undefined
+        }
       />
 
       <Box

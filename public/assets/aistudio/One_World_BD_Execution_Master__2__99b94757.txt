@@ -1,0 +1,1415 @@
+One World.BD | Execution master | 20 December 2026
+
+# Execution plan
+
+## 01  /  Release objective
+One World.BD manages individual employment verification applications from Bangladesh to Serbia. The release must let a company submit documents in person, let staff process each applicant independently and let a paid client sign in with issued credentials. A case is complete only when an authorized outcome, the required reports, delivery records and retained versions agree across the relevant workspaces.
+Citizen provides country selection, login, recovery and authorized client records. Admin provides separate Bangladesh and Serbia workspaces. The applications share one managed identity service, one API and one private Supabase database. Use simulated payments, Ministry decisions and external deliveries. Use synthetic people and files for acceptance. No payment gateway, external government submission or public account creation is in scope.
+Release status • Not certified. The database and production API are active. The final frontend releases and the complete workflow still need hosted evidence. Start with W01–W03. In parallel, settle the decisions for W04–W09 and prepare the role and test data. Do not activate an unresolved branch.
+Use the roadmap for ownership and sequence, the handoff matrix for screen and operation IDs, and the acceptance register for expected results. Workstream numbers define order, not dates. The twenty-day target applies to an application, not the development schedule.
+The operating register contains three fixed rules, two working defaults and fifteen open decisions. Product owners must settle each open branch before it is enabled. No workstream has release sign-off until its evidence is recorded.
+
+## 02  /  Verified assets and gaps
+20 December 2026 • Repository and database checks establish what is present. A deployed function, passing unit test or scheduled job cannot by itself certify a user journey.
+| Area | What is available | Gap and required proof |
+| --- | --- | --- |
+| Citizen | shihabTech05/One-World.BD-Citizen • main ff7b4e1ae11d6c9b70636cc19521d62295b352ef | Confirm the two homepage actions, issued credentials, ownership and restricted navigation in the deployed build. Reconcile 22 stories and 36 adapters. |
+| Admin | shihabTech05/One-World.BD-Admin • main 24ec4158deae822e89af1eaa2d302aa01f62b7b4 • PR #4 open at fc43517fb1e0e3aa0db5bc12fcd61974903d7d08 | Reconcile PR #4 with main. Update the hosted runner for the named evidence slots and mandatory review chain. Verify 122 requirements, 68 adapters and the 16 ADM-121 journeys. |
+| API | Production owbd-api v2 active. Candidate v24 is separate. Regression record of 522/522 applies to backend c416c421 only. | Validate the release package digest, managed sessions, response types, office permissions, file grants and writes against the final frontend commits. |
+| Supabase | Project kxnwyeqyutuedowmrjll • PostgreSQL 17.12 • 81 application tables with RLS enabled, 227 routines and 111 migrations. Direct table grants observed for postgres and service_role. | Check service-only access, RPC grants and role isolation. Table and routine counts cannot establish the nine SQL outcomes. |
+| Scheduling | Five active workers. An hour sampled across payment, reminder, release deadline, delivery and retention showed 300 scheduler executions without scheduler failure. | Prove positive business effects, duplicate suppression, retry, terminal stop and preservation under legal hold. |
+| Operations | Inspected records include three cases, two receipts, two decisions and eighteen simulated delivery events. | Existing delivery logic lacks the dedicated Archive recipient. Verify exactly five destinations on a fresh eligible case. Do not relabel stored events. |
+| Acceptance | 16 hosted Admin journeys and 44 workflow scenarios require certification for the release. | No complete release-bound pass is established. Do not count skipped runs, partial assertions, generated data or screenshots alone as a pass. |
+
+## 03  /  Execution roadmap
+Each row names the responsible team, starting asset, delivery gap and exit check. Foundation means components exist but the end-to-end outcome still needs work. Build means the required behavior has no verified implementation. Verify means evidence is outstanding. All T references use the OW14-T register.
+| Work and owner | Starting point | Deliver and integrate | Dependency and exit proof |
+| --- | --- | --- | --- |
+| W01 • Product, API and QA | Foundation • Managed sessions, company records and shared API | Publish the actor and state matrix, document catalogue, allowed actions and error contracts. Confirm company, agency and employer identifiers. Prepare two companies and isolated test actors. | Start now. Record Q02–03, Q11–12, Q19–20 decisions affecting intake. Agree sample requests, responses and denials before dependent writes. |
+| W02 • BD frontend and SQL | Foundation • Company profiles, roster, cases and upload stages | SQL01–02. Build DEO search, versioned company selection, independent drafts, basic information and eight slots. Complete A08. Update test fixtures for all six required categories and two optional cases. | W01. T01–06 and T40. Save, reopen, replace and submit across two companies. Deny a foreign upload and a stale preview. |
+| W03 • Citizen, Auth and payments | Foundation • Orders, attempts, receipts, accounts and activation intents | SQL03. Finish A13 and A18–19, approved credential delivery, homepage and issued login. Confirm the verified-contact provider. Make retries safe after payment commit. | W02 for paid integration. T07–10 and T41. Settle only one sibling, verify no unpaid access, replay settlement and recover a failed issuance without charging again. |
+| W04 • Serbia and BD offices | Foundation • Assignment, office queues and inspection routines | SQL04. Receive a paid transfer once. Group by submitting company, assign the individual case, record verification, upload and submit the physical report. | W03, Q16 and Q20. T11–12 and T36. Both offices see the same case and pinned report. Foreign and unassigned access fails. |
+| W05 • Legal and Final teams | Build • Storage and manual decision components available | SQL05–06. Implement N01–04 and A42. Submit the English and Serbian pair, validate three actions and duration codes, support explicit referral. Exclude automated approval. | W04, Q04–06 and Q18. T13–20 and T42. Reject mismatched reports, empty rejection text, invalid durations and repeated referral. |
+| W06 • Translation and government review | Build • File and report storage available | SQL07. Implement N05–08, translation queue and case view, referral queue and outcome entry. Keep physical, legal, translation and decision revisions linked. | W05, Q07 and Q18. T21–26. Submit Bangla only against the correct pair. Two competing ministry outcomes yield one winner. |
+| W07 • Release and operations | Foundation • Calendar, reminder worker, report groups and delivery outbox | SQL08. Implement five destinations, archive retention, authorized per-copy retries, revised queue counts and terminal reminder stop. Test direct outcomes under Q06. | Clock work can start at W01. W05–06 for combined proof. Q08–09 and Q13. T27–31, T39 and T43. |
+| W08 • Data integrity and administration | Foundation • Audit events, immutable records, retention, roles and CMS | SQL09. Apply final locks, correction rules A56–57, grant revocation, staff configuration, approved content and A81 retention exclusions. Verify original bytes survive replacement. | Start safeguards with W02. Confirm Q10 and Q15 before final locking. T32–36 and T40–41. Test held and eligible synthetic files separately. |
+| W09 • Integration and QA | Verify • Repositories and hosted test registry available | Run all applicable T01–44 and ADM-121 J01–16 against the same candidate. Reconcile both frontends, Edge and SQL after refresh. Include EN/BN, responsive and keyboard checks. | W02–08. T37–39 and full affected regression. Produce a result and redacted evidence for every applicable ID. Resolve failures and rerun affected paths. |
+| W10 • Release owner | Verify • GitHub Actions and production API available | Back up source, verify restore, pass gates, merge compatible changes and deploy. Verify each site, version and key journey against the final merged SHA. | W09 and required approvals. T44, release gate D10 and post-deploy checks. Record the production evidence before declaring completion. |
+
+## 04  /  Decisions and operating defaults
+Apply the following controls throughout execution. A fixed rule is in scope now. A working default supports implementation until the named detail is confirmed. An open decision affects only the listed branch. Record the owner, answer, date, affected identifiers and test outcome for each decision.
+| ID | State and owner | Execution rule or decision required | Affected work |
+| --- | --- | --- | --- |
+| Q01 | Fixed • Product | A company representative submits in person. A Bangladesh DEO creates every new case. No public or company self-service intake. | W01–02 |
+| Q02 | Default • Operations | Use one simulated order and receipt per case. No combined company payment. | W03 |
+| Q03 | Open • BD operations | Keep company, agency and Serbian employer distinct. Confirm license owner and whether a verified file may be referenced by several cases. Require an authorized case link every time. | W02 |
+| Q04 | Open • Serbia lead | Publish duration values, unit, timezone and expiry action. Disable Pending submission without a valid policy. Never invent an expiry outcome. | W05 |
+| Q05 | Open • Serbia lead | Specify eligibility for referral, who may withdraw it and what evidence is required. Use explicit authorized referral only. | W05–06 |
+| Q06 | Open • Product | Define report contents, languages and destinations for direct Accept and Reject. Keep direct outcome recording independent of publication. Do not automatically route through government. | W05, W07 |
+| Q07 | Open • BD lead | Confirm the authorized actor, date, proof and correction method for a simulated Ministry outcome. No Ministry account or external API assumed. | W06 |
+| Q08 | Default • Operations | Use payment receipt as the age anchor, calendar days and Europe/Belgrade working hours. Confirm pauses during Pending or referral. Never reset age on reassignment. | W07 |
+| Q09 | Open • Operations | Name the day-31 administrator, acknowledgement, follow-up and closure rules. No automatic disposition. | W07 |
+| Q10 | Open • Product | Name the final submission event that locks the case. Keep handoff versions immutable. Permit authorized versioned edits before final submission and prevent stale releases. | W02, W04–08 |
+| Q11 | Open • Identity owner | Confirm stable Client ID rules for repeat applicants, approved secure delivery channel and recipient. Issue an individual receipt. Keep reusable secrets out of receipts and logs. | W03 |
+| Q12 | Open • Product | Confirm client downloads, responses and any representative read access. Restrict clients to their own permitted tracking. Company association alone confers no portal rights. | W03, W07 |
+| Q13 | Open • Operations | Confirm acknowledgement and archive duration for the five named destinations. Only simulated delivery is authorized. | W07–08 |
+| Q14 | Fixed • Product | Simulated payments, government assessment and external distribution. No real transfers or submissions. | All |
+| Q15 | Open • Data owner | Define correctable record types, field validation, approvals, reopening, dependent invalidation and retention. Keep unsupported corrections unavailable. | W08 |
+| Q16 | Open • BD lead | Confirm whether a BD review or hold applies before transfer. Do not impose an additional mandatory stage without approval. | W04 |
+| Q17 | Fixed • Serbia lead | Physical, Legal and Final review are mandatory. No automated approval of these cases. | W04–05 |
+| Q18 | Open • Review leads | Specify report templates, physical report language, editor or upload method and translation format. Preserve English and Serbian originals. | W04–06 |
+| Q19 | Open • BD lead | Use six required and two optional document categories. Confirm any extra portrait or supporting evidence. No added mandatory files by default. | W02 |
+| Q20 | Open • Office leads | Approve assignment, delegation and separation of duties. Require active role, office, scope and assignment. Administrator privileges alone do not authorize decisions. | W01, W04–08 |
+The owner listed for each row supplies the decision. Record an approver, effective date, policy version and acceptance reference. Do not treat a working default as final approval.
+
+# Business operations
+
+## 05  /  Application lifecycle
+A company representative brings documents to the Bangladesh office. A Data Entry Operator (DEO) selects the submitting company and creates one application per person. Each case has its own documents, payment, receipt, access record and outcome. Only staff create applications. The company is a grouping for the work queue. It does not own the client’s login.
+| Step | Who acts | Required action and next state |
+| --- | --- | --- |
+| 1 • Bangladesh | Data Entry Operator | Confirm company and representative, record basic information and contact details, upload the applicant’s evidence, then review the individual case. Save and resume drafts independently. |
+| 2 • Payment | DEO and system | On successful simulated payment issue a unique Client ID and login credentials through the authorized process. Issue an individual receipt. Queue the paid case for Serbia. Failed payment leaves the case unpaid. If credential delivery fails after settlement, preserve paid status and retry delivery. |
+| 3 • Serbia | Physical Checker | Select company, open an assigned applicant, contact the relevant people, complete physical and official checks and upload an individual verification report. Submit it to Legal. |
+| 4 • Serbia | Legal Checker | Review the application and physical report. Prepare English and Serbian versions of the individual legal report. Submit both together to Final. |
+| 5 • Serbia | Final Checker | Inspect the application, documents and reports. Choose Accept, Reject with mandatory comments, or Pending with an approved duration and optional comments. |
+| 6 • Unresolved cases only | Final Checker and Bangladesh Translation Department | Refer an unresolved case under the approved referral rule. Translate the report into Bangla before government review. Keep the English and Serbian originals. |
+| 7 • Bangladesh | Ministry of Expatriates’ Welfare and Overseas Employment | Review the referred case and Bangla report. Record approval or rejection on that individual case. The project simulates this action. Q07 determines who enters it. |
+| 8 • Release | Authorized release staff | Distribute the final translated report once each to One World BD, the Ministry, BMET, the Serbian Office and Archive. Preserve all versions. |
+Accept and Reject are direct outcomes. Neither triggers a Ministry review by default. Q06 governs translation and release on these branches. Pending keeps the case open. Review again or refer when the approved condition applies. Expiry alone never decides a case.
+The public homepage has two prominent choices, Country Selection and Application. Application opens Log In. A client can use only system-issued credentials after successful payment. No visitor registration, company signup or client application wizard is available. Returning clients see only their own authorized records.
+Country Selection shows the supported destination Serbia (RS). Retain the selection when opening Application. Never bypass the issued-client login or start a public intake draft.
+
+## 06  /  Responsibilities and permissions
+| Role | Service | Allowed in workflow | Explicit denial / condition |
+| --- | --- | --- | --- |
+| Company representative | Company identity and representation | External physical document submission. No portal rights from representation | No implied new online login or client ownership |
+| DEO / BD_INTAKE | Existing BD intake | Company registry, roster, individual case, draft, verified files and simulated payment | No final decisions or legal edits. No public account creation |
+| Client / CITIZEN | Managed Auth own-case scope | Issued credential login. Own permitted safe tracking | No public registration, other cases or staff actions. Q12 |
+| Physical Checker / RS_INSPECTOR | Existing inspection | Assigned company/case, verification, report, submit to Legal | No legal or final decision edit |
+| Legal Checker / planned RS_LEGAL | Existing staff auth + report storage | Assigned case legal EN/SR draft and submit pair | No physical overwrite, final outcome or cross-office access |
+| Final Checker / planned RS_FINAL | RS_DECIDER and A42 | Assigned case, Accept/Reject/Pending/referral | No translation or ministry outcome. No auto bypass |
+| Translation / planned BD_TRANSLATOR | Existing staff auth and file controls | Assigned referral, EN/SR read, BN draft/submit | No original overwrite or final decision |
+| Government recorder / planned BD_GOV_RECORDER | Existing scoped staff auth | Record referred simulated outcome if Q07 approved | No direct government account or API assumed |
+| Administrator / SUPER_ADMIN | Existing access/policy/audit | Role/office assignment, approved durations and escalation settings | No implicit authority as checker/decision/releaser |
+
+## 07  /  Stage transitions and recovery
+| Transition | Guard / persisted result | Recovery |
+| --- | --- | --- |
+| DEO → payment | Exact case version, required verified files, representation and consent. Preserve snapshot protection/preview digest. | Missing fields inline, stale reload, draft stays intact. |
+| Payment → physical | Trusted simulated settlement atomically commits receipt and provisioning intent. Paid handoff only. | Provider provisioning retry separate from payment. Same-key once. |
+| Physical → legal | Current assigned officer, exact verified individual report, required existing inspection checks. Pin report and source version. | Missing report or stale attempt denied. Superseded version retained. |
+| Legal → final | Both EN and SR verified artifacts from same legal draft and pinned physical source. | Draft save partial. Submit fails if missing or mismatched. Replay once. |
+| Final → Pending | Approved active duration, expected version, optional comment. Store due time and policy version. | No automatic expiry outcome. No valid option = deny safely. |
+| Final → direct Accept/Reject | Eligible final stage. Reject comment mandatory. Decision event separate from release. | No government referral by default. Q06 release route. |
+| Pending/unresolved → translation | Explicit authorized referral, exact case and source pair, Q05. | One referral event. Stale, foreign or already terminal denied. |
+| Translation → government review | BN report verified and linked to exact EN/SR. Original immutable. | Missing/stale source rejects. No external transmission. |
+| Government → decision | Authorized record of simulated referred outcome and approved provenance. Q07. | One terminal winner, no overwrite of operational decision. |
+| Decision → release/distribution | Authorized definitive outcome, approved report languages and release rights. Apply five copies to the final translated package. Direct release follows Q06. | Retry failed copy only. Preserve prior release and archive. |
+
+## 08  /  Handoffs across teams
+T numbers refer to OW14-T. Endpoint ranges identify affected contracts. Only authorized actions apply. Confirm the next reader sees the same version after refresh.
+| Stage and owner | Frontend scope | API and SQL | Required result and proof | Decisions |
+| --- | --- | --- | --- | --- |
+| 01 • Public and client | SC01, SC03–05, SC15–19, SC51–52 | A16–20, A27, SQL03/09 | Application opens login. No public enrollment through navigation, deep link or API. Only an issued account can see its own released information. T08–10, T36–37 | Q01, Q11–12 |
+| 02 • BD data entry | SC21–22, SC06–08 reused in Admin, FM02–04 | N09, A01–03, A21, SQL01 | Find the submitting company, confirm its identity, then open one draft per applicant. Ten or twelve people are examples, never a hard cap. T01–03, T06 | Q01, Q03 |
+| 03 • Documents and review | SC09–10, FM05–06 | A04–08, A50, SQL02/09 | Show all eight slots in order. Require six unless policy changes. Retain earlier versions. Validate the current preview before proceeding. T04–06, T32–34, T40 | Q03, Q10, Q19 |
+| 04 • Settlement and access | SC11–14, SC53, FM07 | A09–15, A18–19, SQL03 | Each paid case gets one receipt. Issue access only after commit. Retry provisioning independently without paying again. T07–09, T41 | Q02, Q11 |
+| 05 • Office transfer | SC21–25, SC27 | A21–31, SQL04 | Link the paid case to one transfer. Keep optional BD review conditional. Verify receipt in the Serbia company queue and reconcile both offices. T11, T38 | Q16, Q20 |
+| 06 • Physical Checker | SC25–35, FM16–19 | A31–41, A50, SQL04 | Select company and applicant, record contact and official checks, verify the individual report, submit a fixed revision to Legal. T11–12 | Q18, Q20 |
+| 07 • Legal Checker | SC54–55, OW14-F04–05 | A31, A04–06, A50, N01–03, SQL05 | Permit partial draft. Require verified English and Serbian artifacts for the same physical revision before Final review. T13–14 | Q18, Q20 |
+| 08 • Final Checker | SC36–37, FM20, OW14-F06–09 | A42–44, SQL06 | Accept once, require a reason for Reject, or save Pending with a valid duration. Never let automated approval bypass required reviewers. T15–18, T39, T42 | Q04, Q06, Q17 |
+| 09 • Referral | SC36, SC56, OW14-F10 | N04, A21, SQL06 | Transfer an eligible unresolved case once. Pin both legal sources. A timer alone cannot create a government outcome. T19–20 | Q04–05 |
+| 10 • Translation | SC56–57, OW14-F11 | N05–07, A04–06, A50, SQL07 | Retain English and Serbian originals. Submit the matching Bangla revision and expose it to the authorized recorder. T21–23 | Q06, Q18 |
+| 11 • Ministry outcome | SC58–59, OW14-F12–13 | N08, A17, A21, SQL07 | Only a referred case with submitted translation qualifies. Store one outcome and its provenance separately from the Serbia recommendation. T24–26 | Q07, Q14 |
+| 12 • Report release | SC38–40, SC52, FM21 | A45–52, SQL08 | For the translated package create exactly five unique destinations. Retry each failed copy independently. Client visibility follows release policy. T27–28, T39 | Q06, Q12–13 |
+| 13 • Operations | SC41–44, SC46–50 | A53–55 and existing staff, policy and content contracts, SQL08 | Reconcile queue totals, notifications and audit events. Test working hours and terminal stop. T29–31, T43 | Q08–09, Q20 |
+| 14 • Corrections and release | SC45, FM22 and all affected routes | A56–57, A81, SQL09 | Verify immutability, isolation, recovery, language parity, compatibility and production versions. T32–44 | Q10, Q15 |
+
+## 09  /  Processing time and distribution
+The processing target is 20 days. Use Europe/Belgrade time. Monday through Thursday run from 10 AM to 4 PM. Friday runs from 10 AM to 2 PM. Saturday and Sunday are closed. Use the published holiday calendar and carry unused working time across closures. Test time changes and every threshold. Terminal approval or rejection stops automatic reminders. Pending and referral never count as terminal.
+| Age | Warning | Action |
+| --- | --- | --- |
+| 1–9 | Yellow | Dashboard warning |
+| 10–14 | Orange | Daily working-day notice |
+| 15–30 | Red | Every 180 working minutes |
+| After 30 | Administrator escalation | Mechanism to be defined. Reuse existing task foundation, no invented rule |
+| Approved or Not Approved | Completed | Stop automatic reminders |
+
+| Copy code (planned) | Destination | Rule |
+| --- | --- | --- |
+| OWBD | One World BD | One copy |
+| BD_MINISTRY | Ministry of Expatriates’ Welfare and Overseas Employment | One copy. Simulated |
+| BMET | Bureau of Manpower, Employment and Training | One copy. Simulated |
+| RS_OFFICE | Serbian Office | One copy |
+| ARCHIVE | Archive | One retained copy |
+
+## 10  /  Product journeys
+| ID | Journey | Work | Required behavior |
+| --- | --- | --- | --- |
+| J01 | Welcome and help | Deliver | Country Selection and Application → login. Preserve help and language. |
+| J02 | Project sign-in | Deliver | Issued client credential only. No public enrollment. |
+| J03 | Activation and recovery | Deliver | Post-payment exact-case issuance. Preserve verified-contact proof and neutral recovery. |
+| J04 | Create and choose destination | Deliver | Move described case entry to DEO. Preserve destination and drafts. Office intake only. |
+| J05 | Applicant and contact information | Deliver | DEO input on behalf of applicant. Reuse exact FM03 and privacy controls. |
+| J06 | Serbian employer | Deliver | DEO input. Distinguish submitting company, agency and employer. |
+| J07 | Eight named intake categories | Deliver | Six required under the working policy, two optional. Basic information is separate. Preserve superseded versions. |
+| J08 | Application preview | Deliver | DEO exact-version preview. Stage/final lock ambiguity Q10. |
+| J09 | Tax breakdown and simulated channel | Deliver | Office payment. Preserve per-case simulated order policy pending Q02. |
+| J10 | Payment outcomes | Deliver | Office-led status, failure, cancellation and recovery. No issuance on failed payment. |
+| J11 | Receipt and next actions | Deliver | Individual receipt and unique Client ID. Secure separate activation. Q11. |
+| J12 | My applications | Policy check | Tracking only for own authorized cases. No new application action. Q12 determines further visibility. |
+| J13 | Own application detail | Deliver | Map revised stage/status and safe released result. No staff-private information. |
+| J14 | Request and upload response | Policy check | Client responses require Q12 approval. Preserve source and disable unapproved new access. |
+| J15 | Notices and wellbeing | Verify | Keep own safe notice/help behavior. Reminder ownership revalidation. |
+| J16 | Secure BD sign-in | Deliver | DEO role and translation access. Use approved managed staff authentication. |
+| J17 | BD dashboard | Deliver | Staff company grouping and independent case creation. Retain search/filter/pagination. |
+| J18 | Transfer | Deliver | Paid handoff to physical stage, no unpaid actionable queue. Preserve transfer provenance. |
+| J19 | BD review/hold/instructions | Policy check | Use a BD review or hold only under an approved Q16 policy. |
+| J20 | RS sign-in and queue | Deliver | Role-specific queues and submitting-company grouping. Preserve office isolation. |
+| J21 | Client selection and processing | Deliver | Company → individual. Employer/site relationships remain distinct. |
+| J22 | Employer inspection | Verify | Reuse 10 criteria under Physical Checker. Actual official verification not external integration. |
+| J23 | Workplace inspection | Verify | Reuse criteria and distinct photo evidence. Role/assignment check. |
+| J24 | Accommodation inspection | Verify | Reuse criteria and distinct photo evidence. Role/assignment check. |
+| J25 | Findings, report, comments and extras | Deliver | Individual physical report required before legal handoff. Retain scoped attachments. |
+| J26 | Inspection preview and lock | Deliver | Stage-completion event pins exact physical report. Not final case lock without Q10. |
+| J27 | Reinspection | Policy check | Keep existing versioned reinspection mechanism. Stage return effects require Q10/Q15. |
+| J28 | Manual decision | Deliver | Final Checker Accept/Reject/Pending. Mandatory rejection comment, valid pending duration. |
+| J29 | Mandatory human decision | Policy check | New applications require the checker sequence. Q17 applies to every case. |
+| J30 | Report preview and release | Deliver | Separate physical, legal EN/SR, BN translation and decision record. Exact language/version lineage. |
+| J31 | Distribution log | Deliver | Five named destinations for final translated report. Citizen projection separate from copy count. Q06/Q13. |
+| J32 | Reminders and escalation | Deliver | Existing thresholds/hours match. Revalidate stage/terminal stop. Escalation mechanism deferred. |
+| J33 | Admin access | Deliver | Separate office roles, assignment and authorized decision recording. Retain simplified managed login. |
+| J34 | Correction/history | Policy check | After final submission no direct edit. Existing governed correction conflicts require owner-approved matrix. |
+| J35 | CMS and help | Verify | Preserve published EN/BN controls. Update copy only where workflow changes. |
+| J36 | Policy/calendar/reference | Deliver | Pending duration policy, stage/clock scope, five-copy policy. No invented duration options. |
+| J37 | Operational reports/activity | Deliver | Department stage counts, age, ownership and distribution audit. |
+| J38 | Shared navigation/tables/responsive | Verify | Preserve approved design system, accessibility, localization, states and role navigation. |
+
+| ID | Feature | Actor | Contract | API | Screen | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- |
+| J39 | Legal assessment | Legal Checker | Individual legal draft. Required EN and SR report versions. Submit both as one reviewed pair to Final Checker. | N01,N02,N03 | SC54,SC55 | T11–T14 |
+| J40 | Pending decision lifecycle | Final Checker | Pending duration from active system policy. Optional comment, due date and next review. Not terminal. | A42,A69,A59 | SC36 | T15–T18 |
+| J41 | Government referral | Final Checker / Translation | Explicit unresolved-case referral. Freeze source versions, route to translator. No automatic statutory submission. | N04 | SC36,SC56,SC58 | T19–T20 |
+| J42 | Bangla translation | Translation Department | Draft and submit Bangla translation tied to exact preserved EN/SR sources. Forward only after completeness. | N05,N06,N07 | SC56,SC57 | T21–T23 |
+| J43 | Government decision record | Authorized BD recorder (planned) | Record only referred-case ministry approval/rejection. Retain provenance. External user/access mode requires approval. | N08 | SC58,SC59 | T24–T26 |
+
+## 11  /  Company operations
+| ID | Function | Work | Required behavior |
+| --- | --- | --- | --- |
+| OW13-C01 | Account type | Exclude | No public Individual/Company registration for any public user. Stored routes isolated, Q01. |
+| OW13-C02 | Company enrollment | Deliver | Adapt approved company metadata to authorized DEO registry. No public new account. |
+| OW13-C03 | Company session | Policy check | Representation grants no portal role. Keep stored membership/revocation secure, Q01/Q12. |
+| OW13-C04 | Company profile | Deliver | Reuse profile history under DEO scope. Do not overwrite pinned versions. |
+| OW13-C05 | Company dashboard | Deliver | Repurpose table/roster components for staff, DEO access only. |
+| OW13-C06 | Add citizen | Deliver | DEO adds authorized individual roster/case, not public representative login. |
+| OW13-C07 | Multiple citizens | Verify | Preserve independent cases, owner anchors, duplicate prevention. 10–12 is not a cap. |
+| OW13-C08 | Shared wizard | Deliver | Reuse FM02–FM07. Modify only actor/required files and affected labels. |
+| OW13-C09 | Draft lifecycle | Deliver | Office-scoped create/save/resume/cancel, final locking Q10. |
+| OW13-C10 | Representation | Deliver | Preserve F23/R7X01/POA provenance. Adapt actor and agency-license verification. |
+| OW13-C11 | Review/submission | Deliver | Per-case outcome. Stage submission versus final submission Q10. |
+| OW13-C12 | Payment | Deliver | Existing per-case simulator and receipt, staff actor. Group payment requires explicit Q02. |
+| OW13-C13 | Tracking | Policy check | Allow representative tracking only if authorized under Q12. |
+| OW13-C14 | Requests/responses | Policy check | No external company response permissions. Explicit approval required. |
+| OW13-C15 | BD queue | Deliver | Existing company group and scoped details reused. DEO intake. |
+| OW13-C16 | RS queue | Deliver | Submitting-company primary group for Physical Checker, preserve employer association and secondary grouping. |
+| OW13-C17 | Inspection/decision/report | Deliver | Reuse core. Legal/final/translation stages new. Independent outcomes. |
+| OW13-C18 | Corrections/history | Policy check | Retain history. No in-place change after final lock, Q10/Q15. |
+| OW13-C19 | Authorization/privacy | Deliver | New staff role + company relation boundary. No automatic citizen ownership or company access. |
+| OW13-C20 | Integration | Deliver | One authority, role projections and full revised acceptance. |
+
+# Frontend specification
+
+## 12  /  Citizen and office workspaces
+| Surface | Entry and interaction | Failure and recovery |
+| --- | --- | --- |
+| Citizen | Give Country Selection and Application primary placement. Application opens Log In. Keep recovery available for issued accounts. Scope lists, notices, payments and released downloads to the authenticated owner. | Use neutral login errors. Do not reveal private checker notes, other applicants or preliminary decisions. Recheck authorization on direct links. |
+| Bangladesh intake | Show company context and individual application reference together. Reuse the ordered forms and evidence controls. Show per-applicant draft, payment and receipt state. | Preserve a failed applicant’s draft. A sibling’s success cannot unlock the failed case. Reload authoritative payment status after a timeout. |
+| Serbia review | Filter by submitting company separately from Serbian employer. Show the selected case, current assignment, source revisions and next valid action. | Disable unavailable submissions with a reason. On reassignment or stale revision, reload permissions and the current record before editing again. |
+| Translation and government | Show read-only source pair, selected Bangla revision, referral and submission history. Require the approved decision evidence. | Prevent submission on source mismatch. Preserve the earlier artifacts. Show an existing outcome on replay. |
+| Shared controls | Respect each registered table’s filters, sort, pagination and actions. Provide visible focus, keyboard access, mobile layouts, localized field errors and review before consequential actions. | Distinguish loading, empty, denied, offline and failed states. Retry reads safely. Restore focus after dialogs. Never mark a mutation complete until the server confirms it. |
+Use English and Bangla interface labels. Serbian is a legal report language. Follow the field controls and design tokens below. Keep assigned client and staff functions separate.
+
+## 13  /  Screen register
+Deliver means implement the specified result. Verify means confirm the current control works. Policy check means enforce the decision register. Exclude means no active route for that action.
+| ID | Screen | Work | Required behavior |
+| --- | --- | --- | --- |
+| SC01 | Welcome | Deliver | Two primary options. Application opens login. |
+| SC02 | Registration excluded | Exclude | No signup route or enrollment action. |
+| SC03 | Log in | Deliver | Issued credentials only. Neutral errors and recovery. |
+| SC04 | Recover access | Deliver | Verified contact. No creation or enumeration. |
+| SC05 | Activate account | Deliver | Paid exact-case proof, one-time, secure claim. |
+| SC06 | DEO • Start individual application | Deliver | Select submitting company first and create one applicant record in Admin. |
+| SC07 | Applicant information | Deliver | Reuse FM03 for DEO. No arbitrary new fields. |
+| SC08 | Employer and employment | Deliver | Reuse FM04. Company vs employer separation. |
+| SC09 | Supporting documents | Deliver | Eight named categories. Stored slot versions retained. |
+| SC10 | Review application | Deliver | Exact current version, submit/lock semantics Q10. |
+| SC11 | Payment | Deliver | DEO per-case simulation. No real money. |
+| SC12 | Payment status | Deliver | Staff status, retry, terminal outcome. |
+| SC13 | Payment receipt | Deliver | Individual receipt, Client ID, no reusable secret. |
+| SC14 | Payment history | Policy check | Client visibility Q12. Preserve authorized history. |
+| SC15 | My applications | Deliver | Own scoped tracking. No public new intake. |
+| SC16 | Application details | Deliver | Safe new status, report visibility Q12. |
+| SC17 | Requests and responses | Policy check | Post-login rights Q12. Retain exact FM08. |
+| SC18 | Notices | Verify | Preserve own notices and read behavior. |
+| SC19 | Account settings | Verify | Preserve own account, verified contact, language. |
+| SC20 | Staff login | Deliver | Managed staff auth, role workspace mapping. |
+| SC21 | BD applications | Deliver | Company grouping, DEO queue/action permissions. |
+| SC22 | BD application details | Deliver | Exact company/individual links. Payment and stage. |
+| SC23 | Transfer | Deliver | Paid handoff to Physical Checker. |
+| SC24 | BD review | Policy check | Optional review/hold Q16. Use approved policy. |
+| SC25 | Serbia applications | Deliver | Company filter and role-specific Physical/Legal/Final queues. |
+| SC26 | Submitting company | Deliver | Company → individual. Keep Serbian employer separately linked. |
+| SC27 | Serbia case details | Deliver | Company metadata, stage, assigned actions and reports. |
+| SC28 | Workplace and accommodation | Verify | Retain verified employer/site selectors. |
+| SC29 | Serbia evidence review | Verify | Retain scoped evidence and request controls. Test role mapping. |
+| SC30 | Employer inspection | Verify | Reuse FM16/17/19 and existing 10 criteria. |
+| SC31 | Workplace inspection | Verify | Reuse criteria and workplace files. |
+| SC32 | Accommodation inspection | Verify | Reuse criteria and accommodation files. |
+| SC33 | Inspection findings and report | Deliver | Require physical report version before handoff. |
+| SC34 | Review inspection | Deliver | Exact pinned physical report and stage submit. |
+| SC35 | Inspection history | Policy check | Reinspection and return effects Q15. |
+| SC36 | Decision | Deliver | Accept/Reject/Pending and explicit referral. |
+| SC37 | Restricted evaluation | Exclude | Exclude from case action menus. Final Checker decides. |
+| SC38 | Verification report | Deliver | Display separate language artifacts and release policy. |
+| SC39 | Report distribution | Deliver | Five destination rows. Audit and retry only authorized. |
+| SC40 | Report verification | Policy check | No new public access. Limit any existing authorized verification to a safe projection under Q12. |
+| SC41 | Escalations | Deliver | Existing threshold, stage/terminal rules. Mechanism Q09. |
+| SC42 | Staff and access | Deliver | Role and office assignment changes, no role self-grant. |
+| SC43 | Restricted access configuration | Exclude | No new device or network gate. |
+| SC44 | Operations overview | Deliver | Scoped counts by stage/age/office. |
+| SC45 | Correct locked record | Policy check | No direct edit. Governed new version only if approved. |
+| SC46 | Policies | Deliver | Duration list, workflow/report/distribution policies. No invented values. |
+| SC47 | Working calendar | Verify | Preserve exact working-hour rules and calendar pins. |
+| SC48 | Reference data | Deliver | New named slot codes. Pending options when approved. |
+| SC49 | Content and wellbeing | Verify | Preserve CMS. Update relevant workflow copy. |
+| SC50 | Activity and audit | Deliver | New stage/report/decision events, redacted. |
+| SC51 | Shared navigation | Deliver | Role-specific nav, remove public enrollment, preserve design. |
+| SC52 | Released report | Deliver | Current safe authorized report and version. Language scope Q06/Q12. |
+| SC53 | Application payments | Deliver | DEO per-case orders/receipts. No direct outcome edit. |
+
+## 14  /  Company views
+| ID | View | Work | Required behavior |
+| --- | --- | --- | --- |
+| OW13-S01 | Choose account type | Exclude | Public registration removed for described flow. |
+| OW13-S02 | Create company account | Deliver | Repurpose staff company registry form. Provider enrollment not public. |
+| OW13-S03 | Company dashboard | Deliver | Reuse dashboard/table for DEO. No public portal. |
+| OW13-S04 | Company profile | Deliver | Staff-scoped versioned profile. Staff only. |
+| OW13-S05 | Citizen roster | Deliver | DEO roster and company association. 10–12 not limit. |
+| OW13-S06 | Citizen applications | Deliver | Scoped per-person cases. Individual outcomes. |
+| OW13-S07 | Citizen application | Deliver | Reuse SC06–SC13, no duplicate form. |
+| OW13-S08 | Submission results | Deliver | Reuse per-case review and outcomes. Q02/Q10. |
+| OW13-S09 | Case details/tracking | Policy check | Company portal access not specified. |
+| OW13-S10 | BD queue | Deliver | Reuse SC21–SC24, office-led grouping. |
+| OW13-S11 | RS queue | Deliver | Reuse SC25–SC27, company primary grouping. |
+
+## 15  /  Legal, translation and government screens
+| ID | Planned route | Title | Journey | Role | API | UI contract |
+| --- | --- | --- | --- | --- | --- | --- |
+| SC54 | Admin /rs/legal | Legal queue | J39 | Legal Checker | A31,N01 | Company, client ID, received date, age, status, assigned officer. Search/filter/pagination. Open only assigned case. |
+| SC55 | Admin /rs/cases/{id}/legal | Legal assessment | J39 | Legal Checker | N01–N03,A04–A06,A50,A71 | Read-only case + physical report, EN and SR report slots/editor, draft Save, preview, Submit both, Back. Missing/stale/foreign denial. |
+| SC56 | Admin /bd/translation | Translation queue | J41,J42 | Translator | A21,N05 | Company/client, referral date, source language pair, status, age. Search/filter, Open assigned referral. |
+| SC57 | Admin /bd/cases/{id}/translation | Bangla translation | J42 | Translator | N05–N07,A04–A06,A50,A71 | EN/SR source preview read-only, BN draft upload/editor, version history, Save, Submit, Back. Preserve originals. |
+| SC58 | Admin /bd/referrals | Government referral queue | J41,J43 | Authorized BD recorder (planned) | A21,N05,N08 | Referred individual, BN report readiness, referral date, status, Open. No real external dispatch. |
+| SC59 | Admin /bd/cases/{id}/government-decision | Record government decision | J43 | Authorized BD recorder (planned) | N08,A17,A50,A71 | Read-only source package. Approve/Reject, provenance/evidence and confirmation planned. No fabricated decision, idempotent submit. |
+
+## 16  /  Queue columns, filtering and pagination
+Use the same table component across both applications. Apply authorization before search, counting or paging. Fetch 20 rows by default and cap each response at 50. Use server cursors, stable sort keys and a 300 ms search delay or explicit submit. Reset the cursor when filters change. Restore filters and focus on return. Distinguish empty queues from no matches and service failures. On mobile, open Details for secondary fields without hiding permitted actions.
+| ID | View | Column order | Search and filters | Default sort | Mobile priority | Rows |
+| --- | --- | --- | --- | --- | --- | --- |
+| TB01 | SC15 | Reference · Service · Submitted date · Status · Details | reference prefix; status; submitted date range | submitted_at desc nulls last, id desc | Reference, status, Details | 20 |
+| TB02 | SC14/SC53 | Transaction reference · Application reference · Amount · Date and time · Status · Receipt | reference prefix; status; date range | initiated_at desc,id desc | Reference, amount, status, Details/Receipt | 20 |
+| TB03 | SC21 | Submitting company · Reference · Submitted date · Paid · Routing · Review status · Assignee · Next action | company, reference prefix, paid; route; review state; date range; assignee | submitted_at desc nulls last,id desc | Reference, paid, review status, Details | 20 |
+| TB04 | SC25/SC26 | Submitting company · Client reference · Received date · Age · Assignee · Status · Details | submitting company, verified employer; client reference prefix; age band; assignment; received date range | received_at asc,id asc; group header sorted by oldest current case | Client reference, company, age, status, Details | 20 |
+| TB05 | SC39 | Recipient · Mode · Report version · Last attempt · Status · Actions | recipient; status | recipient catalogue order; id asc | Recipient, status, retry | 20 |
+| TB06 | SC41 | Application reference · First receipt · Age · Office · Due at · Acknowledged · Actions | reference prefix; age; assignment; acknowledged | due_at asc,id asc | Reference, age, due, ack | 20 |
+| TB07 | SC18 | Title · Type · Date and time · Read status · Details | type; unread; date range | created_at desc,id desc | Title, date, unread indicator | 20 |
+| TB08 | SC42 | Employee ID · Display name · Office · Role · Status · Actions | employee ID prefix; office; role; status | employee_id asc,user_id asc | Name, role, status, Details | 20 |
+| TB10 | SC46/SC47/SC48 | Policy or dataset · Version · Effective from · State · Provenance · Actions | kind; active state; effective date range | effective_from desc,id desc | Name, version, state, Details | 20 |
+| TB11 | SC49 | Title · Category · Version · State · Published at · Actions | title text; category; status | updated_at desc,id desc | Title, state, Details | 20 |
+| TB12 | SC50 | Time · Actor reference · Action · Entity type · Reference · Result · Details | category; date range; entity reference; scope purpose | occurred_at desc,id desc | Time, action, Details | 20 |
+| TB13 | SC28 | Site type · Address · Source · Version · State · Actions | site type; address within scoped employer | site_type asc,id asc | Type, address, Details | 20 |
+| TB14 | SC35 | Attempt · Visit date · Status · Inspector · Predecessor · Details | status | attempt_no desc,id desc | Attempt, status, Details | 20 |
+| TB15 | SC17 | Request type · Issued date · Due date · Status · Response | status; own only | created_at desc,id desc | Type, status, Respond/Details | 20 |
+| Legal | SC54 | Company · Client ID · Received · Age · Status · Assignee · Open | Company, client, status, assignee | Oldest receipt then case ID | Client, age, status, Open | 20 |
+| Translation | SC56 | Company · Client ID · Referral date · EN/SR versions · Status · Open | Company, client, translation state | Oldest referral then ID | Client, status, Open | 20 |
+| Referral | SC58 | Case · Client ID · Referral date · Bangla readiness · Status · Open | Company, client, readiness, outcome | Oldest referral then ID | Case, readiness, Open | 20 |
+| Companies | N09 | Company · Registration number · Profile state · Case count · Open | Name, registration, state | Name then company ID | Name, registration, Open | 20 |
+| Applicant roster | OW13-S05–06 | Applicant · Case reference · Payment · Stage · Next action | Selected company, case, applicant, stage | Applicant then case ID | Applicant, stage, action | 20 |
+The ordering for the five named queues is an implementation default. Bind it to the approved API sort allowlist. Conditional client actions require Q12. The office queue never grants access to all applicants through a company match.
+
+## 17  /  Design system and responsive components
+**Design tokens — one shared package**
+
+| Token | Value | Usage |
+| --- | --- | --- |
+| font-en | Poppins, sans-serif | English UI |
+| font-bn | Noto Sans Bengali, sans-serif | Bangla UI. Correct script rendering |
+| text-title | 28px/36px 600 | Page title desktop. Mobile24/32 |
+| text-h2 | 22px/30px 600 | Section title |
+| text-h3 | 18px/26px 600 | Card and group title |
+| text-body | 16px/24px 400 | Body and table data |
+| text-label | 14px/20px 500 | Input and table header |
+| text-caption | 14px/20px 400 | Helper/meta, no smaller UI text |
+| space | 4,8,12,16,20,24,32,40,48,64px | 4px base scale |
+| radius | 4px inputs/tables. 8px cards/dialog | Shared shape |
+| color-bg | #F5F7F9 | Page background |
+| color-surface | #FFFFFF | Cards/forms/table body |
+| color-text | #172B36 | Main text |
+| color-muted | #52616B | Secondary text |
+| color-border | #CBD5DC | Dividers, fields. Focus separate |
+| color-primary | #0B6258 | Primary action and selected nav |
+| color-primary-hover | #084B44 | Primary hover |
+| color-focus | #005FCC | 2px focus outline + 2px offset |
+| color-danger | #A12620 | Error/destructive text |
+| color-success | #176747 | Success text |
+| color-warning | #805600 | Warning text |
+| status-bg-neutral | #EEF2F5 | Neutral state |
+| status-bg-success | #E7F4EA | Success state |
+| status-bg-warning | #FFF2D2 | Warning state |
+| status-bg-danger | #FDE9E7 | Error state |
+| shadow | 0 2px 8px rgba(23,43,54,.08) | Floating dialog/card only |
+| breakpoints | 320 minimum. 768 tablet. 1024 desktop. 1440 wide | Responsive, no fixed page overflow |
+| content-max | 1200px citizen. 1440px admin main | Centered logical content. Responsive gutter |
+| sidebar | 248px desktop. Collapsed 64px only if user toggles. Mobile drawer | Admin role navigation |
+| header | 64px desktop. 56px mobile | Logo, language, account. No hidden critical action |
+
+
+**Component specifications**
+
+**Reusable components**
+
+| Component | Desktop specification | Mobile/recovery specification |
+| --- | --- | --- |
+| App shell | Header, side navigation (admin) and breadcrumb. Citizen public top nav. One content width, 24px gutters. Title/action row | 16px gutter, collapsible role menu, no unauthorized links. Contextual Back. Skip link |
+| Primary/secondary button | Primary filled teal, secondary outlined. 44px min height, 16px horizontal padding. Icon only with accessible label. Disabled state explicit | 44px min target. Full width primary in narrow action footer. Destructive action secondary with confirmation. Busy spinner and text |
+| Text/number/date input | 44px min height. Label above, 8px label gap, 12px inner padding. Border/focus/error. Helper below. No placeholder-only labels | Full width, correct inputmode, native keyboard. Date keyboard entry. Preserve Unicode. Error focus scroll |
+| Select / reference picker | 44px control. Dropdown max-height 320px with search for >10 entries. Code internal, label shown. Dependent parent reset | Searchable sheet for long list. Selected check mark. Empty and disabled reason. Same parent options |
+| Checkbox / radio | 24px control target in >=44px row. Label and reason. Radio card channel choices | One-column cards. Keyboard selection. No color-only states |
+| File uploader | Drop/select, exact slot label/type/limit, one filename/size/status row. Replace/Remove when editable. Progress indicator | Native file picker. Queue progress, retry, cancel. Old file retained until successful attach. No horizontal truncation without detail |
+| Form stepper | DEO selects company → Service → Applicant → Employer → Documents → Review → Payment. 2-column desktop where semantic groups fit. Group width shared in both apps. Primary/secondary footer | Single column at <768. Compact step label current/total. Sticky footer with safe area. Save/resume, previous/next. No loss on route refresh |
+| Table | Shared header row search and filters. Header 14/20, body 16/24. 12px cell padding, no vertical grid lines. Subtle row divider, status chip text | Prioritized columns/details, contained overflow only if necessary. Filter bottom sheet. Stable cursor. No duplicate table on detail |
+| Dialog | One component. Small 440px, standard 640px, review max960px. Title/description/content/footer. Scroll body, fixed footer. Focus trap, Escape and return focus | Bottom sheet <=90dvh. Safe-area padding. Keyboard focus/scroll. Discard confirmation only for unsaved draft. Avoid double/nested modal |
+| Status tag | Text + optional icon. Neutral, positive, attention (warning/adverse distinction via text/icons). Error text independent. | No status-only color. Readable text, no excessive colored cards |
+| Dashboard cards | Derive counts from the authorized company, stage and office queue. | Preserve filters when returning from an applicant. |
+| Notification | Own unread/Read state and time, mark read only after server commit. Published EN/BN content | Compact list/details, retain read state after refresh |
+| Error summary | Top of form with links to exact invalid fields, inline localized text. Submit focus first invalid control | Preserve allowed draft, no clearing on recoverable validation error |
+| Empty/loading/success | Skeleton matches actual content. True empty vs filtered no results. Retry safe error. Toast only committed action | Announce aria-live status, no flashing, no blocked controls after retry. Retain contextual back |
+
+Accessibility target WCAG 2.2 AA design and functional verification: visible focus, semantic headings/labels/fieldset, keyboard operability, dialog focus restoration, error text and screen-reader announcements, 200% zoom and 320px reflow. Color contrast checked during implementation including localized labels. Currency display ৳ and BDT, amount 2 decimals. 12-hour AM/PM for displayed time, locale-aware dates. UTC persistence. Europe/Belgrade office scheduling, Asia/Dhaka citizen/BD display unless user locale preference explicitly defined. Exact reference and code strings intact. Sentence case. “Log in” action copy in this project, “Login” only noun where applicable. Do not expose generated ID/secret as visible control.
+
+## 18  /  Forms and ordered controls
+| Form | Purpose | Current scope and controls |
+| --- | --- | --- |
+| FM01 | Account preferences / অ্যাকাউন্টের পছন্দ | Issued account only • Q12 • Contact / যোগাযোগ: F-0308 Email, F-0309 Mobile. Language / ভাষা: F-0310 Preferred language |
+| FM02 | Choose service / সেবা নির্বাচন | DEO • Service / সেবা: F-0029 Destination country, F-0320 Service type, F-0321 Employment basis |
+| FM03 | Applicant and passport / আবেদনকারী ও পাসপোর্ট | DEO • Name and birth / নাম ও জন্ম: F-0005 Given names, F-0003 Surname, F-0004 Surname at birth, F-0710 Name in Bangla, F-0006 Date of birth, F-0008 Place of birth, F-0009 Country of birth, F-0010 Current nationalities, F-0011 Nationality at birth. Passport / পাসপোর্ট: F-0016 Passport type, F-0017 Other passport type, F-0018 Passport number, F-0217 Passport issuing country, F-0019 Issuing authority, F-0107 Place of passport issue, F-0020 Passport issue date, F-0021 Passport expiry date. Contact / যোগাযোগ: F-0068 Applicant mobile, F-0069 Applicant email. Contact address / যোগাযোগের ঠিকানা: F-0329 Address type, F-0336 Address country, F-0330 Division, F-0331 District, F-0334 Postal code, F-0335 Address line |
+| FM04 | Employer and job / নিয়োগকর্তা ও চাকরি | DEO • Employer / নিয়োগকর্তা: F-0091 Employer legal name, F-0122 Employer registration number, F-0244 Employer tax identifier, F-0123 Employer registered address, F-0137 Employer contact person, F-0139 Employer contact phone, F-0140 Employer contact email. Job / চাকরি: F-0110 Job title, F-0111 Monthly salary, F-0799 Salary currency, R7X01 Representative is acting |
+| FM05 | Intake documents / আবেদনের নথি | DEO • Use the eight categories in the evidence register. Preserve versions. |
+| FM06 | Finalize application / আবেদন চূড়ান্ত করুন | DEO • Read-only intake preview and consent. Pin current revision for payment. |
+| FM07 | Payment selection / পেমেন্ট নির্বাচন | DEO • Payment channel / পেমেন্ট চ্যানেল: F-0376 Channel id |
+| FM08 | Respond to request / অনুরোধের জবাব | Conditional • Q12 • Response / জবাব: F-0473 Response text, F-0474 Response attachment |
+| FM09 | Review document / নথি পর্যালোচনা | BD review • Q16 • Document review / নথি যাচাই: F-0339 Document type id, F-0347 Review status, F-0348 Review reason |
+| FM10 | Identity check / পরিচয় যাচাই | BD review • Q16 • Identity / পরিচয়: F-0399 Kind, F-0400 Source, F-0401 Result, F-0404 Reason |
+| FM11 | Employer check / নিয়োগকর্তা যাচাই | BD review • Q16 • Registry / নিবন্ধন: F-0408 Registry name, F-0409 Registry url, F-0410 Registry reference, F-0413 Result, F-0414 Findings, F-0415 Evidence id |
+| FM12 | Review summary / পর্যালোচনার সারাংশ | BD review • Q16 • Review / পর্যালোচনা: F-0422 Document review result, F-0423 Identity result, F-0425 Findings, F-0426 Internal note |
+| FM13 | Transfer reason / স্থানান্তরের কারণ | Authorized transfer • Reason / কারণ: F-0433 Reason |
+| FM14 | Assign officer / কর্মকর্তা বরাদ্দ | Authorized assignment • Assignment / বরাদ্দ: F-0437 Assigned officer, F-0440 Reason |
+| FM15 | Request evidence / প্রমাণের অনুরোধ | Evidence request • Q12 • Request / অনুরোধ: F-0464 Request type, F-0465 Requested document type, F-0466 Instructions, F-0467 Due at |
+| FM16 | Inspection header / পরিদর্শনের তথ্য | Physical • Visit / পরিদর্শন: F-0445 Workplace, F-0446 Accommodation, F-0448 Inspection date, F-0449 Location, F-0275 Employer check |
+| FM17 | Criterion result / মানদণ্ডের ফলাফল | Physical • Result / ফলাফল: F-0454 Criterion, F-0455 Result, F-0456 Comment, F-0457 Evidence |
+| FM18 | Inspection evidence / পরিদর্শনের প্রমাণ | Physical • Photographs / ছবি: F-0276 Workplace photos, F-0277 Accommodation photos. Findings and report / পর্যবেক্ষণ ও প্রতিবেদন: F-0278 Inspection findings, F-0279 Inspection report file, F-0280 Inspection comments, F-0281 Additional inspection attachment 1, F-0282 Additional inspection attachment 2 |
+| FM19 | Site access / পরিদর্শনস্থলে প্রবেশ | Physical • Access / প্রবেশ: R7X02 Site access consent or basis |
+| FM20 | Decision / সিদ্ধান্ত | Final Checker • OW14-F06–09 and OW14-F15. Referral uses OW14-F10 separately. |
+| FM21 | Publishable explanation / প্রকাশযোগ্য ব্যাখ্যা | Authorized release • Release text / প্রকাশের ভাষ্য: F-0289 Publishable explanation |
+| FM22 | Correction / সংশোধন | Authorized correction • Q15 • Reason and impact / কারণ ও প্রভাব: F-0292 Correction reason, R7X06 Correction impact |
+| FM23 | Fee policy / ফি নীতি | Administrator • Fee / ফি: F-0352 Service id, F-0353 Country id, F-0354 Charge name, F-0355 Calculation type, F-0356 Rate, F-0357 Currency, F-0358 Effective from, F-0359 Effective to, F-0360 Active |
+| FM24 | Approval policy / অনুমোদন নীতি | Excluded • Excluded from case decisions. |
+| FM25 | Working calendar / কর্মদিবসের পঞ্জিকা | Administrator • Holiday / ছুটি: F-0533 Holiday date, F-0534 Active |
+| FM26 | Staff assignment / কর্মী বরাদ্দ | Administrator • Staff / কর্মী: F-0537 Employee id, F-0538 Display name, F-0539 Email, F-0540 Office, F-0541 Role |
+| FM27 | Devices and networks / ডিভাইস ও নেটওয়ার্ক | Excluded • Excluded from new login requirements. |
+| FM28 | Reference data / রেফারেন্স তথ্য | Administrator • Reference / রেফারেন্স: F-0577 Dataset, F-0578 Official code, F-0579 Label en, F-0580 Label bn, F-0581 Parent option, F-0582 Source url, F-0583 Source version, F-0584 Effective from, F-0585 Active |
+| FM29 | Content editor / কনটেন্ট সম্পাদনা | CMS staff • Content / কনটেন্ট: F-0588 Category, F-0589 Title en, F-0590 Title bn, F-0591 Body en, F-0592 Body bn, F-0593 Source url, F-0594 Source date |
+| FM30 | Retention policy / তথ্য সংরক্ষণ নীতি | Retention administrator • Retention / সংরক্ষণ: F-0607 Category, F-0608 Retention days, F-0609 Legal hold, F-0610 Action, F-0611 Effective from |
+| FM31 | Typed settings / সেটিংস | Administrator • Settings / সেটিংস: F-0613 Key, F-0614 Value |
+| FM32 | Cancel draft / খসড়া বাতিল | DEO • draft only • Reason / কারণ: R7X08 Draft cancellation reason |
+
+## 19  /  Evidence and stage controls
+Six verified categories are required for submission. Offer and demand letters are optional. Collect basic information separately. New control IDs represent input, derived values or references. Do not create duplicate document bytes.
+| New form order | Category / English | Bangla planned label | Stable ID strategy | Required | Validation |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Passport | পাসপোর্ট | F-0260 | Yes | Existing verified scan rules |
+| 2 | Visa | ভিসা | F-0261 | Yes | Existing verified scan rules |
+| 3 | Offer letter | অফার লেটার | OW14-F01 planned | No | Named slot. No stored reuse of generic F-0265 |
+| 4 | Invitation letter | আমন্ত্রণপত্র | F-0262 | Yes | Exact case/current version |
+| 5 | Contract letter | চুক্তিপত্র | F-0263 | Yes | Exact case/current version |
+| 6 | Power of attorney | ক্ষমতাপত্র | F-0264 | Yes for described company flow | Retain R7X01 and F23 independent authority |
+| 7 | Recruiting agency license document | রিক্রুটিং এজেন্সির লাইসেন্স | OW14-F02 planned | Yes | Applicant-specific verified reference. Q03 for shared source |
+| 8 | Demand letter | ডিমান্ড লেটার | OW14-F03 planned | No | Named slot. Keep attachments distinct |
+| Separate | Basic information form | মৌলিক তথ্য | FM03 existing | Yes | Name/contact per approved stable fields, no invented extra statutory fields |
+
+| Control ID | Form / label EN | Type | Behavior / binding concept |
+| --- | --- | --- | --- |
+| OW14-F04 | Legal report (English) | verified file/artifact reference | Required before N03. Stage draft can be partial. Immutable source version |
+| OW14-F05 | Legal report (Serbian) | verified file/artifact reference | Required before N03. Same case and legal draft |
+| OW14-F06 | Final Checker action | enum ACCEPT/REJECT/PENDING | Extend A42 typed command. No direct SQL mutation |
+| OW14-F07 | Rejection comments | text | Required iff REJECT, trimmed nonblank. Existing approved text limits or owner policy |
+| OW14-F08 | Pending duration | published option code | Required iff PENDING. Pin policy version. Q04 options not invented |
+| OW14-F09 | Pending comments | text | Optional. Preserve history |
+| OW14-F10 | Referral reason | text | Planned mandatory reason for explicit N04. Q05 |
+| OW14-F11 | Bangla translated report | verified file/artifact reference | Required before N07. Pin EN/SR source refs |
+| OW14-F12 | Government outcome | enum APPROVE/REJECT | N08. Only referred case with submitted translation |
+| OW14-F13 | Government decision provenance | typed evidence/reference | Planned audit control Q07. No fake government reference |
+| OW14-F14 | Client ID | read-only server value | Post-payment unique issuance. Preserve existing account vs case distinction, Q11 |
+| OW14-F15 | Pending due time | read-only timestamp | Server derives from approved duration policy. No client override |
+| OW14-F16 | Workflow stage | read-only enum | Derived from committed transition, not client editable |
+| OW14-F17 | Submitting company | scoped reference | Reuse OW13 links. No raw foreign company FK edit |
+
+## 20  /  Physical inspection • 30 criteria
+The Physical Checker records access separately for employer, workplace and accommodation using FM19. Require granted access in all three areas, one result for every criterion, current site revisions, evidence and the individual physical report before A40. Denied or incomplete access leaves the attempt unfinished. Retain the recorded reason and restore the same attempt on refresh.
+| Area | Criterion ID | English | বাংলা |
+| --- | --- | --- | --- |
+| Employer | EM01 | Company registration | কোম্পানির নিবন্ধন |
+| Employer | EM02 | Active registration | সক্রিয় আইনি অবস্থা |
+| Employer | EM03 | Registered address | নিবন্ধিত ঠিকানা |
+| Employer | EM04 | Authorized representative | অনুমোদিত প্রতিনিধি |
+| Employer | EM05 | Physical existence | প্রতিষ্ঠানের বাস্তব অস্তিত্ব |
+| Employer | EM06 | Employment offer | কর্মসংস্থানের প্রস্তাব |
+| Employer | EM07 | Job demand consistency | কর্মীর চাহিদা |
+| Employer | EM08 | Contract consistency | নিয়োগচুক্তি |
+| Employer | EM09 | Capacity | কর্মী ধারণক্ষমতা |
+| Employer | EM10 | Company evidence review | সহায়ক নথি |
+| Workplace | WO01 | Address | কর্মস্থলের ঠিকানা |
+| Workplace | WO02 | Physical inspection | কর্মস্থলের বাস্তব অস্তিত্ব |
+| Workplace | WO03 | Job availability | চাকরির প্রাপ্যতা |
+| Workplace | WO04 | Job duties vs contract | কাজের দায়িত্ব |
+| Workplace | WO05 | Working conditions | কর্মপরিবেশ |
+| Workplace | WO06 | Working hours | কর্মঘণ্টা |
+| Workplace | WO07 | Safety arrangements | কর্মস্থলের নিরাপত্তা |
+| Workplace | WO08 | Salary and benefits consistency | বেতন ও সুবিধা |
+| Workplace | WO09 | Facilities | কর্মীদের সুবিধা |
+| Workplace | WO10 | Workplace photos | কর্মস্থলের ছবি |
+| Accommodation | AC01 | Address | আবাসনের ঠিকানা |
+| Accommodation | AC02 | Physical inspection | আবাসনের বাস্তব অস্তিত্ব |
+| Accommodation | AC03 | Capacity | আবাসনের ধারণক্ষমতা |
+| Accommodation | AC04 | Sleeping arrangements | ঘুমানোর ব্যবস্থা |
+| Accommodation | AC05 | Water | পানীয় জল |
+| Accommodation | AC06 | Sanitation | স্যানিটেশন |
+| Accommodation | AC07 | Electricity and ventilation | বিদ্যুৎ ও বায়ু চলাচল |
+| Accommodation | AC08 | Cleanliness | পরিচ্ছন্নতা |
+| Accommodation | AC09 | Safety | নিরাপত্তা |
+| Accommodation | AC10 | Accommodation photos | আবাসনের ছবি |
+
+| Result | Required input | Submit behavior |
+| --- | --- | --- |
+| SATISFACTORY | Evidence linked to this criterion and attempt | Validate scope and digest. |
+| UNSATISFACTORY | Scoped evidence and a 1–2,000 character comment | Keep the finding visible for Legal and Final review. |
+| NOT_APPLICABLE | Reason and an unmet applicability condition | Reject when the criterion applies. |
+| UNABLE_TO_VERIFY | Reason describing what could not be established | Preserve the uncertainty and never count it as a pass. |
+T11–12 and ADM-121 J12 must exercise a missing criterion, denied area, mismatched evidence, duplicate cross-area image, stale attempt and valid handoff. Legal must receive the exact report and findings from the submitted attempt.
+
+## 21  /  File validation and evidence scope
+Validate the file content, count, size, digest and security scan on the server before attachment. Derive access from the authenticated actor, exact case, revision, stage and purpose. Reject an invalid combination even if the upload itself succeeded. A failed replacement leaves the accepted version intact.
+| File group | Accepted content | Scope and completion rule |
+| --- | --- | --- |
+| Eight application categories | One PDF, JPEG or PNG per slot, at most 10 MiB each | DEO only. Apply the six required and two optional rules. Use the intake limit for added categories as a working default. |
+| Portrait if enabled under Q19 | One JPEG or PNG up to 8 MiB | Separate from the eight categories. Never substitute for passport. |
+| Company registration and representative authorization | One PDF, JPEG or PNG per category up to 10 MiB | Pin to the exact company profile. Do not substitute representative authorization for applicant power of attorney. |
+| Review and criterion evidence | PDF, JPEG or PNG up to 10 MiB each | Bind to the assigned review or inspection criterion and attempt. |
+| Requested client document | One PDF, JPEG or PNG up to 10 MiB per response | Only the owner of an open authorized request under Q12. Never overwrite intake evidence. |
+| Workplace and accommodation | 1–10 distinct JPEG or PNG files up to 8 MiB each for each area | Reject duplicate digests across the two groups. Bind each to the correct site version. |
+| Physical report and extras | One required report plus up to two optional additional files. PDF, JPEG or PNG up to 10 MiB each | F-0279 is mandatory. F-0281 and F-0282 cannot replace it. |
+| English, Serbian and Bangla artifacts | Apply the approved Q18 format, template and upload or editor limits | Require one verified current EN/SR pair for Legal. Require a separate BN revision for referral. Reject mixed cases and stale source revisions. |
+| Rendered receipts and final reports | Trusted service PDF, one per version, audience and locale | Never accept a client-uploaded release artifact. Recheck permissions on download. |
+At the boundary, test an exact-limit file and a file one byte over. Also test invalid bytes with a valid extension, interrupted upload, failed scan, wrong category, unauthorized parent and expired grant. Use synthetic files only.
+
+## 22  /  Company registry controls
+| ID | Label | Type | Purpose and validation |
+| --- | --- | --- | --- |
+| OW13-F01 | Account type / অ্যাকাউন্টের ধরন | enum | No public account type selector. |
+| OW13-F02 | Company legal name / প্রতিষ্ঠানের নিবন্ধিত নাম | text 1–255 | Required. Trimmed, nonblank. Preserve original script. |
+| OW13-F03 | Registration country / নিবন্ধনের দেশ | country code | Required. Published existing country dataset. Pin version. Not destination eligibility. |
+| OW13-F04 | Registration number / প্রতিষ্ঠানের নিবন্ধন নম্বর | text 1–128 | Required. Trim outer whitespace, preserve leading zeros. Uniqueness country + issuer + number. Conflicting identity never merges. |
+| OW13-F05 | Tax identifier / কর শনাক্তকরণ নম্বর | text 1–128 | Optional. No invented regex. Null when blank. |
+| OW13-F06 | Company type / প্রতিষ্ঠানের ধরন | Unpublished option | Do not require an unpublished company type. |
+| OW13-F07 | Registered address / নিবন্ধিত ঠিকানা | text 1–500 | Required. Existing address conventions, no upazila/union selector. |
+| OW13-F08 | Division / বিভাগ | published code | Required if BD. Otherwise null. Clear district on division change. |
+| OW13-F09 | District / জেলা | published child code | Required if BD. Selected division parent and same pinned dataset. Otherwise null. |
+| OW13-F10 | Postal code / পোস্ট কোড | text 1–20 | Optional. Preserve zeros. Existing address validation where applicable. |
+| OW13-F11 | Company email / প্রতিষ্ঠানের ইমেইল | email ≤254 | Optional business contact. Not credential or citizen contact. |
+| OW13-F12 | Company phone / প্রতিষ্ঠানের ফোন | phone | Optional. Existing normalized phone validation. No verification implication. |
+| OW13-F13 | Representative name / প্রতিনিধির নাম | text 1–255 | Required. Original script. Not citizen name. |
+| OW13-F14 | Designation / পদবি | text 1–100 | Optional. |
+| OW13-F15 | Representative email / প্রতিনিধির ইমেইল | email ≤254 | Representative contact only. Never provision a client account from this address. |
+| OW13-F16 | Representative mobile / প্রতিনিধির মোবাইল | phone | Representative contact only. Never grant client access by phone match. |
+| OW13-F17 | Registration document / প্রতিষ্ঠানের নিবন্ধন নথি | private document link | Required for staff confirmation of the company profile. One PDF/JPG/PNG ≤10 MiB, trusted bytes/digest/scan, existing private upload lifecycle. |
+| OW13-F18 | Representative authorization / প্রতিনিধির অনুমোদন | private document link | Required for staff confirmation of the company profile. Same upload limits. Synthetic evidence only. Not blanket citizen POA. |
+| OW13-F19 | Preferred language / পছন্দের ভাষা | EN/BN | Use the authorized language preference. |
+| OW13-F20 | Company consent version / সম্মতির সংস্করণ | server ref | Pin the exact consent version to the authorized intake. |
+| OW13-F21 | Registration authority / নিবন্ধনকারী কর্তৃপক্ষ | text 1–255 | Required. Applicant-declared issuer as shown in supplied document, not official registry validation. Trim/case-fold normalized uniqueness. |
+| OW13-F22 | Accept project consent / প্রকল্পের শর্তে সম্মতি | boolean command | Capture consent against the current policy and representation. |
+| OW13-F23 | Representation authorization / আবেদনের প্রতিনিধিত্বের অনুমতি | boolean command | Require approved authority for the individual application. |
+| OW13-F24 | Delegation scope / প্রতিনিধিত্বের পরিধি | server enum set | No implied company access. Use only an approved explicit scope. |
+
+## 23  /  Field validation
+Use these controls only within the assigned role and stage in the current form register. FM05, FM20 and FM21 use the current evidence, decision and release rules. FM24 and FM27 are excluded from active intake. New controls are in the evidence register.
+| ID | Field | Form and type | Validation |
+| --- | --- | --- | --- |
+| F-0308 | Email / ইমেইল | FM01 • Managed Auth verified update. No arbitrary contact write. String (Unicode). Null only if optional | Visible in authorized account settings. Required when EMAIL is selected. Persisted only after managed verification. email <=254. |
+| F-0309 | Mobile / মোবাইল নম্বর | FM01 • Managed Auth verified update. No arbitrary contact write. String (Unicode). Null only if optional | Visible in authorized account settings. Required when PHONE is selected. Persisted only after managed verification. + followed by 7–15 digits. |
+| F-0310 | Preferred language / পছন্দের ভাষা | FM01 • Editable when verified own account. String (Unicode). Null only if optional | Required at preferences save. EN or BN. code from account.preferred_language. Set account.preferred_language |
+| F-0029 | Destination country / গন্তব্য দেশ | FM02 • Read-only singleton choice, not arbitrary country. String (Unicode). Null only if optional | Required at create/finalize, fixed RS. RS only. Set application.destination_country |
+| F-0320 | Service type / সেবা ধরন | FM02 • Read-only singleton. String (Unicode). Null only if optional | Required at finalize. Fixed RS_EMPLOYMENT. RS_EMPLOYMENT only. Set project_service |
+| F-0321 | Employment basis / কর্মসংস্থান ভিত্তি | FM02 • Read-only singleton. String (Unicode). Null only if optional | Required at finalize. Fixed EMPLOYMENT_CONTRACT. EMPLOYMENT_CONTRACT only. Set project_employment_basis |
+| F-0001 | Applicant photograph / আবেদনকারীর ছবি | FM03 • Private file picker. ID or null per stage | Q19. Do not require an additional portrait without an approved policy. |
+| F-0005 | Given names / প্রদত্ত নাম | FM03 • Text. String (Unicode). Null only if optional | At least one of F-0005 and F-0003 must be entered at finalize. Keep an absent part null. Trim Unicode 1–150. Preserve multiword given names and punctuation. |
+| F-0003 | Surname / পদবি | FM03 • Text. String (Unicode). Null only if optional | At least one of F-0003 and F-0005 must be entered at finalize. Keep an absent part null. Trim Unicode 1–150 when supplied. Preserve marks, spaces, and single-part names. |
+| F-0004 | Surname at birth / জন্মকালীন পদবি | FM03 • Text. String (Unicode). Null only if optional | Optional. Enter if the official identity evidence gives a different birth surname. Trim Unicode 1–150. Preserve independently of current surname. |
+| F-0710 | Name in Bangla / বাংলায় নাম | FM03 • Text. String (Unicode). Null only if optional | Optional. Preserve provided Bangla independently of passport name parts. 1–150 Unicode with Bangla letters or marks when supplied. Retain valid punctuation and other marks. |
+| F-0006 | Date of birth / জন্মতারিখ | FM03 • Date picker. YYYY-MM-DD | Required on application finalization. Valid ISO calendar date before today. No assumed government age gate. |
+| F-0008 | Place of birth / জন্মস্থান | FM03 • Text. String (Unicode). Null only if optional | Optional. Enter separately when present on supporting evidence. Trim Unicode 1–150. Independent of country and address. |
+| F-0009 | Country of birth / জন্মের দেশ | FM03 • Country selector. String (Unicode). Null only if optional | Optional. Separate from place and current nationality. Project country dataset COUNTRY_ISO2. Store code and pinned dataset version. Set project_country |
+| F-0010 | Current nationalities / বর্তমান নাগরিকত্ব | FM03 • Multi-select. Code[] (1–5 ordered unique) | One or more at finalize. Allow an explicitly recorded unresolved status only in draft. Primary passport nationality first, with additional independent entries. 1–5 distinct project country codes. Stable order. Dedupe exact code per application version. Set project_country |
+| F-0011 | Nationality at birth / জন্মকালীন নাগরিকত্ব | FM03 • Country selector. String (Unicode). Null only if optional | Optional. Separate from current nationalities. One project country dataset code plus pinned version. No derived value. Set project_country |
+| F-0016 | Passport type / পাসপোর্টের ধরন | FM03 • Select. String (Unicode). Null only if optional | Required at finalize. OTHER requires F-0017. Project PASSPORT_TYPE codes ORDINARY, DIPLOMATIC, SERVICE, OTHER. Match evidence. No default. Set passport_type |
+| F-0017 | Other passport type / অন্য ধরনের পাসপোর্ট | FM03 • Text. String (Unicode). Null only if optional | Visible and required when F-0016 = OTHER. On changing away, clear working value with confirmation before save. 1–100 Unicode, no control characters. |
+| F-0018 | Passport number / পাসপোর্ট নম্বর | FM03 • Text input. String (Unicode). Null only if optional | Required on application finalization. 1–40 characters, trim and preserve leading zero. No assumed passport regex. |
+| F-0217 | Passport issuing country / পাসপোর্ট প্রদানকারী দেশ | FM03 • Country selector. String (Unicode). Null only if optional | Required at finalize. Separate from nationality and issuer text. One COUNTRY_ISO2 code from pinned project dataset. Set project_country |
+| F-0019 | Issuing authority / পাসপোর্ট প্রদানকারী কর্তৃপক্ষ | FM03 • Text. String (Unicode). Null only if optional | Optional. Retain as separate text when supplied. 1–150 Unicode if supplied. Do not infer from country. |
+| F-0107 | Place of passport issue / পাসপোর্ট ইস্যুর স্থান | FM03 • Text. String (Unicode). Null only if optional | Optional. Separate from authority and issuing country. 1–150 Unicode if supplied. |
+| F-0020 | Passport issue date / পাসপোর্ট ইস্যুর তারিখ | FM03 • Date picker. YYYY-MM-DD | Required at project finalization. Past or current issue date. Expiry on or after issue and after today at finalize. No statutory validity duration inferred. ISO date. No dynamic default. Preserve entered value regardless of locale. |
+| F-0021 | Passport expiry date / পাসপোর্টের মেয়াদ শেষের তারিখ | FM03 • Date picker. YYYY-MM-DD | Required at project finalization. Past or current issue date. Expiry on or after issue and after today at finalize. No statutory validity duration inferred. ISO date. No dynamic default. Preserve entered value regardless of locale. |
+| F-0068 | Applicant mobile / আবেদনকারীর মোবাইল নম্বর | FM03 • Telephone input. String (Unicode). Null only if optional | Conditional. Conditional when chosen contact channel is mobile. Trim. Accept project international + followed by 7–15 digits. Verify separately if chosen recovery route. |
+| F-0069 | Applicant email / আবেদনকারীর ইমেইল | FM03 • Email input. String (Unicode). Null only if optional | Conditional. Conditional when chosen contact channel is email. Valid email syntax, maximum 254 characters. Verify separately when used for project auth recovery. |
+| F-0329 | Address type / ঠিকানা ধরন | FM03 • Read-only in DEO intake. String (Unicode). Null only if optional | Required for contact address. Fixed CONTACT in FM03. Other site types handled by SITE workflow. CONTACT only. Set address.address_type |
+| F-0336 | Address country / ঠিকানার দেশ | FM03 • Select. Controls BD geo visibility. String (Unicode). Null only if optional | Required at finalize for contact address. BD default, change to other country only if supplied. project_country code. Set project_country |
+| F-0330 | Division / বিভাগ | FM03 • Dependent division select. Clear district if parent changes. String (Unicode). Null only if optional | Visible when contact country = BD. Required at finalize for BD contact address. Otherwise null. active project_division code. Set project_division |
+| F-0331 | District / জেলা | FM03 • Disabled until division selected. Only exact children. String (Unicode). Null only if optional | Visible after BD division selected. Required at finalize for BD contact address. Otherwise null. active project_district code with matching parent. Set project_district |
+| F-0334 | Postal code / ডাক কোড | FM03 • Text preserves leading zeros. String (Unicode). Null only if optional | Optional. Visible for contact address. 1–255 when supplied. No unverified postal regex. |
+| F-0335 | Address line / ঠিকানা বিবরণ | FM03 • Multiline, include locality/upazila/union as text when known. String (Unicode). Null only if optional | Required at finalize for CONTACT. For sites use K12. 1–255 trimmed Unicode. No control chars. |
+| F-0091 | Employer legal name / নিয়োগকারী প্রতিষ্ঠানের নিবন্ধিত নাম | FM04 • Text input. String (Unicode). Null only if optional | Required on application finalization. 1–150 Unicode characters matching supplied company evidence. |
+| F-0122 | Employer registration number / নিয়োগকারীর নিবন্ধন নম্বর | FM04 • Text input. String (Unicode). Null only if optional | Required on application finalization. 1–40 trimmed characters. Verify against registry evidence. No invented official format. |
+| F-0244 | Employer tax identifier / নিয়োগকারীর কর শনাক্তকরণ নম্বর | FM04 • Text input. String (Unicode). Null only if optional | Optional, blank allowed Trimmed text up to 255 characters if human-entered. No control characters. |
+| F-0123 | Employer registered address / নিয়োগকারীর নিবন্ধিত ঠিকানা | FM04 • Textarea. String (Unicode). Null only if optional | Required on application finalization. 1–500 Unicode. Registered office address as supplied. |
+| F-0137 | Employer contact person / নিয়োগকারীর যোগাযোগের ব্যক্তি | FM04 • Text input. String (Unicode). Null only if optional | Optional, blank allowed Trimmed text up to 255 characters if human-entered. No control characters. |
+| F-0139 | Employer contact phone / নিয়োগকর্তার যোগাযোগের ফোন | FM04 • Telephone. String (Unicode). Null only if optional | Optional project employer contact. Protected assigned scope. + and 7–15 digits when supplied. |
+| F-0140 | Employer contact email / নিয়োগকারীর যোগাযোগের ইমেইল | FM04 • Email input. String (Unicode). Null only if optional | Optional, blank allowed Valid email syntax, maximum 254 characters. Verify separately when used for project auth recovery. |
+| F-0110 | Job title / পদের নাম | FM04 • Text. String (Unicode). Null only if optional | Required at project finalization. Independently compare to employment contract and job demand when review applies. 1–150 Unicode. Preserve as written without substituting an official occupation code. |
+| F-0111 | Monthly salary / মাসিক বেতন | FM04 • Amount. Decimal string matching ^[0-9]+(\.[0-9]{1,2})?$. Max 14 total digits | Conditional pair with F-0799 when monthly amount is stated. Optional when only different pay periodicity is in the contract. Exact contract remains source. Positive with up to 2 decimals, no currency guessing and no statutory wage assertion. |
+| F-0799 | Salary currency / বেতনের মুদ্রা | FM04 • Select. String (Unicode). Null only if optional | Required when F-0111 is present. Do not use simulation payment currency by default. Pinned project ISO 4217 seed code. Unknown currency is retained in the signed evidence and referred for reviewed catalog adoption before structured salary review. Set salary_currency |
+| F-0376 | Channel id / মাধ্যম আইডি | FM07 • Select. String (Unicode). Null only if optional | Required at payment confirmation, after the intake snapshot is confirmed. Must match pinned enabled option and parent if present. Set payment_channel |
+| F-0473 | Response text / উত্তর লেখা | FM08 • Textarea. String (Unicode). Null only if optional | Conditional. Required if information requested. Evidence can satisfy document-only request. 0–2000 Unicode, required for information request. |
+| F-0474 | Response attachment / জবাবের সংযুক্তি | FM08 • Private file picker. Upload binds request response draft. ID or null per stage | Conditional. Required when released request asks for a document. Valid reference in the same authenticated role and case/version scope. |
+| F-0339 | Document type id / নথি ধরন আইডি | FM09 • Read-only slot label on review. No manual mutation. String (Unicode). Null only if optional | Required for each attached document. Slot/category derived by server from uploader. Review reads exact type, no relabeling. document_slot_type for intake. Approved evidence category for others. Set document_slot_type |
+| F-0347 | Review status / পর্যালোচনা অবস্থা | FM09 • Select on assigned review. Store check version separate from immutable document bytes. String (Unicode). Null only if optional | Required when reviewer saves review. Default PENDING only on new attachment. VALID/INVALID/UNVERIFIED for completed review. document.review_status. Set document.review_status |
+| F-0348 | Review reason / পর্যালোচনা কারণ | FM09 • Textarea. String (Unicode). Null only if optional | Conditional. Required for INVALID or UNVERIFIED during review. 1–1000 Unicode if INVALID/UNVERIFIED. |
+| F-0399 | Kind / ধরন | FM10 • Select. String (Unicode). Null only if optional | Required on A24 committing the Identity check record (assigned active review. Save check). Draft field may remain null only before its save/finalize gate. Must match pinned enabled option and parent if present. Set identity_check.kind |
+| F-0400 | Source / উৎস | FM10 • Select. String (Unicode). Null only if optional | Required on A24 committing the Identity check record (assigned active review. Save check). Draft field may remain null only before its save/finalize gate. Must match pinned enabled option and parent if present. Set identity_check.source |
+| F-0401 | Result / ফলাফল | FM10 • Select. String (Unicode). Null only if optional | Required on A24 committing the Identity check record (assigned active review. Save check). Draft field may remain null only before its save/finalize gate. Must match pinned enabled option and parent if present. Set identity_check.result |
+| F-0404 | Reason / কারণ | FM10 • Textarea. String (Unicode). Null only if optional | Required on A24 committing the Identity check record (assigned active review. Save check). Draft field may remain null only before its save/finalize gate. Trimmed text up to 255 characters if human-entered. No control characters. |
+| F-0408 | Registry name / নিবন্ধন তালিকা নাম | FM11 • Text input. String (Unicode). Null only if optional | Required on A24 committing the Employer check record (assigned active review. Save check). Draft field may remain null only before its save/finalize gate. Trimmed text up to 255 characters if human-entered. No control characters. |
+| F-0409 | Registry url / নিবন্ধন তালিকা ওয়েব ঠিকানা | FM11 • Text input. String (Unicode). Null only if optional | Required on A24 committing the Employer check record (assigned active review. Save check). Draft field may remain null only before its save/finalize gate. Trimmed text up to 255 characters if human-entered. No control characters. |
+| F-0410 | Registry reference / নিবন্ধন তালিকা রেফারেন্স | FM11 • Text input. String (Unicode). Null only if optional | Required on A24 committing the Employer check record (assigned active review. Save check). Draft field may remain null only before its save/finalize gate. Trimmed text up to 255 characters if human-entered. No control characters. |
+| F-0413 | Result / ফলাফল | FM11 • Select. String (Unicode). Null only if optional | Required on A24 committing the Employer check record (assigned active review. Save check). Draft field may remain null only before its save/finalize gate. Must match pinned enabled option and parent if present. Set employer_check.result |
+| F-0414 | Findings / পর্যবেক্ষণ | FM11 • Textarea. String (Unicode). Null only if optional | Required on A24 committing the Employer check record (assigned active review. Save check). Draft field may remain null only before its save/finalize gate. Trimmed text up to 255 characters if human-entered. No control characters. |
+| F-0415 | Evidence id / প্রমাণ আইডি | FM11 • Scoped evidence selector. A04/A05 for new evidence. ID or null per stage | Required on A24 committing the Employer check record (assigned active review. Save check). Draft field may remain null only before its save/finalize gate. Valid reference in the same authenticated role and case/version scope. |
+| F-0422 | Document review result / নথি পর্যালোচনা ফলাফল | FM12 • Select. String (Unicode). Null only if optional | Required on A24 committing the Review summary record (assigned BD optional review. Save findings). Draft field may remain null only before its save/finalize gate. Must match pinned enabled option and parent if present. Set office_review.document_review_result |
+| F-0423 | Identity result / পরিচয় ফলাফল | FM12 • Select. String (Unicode). Null only if optional | Required on A24 committing the Review summary record (assigned BD optional review. Save findings). Draft field may remain null only before its save/finalize gate. Must match pinned enabled option and parent if present. Set office_review.identity_result |
+| F-0425 | Findings / পর্যবেক্ষণ | FM12 • Textarea. String (Unicode). Null only if optional | Required on A24 committing the Review summary record (assigned BD optional review. Save findings). Draft field may remain null only before its save/finalize gate. Trimmed text up to 255 characters if human-entered. No control characters. |
+| F-0426 | Internal note / অভ্যন্তরীণ নোট | FM12 • Textarea. String (Unicode). Null only if optional | Optional, blank allowed Trimmed text up to 255 characters if human-entered. No control characters. |
+| F-0433 | Reason / কারণ | FM13 • Textarea. String (Unicode). Null only if optional | Optional on ready transfer. Required for supervisor reopening or exception reason. 1–255 if required or supplied. |
+| F-0437 | Assigned officer / বরাদ্দকৃত কর্মকর্তা | FM14 • Scoped selector. ID or null per stage | Required on A22/A33/A41 committing the Assign officer record (lead. Target role active same office. Reason required). Draft field may remain null only before its save/finalize gate. Valid reference in the same authenticated role and case/version scope. |
+| F-0440 | Reason / কারণ | FM14 • Textarea. String (Unicode). Null only if optional | Required on A22/A33/A41 committing the Assign officer record (lead. Target role active same office. Reason required). Draft field may remain null only before its save/finalize gate. Trimmed text up to 255 characters if human-entered. No control characters. |
+| F-0464 | Request type / অনুরোধ ধরন | FM15 • Select. String (Unicode). Null only if optional | Required when issuing request. Must match pinned enabled option and parent if present. Set action_request.request_type |
+| F-0465 | Requested document type / অনুরোধকৃত নথির ধরন | FM15 • Select. String (Unicode). Null only if optional | Conditional. Required when request type is DOCUMENT. Must match pinned enabled option and parent if present. Set document_slot_type |
+| F-0466 | Instructions / নির্দেশনা | FM15 • Pair of EN/BN textareas. Strict typed object as per field rule | Required on A26 committing the Request evidence record (assigned current review/inspection/decision. Issue request). Draft field may remain null only before its save/finalize gate. Publishable EN/BN instructions, each 1–2000 Unicode when releasing. |
+| F-0467 | Due at / নির্ধারিত সময় | FM15 • Date and time. RFC3339 instant | Optional, blank allowed Valid ISO offset-aware instant. Persist UTC. |
+| F-0445 | Workplace / কর্মস্থল | FM16 • Site selector. No raw ID input. ID or null per stage | Required before inspection lock. Select one scoped current workplace version. valid workplace site UUID, current case. |
+| F-0446 | Accommodation / আবাসন | FM16 • Site selector. No raw ID input. ID or null per stage | Required before inspection lock. Select one scoped accommodation version. valid accommodation site UUID, current case. |
+| F-0448 | Inspection date / পরিদর্শন তারিখ | FM16 • Date display/confirm, no contradictory date. YYYY-MM-DD | Required before inspection lock. Actual visit local date derived from area access events. ISO date <= Belgrade today. Header = latest actual area visit date. |
+| F-0449 | Location / অবস্থান | FM16 • Text. Do not replace versioned site addresses. String (Unicode). Null only if optional | Required before inspection lock. Actual visit location summary. 1–255 trimmed. Separate employer/workplace/accommodation source records. |
+| F-0275 | Employer check / নিয়োগকারী ফলাফল | FM16 • Select. String (Unicode). Null only if optional | Required on inspection lock. Must match pinned enabled option and parent if present. Set inspection.employer_result |
+| F-0454 | Criterion / মানদণ্ড | FM17 • Read-only criterion code from pinned checklist. String (Unicode). Null only if optional | Required per finding. Fixed criterion on area row. EM01–10, WO01–10, AC01–10 matching area. Set project_inspection_criterion |
+| F-0455 | Result / ফলাফল | FM17 • Select. String (Unicode). Null only if optional | Required for each finding before inspection lock. Must match pinned enabled option and parent if present. Set inspection_finding.result |
+| F-0456 | Comment / মন্তব্য | FM17 • Textarea. String (Unicode). Null only if optional | Required 1–2000 when UNSATISFACTORY/NOT_APPLICABLE/UNABLE_TO_VERIFY. Optional 0–2000 otherwise. 0–2000. Required reason as applicable. |
+| F-0457 | Evidence / প্রমাণ | FM17 • Scoped evidence selector. ID or null per stage | Required for SATISFACTORY/UNSATISFACTORY. Optional for N/A/unable, which require reason. UUID belongs to attempt and criterion/area. No cross-area substitution. |
+| F-0276 | Workplace photos / কর্মস্থলের ছবি | FM18 • File picker. FileView[] (server attach only) | Required before inspection lock. 1–10 distinct JPG/PNG files <=8 MiB each per separate area before lock. Digest uniqueness across area groups. |
+| F-0277 | Accommodation photos / আবাসনের ছবি | FM18 • File picker. FileView[] (server attach only) | Required before inspection lock. 1–10 distinct JPG/PNG files <=8 MiB each per separate area before lock. Digest uniqueness across area groups. |
+| F-0278 | Inspection findings / পরিদর্শনের পর্যবেক্ষণ | FM18 • Textarea. String (Unicode). Null only if optional | Required before inspection lock. 1–2000 Unicode. Required to lock. |
+| F-0279 | Inspection report file / পরিদর্শন প্রতিবেদনের ফাইল | FM18 • File picker. ID or null per stage | Required before inspection lock. PDF/JPEG/PNG ≤10 MiB per file. Private evidence link. Scan before assignment. |
+| F-0280 | Inspection comments / পরিদর্শনের মন্তব্য | FM18 • Textarea. String (Unicode). Null only if optional | Optional, blank allowed 0–2000 Unicode. Preserve if present. |
+| F-0281 | Additional inspection attachment 1 / পরিদর্শনের অতিরিক্ত সংযুক্তি ১ | FM18 • File picker. ID or null per stage | Optional, blank allowed PDF/JPEG/PNG ≤10 MiB per file. Private evidence link. Scan before assignment. |
+| F-0282 | Additional inspection attachment 2 / পরিদর্শনের অতিরিক্ত সংযুক্তি ২ | FM18 • File picker. ID or null per stage | Optional, blank allowed PDF/JPEG/PNG ≤10 MiB per file. Private evidence link. Scan before assignment. |
+| F-0292 | Correction reason / সংশোধনের কারণ | FM22 • Textarea. String (Unicode). Null only if optional | Required at correction commit. 10–1000 trimmed Unicode. Expected current version. |
+| F-0352 | Service id / সেবা আইডি | FM23 • Read-only. String (Unicode). Null only if optional | Required for fee staging. Fixed launch service. RS_EMPLOYMENT. Set project_service |
+| F-0353 | Country id / দেশ আইডি | FM23 • Read-only. String (Unicode). Null only if optional | Required for fee staging. Fixed launch destination. RS. Set application.destination_country |
+| F-0354 | Charge name / চার্জ নাম | FM23 • Text. String (Unicode). Null only if optional | Required per staged fee component. 1–255 Unicode. |
+| F-0355 | Calculation type / গণনা ধরন | FM23 • Select. String (Unicode). Null only if optional | Required per staged component. Initial schedule uses FLAT for both components. FLAT or PERCENT. Percent on service subtotal only. Set fee_schedule.calculation_type |
+| F-0356 | Rate / হার | FM23 • Decimal number. Scale 2. Server computes. Decimal string matching ^[0-9]+(\.[0-9]{1,2})?$. Max 14 total digits | Required per staged fee component. 0–999999999999.99 if FLAT. 0–100 if PERCENT. Decimal string. |
+| F-0357 | Currency / মুদ্রা | FM23 • Read-only. String (Unicode). Null only if optional | Required per fee schedule. Simulation BDT only. BDT. Set payment_order.currency |
+| F-0358 | Effective from / কার্যকর থেকে | FM23 • Date. YYYY-MM-DD | Required at staging. Start date inclusive. valid ISO date. No retroactive replacement of issued order. |
+| F-0359 | Effective to / কার্যকর পর্যন্ত | FM23 • Date. YYYY-MM-DD | Optional open-ended. If supplied, end strictly after start. End exclusive. ISO date > effective_from. |
+| F-0360 | Active / সক্রিয় | FM23 • Read-only status + activate action. Boolean | Required for activation. Staged versions false, activation command sets true. boolean. |
+| F-0533 | Holiday date / ছুটি তারিখ | FM25 • Date. YYYY-MM-DD | Required when adding a holiday row. ISO local date, unique per version+source type. |
+| F-0534 | Active / সক্রিয় | FM25 • Checkbox in staged draft. Live immutable. Boolean | Required on calendar staging. Publish command controls active version. boolean. |
+| F-0537 | Employee id / কর্মী আইডি | FM26 • Text input. String (Unicode). Null only if optional | Required on A58 committing the Staff assignment record (active office/role. No self grant). Draft field may remain null only before its save/finalize gate. Trimmed text up to 255 characters if human-entered. No control characters. |
+| F-0538 | Display name / প্রদর্শিত নাম | FM26 • Text input. String (Unicode). Null only if optional | Required on A58 committing the Staff assignment record (active office/role. No self grant). Draft field may remain null only before its save/finalize gate. Trimmed text up to 255 characters if human-entered. No control characters. |
+| F-0539 | Email / ইমেইল | FM26 • Email input. String (Unicode). Null only if optional | Required on A58 committing the Staff assignment record (active office/role. No self grant). Draft field may remain null only before its save/finalize gate. Valid email syntax, maximum 254 characters. Verify separately when used for project auth recovery. |
+| F-0540 | Office / অফিস | FM26 • Scoped office selector. ID or null per stage | Required for assigned human staff. Super admin uses approved remote office scope. UUID of BD/RS/ADMIN office. |
+| F-0541 | Role / ভূমিকা | FM26 • Scoped role selector, one role per assignment. String (Unicode). Null only if optional | Required when granting role. Allowed staff codes only (CITIZEN excluded from staff assignment). project_roles minus CITIZEN. Role must match office. Set project_roles |
+| F-0577 | Dataset / তথ্যসেট | FM28 • Select. String (Unicode). Null only if optional | Required per reference version. Permitted family only. dataset_family. Local-address datasets excluded. Set dataset_family |
+| F-0578 | Official code / সরকারি কোড | FM28 • Text. String (Unicode). Null only if optional | Required per reference item. Immutable after publication. 1–255. Code normalized per declared dataset only. Do not convert to number. |
+| F-0579 | Label en / লেবেল ইংরেজি | FM28 • Text input. String (Unicode). Null only if optional | Required on A64 committing the Reference data record (stage verified dataset version. Explicit publish). Draft field may remain null only before its save/finalize gate. Trimmed text up to 255 characters if human-entered. No control characters. |
+| F-0580 | Label bn / লেবেল বাংলা | FM28 • Text input. String (Unicode). Null only if optional | Required on A64 committing the Reference data record (stage verified dataset version. Explicit publish). Draft field may remain null only before its save/finalize gate. Trimmed text up to 255 characters if human-entered. No control characters. |
+| F-0581 | Parent option / মূল অপশন | FM28 • Scoped parent selector. ID or null per stage | Required only when dataset declares parent (district). Otherwise null. UUID of matching parent in pinned dataset version. |
+| F-0582 | Source url / উৎস ওয়েব ঠিকানা | FM28 • URL. String (Unicode). Null only if optional | Required when staging reference evidence. Project-generated keys still need source provenance. https public source URL <=255 or existing source evidence locator. No fetch from user input. |
+| F-0583 | Source version / উৎস সংস্করণ | FM28 • Text. String (Unicode). Null only if optional | Required for staging/publish. 1–255 source version or hash. |
+| F-0584 | Effective from / কার্যকর থেকে | FM28 • Date. YYYY-MM-DD | Required on staging. ISO date. New version only. |
+| F-0585 | Active / সক্রিয় | FM28 • Checkbox draft. Explicit publish. Boolean | Required on publish. Draft flag may be false. boolean. |
+| F-0588 | Category / শ্রেণি | FM29 • Select. String (Unicode). Null only if optional | Required when publishing bilingual content. Must match pinned enabled option and parent if present. Set cms.category |
+| F-0589 | Title en / ইংরেজি শিরোনাম | FM29 • Text input. String (Unicode). Null only if optional | Required when publishing bilingual content. 1–150 characters in English on publish. |
+| F-0590 | Title bn / বাংলা শিরোনাম | FM29 • Text input. String (Unicode). Null only if optional | Required when publishing bilingual content. 1–150 characters in Bangla on publish. |
+| F-0591 | Body en / ইংরেজি বিবরণ | FM29 • Textarea. String (Unicode). Null only if optional | Required when publishing bilingual content. 1–10000 characters in English on publish. |
+| F-0592 | Body bn / বাংলা বিবরণ | FM29 • Textarea. String (Unicode). Null only if optional | Required when publishing bilingual content. 1–10000 characters in Bangla on publish. |
+| F-0593 | Source url / উৎস ওয়েব ঠিকানা | FM29 • URL. String (Unicode). Null only if optional | Optional public source link. https URL <=255, no automatic fetch. |
+| F-0594 | Source date / উৎস তারিখ | FM29 • Date picker. YYYY-MM-DD | Optional, blank allowed Valid ISO calendar date. |
+| F-0607 | Category / শ্রেণি | FM30 • Select. String (Unicode). Null only if optional | Required for retention version. ABANDONED_DRAFT,CASE_EVIDENCE,AUDIT. Set retention.category |
+| F-0608 | Retention days / সংরক্ষণকাল দিন | FM30 • Integer input for finite retention. Integer (no string coercion) | Required for draft/evidence expiry. Audit has no expiry, null. positive integer 1–36500. Approved default 90 or 365. AUDIT null. |
+| F-0609 | Legal hold / আইনি স্থগিত | FM30 • Checkbox. Boolean | Required to set scoped hold flag. Per case legal hold takes priority. boolean. Cannot clear hold without authorized audited action. |
+| F-0610 | Action / পদক্ষেপ | FM30 • Select. String (Unicode). Null only if optional | Required on retention policy. AUDIT RETAIN only. DELETE/RETAIN/ANONYMIZE. AUDIT forced RETAIN. Set retention.action |
+| F-0611 | Effective from / কার্যকর থেকে | FM30 • Date. YYYY-MM-DD | Required on policy stage. valid ISO effective date. |
+| F-0613 | Key / কী | FM31 • Select. String (Unicode). Null only if optional | Required when staging setting version. settings_key allowlist. Set settings_key |
+| F-0614 | Value / মান | FM31 • Typed control based on key, never raw JSON. Strict typed object as per field rule | Required per selected typed key. specific schema in settings catalogue. |
+
+## 24  /  Cross-field rules and bilingual errors
+Return a stable error code, field ID or path, message key and safe parameters. Resolve localized text at the control and in the summary. Never show a raw database exception. Allow incomplete drafts. Apply the following checks at the named commitment step.
+| Rule | Condition | Error in English | ত্রুটি বাংলায় |
+| --- | --- | --- | --- |
+| VAL01 | At least one surname/given name; primary nationality + max4 additional unique | Enter at least one name part and a nationality. | নামের অন্তত একটি অংশ ও জাতীয়তা দিন। |
+| VAL02 | DOB < current local date; passport issue <= today, expiry >= issue and expiry > today | Check the birth and passport dates. | জন্ম ও পাসপোর্টের তারিখ যাচাই করুন। |
+| VAL03 | OTHER passport type iff other_type nonempty, clear on change | Enter the other passport type. | অন্য পাসপোর্টের ধরন লিখুন। |
+| VAL04 | Selected application contact route requires corresponding valid phone/email; verified auth route independent | Enter the selected contact details. | নির্বাচিত যোগাযোগের তথ্য দিন। |
+| VAL05 | BD contact address requires active division + district child; non-BD clears both | Choose a district in the selected division. | নির্বাচিত বিভাগের একটি জেলা বেছে নিন। |
+| VAL06 | Monthly salary >0 iff currency selected; no conversion | Enter the salary and currency together. | বেতন ও মুদ্রা একসাথে দিন। |
+| VAL07 | At intake confirmation, verify all six mandatory slots and each supplied optional file. | Attach the required verified documents. | প্রয়োজনীয় যাচাইকৃত নথি সংযুক্ত করুন। |
+| VAL08 | Current scanned bytes, exact file category, digest; enforce file count and MIME | Upload a permitted file within the limit. | নির্ধারিত সীমায় অনুমোদিত ফাইল দিন। |
+| VAL09 | A08 consent true plus all finalization guards | Confirm consent and complete the required fields. | সম্মতি নিশ্চিত করে আবশ্যক তথ্য পূরণ করুন। |
+| VAL10 | Payment channel/group/method pair allowed; amount computed; current order | Choose a valid payment method. | সঠিক পেমেন্ট পদ্ধতি বেছে নিন। |
+| VAL11 | Inspection: three granted access, 30 criteria, required photos/report and exact version; N/A only trigger false | Complete required inspection evidence. | আবশ্যক পরিদর্শন প্রমাণ সম্পূর্ণ করুন। |
+| VAL12 | Require comments for adverse, inapplicable or unverifiable findings. | Enter the reason for this finding. | এই পর্যবেক্ষণের কারণ লিখুন। |
+| VAL13 | A42 requires a submitted legal pair. Reject needs a nonblank reason. Pending needs a published duration. | Complete the selected decision requirements. | নির্বাচিত সিদ্ধান্তের প্রয়োজনীয় তথ্য পূরণ করুন। |
+| VAL14 | Release only the authorized outcome, audience, language set and exact rendered digest under Q06 and Q13. | Check the report version and release policy. | প্রতিবেদনের সংস্করণ ও প্রকাশের নীতি যাচাই করুন। |
+| VAL15 | Approved correction only. Require a 10–1,000 character reason, active authorization and current preview digest. | Refresh the preview and enter a valid reason. | প্রিভিউ হালনাগাদ করে সঠিক কারণ লিখুন। |
+| VAL16 | Review ready only when required evidence resolved, paid exact version | Resolve required evidence before transfer. | স্থানান্তরের আগে আবশ্যক প্রমাণ সমাধান করুন। |
+| VAL17 | Information response text required; document request verified file required | Provide the requested response. | অনুরোধকৃত জবাব দিন। |
+| VAL18 | Fee start/end valid; no overlapping active version; no old order mutation | Check fee dates and version. | ফির তারিখ ও সংস্করণ যাচাই করুন। |
+| VAL19 | Staged admin options with exact source/version, typed key and parent; both locales publish | Complete reference and language information. | রেফারেন্স ও ভাষার তথ্য সম্পূর্ণ করুন। |
+| VAL20 | Check session, office, role, assignment, expected version and command key before every restricted write. | Refresh the record and check your access. | তথ্য হালনাগাদ করে আপনার প্রবেশাধিকার যাচাই করুন। |
+
+# API and database
+
+## 25  /  Authorization and synchronization
+| Boundary | Implementation contract | Evidence required |
+| --- | --- | --- |
+| Session and permissions | Derive actor, office, role, assignment and client ownership server-side. Use existing managed login. No new mandatory MFA, device or network condition. Keep server credentials outside the browser. | Test revoked session, cross-office, cross-company, sibling case, direct API and expired file access. |
+| Writes | Use the operation’s expected version and request key where defined. Commit the state transition, version links, audit record and necessary outbox intent together. Reject a stale write or a replay with changed content. | Submit twice and race competing decisions. Check one committed result, a stable replay and matching histories. |
+| Payment | Retain simulated settlement. Bind amount, order and applicant to trusted records. Keep one receipt per paid case and separate account ownership from case ownership. | Race settle and cancel. Reopen after connection loss. Check receipt, account, activation, transfer and absence of duplicate effects. |
+| Files | Stage privately, verify, then attach to the exact case and revision. Keep object identity and digest. Check grants at use time. | Replace each file type, reopen both versions, try a foreign reference and verify retention exclusions. |
+| Reports | Bind the physical report, legal pair, referral, Bangla artifact, decision and release group by case and revision. Store distribution outcomes per recipient. | Change a source during review. Stale release must fail. Verify original digests and five unique copy records after retry. |
+| Compatibility | Introduce versioned policy and schema changes additively. Keep all committed data readable under its recorded schema. Preserve current functions until all dependent clients migrate. | Replay migrations in isolation and compare old and new case reads. Verify recovery before enabling changed writes. |
+| Cross-app reads | Derive queues, details, counters, notices and public status from committed roles and state. Refresh affected views on navigation and mutation. Keep payment, stage, outcome and publication distinct. | Compare the same case after reload in both offices and the client portal. Check for leaked draft outcomes and stale counts. |
+
+## 26  /  Application operations
+| ID | Operation | Work | Required behavior |
+| --- | --- | --- | --- |
+| A01 | POST /cases | Deliver | office-led case creation, authorized company link and provisional owner |
+| A02 | PATCH /cases/{caseId}/draft | Deliver | DEO draft actor. Exact stable fields and revised document schema |
+| A03 | POST /cases/{caseId}/cancel | Policy check | cancellation before lock, return policy Q10 |
+| A04 | POST /uploads/stage | Deliver | new file category and legal/translation parent scope |
+| A05 | POST /uploads/{stageId}/attach | Deliver | verified immutable attach to exact stage/slot |
+| A06 | DELETE /uploads/{linkId} | Deliver | unlink draft only. Preserve stored originals |
+| A07 | GET /cases/{caseId}/preview | Deliver | new document manifest and stage-aware preview |
+| A08 | POST /cases/{caseId}/finalize | Deliver | DEO finalization. Eight categories with two optional slots. Locking Q10 |
+| A09 | POST /payments/{caseId}/order | Deliver | authorized DEO order for exact case |
+| A10 | POST /orders/{orderId}/simulate | Deliver | staff simulated attempt. Reuse existing company lifecycle |
+| A11 | POST /attempts/{attemptId}/cancel | Policy check | retain cancel semantics, verify DEO authority and Q02 |
+| A12 | GET /orders/{orderId}/status | Policy check | retain status. Check staff scope and provisioning retry |
+| A13 | INTERNAL settle_payment | Deliver | atomic success, Client ID and provisioning intent. Once only |
+| A14 | GET /cases/{caseId}/receipt | Deliver | individual receipt, safe ID projection. Never reusable password |
+| A15 | GET /me/payments | Policy check | client payment history Q12 |
+| A16 | GET /me/cases | Deliver | own client cases. No unauthenticated/public draft access |
+| A17 | GET /cases/{caseId} | Deliver | stage, company, report and allowedActions projections |
+| A18 | POST /account/activation/recover | Deliver | verified-contact recovery for issued account, no public account creation |
+| A19 | POST /account/activation/claim | Deliver | paid exact-case managed claim. Preserve independent ownership |
+| A20 | PATCH /me/preferences | Verify | Validate the authorized role, state, response and recovery. |
+| A21 | GET /bd/queue | Deliver | DEO company filter, BD translation/referral scoped queues |
+| A22 | POST /bd/reviews/{reviewId}/assign | Policy check | BD optional review assignment Q16 |
+| A23 | POST /reviews/{reviewId}/evidence | Policy check | review evidence scope Q16 |
+| A24 | POST /reviews/{reviewId}/checks | Policy check | review checks Q16 |
+| A25 | POST /bd/reviews/{reviewId}/state | Policy check | BD optional review state Q16 |
+| A26 | POST /reviews/{reviewId}/requests | Policy check | evidence request owner and permitted stage Q12/Q16 |
+| A27 | POST /me/requests/{requestId}/response | Policy check | Citizen response Q12. Preserve solved FM08 |
+| A28 | POST /requests/{requestId}/resolve | Policy check | resolve request Q12/Q16 |
+| A29 | POST /handoff/{caseId} | Deliver | paid physical handoff, no unpaid actionable queue |
+| A30 | POST /handoff/{transferId}/receive | Deliver | receive into correct assigned physical stage |
+| A31 | GET /rs/queue | Deliver | submitting-company grouping and role/stage queue filters |
+| A32 | POST /rs/cases/{caseId}/link-employer | Policy check | employer link still distinct. Verify grouping policy Q03 |
+| A33 | POST /rs/cases/{caseId}/assign | Deliver | assignment by stage/office, no role escalation |
+| A34 | POST /rs/cases/{caseId}/start | Deliver | start physical case, preserve age anchor |
+| A35 | POST /rs/cases/{caseId}/sites | Policy check | site creation role mapping Q15 |
+| A36 | GET /rs/cases/{caseId}/sites | Policy check | site read role scope |
+| A37 | PATCH /inspections/{attemptId} | Deliver | physical role, individual report lineage |
+| A38 | POST /inspections/{attemptId}/access | Policy check | physical access event role mapping |
+| A39 | GET /inspections/{attemptId}/preview | Policy check | inspection preview stage boundary Q10 |
+| A40 | POST /inspections/{attemptId}/lock | Deliver | physical stage submission and handoff to legal |
+| A41 | POST /inspections/{attemptId}/reinspect | Policy check | reinspection/return Q15 |
+| A42 | POST /decisions | Deliver | three actions and validated Pending. Final decision authority |
+| A43 | INTERNAL evaluate_approval | Exclude | Exclude all cases in this workflow from automated approval. |
+| A44 | POST /decisions/{caseId}/veto | Exclude | Excluded from this workflow. No substitute for Final Checker. |
+| A45 | POST /reports/render | Deliver | multilingual render context and pinned artifacts. No invented translation |
+| A46 | GET /reports/{reportId}/preview | Deliver | role-scoped preview of exact version/language |
+| A47 | POST /reports/{reportId}/release | Deliver | release exact approved final decision/report, referral guards |
+| A48 | POST /reports/{reportId}/withdraw | Policy check | withdrawal/correction and locked report Q15 |
+| A49 | GET /verify/{opaqueToken} | Policy check | public verify safe output Q12 |
+| A50 | POST /files/{fileId}/grant | Deliver | grant exact legal/translation/referral file, actor and version |
+| A51 | GET /cases/{caseId}/distribution | Deliver | five destination copy log. Separate citizen projection |
+| A52 | POST /distribution/{deliveryId}/retry | Deliver | authorized delivery retry, no external dispatch |
+| A53 | GET /escalations | Policy check | escalation mechanism Q09 |
+| A54 | POST /escalations/{taskId}/ack | Policy check | acknowledgment policy Q09 |
+| A55 | INTERNAL reminder_tick | Deliver | preserve clock rules, new terminal and stage conditions |
+| A56 | POST /admin/corrections/{recordId}/preview | Policy check | non-decision corrections Q15. Retain no direct edits |
+| A57 | POST /admin/corrections/{recordId}/revise | Policy check | same as A56, no unapproved effects matrix |
+| A58 | POST /admin/access/{subjectId} | Deliver | new staff roles and explicit office assignments |
+| A59 | POST /admin/policies/{policyId}/version | Deliver | versioned Pending durations / distribution rules, only approved values |
+| A60 | GET /admin/activity | Deliver | redacted stage and decision audit projection |
+| A61 | GET /help | Deliver | homepage/help wording and published content only |
+| A62 | GET /reference/{set} | Deliver | versioned document categories and approved pending options |
+| A63 | POST /admin/content | Policy check | CMS copy updates as required, API intact unless evidence |
+| A64 | POST /admin/reference | Verify | Validate the authorized role, state, response and recovery. |
+| A65 | GET /me/notices | Policy check | own notices Q12 |
+| A66 | POST /me/notices/{noticeId}/read | Policy check | read notices Q12, preserve prior proof |
+| A67 | GET /admin/config/{kind} | Deliver | role/office/policy projection |
+| A68 | GET /reviews/{reviewId} | Policy check | optional review projections Q16 |
+| A69 | GET /cases/{caseId}/decision | Deliver | Final Checker pending and separate government outcome view |
+| A70 | GET /cases/{caseId}/requests | Policy check | client request read Q12 |
+| A71 | GET /files/grants/{opaqueToken} | Deliver | recheck file grant new scope/lineage on redemption |
+| A72 | POST /admin/devices/{deviceId}/verify | Exclude | Excluded from this workflow. Never a new login prerequisite. |
+| A73 | AUTH enroll_project_subject | Exclude | Deny public enrollment. Separate trusted issuance after payment. |
+| A74 | AUTH sign_in | Deliver | issued client login only. Keep staff managed login |
+| A75 | AUTH verify_contact_or_recover | Policy check | verified contact/auth recovery Q11 |
+| A76 | AUTH staff_mfa_session | Exclude | retain simplified staff auth override. No forced MFA |
+| A77 | AUTH sign_out | Verify | Validate the authorized role, state, response and recovery. |
+| A78 | GET /session/access | Deliver | derive workspace/allowedActions from active role and state |
+| A79 | GET /cases/{caseId}/inspection | Deliver | physical report and exact stage readback |
+| A80 | GET /cases/{caseId}/released-report | Deliver | released report visibility and language projection |
+| A81 | INTERNAL retention_tick | Deliver | exclude retained linked originals and reports from deletion |
+| A82 | INTERNAL release_sla_tick | Policy check | release SLA under revised decision/referral Q06/Q08 |
+| A83 | GET /bd/cases/{caseId}/payments | Deliver | staff per-case receipt/attempt scope |
+| A84 | POST /rs/cases/{caseId}/sites/{siteId}/revise | Policy check | site revision effects Q15 |
+| A85 | GET /me/preferences | Verify | Validate the authorized role, state, response and recovery. |
+| A86 | GET /cases/{caseId}/report-preview-context | Deliver | exact source/report render context |
+| OW13-A01 | POST /companies/enrollment • existing route identifier | Deliver | DEO registry creation only. Never create a public company account. |
+| OW13-A02 | GET /company | Deliver | staff-scoped company detail. No global access. Explicit company ID or compatible new route |
+| OW13-A03 | PATCH /company | Deliver | DEO permitted profile update with versioning. Preserve immutable snapshots |
+| OW13-A04 | POST /company/citizens | Deliver | DEO creates roster entry and independent provisional case. Authority provenance |
+| OW13-A05 | GET /company/citizens | Deliver | staff-scoped roster query. Preserve company isolation |
+| OW13-A06 | GET /company/citizens/{citizenId} | Deliver | staff-scoped roster detail and independent cases |
+| OW13-A07 | POST /company/citizens/{citizenId}/revoke | Policy check | allow only authorized revocation, confirm external company portal Q01 |
+| OW13-A10 | POST /companies/{companyId}/membership/action | Policy check | preserve secure stored membership revoke/recovery. External representative role Q01 |
+
+## 27  /  Critical request and response contracts
+| Operation | Required input and guards | Committed response and refresh |
+| --- | --- | --- |
+| N09, OW13-A01–06 | Authenticated BD staff scope. Use an explicit company reference on selection, a verified profile version and authority for each applicant. Membership never substitutes for a case grant. | Return scoped profile, roster and per-case counts. On company change, clear the selected applicant and invalidate dependent cached pages. |
+| A01–03 | Server derives intake source and provisional owner. Bind submitting company, case, expected version on edit, form ID and allowed field map. Validate each dependent code against the pinned dataset. | Return draft ID, revision, permitted actions and field errors. On cancel confirm the selected draft and clear only its pending work. |
+| A04–08 | Authorize exact parent, slot and purpose. Validate uploaded content, size, digest and scan. Require current preview digest, consent and verified required files for submission. | Return verified file references and an intake snapshot. Replacing a file invalidates an outdated preview. A failed submission stays editable. |
+| A09–14, A83 | Derive amount and eligibility on the server. Bind order, payment attempt, case, request key and simulated settlement. Serialize against cancellation. | Read back status and one individual receipt. Refresh office payments, case status and the authorized client view. Issue credentials only from trusted settlement. |
+| A18–19, A74–78 | Use the managed session and case-bound activation proof. Validate expiry, ownership, one-time use and revocation. Never accept a client-supplied role. | Neutral recovery response. After login return only the permitted workspace and actions. Logout clears private caches and revokes access. |
+| A21–31 | Check paid state before transfer. Record source, destination, current revision and receipt of transfer. Scope filters before pagination. | Refresh BD and Serbia queues, assigned officer, outstanding actions and transfer history. A duplicate receipt must not add another assignment. |
+| A33–40, A79 | Bind the inspection attempt, assigned officer, case revision, evidence and verified physical report. Complete the applicable checks before submission. | Lock the submitted revision, refresh the physical queue and expose the same report to Legal. |
+| A42, A69 | Require current case, physical and legal revisions. Accept only one action. Reject needs a nonblank comment. Pending needs an active option and server-derived deadline. | Return action, actor, event time, new version and allowed next actions. Store a separate referral event. Reconcile reminders and staff queues. |
+| A45–52, A80, A86 | Bind outcome, report revision, approved audience, render digest and release group. Derive copy destinations on the server. | Return one authorized release, scoped availability and per-destination status. Retry a failed copy by its own ID. Keep internal notes out of client projections. |
+| A56–57, A81 | Require approved type, exact record version, reason, permitted field changes, preview and affected records. Verify object references and holds before deletion. | Append an auditable revision. Keep original files, superseded reports and past receipts. Recheck references immediately before retention cleanup. |
+
+## 28  /  Specialized API contracts
+| ID | Route | Authorization | Request | Response | SQL transaction | Feature | Tests |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| N01 | GET /cases/{caseId}/legal | RS_LEGAL assigned current case | none beyond locale | LegalView: current draft, pinned physical revision, legal version, EN/SR refs, allowedActions | legal_stage, report_versions, exact case/assignment | J39 | T13,T14 |
+| N02 | PATCH /cases/{caseId}/legal | RS_LEGAL assigned editable legal stage | expectedVersion, requestKey, allowlisted legal draft fields. Files via A04–06 | LegalView committed revision | append version and pointer, audit. Do not modify physical report | J39 | T13,T14,T33 |
+| N03 | POST /cases/{caseId}/legal/submit | RS_LEGAL. Current verified EN+SR pair and physical version | expectedVersion, requestKey, previewDigest | LegalView + Final Checker handoff | atomic pin both refs, stage transition, one handoff event | J39 | T14,T15 |
+| N04 | POST /cases/{caseId}/referral | RS_FINAL assigned unresolved case. Valid Pending/review state per Q05 | expectedVersion, requestKey, reason, previewDigest | ReferralView with source pair and translation stage | case-bound referral, exact source pins, audit, once only | J41 | T19,T20 |
+| N05 | GET /cases/{caseId}/translation | Assigned BD_TRANSLATOR or permitted BD recorder read-only | locale | TranslationView source pair, current BN revision, referral, allowedActions | exact case+referral+source version, no other case access | J42 | T21,T22 |
+| N06 | PATCH /cases/{caseId}/translation | Assigned BD_TRANSLATOR. Editable referral stage | expectedVersion, requestKey, allowlisted draft fields. Files via A04–06 | TranslationView committed revision | append BN version, immutable source links | J42 | T21,T22,T33 |
+| N07 | POST /cases/{caseId}/translation/submit | Assigned BD_TRANSLATOR. Verified complete BN and intact source pair | expectedVersion, requestKey, previewDigest | ReferralView ready for government assessment | lock stage snapshot, audit, transition once. No external delivery | J42 | T23,T24 |
+| N08 | POST /cases/{caseId}/government-decision | Explicit authorized BD recorder. Referred and translation submitted. Q07 | expectedVersion, requestKey, outcome APPROVE or REJECT, provenance/evidence refs (Q07), previewDigest | DecisionView + authorized next release state | one exact referral terminal decision. Do not overwrite Final Checker event | J43 | T24–T26 |
+| N09 | GET /bd/companies | Authorized DEO/BD role, office scoped | q, cursor, limit, status, locale. Allowlisted filters | Page<CompanySummary> with current profile and counts | scope before filtering. No global citizen lookup. Reuse company tables | J17,OW13-C04,C05 | T01,T03 |
+
+N09 is a planned explicit staff company list. If an existing scoped queue contract can cover pre-case company search without widening access, merge the capability into that contract rather than add a redundant route. OW13 staff profile/detail adaptation must not expose own-company endpoints to broad roles. Explicit authorized ID/context or a separate approved route if contract compatibility requires. All reads return authorized safe projection, no raw tables. All mutations use expectedVersion, idempotency requestKey, exact case/parent, server-derived actor, audit and common data/meta or error/meta envelope. Validate unknown keys strictly. Neutral 401/403/404, 409 stale/conflict, 422 field errors and safe retryable service error. No optimistic final success. Reuse existing upload/grant routes for new report parent types. Add typed adapters, OpenAPI contracts, operation IDs and positive/negative tests together. If N01–N08 can safely reuse a generic existing route without weakening scope, preserve stable conceptual operation IDs and record the mapping. Do not inflate endpoint count.
+
+## 29  /  SQL work packages
+| Batch | Existing foundation | Required work | Critical invariant / acceptance |
+| --- | --- | --- | --- |
+| SQL01 | Company registry, roster, case links | DEO scope. Explicit source/company relation. Company/agency/employer distinction. Version pinned per case | Composite FK consistency, no cross-company owner merge. T01–03 |
+| SQL02 | application_document_versions, documents, upload stages | Versioned eight-category catalogue. New immutable named slot refs. Stored schema retained | One current verified slot per version, no overwrite. T04–06,T40 |
+| SQL03 | payment_orders/attempts/receipts, accounts, activation_intents, command receipts/outbox | Trusted paid commit + unique Client ID/issuance intent. External Auth provisioning idempotent retry | No auth for unpaid case, exactly one receipt/intent, no plaintext secret. T07–09 |
+| SQL04 | staff_role_assignments, case assignments, inspection and handoff | Workflow version/stage, per-stage assignment and immutable transition events | Actor/role/office/case/revision validated. One handoff. T11–15 |
+| SQL05 | report versions, files, decisions | Legal draft/version with EN/SR artifact refs. Exact physical source FK | Same case/source pair and version. Stage submit atomic. T13–14 |
+| SQL06 | decisions, policy versions, reminders | Final Pending event with option version/due, explicit referral record and source links | Reject comment required. Pending nonterminal. One referral. T15–20 |
+| SQL07 | report/file storage and release groups | BN translation version pinned to EN/SR. Distinct government decision event and referral proof | No source rewrite, one terminal ministry outcome. T21–26 |
+| SQL08 | distribution, report delivery worker, working calendar, escalation tasks | Five copy destination version. Preserve clock schedule. Terminal stop and scoped stage summaries | Unique release+destination, idempotent retry, no external send. T27–31,T43 |
+| SQL09 | application/report versions, corrections, retention, grants, audit | Final lock and retention exclusion of retained versions. Approved effects matrix. New scope grants | Immutable original bytes/hash, no destructive unapproved correction, cross-role denial. T32–36,T40 |
+
+## 30  /  SQL and API delivery sequence
+| Order | Database and API owner | Required implementation |
+| --- | --- | --- |
+| 1 • Inspect | Database | Compare affected tables, constraints, functions, policies, grants and worker selectors in the target project. Verify caller identity and the policy version that governs the case. |
+| 2 • Expand | Database | Introduce compatible constraints and versioned references. Keep deployed readers functional. Validate unique keys, foreign keys, concurrent writes and rollback in isolation. |
+| 3 • Integrate | Edge and frontend | Add typed operation definitions, allowlisted request keys, response projections, localized validation codes, adapter tests and invalidation of each affected list and detail view. |
+| 4 • Verify | QA | Check every accepted write using an independent read after reload. Compare returned IDs, state, audit event, next actor and denied access. Confirm a repeated command has no additional effect. |
+| 5 • Enable | Release owner | Publish only approved policies. Verify worker selection by stage, monitor failures and reconcile the release evidence before enabling dependent actions. |
+Use unique case, workflow version and sequence keys for transitions. Use a command request key to prevent duplicate writes. A legal pair belongs to one physical revision. A translation belongs to one referral and legal pair. A Ministry outcome references the submitted translation. One release group has at most one row per destination. Retain original objects and hashes across every reference and legal hold.
+
+## 31  /  Application and worker recovery
+| Failure | Required recovery | Proof |
+| --- | --- | --- |
+| Draft loses connectivity | Keep unsaved inputs visible. Restore the server version before applying a retry. Never replace another operator’s updated draft silently. | Reload and compare exact company, applicant and evidence references. |
+| File verification fails | Explain the category and validation error. Allow replacement while keeping the valid attached version. | No unauthorized file is readable or eligible for submission. |
+| Settlement succeeds but account issuance fails | Keep the receipt and paid status. Retry the issuance intent independently. Show recovery status to authorized staff. | One settlement, one receipt, no duplicate account and no password exposure. |
+| Transfer or submission response is lost | Read the current stage and replay the same authorized request key if needed. | Exactly one transition and one actionable queue entry. |
+| Reviewer loses assignment | Stop writes and refresh the authorized workspace. Revalidate outstanding grants at redemption. | Stale session cannot alter the case or view its documents. |
+| Missing duration or unavailable calendar | Preserve draft input. Show the unavailable action and route policy configuration to authorized staff. Never infer a deadline. | After publication, the valid option works and no duplicate notice appears. |
+| Report rendering or delivery fails | Keep the committed decision. Retry only the failed rendering or destination against the correct release group. | No extra recipient, no double release and no premature client result. |
+| Retention worker fails | Recheck references and legal holds before attempting cleanup. Test deletion only with approved disposable synthetic objects. | Referenced originals survive and retry events are auditable. |
+
+## 32  /  State boundaries and reconciliation
+Use independent state fields. Display labels may be translated. The API owns action eligibility and version checks. Re-read the committed case before showing a successful outcome.
+| Event | Persist together | Refresh or deny |
+| --- | --- | --- |
+| Intake confirmed | Individual case, company revision, evidence manifest, consent and current snapshot | Enable simulated payment only. The intake snapshot does not settle Q10. |
+| Payment committed | Settlement, receipt and recoverable provisioning intent | Keep payment paid during credential retry. A failed or cancelled attempt cannot issue credentials. |
+| Physical or Legal submission | Actor, assignment, attempt, checked versions, event sequence and next queue | Remove the completed task from actionable counts. Deny stale writes and retain submitted copies. |
+| Pending | Duration code, policy version, due time, actor and optional note | Keep the case active. Resume review under the same reference. Never treat expiry as a decision. |
+| Referral and translation | Referral source pair and submitted Bangla revision | Require source consistency before recording the government outcome. Suppress direct final actions while the case is referred. |
+| Definitive outcome | One authorized terminal event and reminder suppression | Stop future reminders for either outcome. Do not disclose a private decision before a permitted release. |
+| Distribution | Immutable release and recipient-specific delivery records | A failed copy is a delivery problem. Keep the outcome and successful copies unchanged. |
+| Edit before final submission | New version with parent reference, actor, reason where required and dependent review status | Invalidate affected previews and prevent downstream submission against stale sources. After Q10 lock, only Q15-authorized correction can produce a successor. |
+Before enabling each policy, record the approved value, decision owner, date, affected operations, tests and environment. An unapproved action stays unavailable without preventing unrelated work.
+
+## 33  /  Data dictionary • 398 reference keys
+These identifiers map stored or derived values. They never grant permission to edit or display a field.
+| ID | Logical path | English | Bangla |
+| --- | --- | --- | --- |
+| F-0001 | applicant.photo | Applicant photograph | আবেদনকারীর ছবি |
+| F-0003 | applicant.last_name | Surname | পদবি |
+| F-0004 | applicant.birth_surname | Surname at birth | জন্মকালীন পদবি |
+| F-0005 | applicant.first_name | Given names | প্রদত্ত নাম |
+| F-0006 | applicant.birth_date | Date of birth | জন্মতারিখ |
+| F-0008 | applicant.birth_place | Place of birth | জন্মস্থান |
+| F-0009 | applicant.birth_country | Country of birth | জন্মের দেশ |
+| F-0011 | applicant.birth_nationality | Nationality at birth | জন্মকালীন নাগরিকত্ব |
+| F-0068 | applicant.phone | Applicant mobile | আবেদনকারীর মোবাইল নম্বর |
+| F-0069 | applicant.email | Applicant email | আবেদনকারীর ইমেইল |
+| F-0248 | applicant.full_name | Full name | পুরো নাম |
+| F-0710 | applicant.name_bn | Name in Bangla | বাংলায় নাম |
+| F-0010 | applicant.nationalities | Current nationalities | বর্তমান নাগরিকত্ব |
+| F-0016 | passport.type | Passport type | পাসপোর্টের ধরন |
+| F-0017 | passport.other_type | Other passport type | অন্য ধরনের পাসপোর্ট |
+| F-0018 | passport.number | Passport number | পাসপোর্ট নম্বর |
+| F-0019 | passport.issuer | Issuing authority | পাসপোর্ট প্রদানকারী কর্তৃপক্ষ |
+| F-0020 | passport.issue_date | Passport issue date | পাসপোর্ট ইস্যুর তারিখ |
+| F-0021 | passport.expiry_date | Passport expiry date | পাসপোর্টের মেয়াদ শেষের তারিখ |
+| F-0107 | passport.issue_place | Place of passport issue | পাসপোর্ট ইস্যুর স্থান |
+| F-0217 | passport.issue_country | Passport issuing country | পাসপোর্ট প্রদানকারী দেশ |
+| F-0029 | application.destination_country | Destination country | গন্তব্য দেশ |
+| F-0267 | application.comments | Application comments | আবেদনের মন্তব্য |
+| F-0268 | application.finalized_at | Application finalization | চূড়ান্তকরণ সময় |
+| F-0274 | application.status | Processing status | অবস্থা |
+| F-0315 | application.id | Id | রেকর্ড আইডি |
+| F-0316 | application.reference | Reference | রেফারেন্স |
+| F-0317 | application.owner_id | Owner id | মালিক আইডি |
+| F-0318 | application.created_by | Created by | তৈরি করেছেন যিনি |
+| F-0319 | application.entry_channel | Entry channel | প্রবেশ মাধ্যম |
+| F-0320 | application.service_type | Service type | সেবা ধরন |
+| F-0321 | application.employment_basis | Employment basis | কর্মসংস্থান ভিত্তি |
+| F-0322 | application.draft_step | Draft step | খসড়া ধাপ |
+| F-0323 | application.created_at | Created at | তৈরি সময় |
+| F-0324 | application.updated_at | Updated at | হালনাগাদ সময় |
+| F-0325 | application.submitted_at | Submitted at | জমা সময় |
+| F-0326 | application.version_no | Version no | সংস্করণ নম্বর |
+| F-0327 | application.consent_version | Consent version | সম্মতি সংস্করণ |
+| F-0328 | application.consented_at | Consented at | সম্মতি প্রদান সময় |
+| F-0091 | employer.name | Employer legal name | নিয়োগকারী প্রতিষ্ঠানের নিবন্ধিত নাম |
+| F-0121 | employer.country | Employer country | নিয়োগকর্তার দেশ |
+| F-0122 | employer.registration_no | Employer registration number | নিয়োগকারীর নিবন্ধন নম্বর |
+| F-0123 | employer.address | Employer registered address | নিয়োগকারীর নিবন্ধিত ঠিকানা |
+| F-0137 | employer.contact_name | Employer contact person | নিয়োগকারীর যোগাযোগের ব্যক্তি |
+| F-0139 | employer.contact_phone | Employer contact phone | নিয়োগকর্তার যোগাযোগের ফোন |
+| F-0140 | employer.contact_email | Employer contact email | নিয়োগকারীর যোগাযোগের ইমেইল |
+| F-0244 | employer.tax_id | Employer tax identifier | নিয়োগকারীর কর শনাক্তকরণ নম্বর |
+| F-0110 | employment.job_title | Job title | পদের নাম |
+| F-0111 | employment.monthly_salary | Monthly salary | মাসিক বেতন |
+| F-0799 | employment.salary_currency | Salary currency | বেতনের মুদ্রা |
+| F-0260 | application_docs.passport_scan | Passport scan | পাসপোর্টের স্ক্যান কপি |
+| F-0261 | application_docs.visa_scan | Visa scan | ভিসার স্ক্যান কপি |
+| F-0262 | application_docs.invitation_letter | Invitation letter | আমন্ত্রণপত্র |
+| F-0263 | application_docs.contract_letter | Employment contract | কর্মসংস্থান চুক্তিপত্র |
+| F-0264 | application_docs.power_of_attorney | Power of attorney | ক্ষমতাপত্র |
+| F-0265 | application_docs.supporting_1 | Supporting document 1 | সহায়ক নথি ১ |
+| F-0266 | application_docs.supporting_2 | Supporting document 2 | সহায়ক নথি ২ |
+| F-0269 | payment.tax_total | Government taxes | কর মোট |
+| F-0363 | payment_order.id | Id | রেকর্ড আইডি |
+| F-0364 | payment_order.application_id | Application id | আবেদন আইডি |
+| F-0365 | payment_order.fee_version | Fee version | ফি সংস্করণ |
+| F-0366 | payment_order.currency | Currency | মুদ্রা |
+| F-0367 | payment_order.subtotal | Subtotal | উপমোট |
+| F-0368 | payment_order.tax_total | Tax total | কর মোট |
+| F-0369 | payment_order.total | Total | মোট |
+| F-0370 | payment_order.status | Status | অবস্থা |
+| F-0371 | payment_order.created_at | Created at | তৈরি সময় |
+| F-0372 | payment_order.expires_at | Expires at | মেয়াদ শেষ সময় |
+| F-0373 | payment_order.is_simulated | Is simulated | কি অনুকরণভিত্তিক |
+| F-0270 | client.client_id | Unique client ID | গ্রাহক আইডি |
+| F-0308 | account.email | Email | ইমেইল |
+| F-0309 | account.mobile | Mobile | মোবাইল নম্বর |
+| F-0310 | account.preferred_language | Preferred language | পছন্দের ভাষা |
+| F-0311 | account.account_status | Account status | অ্যাকাউন্ট অবস্থা |
+| F-0312 | account.profile_id | Profile id | প্রোফাইল আইডি |
+| F-0313 | account.client_id | Client id | গ্রাহক আইডি |
+| F-0314 | account.activated_at | Activated at | সক্রিয়করণ সময় |
+| F-0271 | payment.receipt_id | Receipt | রসিদ আইডি |
+| F-0387 | receipt.id | Id | রেকর্ড আইডি |
+| F-0388 | receipt.receipt_number | Receipt number | রসিদ নম্বর |
+| F-0389 | receipt.order_id | Order id | অর্ডার আইডি |
+| F-0390 | receipt.attempt_id | Attempt id | প্রচেষ্টা আইডি |
+| F-0391 | receipt.issued_at | Issued at | ইস্যু সময় |
+| F-0392 | receipt.amount | Amount | পরিমাণ |
+| F-0393 | receipt.currency | Currency | মুদ্রা |
+| F-0394 | receipt.fee_snapshot | Fee snapshot | ফি সংস্করণভিত্তিক তথ্য |
+| F-0395 | receipt.receipt_version | Receipt version | রসিদ সংস্করণ |
+| F-0396 | receipt.is_simulated | Is simulated | কি অনুকরণভিত্তিক |
+| F-0272 | notification.welfare_content_version | Wellbeing information | কল্যাণ বিষয়বস্তু সংস্করণ |
+| F-0598 | notification.id | Id | রেকর্ড আইডি |
+| F-0599 | notification.recipient_id | Recipient id | প্রাপক আইডি |
+| F-0600 | notification.application_id | Application id | আবেদন আইডি |
+| F-0601 | notification.type | Type | ধরন |
+| F-0602 | notification.title | Title | শিরোনাম |
+| F-0603 | notification.body | Body | বিবরণ |
+| F-0604 | notification.created_at | Created at | তৈরি সময় |
+| F-0605 | notification.read_at | Read at | পড়া সময় |
+| F-0273 | transfer.transferred_at | Transfer | স্থানান্তর সময় |
+| F-0296 | transfer.serbia_received_at | Queue entry | সার্বিয়া প্রাপ্তি সময় |
+| F-0428 | transfer.id | Id | রেকর্ড আইডি |
+| F-0429 | transfer.application_id | Application id | আবেদন আইডি |
+| F-0430 | transfer.from_office_id | From office id | থেকে অফিস আইডি |
+| F-0431 | transfer.to_office_id | To office id | পর্যন্ত অফিস আইডি |
+| F-0432 | transfer.actor_id | Actor id | দায়িত্বপ্রাপ্ত ব্যক্তি আইডি |
+| F-0433 | transfer.reason | Reason | কারণ |
+| F-0434 | transfer.received_at | Received at | প্রাপ্তি সময় |
+| F-0275 | inspection.employer_result | Employer check | নিয়োগকারী ফলাফল |
+| F-0278 | inspection.findings | Inspection findings | পরিদর্শনের পর্যবেক্ষণ |
+| F-0280 | inspection.comments | Inspection comments | পরিদর্শনের মন্তব্য |
+| F-0283 | inspection.finalized_at | Inspection finalization | চূড়ান্তকরণ সময় |
+| F-0442 | inspection.id | Id | রেকর্ড আইডি |
+| F-0443 | inspection.application_id | Application id | আবেদন আইডি |
+| F-0444 | inspection.employer_id | Employer id | নিয়োগকারী আইডি |
+| F-0445 | inspection.workplace_id | Workplace id | কর্মস্থল আইডি |
+| F-0446 | inspection.accommodation_id | Accommodation id | আবাসন আইডি |
+| F-0447 | inspection.officer_id | Officer id | কর্মকর্তা আইডি |
+| F-0448 | inspection.inspection_date | Inspection date | পরিদর্শন তারিখ |
+| F-0449 | inspection.location | Location | অবস্থান |
+| F-0450 | inspection.checklist_version | Checklist version | যাচাই তালিকা সংস্করণ |
+| F-0451 | inspection.status | Status | অবস্থা |
+| F-0452 | inspection.is_simulated | Is simulated | কি অনুকরণভিত্তিক |
+| F-0276 | inspection.workplace_photos[] | Workplace photos | কর্মস্থলের ছবি |
+| F-0277 | inspection.accommodation_photos[] | Accommodation photos | আবাসনের ছবি |
+| F-0279 | inspection.report_file | Inspection report file | পরিদর্শন প্রতিবেদনের ফাইল |
+| F-0281 | inspection.extra_file_1 | Additional inspection attachment 1 | পরিদর্শনের অতিরিক্ত সংযুক্তি ১ |
+| F-0282 | inspection.extra_file_2 | Additional inspection attachment 2 | পরিদর্শনের অতিরিক্ত সংযুক্তি ২ |
+| F-0284 | decision.finding | Verification result | পর্যবেক্ষণ |
+| F-0285 | decision.outcome | Decision | ফলাফল |
+| F-0286 | decision.reason | Reason for non-approval | অননুমোদনের কারণ |
+| F-0289 | decision.released_explanation | Publishable explanation | প্রকাশযোগ্য ব্যাখ্যা |
+| F-0477 | decision.id | Id | রেকর্ড আইডি |
+| F-0478 | decision.application_id | Application id | আবেদন আইডি |
+| F-0479 | decision.inspection_version | Inspection version | পরিদর্শন সংস্করণ |
+| F-0480 | decision.source | Source | উৎস |
+| F-0481 | decision.decided_by | Decided by | সিদ্ধান্ত করেছেন যিনি |
+| F-0482 | decision.decided_at | Decided at | সিদ্ধান্ত সময় |
+| F-0483 | decision.rule_version | Rule version | নিয়ম সংস্করণ |
+| F-0484 | decision.version_no | Version no | সংস্করণ নম্বর |
+| F-0485 | decision.is_simulated | Is simulated | কি অনুকরণভিত্তিক |
+| F-0288 | application.public_status | Public status | প্রকাশযোগ্য অবস্থা |
+| F-0290 | audit.actor_id | Employee ID | দায়িত্বপ্রাপ্ত ব্যক্তি আইডি |
+| F-0291 | audit.event_at | Lock time | ঘটনা সময় |
+| F-0295 | audit.change_set | Changed data | পরিবর্তন সেট |
+| F-0567 | audit.id | Id | রেকর্ড আইডি |
+| F-0568 | audit.office_id | Office id | অফিস আইডি |
+| F-0569 | audit.action | Action | পদক্ষেপ |
+| F-0570 | audit.entity_type | Entity type | রেকর্ড ধরন |
+| F-0571 | audit.entity_id | Entity id | রেকর্ড আইডি |
+| F-0572 | audit.occurred_at | Occurred at | ঘটার সময় |
+| F-0573 | audit.reason | Reason | কারণ |
+| F-0574 | audit.before_after | Before after | আগের তথ্য পরের তথ্য |
+| F-0575 | audit.correlation_id | Correlation id | ঘটনা সংযোগ আইডি |
+| F-0292 | revision.reason | Correction reason | সংশোধনের কারণ |
+| F-0293 | revision.original_id | Original record reference | মূল আইডি |
+| F-0294 | revision.version_no | New version | সংস্করণ নম্বর |
+| F-0559 | revision.id | Id | রেকর্ড আইডি |
+| F-0560 | revision.record_type | Record type | রেকর্ড ধরন |
+| F-0561 | revision.record_id | Record id | রেকর্ড আইডি |
+| F-0562 | revision.original_version | Original version | মূল সংস্করণ |
+| F-0563 | revision.new_version | New version | নতুন সংস্করণ |
+| F-0564 | revision.actor_id | Actor id | দায়িত্বপ্রাপ্ত ব্যক্তি আইডি |
+| F-0565 | revision.created_at | Created at | তৈরি সময় |
+| F-0566 | revision.change_set | Change set | পরিবর্তন সেট |
+| F-0297 | reminder.age_days | Pending days | অপেক্ষার দিন |
+| F-0298 | reminder.level | Warning level | স্তর |
+| F-0299 | reminder.schedule | Reminder frequency | সূচি |
+| F-0300 | reminder.escalation_task_id | Escalation | ঊর্ধ্বতন পর্যালোচনা কাজ আইডি |
+| F-0301 | reminder.stopped_at | Reminder termination | বন্ধের সময় |
+| F-0523 | reminder.id | Id | রেকর্ড আইডি |
+| F-0524 | reminder.application_id | Application id | আবেদন আইডি |
+| F-0525 | reminder.due_at | Due at | নির্ধারিত সময় |
+| F-0526 | reminder.sent_at | Sent at | পাঠানোর সময় |
+| F-0527 | reminder.dedupe_key | Dedupe key | পুনরাবৃত্তি প্রতিরোধ কী |
+| F-0528 | reminder.status | Status | অবস্থা |
+| F-0302 | report.report_id | Report reference | প্রতিবেদন আইডি |
+| F-0502 | report.id | Id | রেকর্ড আইডি |
+| F-0503 | report.report_number | Report number | প্রতিবেদন নম্বর |
+| F-0504 | report.application_id | Application id | আবেদন আইডি |
+| F-0505 | report.decision_id | Decision id | সিদ্ধান্ত আইডি |
+| F-0506 | report.version_no | Version no | সংস্করণ নম্বর |
+| F-0507 | report.report_type | Report type | প্রতিবেদন ধরন |
+| F-0508 | report.language | Language | ভাষা |
+| F-0509 | report.storage_key | Storage key | সংরক্ষণ কী |
+| F-0510 | report.sha256 | Sha256 | SHA-256 হ্যাশ |
+| F-0511 | report.created_at | Created at | তৈরি সময় |
+| F-0512 | report.release_scope | Release scope | প্রকাশ পরিধি |
+| F-0513 | report.is_simulated | Is simulated | কি অনুকরণভিত্তিক |
+| F-0303 | delivery.recipient_id | Recipient | প্রাপক আইডি |
+| F-0304 | delivery.event_at | Delivery log | ঘটনা সময় |
+| F-0514 | delivery.id | Id | রেকর্ড আইডি |
+| F-0515 | delivery.report_id | Report id | প্রতিবেদন আইডি |
+| F-0516 | delivery.delivery_mode | Delivery mode | বিতরণ পদ্ধতি |
+| F-0517 | delivery.status | Status | অবস্থা |
+| F-0518 | delivery.attempt_count | Attempt count | প্রচেষ্টা সংখ্যা |
+| F-0519 | delivery.last_attempt_at | Last attempt at | সর্বশেষ প্রচেষ্টা সময় |
+| F-0520 | delivery.delivered_at | Delivered at | বিতরণ সম্পন্ন সময় |
+| F-0521 | delivery.error_reason | Error reason | ত্রুটি কারণ |
+| F-0522 | delivery.is_simulated | Is simulated | কি অনুকরণভিত্তিক |
+| F-0305 | access.device_id | Registered staff device | কর্মীর নিবন্ধিত ডিভাইস |
+| F-0306 | access.network_id | Approved office network | অফিসের অনুমোদিত নেটওয়ার্ক |
+| F-0307 | access.aal | MFA assurance | নিরাপত্তা যাচাইয়ের স্তর |
+| F-0329 | address.address_type | Address type | ঠিকানা ধরন |
+| F-0330 | address.division_id | Division id | বিভাগ আইডি |
+| F-0331 | address.district_id | District id | জেলা আইডি |
+| F-0334 | address.postal_code | Postal code | ডাক কোড |
+| F-0335 | address.address_line | Address line | ঠিকানা বিবরণ |
+| F-0336 | address.country_id | Country id | দেশ আইডি |
+| F-0337 | document.id | Id | রেকর্ড আইডি |
+| F-0338 | document.application_id | Application id | আবেদন আইডি |
+| F-0339 | document.document_type_id | Document type id | নথি ধরন আইডি |
+| F-0340 | document.storage_key | Storage key | সংরক্ষণ কী |
+| F-0341 | document.mime_type | Mime type | ফাইলের MIME ধরন |
+| F-0342 | document.size_bytes | Size bytes | আকার বাইট |
+| F-0343 | document.sha256 | Sha256 | SHA-256 হ্যাশ |
+| F-0344 | document.version_no | Version no | সংস্করণ নম্বর |
+| F-0345 | document.uploaded_by | Uploaded by | আপলোড করেছেন যিনি |
+| F-0346 | document.uploaded_at | Uploaded at | আপলোড সময় |
+| F-0347 | document.review_status | Review status | পর্যালোচনা অবস্থা |
+| F-0348 | document.review_reason | Review reason | পর্যালোচনা কারণ |
+| F-0349 | document.reviewed_by | Reviewed by | পর্যালোচনা করেছেন যিনি |
+| F-0350 | document.reviewed_at | Reviewed at | পর্যালোচনা সময় |
+| F-0351 | fee_schedule.id | Id | রেকর্ড আইডি |
+| F-0352 | fee_schedule.service_id | Service id | সেবা আইডি |
+| F-0353 | fee_schedule.country_id | Country id | দেশ আইডি |
+| F-0354 | fee_schedule.charge_name | Charge name | চার্জ নাম |
+| F-0355 | fee_schedule.calculation_type | Calculation type | গণনা ধরন |
+| F-0356 | fee_schedule.rate | Rate | হার |
+| F-0357 | fee_schedule.currency | Currency | মুদ্রা |
+| F-0358 | fee_schedule.effective_from | Effective from | কার্যকর থেকে |
+| F-0359 | fee_schedule.effective_to | Effective to | কার্যকর পর্যন্ত |
+| F-0360 | fee_schedule.active | Active | সক্রিয় |
+| F-0361 | fee_schedule.version_no | Version no | সংস্করণ নম্বর |
+| F-0362 | fee_schedule.is_simulated | Is simulated | কি অনুকরণভিত্তিক |
+| F-0374 | payment_attempt.id | Id | রেকর্ড আইডি |
+| F-0375 | payment_attempt.order_id | Order id | অর্ডার আইডি |
+| F-0376 | payment_attempt.channel_id | Channel id | মাধ্যম আইডি |
+| F-0377 | payment_attempt.provider_id | Provider id | সেবাদাতা আইডি |
+| F-0378 | payment_attempt.idempotency_key | Idempotency key | একই অনুরোধ পুনরাবৃত্তি প্রতিরোধ কী |
+| F-0379 | payment_attempt.transaction_reference | Transaction reference | লেনদেন রেফারেন্স |
+| F-0380 | payment_attempt.status | Status | অবস্থা |
+| F-0381 | payment_attempt.failure_reason | Failure reason | ব্যর্থতা কারণ |
+| F-0382 | payment_attempt.initiated_at | Initiated at | শুরু সময় |
+| F-0383 | payment_attempt.confirmed_at | Confirmed at | নিশ্চিতকরণ সময় |
+| F-0384 | payment_attempt.amount | Amount | পরিমাণ |
+| F-0385 | payment_attempt.currency | Currency | মুদ্রা |
+| F-0386 | payment_attempt.is_simulated | Is simulated | কি অনুকরণভিত্তিক |
+| F-0397 | identity_check.id | Id | রেকর্ড আইডি |
+| F-0398 | identity_check.application_id | Application id | আবেদন আইডি |
+| F-0399 | identity_check.kind | Kind | ধরন |
+| F-0400 | identity_check.source | Source | উৎস |
+| F-0401 | identity_check.result | Result | ফলাফল |
+| F-0402 | identity_check.checked_at | Checked at | যাচাই সময় |
+| F-0403 | identity_check.checked_by | Checked by | যাচাই করেছেন যিনি |
+| F-0404 | identity_check.reason | Reason | কারণ |
+| F-0405 | identity_check.simulation_flag | Simulation flag | অনুকরণ সূচক |
+| F-0406 | employer_check.id | Id | রেকর্ড আইডি |
+| F-0407 | employer_check.employer_id | Employer id | নিয়োগকারী আইডি |
+| F-0408 | employer_check.registry_name | Registry name | নিবন্ধন তালিকা নাম |
+| F-0409 | employer_check.registry_url | Registry url | নিবন্ধন তালিকা ওয়েব ঠিকানা |
+| F-0410 | employer_check.registry_reference | Registry reference | নিবন্ধন তালিকা রেফারেন্স |
+| F-0411 | employer_check.checked_at | Checked at | যাচাই সময় |
+| F-0412 | employer_check.checked_by | Checked by | যাচাই করেছেন যিনি |
+| F-0413 | employer_check.result | Result | ফলাফল |
+| F-0414 | employer_check.findings | Findings | পর্যবেক্ষণ |
+| F-0415 | employer_check.evidence_id | Evidence id | প্রমাণ আইডি |
+| F-0416 | office_review.id | Id | রেকর্ড আইডি |
+| F-0417 | office_review.application_id | Application id | আবেদন আইডি |
+| F-0418 | office_review.office_id | Office id | অফিস আইডি |
+| F-0419 | office_review.officer_id | Officer id | কর্মকর্তা আইডি |
+| F-0420 | office_review.started_at | Started at | শুরুর সময় |
+| F-0421 | office_review.status | Status | অবস্থা |
+| F-0422 | office_review.document_review_result | Document review result | নথি পর্যালোচনা ফলাফল |
+| F-0423 | office_review.identity_result | Identity result | পরিচয় ফলাফল |
+| F-0424 | office_review.payment_result | Payment result | পেমেন্ট ফলাফল |
+| F-0425 | office_review.findings | Findings | পর্যবেক্ষণ |
+| F-0426 | office_review.internal_note | Internal note | অভ্যন্তরীণ নোট |
+| F-0427 | office_review.completed_at | Completed at | সম্পন্ন সময় |
+| F-0435 | assignment.id | Id | রেকর্ড আইডি |
+| F-0436 | assignment.application_id | Application id | আবেদন আইডি |
+| F-0437 | assignment.officer_id | Officer id | কর্মকর্তা আইডি |
+| F-0438 | assignment.assigned_by | Assigned by | দায়িত্ব প্রদান করেছেন যিনি |
+| F-0439 | assignment.assigned_at | Assigned at | দায়িত্ব প্রদান সময় |
+| F-0440 | assignment.reason | Reason | কারণ |
+| F-0441 | assignment.ended_at | Ended at | শেষ সময় |
+| F-0453 | inspection_finding.inspection_id | Inspection id | পরিদর্শন আইডি |
+| F-0454 | inspection_finding.criterion_id | Criterion id | মানদণ্ড আইডি |
+| F-0455 | inspection_finding.result | Result | ফলাফল |
+| F-0456 | inspection_finding.comment | Comment | মন্তব্য |
+| F-0457 | inspection_finding.evidence_id | Evidence id | প্রমাণ আইডি |
+| F-0458 | inspection_finding.recorded_by | Recorded by | নথিভুক্ত করেছেন যিনি |
+| F-0459 | inspection_finding.recorded_at | Recorded at | নথিভুক্ত সময় |
+| F-0460 | action_request.id | Id | রেকর্ড আইডি |
+| F-0461 | action_request.application_id | Application id | আবেদন আইডি |
+| F-0462 | action_request.requester_id | Requester id | অনুরোধকারী আইডি |
+| F-0463 | action_request.recipient_id | Recipient id | প্রাপক আইডি |
+| F-0464 | action_request.request_type | Request type | অনুরোধ ধরন |
+| F-0465 | action_request.document_type_id | Document type id | নথি ধরন আইডি |
+| F-0466 | action_request.instructions | Instructions | নির্দেশনা |
+| F-0467 | action_request.due_at | Due at | নির্ধারিত সময় |
+| F-0468 | action_request.status | Status | অবস্থা |
+| F-0469 | action_request.created_at | Created at | তৈরি সময় |
+| F-0470 | action_response.id | Id | রেকর্ড আইডি |
+| F-0471 | action_response.request_id | Request id | অনুরোধ আইডি |
+| F-0472 | action_response.responder_id | Responder id | উত্তরদাতা আইডি |
+| F-0473 | action_response.response_text | Response text | উত্তর লেখা |
+| F-0474 | action_response.document_id | Document id | নথি আইডি |
+| F-0475 | action_response.submitted_at | Submitted at | জমা সময় |
+| F-0476 | action_response.status | Status | অবস্থা |
+| F-0486 | approval_rule.id | Id | রেকর্ড আইডি |
+| F-0487 | approval_rule.version_no | Version no | সংস্করণ নম্বর |
+| F-0488 | approval_rule.mode | Mode | পদ্ধতি |
+| F-0489 | approval_rule.condition_key | Condition key | শর্ত কী |
+| F-0490 | approval_rule.operator | Operator | তুলনার ধরন |
+| F-0491 | approval_rule.expected_value | Expected value | প্রত্যাশিত মান |
+| F-0492 | approval_rule.active | Active | সক্রিয় |
+| F-0493 | approval_rule.effective_from | Effective from | কার্যকর থেকে |
+| F-0494 | approval_rule.approved_by | Approved by | অনুমোদন করেছেন যিনি |
+| F-0495 | rule_evaluation.id | Id | রেকর্ড আইডি |
+| F-0496 | rule_evaluation.application_id | Application id | আবেদন আইডি |
+| F-0497 | rule_evaluation.rule_version | Rule version | নিয়ম সংস্করণ |
+| F-0498 | rule_evaluation.condition_results | Condition results | শর্ত ফলাফল |
+| F-0499 | rule_evaluation.eligible | Eligible | যোগ্য |
+| F-0500 | rule_evaluation.evaluated_at | Evaluated at | মূল্যায়ন সময় |
+| F-0501 | rule_evaluation.decision_id | Decision id | সিদ্ধান্ত আইডি |
+| F-0529 | working_calendar.timezone | Timezone | সময় অঞ্চল |
+| F-0530 | working_calendar.weekday | Weekday | সপ্তাহের দিন |
+| F-0531 | working_calendar.opens_at | Opens at | খোলার সময় |
+| F-0532 | working_calendar.closes_at | Closes at | বন্ধের সময় |
+| F-0533 | working_calendar.holiday_date | Holiday date | ছুটি তারিখ |
+| F-0534 | working_calendar.active | Active | সক্রিয় |
+| F-0535 | working_calendar.age_basis | Age basis | অপেক্ষার দিন ভিত্তি |
+| F-0536 | staff.user_id | User id | ব্যবহারকারী আইডি |
+| F-0537 | staff.employee_id | Employee id | কর্মী আইডি |
+| F-0538 | staff.display_name | Display name | প্রদর্শিত নাম |
+| F-0539 | staff.email | Email | ইমেইল |
+| F-0540 | staff.office_id | Office id | অফিস আইডি |
+| F-0541 | staff.role_id | Role id | ভূমিকা আইডি |
+| F-0542 | staff.status | Status | অবস্থা |
+| F-0543 | staff.created_at | Created at | তৈরি সময় |
+| F-0544 | staff.revoked_at | Revoked at | বাতিল সময় |
+| F-0545 | device.id | Id | রেকর্ড আইডি |
+| F-0546 | device.staff_id | Staff id | কর্মী আইডি |
+| F-0547 | device.credential_reference | Credential reference | পরিচয় যাচাই রেফারেন্স |
+| F-0548 | device.device_name | Device name | ডিভাইস নাম |
+| F-0549 | device.registered_at | Registered at | নিবন্ধন সময় |
+| F-0550 | device.last_verified_at | Last verified at | সর্বশেষ যাচাই সময় |
+| F-0551 | device.status | Status | অবস্থা |
+| F-0552 | device.revoked_at | Revoked at | বাতিল সময় |
+| F-0553 | network.id | Id | রেকর্ড আইডি |
+| F-0554 | network.office_id | Office id | অফিস আইডি |
+| F-0555 | network.network_name | Network name | নেটওয়ার্ক নাম |
+| F-0556 | network.allowed_cidr | Allowed cidr | অনুমোদিত নেটওয়ার্ক সীমা (CIDR) |
+| F-0557 | network.active | Active | সক্রিয় |
+| F-0558 | network.updated_at | Updated at | হালনাগাদ সময় |
+| F-0576 | master_data.id | Id | রেকর্ড আইডি |
+| F-0577 | master_data.dataset_id | Dataset id | তথ্যসেট আইডি |
+| F-0578 | master_data.official_code | Official code | সরকারি কোড |
+| F-0579 | master_data.label_en | Label en | লেবেল ইংরেজি |
+| F-0580 | master_data.label_bn | Label bn | লেবেল বাংলা |
+| F-0581 | master_data.parent_id | Parent id | মূল রেকর্ড আইডি |
+| F-0582 | master_data.source_url | Source url | উৎস ওয়েব ঠিকানা |
+| F-0583 | master_data.source_version | Source version | উৎস সংস্করণ |
+| F-0584 | master_data.effective_from | Effective from | কার্যকর থেকে |
+| F-0585 | master_data.active | Active | সক্রিয় |
+| F-0586 | master_data.verified_at | Verified at | যাচাই সময় |
+| F-0587 | cms.id | Id | রেকর্ড আইডি |
+| F-0588 | cms.category | Category | শ্রেণি |
+| F-0589 | cms.title_en | Title en | ইংরেজি শিরোনাম |
+| F-0590 | cms.title_bn | Title bn | বাংলা শিরোনাম |
+| F-0591 | cms.body_en | Body en | ইংরেজি বিবরণ |
+| F-0592 | cms.body_bn | Body bn | বাংলা বিবরণ |
+| F-0593 | cms.source_url | Source url | উৎস ওয়েব ঠিকানা |
+| F-0594 | cms.source_date | Source date | উৎস তারিখ |
+| F-0595 | cms.status | Status | অবস্থা |
+| F-0596 | cms.published_at | Published at | প্রকাশ সময় |
+| F-0597 | cms.version_no | Version no | সংস্করণ নম্বর |
+| F-0606 | retention.id | Id | রেকর্ড আইডি |
+| F-0607 | retention.category | Category | শ্রেণি |
+| F-0608 | retention.retention_days | Retention days | সংরক্ষণকাল দিন |
+| F-0609 | retention.legal_hold | Legal hold | আইনি স্থগিত |
+| F-0610 | retention.action | Action | পদক্ষেপ |
+| F-0611 | retention.effective_from | Effective from | কার্যকর থেকে |
+| F-0612 | retention.policy_version | Policy version | নীতি সংস্করণ |
+| F-0613 | settings.key | Key | কী |
+| F-0614 | settings.value | Value | মান |
+| F-0615 | settings.version_no | Version no | সংস্করণ নম্বর |
+| F-0616 | settings.updated_by | Updated by | হালনাগাদ করেছেন যিনি |
+| F-0617 | settings.updated_at | Updated at | হালনাগাদ সময় |
+
+| Additional ID | Storage binding |
+| --- | --- |
+| R7X01 | application_versions.representation_required |
+| R7X02 | inspection_access_events.area_code/result_code/checked_at/actor_id/note |
+| R7X03 | inspections.prior_attempt_id |
+| R7X04 | report_releases.release_actor_id |
+| R7X05 | report_releases.verify_token_digest |
+| R7X06 | revisions.impact_class + impact_effects |
+| R7X07 | escalation_tasks.acknowledged_at + acknowledged_by |
+| R7X08 | application_versions.cancel_reason |
+| R7X09 | cases.id |
+| R7X10 | application_versions.snapshot_digest |
+
+# Acceptance and deployment
+
+## 34  /  Three-applicant acceptance exercise
+This is a test specification. No result has been recorded. Start with three synthetic applicants linked to one company. Refresh both offices and the client portal after every handoff.
+| Applicant | Action | Expected result |
+| --- | --- | --- |
+| A | Payment fails. Retry with the same order after a timeout. | No receipt, issued login or Serbia assignment until settlement succeeds. Other applicants continue. |
+| B | Pay, submit the physical report, then try Legal submission with only English. Add Serbian and try Reject with an empty reason. | Both invalid actions fail without advancing. A valid reason records rejection. Reminders stop. Direct release follows Q06. |
+| C | Pay, complete both checks, choose Pending, refer when eligible, translate and record the Ministry outcome. | The deadline comes from the published option. The two original reports survive translation. Only the definitive outcome stops reminders. Release yields exactly five distinct copies even after retry. |
+Attempt to open C’s file using B’s credentials and to submit B’s decision using the DEO account. Both must fail. Confirm that no applicant inherits another’s payment, report or decision.
+
+## 35  /  Workflow tests • 44 scenarios
+Each scenario requires actual UI/API/SQL commit/readback when applicable, negative scope and stale/replay where relevant, test identity and cleanup, exact frontend SHA/backend version/migration evidence. Owner-dependent scenarios are not waivable or PASS while unresolved. Preserve old tests in annex C. Stored 6 backend scenarios are not new certification.
+
+| ID | Executable expected result and recovery | API / feature |
+| --- | --- | --- |
+| OW14-T01 | DEO opens company search, creates/chooses authorized company. Saves and reopens profile. Unauthorized public/staff-other-office denied. Same case/profile IDs on reload. | J17,N09,OW13-A01–03 |
+| OW14-T02 | Submit example roster of 10 and 12 synthetic applicants. Each independent case/owner and company link. No artificial cap or cross-case propagation. | J04,OW13-A04,A01 |
+| OW14-T03 | Two companies with similar names and distinct Serbian employers. Scope search and select by stable identity. Duplicate conflicts neutral. No global PII. | A21,A31,N09,A17 |
+| OW14-T04 | DEO fills existing FM02–FM05, uploads six required named files and omits two optional. Validate missing each required, draft incomplete allowed, exact IDs and bilingual errors. | A02,A04–08 |
+| OW14-T05 | Replace offer/demand/license file. Preserve immutable bytes/version and exact stored slot. Wrong case, MIME/digest, stale grant denied. | A04–06,A50,A71 |
+| OW14-T06 | Reopen DEO draft on refresh, compare exact fields and company association, reject stale write and unauthorized Citizen direct intake. | A01–03,A17 |
+| OW14-T07 | Successful synthetic settlement produces individual receipt and account issuance intent once. Replay, failure, cancel, concurrent settle cannot duplicate or enable unpaid client. | A09–14 |
+| OW14-T08 | Issued client securely claims exact paid case with verified contact. Wrong/replayed/expired/representative token denied. Receipt and logs contain no reusable secret. | A13,A18,A19,A74 |
+| OW14-T09 | Two siblings under one company: pay one and fail other. Receipt, ID, case ownership and access isolated. Recover provider failure without charging twice. | A09–19 |
+| OW14-T10 | Public home shows Country Selection and Application. Application opens login. Registration links absent, direct route/API enrollment denied for representatives flow. Neutral recovery retained. | J01,J02,A61,A73,A74 |
+| OW14-T11 | Paid case enters Physical queue grouped by submitting company. Only assigned officer opens exact individual. Unpaid/cross-office denied. | A21,A29–34 |
+| OW14-T12 | Physical verification draft and report saved. Submit requires current individual verified report. Pins version and forwards once to Legal. Stale/duplicate/cross-case denied. | A37–40,A04–06,N01 |
+| OW14-T13 | Legal Checker loads exact physical report and creates independent EN/SR drafts. Reload both. No edit to physical snapshot. Foreign or wrong role denied. | N01,N02,A50,A71 |
+| OW14-T14 | Legal submit requires both verified language versions from same case/current physical pin. Missing one/stale/mismatch denied. Replay yields one Final handoff. | N03 |
+| OW14-T15 | Final Checker sees exact case, physical and legal pair. Accept only from eligible stage. Recorded decisions do not propagate. Wrong role/state denied. | A42,A69 |
+| OW14-T16 | Reject requires nonblank comment. Empty/whitespace invalid. Commit exact reason and actor. No unintended data exposure. | A42 |
+| OW14-T17 | Pending accepts only approved active duration. Comment optional. Stores due time and policy version. Invalid/stale duration denied. | A42,A59,A69 |
+| OW14-T18 | Pending remains nonterminal, preserves history and review deadline. No implicit approval/release. Resume exact case. | A42,A55,A69 |
+| OW14-T19 | Explicit unresolved referral with approved guard pins EN/SR and physical refs. Moves to BD translation once. No government transmission. | N04 |
+| OW14-T20 | Non-referred/foreign/terminal case cannot enter referral. Repeated request or stale state rejected. No duplicate outbox. | N04 |
+| OW14-T21 | Translator sees preserved EN and SR originals, drafts BN linked to exact pair. Source bytes/digests intact. | N05,N06,A50,A71 |
+| OW14-T22 | Replace BN draft with verified new file. Previous version retained. Wrong-language/source/case and stale submission denied. | N06,A04–06 |
+| OW14-T23 | Translation submit locks exact BN revision and source pair. Missing/stale source denied. Same-key replay once. | N07 |
+| OW14-T24 | Only authorized recorder sees referred case after submitted BN. Direct/untranslated cases cannot record ministry outcome. | N08 |
+| OW14-T25 | Record synthetic government Approve/Reject with approved evidence and provenance. Readback exact individual case, actor, timestamp. Final Checker event retained. | N08,A69 |
+| OW14-T26 | Two concurrent terminal government decisions → one authorized committed result. Stale/replay handled, no overwrite. | N08 |
+| OW14-T27 | Final translated report yields exactly five distinct named delivery rows. Citizen safe projection separate. Original language files retained. | A45–47,A51 |
+| OW14-T28 | Retry authorized failed internal/simulated copy. No duplicate destination/version, no external email/API, archive integrity verified. | A52,A50,A71 |
+| OW14-T29 | Clock day1/9/10/14/15/30/31, Mon–Thu 10–16, Fri 10–14, weekends, DST and approved holiday. 20-day target not auto decision. | A53–55 |
+| OW14-T30 | Orange once per working day, red every 180 working minutes with carryover, no duplicate events across role/stage handoffs. | A55 |
+| OW14-T31 | Approved/Not Approved stops future reminders. Pending/referral does not imply terminal. After day30 only approved escalation. | A53–55,N08 |
+| OW14-T32 | Edit permitted draft, replace file/report with new version. Original bytes and hash preserved. Refresh exact current pointer. | A02,A04–06,N02,N06 |
+| OW14-T33 | Stage submission freezes exact version. Final lock prevents direct edit of case/docs/reports. No privileged workaround. | A08,A40,N03,N07,A47 |
+| OW14-T34 | Retention worker cannot delete originals referenced by any retained version or hold. Failure/retry does not corrupt history. No destructive test on real data. | A81 |
+| OW14-T35 | Approved correction path only: new version, before/after and effects. No unapproved reopening. Original report/receipt and audit preserved. | A56,A57 |
+| OW14-T36 | Every role, direct URL, API/file grant, revocation mid-session, wrong office and cross-company deny. No secret or private staff note leak. | A58,A74–78,A50,A71 |
+| OW14-T37 | All touched routes EN/BN, Serbian legal artifact content preserved. Desktop/mobile, keyboard, focus, loading/empty/error, retry and Back. Shared components intact. | J38 |
+| OW14-T38 | Hosted synthetic DEO–payment–issued client access and Physical–Legal–Final–Translation–recorder–release path. Distinct case outcomes, database reload, exact release SHA and API version. No mock acceptance. | All applicable |
+| OW14-T39 | Direct Accept/Reject branch, if owner approves Q06, validates correct report language/recipients without unintended referral. Else no unapproved release. | A42,A45–47,A51 |
+| OW14-T40 | Stored case with its original documents and report opens read-only with original labels/versions. New schema applies only governed new case/version. No silent migration or data loss. | A17,A50,A71 |
+| OW14-T41 | Pending option policy unavailable or provider failure: fail safely, retain draft, no fabricated duration or approval. Recovery once valid policy exists. | A42,A59 |
+| OW14-T42 | Verify that automated approval cannot decide a case or alter an already recorded outcome. | A43,A44 |
+| OW14-T43 | Escalation, stage assignment, report release and operational audit share one authority. Counts match scoped rows and no phantom results. | A21,A31,A53,A60 |
+| OW14-T44 | Production checks: exact compiled Citizen/Admin assets, no loading 404, deployed version metadata, authorized login and completed applicable hosted journeys. Preserve D10 and backups. | Release |
+
+## 36  /  Admin hosted acceptance • ADM-121
+Use the Admin hosted acceptance registry. These J identifiers refer to the release runner, separate from the product journey IDs. Every row is unverified for the final release. Exercise real hosted reads and writes with isolated synthetic identities.
+| Admin test | Required observation |
+| --- | --- |
+| J01 • Managed staff sign-in | A valid managed session resolves the expected staff identity. Disabled or expired sessions receive no privileged data. |
+| J02 • Bangladesh workspace | DEO sees only permitted Bangladesh queues, records and actions. |
+| J03 • Serbia workspace | Each assigned checker sees the correct Serbia queue and permitted action. |
+| J04 • Super Admin | Configuration and audit access works. Admin status alone grants no verification decision. |
+| J05 • Wrong-office denial | Direct route, API, search and file requests across office boundaries disclose no unauthorized records. |
+| J06 • Authoritative queues | Filters, pagination, counts and details agree with committed company and case records. |
+| J07 • Assisted application | A01, A02, A07 and A08 persist a staff-created individual case. Update the runner to use six verified required files. Reject each mandatory omission in turn. |
+| J08 • Private document lifecycle | Stage, attach, grant, redeem and replace evidence. Confirm case isolation and that revoked grants fail. |
+| J09 • Simulated payments | Settle a synthetic order once, reopen the receipt and test retry against cancellation. |
+| J10 • Evidence requests | Test authorized request, response and resolution. Enforce Q12 access. An unavailable role cannot respond. |
+| J11 • Cross-office transfer | Only a paid eligible case can be handed off and received once. Reopen in both offices. |
+| J12 • Serbia inspection and decision | Execute Physical → Legal → Final. Pair the two legal language versions and validate all decision branches with separate cases. |
+| J13 • Release and distribution | Verify translation, Ministry outcome where required, five distinct copies, failed delivery retry and archive integrity. |
+| J14 • Citizen visibility | Sign in as the issued client. Verify owned data, released content and confidentiality before release. |
+| J15 • Logout and grant revocation | End the session, exercise a cached route and an outstanding grant, and confirm access is denied. |
+| J16 • Persistent SQL verification | Read back exact case, payment, revision, decision, delivery and audit identifiers after a fresh session. Confirm no duplicate side effects. |
+
+## 37  /  Coverage and sign-off record
+For each workstream the named team owns implementation and QA records independent evidence. Track decisions and results in the project ledger. Each row below requires its own run record. A scenario ID denotes a specification, never evidence of success.
+| Work | Workflow checks | Admin evidence | Required readback |
+| --- | --- | --- | --- |
+| W01 | T01, T03, T36 | J01–06 | Correct office, assignment, filtered counts and denial outside scope |
+| W02 | T01–06, T40 | J07–08 | Case preview, required files, replacement history and persisted draft |
+| W03 | T07–10, T41 | J09, J14–15 | Receipt, issuance, recovery, client ownership and logout |
+| W04 | T11–12, T36 | J10–12 | Paid transfer, individual findings, physical report and Legal queue |
+| W05 | T13–20, T42 | J12 | Legal pair, mandatory reasons, decision or Pending due time and referral |
+| W06 | T21–26 | J12–13, J16 | Preserved source pair, translation, single recorded outcome |
+| W07 | T27–31, T39, T43 | J13–14, J16 | Five destinations, clock thresholds and terminal stop |
+| W08 | T32–36, T40–41 | J05, J08, J15–16 | Lock, retention, revocation, retry and audit |
+| W09 | T37–39 plus all affected cases | J01–16 | EN/BN desktop and mobile runs with the same candidate and hosted backend |
+| W10 | T44 | J01–16 release binding | Live frontend identifiers, API digest, migration version, backup and restoration proof |
+A failed sign-off records the exact failing step, observed state, owner, repair and retest URL. Redact identifiers, credentials and private documents. Keep proof of both successful and denied actions.
+
+## 38  /  Release procedure and sign-off
+| Gate | Responsible team | Evidence to retain |
+| --- | --- | --- |
+| Candidate | Engineering | Refresh main, PR #4, deployed revisions and migration history. Bind tests to exact commit, API build digest and schema version. Reconcile simultaneous edits before promotion. |
+| Recovery | Release owner | Independently save pre-release Git history and source outside GitHub. Prefer Drive. Record checksum, restore test and restored tree comparison. Retain the compatible API package and appropriate migration recovery steps. |
+| Build | Frontend and backend | Run lint, type checks, build, automated tests, security checks, migration replay, operation contract checks and affected browser regression. Preserve approval and branch protections. |
+| Hosted acceptance | QA | Record all 16 Admin results, issued-client journeys, T01–44 and affected tests for field validation, API and SQL. Confirm English and Bangla, keyboard use, desktop and mobile. Run the release gate with genuine evidence. |
+| Deployment | Release owner | Merge through the authorized protected branches. Deploy through GitHub Actions. Revalidate on the merged commit if any candidate binding changes. Keep new writes compatible with deployed readers. |
+| Production | QA and release owner | Check both URLs below, version metadata, compiled assets, absence of loading 404s, login, dashboards, API connectivity, one authorized complete journey and relevant access denials. |
+| Recovery on failure | Engineering | Stop promotion. Preserve failure evidence. Restore the verified compatible application and API if needed. Reconcile committed data before any schema recovery. Do not delete user records or replay payments. Retest before promotion. |
+Citizen • https://shihabtech05.github.io/One-World.BD-Citizen/
+Admin • https://shihabtech05.github.io/One-World.BD-Admin/
+Use one evidence row per test. Record ID, workstream, environment, timestamp, reviewer, synthetic actor and case, policy revision, frontend SHA, API digest, migration, steps, expected result, actual result, redacted evidence URL and retest outcome.
+PASS requires observed agreement. FAIL requires a recorded mismatch and repair. UNVERIFIED means proof is missing. Mark a conditional test inapplicable only with an approved reason. Mandatory release checks cannot be skipped. Close each workstream only after its exit checks pass. Update the project ledger with completed IDs, remaining work, deployment URLs, final versions and recovery evidence.

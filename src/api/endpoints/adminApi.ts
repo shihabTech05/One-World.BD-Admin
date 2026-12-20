@@ -11,6 +11,7 @@ import {
   validateAdminConfigPayload,
   validateAuditActivityListPayload,
   validateCaseRecordPayload,
+  validateCompanyRegistryListPayload,
   validateCompanyRepresentativePayload,
   validateContentArticlePayload,
   validateCorrectionCommitPayload,
@@ -21,7 +22,9 @@ import {
   validateEscalationListPayload,
   validateEscalationTaskPayload,
   validateFileGrantPayload,
+  validateGovernmentDecisionPayload,
   validateInspectionPreviewPayload,
+  validateLegalAssessmentPayload,
   validateLogoutPayload,
   validatePaginatedPayload,
   validatePaymentInitiationPayload,
@@ -29,6 +32,7 @@ import {
   validatePolicyRecordPayload,
   validateReferenceDatasetPayload,
   validateReferenceDatasetRecordPayload,
+  validateReferralPayload,
   validateReleasedReportPayload,
   validateReportPreviewContextPayload,
   validateReportPreviewPayload,
@@ -37,6 +41,7 @@ import {
   validateSiteListPayload,
   validateStaffAccountPayload,
   validateStaffSessionPayload,
+  validateTranslationPayload,
   validateUploadedFileSlotPayload,
   validateUploadStagePayload,
   validateWorkingCalendarPayload,
@@ -57,10 +62,12 @@ import {
   createInitialAuditActivities,
   createInitialBangladeshFixtures,
   createInitialCalendars,
+  createInitialCompanyRegistry,
   createInitialCompanyReps,
   createInitialContentArticles,
   createInitialCorrectionHistory,
   createInitialEscalations,
+  createInitialPendingDurationOptions,
   createInitialPolicies,
   createInitialReferenceDatasets,
   createInitialSerbiaFixtures,
@@ -68,14 +75,17 @@ import {
   createInitialVerifiedEmployers,
   DEV_STAFF_PROFILES,
   FM05_DOCUMENT_SLOTS,
+  OW14_FIVE_DESTINATIONS,
 } from '../client/fixtures';
 import type {
   ApiEnvelope,
   ApplicationIntakeSnapshot,
   AuditActivityRecord,
   BangladeshApplicationRecord,
+  BangladeshCompanyRosterItem,
   BangladeshDashboardMetrics,
   CalendarHolidayItem,
+  CompanyRegistryRecord,
   CompanyRepresentativeRecord,
   ContentArticleRecord,
   ContentLifecycleStatus,
@@ -85,17 +95,23 @@ import type {
   DocumentReviewItem,
   EmployerCheckRecord,
   EscalationTaskRecord,
+  FinalCheckerAction,
+  GovernmentDecisionOutcome,
+  GovernmentDecisionRecord,
   IdentityCheckRecord,
   InspectionAccessEventRecord,
   InspectionAreaId,
   InspectionCriterionRecord,
   InspectionEvidenceBundle,
   InspectionHeaderRecord,
+  LegalAssessmentRecord,
   OfficeCode,
   PaginatedResult,
+  PendingDurationOption,
   PolicyLifecycleStatus,
   PolicyRecord,
   ReferenceDatasetRecord,
+  ReferralRecord,
   ReleasedReportProjection,
   SerbiaCaseRecord,
   SerbiaDashboardMetrics,
@@ -106,6 +122,7 @@ import type {
   StaffRole,
   StaffSession,
   SuperAdminMetrics,
+  TranslationRecord,
   UploadedFileSlotRecord,
   VerifiedEmployerGroup,
   WorkingCalendarRecord,
@@ -113,9 +130,15 @@ import type {
 import {
   evaluateInspectionLockReadiness,
   validateAssistedIntake,
+  validateCompanyRegistryDraft,
+  validateFinalCheckerDecision,
   validateFullApplicationIntake,
+  validateGovernmentDecisionSubmission,
+  validateLegalAssessmentSubmission,
   validateMandatoryReason,
+  validateReferralSubmission,
   validateTransferPrerequisites,
+  validateTranslationSubmission,
   type AssistedIntakeDraft,
 } from '../../utilities/validation';
 import { getRoleOffice, getRoleWorkspace, isSelfEscalationAttempt } from '../../features/authentication/permissions';
@@ -132,7 +155,9 @@ interface DevFixtureStore {
   verifiedEmployers: VerifiedEmployerGroup[];
   escalations: EscalationTaskRecord[];
   staffAccounts: StaffAccountRecord[];
+  companies: CompanyRegistryRecord[];
   companyReps: CompanyRepresentativeRecord[];
+  pendingDurationOptions: PendingDurationOption[];
   policies: PolicyRecord[];
   calendars: WorkingCalendarRecord[];
   referenceDatasets: ReferenceDatasetRecord[];
@@ -147,7 +172,9 @@ const devStore: DevFixtureStore = {
   verifiedEmployers: createInitialVerifiedEmployers(),
   escalations: createInitialEscalations(),
   staffAccounts: createInitialStaffAccounts(),
+  companies: createInitialCompanyRegistry(),
   companyReps: createInitialCompanyReps(),
+  pendingDurationOptions: createInitialPendingDurationOptions(),
   policies: createInitialPolicies(),
   calendars: createInitialCalendars(),
   referenceDatasets: createInitialReferenceDatasets(),
@@ -258,6 +285,24 @@ function cloneSerbiaCase(found: SerbiaCaseRecord): SerbiaCaseRecord {
       attachment2: found.inspectionEvidence.attachment2 ? { ...found.inspectionEvidence.attachment2 } : null,
     },
     inspectionHistory: found.inspectionHistory.map((h) => ({ ...h })),
+    legalAssessment: found.legalAssessment
+      ? {
+          ...found.legalAssessment,
+          enFile: found.legalAssessment.enFile ? { ...found.legalAssessment.enFile } : null,
+          srFile: found.legalAssessment.srFile ? { ...found.legalAssessment.srFile } : null,
+          enHistory: found.legalAssessment.enHistory.map((v) => ({ ...v })),
+          srHistory: found.legalAssessment.srHistory.map((v) => ({ ...v })),
+        }
+      : undefined,
+    referralRecord: found.referralRecord ? { ...found.referralRecord } : null,
+    translationRecord: found.translationRecord
+      ? {
+          ...found.translationRecord,
+          banglaFile: found.translationRecord.banglaFile ? { ...found.translationRecord.banglaFile } : null,
+          history: found.translationRecord.history.map((v) => ({ ...v })),
+        }
+      : undefined,
+    governmentDecision: found.governmentDecision ? { ...found.governmentDecision } : null,
     distributions: found.distributions.map((d) => ({ ...d })),
     allowedActions: [...found.allowedActions],
   };
@@ -3457,21 +3502,13 @@ export const adminApi = {
     }
 
     if (params.release && target.distributions.length === 0) {
-      const categories: SerbiaCaseRecord['distributions'][number]['recipientCategory'][] = [
-        'CLIENT',
-        'MINISTRY',
-        'BMET',
-        'EMBASSY_ROME',
-        'BANGLADESH_OFFICE',
-        'SERBIA_OFFICE',
-      ];
-      target.distributions = categories.map((cat, idx) => ({
+      target.distributions = OW14_FIVE_DESTINATIONS.map((dest, idx) => ({
         deliveryId: `dlv-${Date.now().toString(36)}-${idx}`,
-        recipientCategory: cat,
+        recipientCategory: dest,
         reportVersion: Math.max(1, target.reportVersion),
         status: 'DELIVERED_SIMULATED',
         updatedAt: new Date().toISOString(),
-        simulatedChannel: cat === 'MINISTRY' || cat === 'BMET' || cat === 'EMBASSY_ROME',
+        simulatedChannel: dest === 'BD_MINISTRY' || dest === 'BMET',
       }));
     } else {
       target.distributions = target.distributions.map((d) => ({
@@ -3489,7 +3526,7 @@ export const adminApi = {
       action: params.release ? 'Released canonical verification report' : 'Withdrew released verification report',
       targetReference: target.clientReference,
       summary: params.release
-        ? `Released ${target.reportReference} (${target.reportContentHash}) to six authorized recipient categories.`
+        ? `Released ${target.reportReference} (${target.reportContentHash}) to five authorized destinations.`
         : `Report withdrawn. Reason: ${params.reason.trim()}`,
       revisionLabel: `Rev ${target.revision}`,
       purposeScope: 'REPORT_RELEASE',
@@ -4869,5 +4906,989 @@ export const adminApi = {
       documentSlots: FM05_DOCUMENT_SLOTS.map((slot) => ({ ...slot })),
       sourceVersion: 'DEV-FIXTURE-REF-v1',
     });
+  },
+
+  // -------------------------------------------------------------------------
+  // OW14 Pending Backend Operations (N01–N09) & Workflow Controls
+  // Connected mode fails closed with structured BACKEND_PENDING error.
+  // Isolated development fixture mode exercises complete frontend workflows.
+  // -------------------------------------------------------------------------
+
+  /** Hand off a locked physical inspection (requiring F-0279 report) to Serbia Legal queue (SC54/SC55) */
+  async handoffToLegalAssessment(params: {
+    caseId: string;
+    expectedRevision: number;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
+    if (!isFixtureMode()) {
+      throw new OwbdApiError({
+        operationId: 'N02',
+        code: 'BACKEND_PENDING',
+        status: 501,
+        message: 'Backend contract pending for Physical-to-Legal handoff (OW14 N01–N03).',
+      });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'N02', code: 'NOT_FOUND', message: 'Case not found.' });
+    }
+    if (!target.inspectionLocked) {
+      throw new OwbdApiError({
+        operationId: 'N02',
+        code: 'INSPECTION_NOT_LOCKED',
+        message: 'Lock the 30-criterion physical inspection before handing off to Legal.',
+      });
+    }
+    if (!target.inspectionEvidence.reportFile) {
+      throw new OwbdApiError({
+        operationId: 'N02',
+        code: 'F0279_REQUIRED',
+        message: 'Individual physical inspection report (F-0279) is required before handoff to Legal.',
+      });
+    }
+    if (target.revision !== params.expectedRevision) {
+      throw new OwbdApiError({ operationId: 'N02', code: 'REVISION_CONFLICT', status: 409, message: 'Case revision is stale. Reload and retry.' });
+    }
+
+    const rpt = target.inspectionEvidence.reportFile;
+    target.status = 'LEGAL_REVIEW_PENDING';
+    target.legalAssessment = {
+      caseId: target.caseId,
+      revision: (target.legalAssessment?.revision ?? 0) + 1,
+      status: 'DRAFT',
+      pinnedPhysicalReportFileId: rpt.fileId,
+      pinnedPhysicalReportFileName: rpt.fileName,
+      pinnedPhysicalReportDigest: rpt.sha256,
+      sourceVersion: target.inspectionAttempt,
+      enSummary: target.legalAssessment?.enSummary ?? '',
+      srSummary: target.legalAssessment?.srSummary ?? '',
+      enFile: target.legalAssessment?.enFile ?? null,
+      srFile: target.legalAssessment?.srFile ?? null,
+      enHistory: target.legalAssessment?.enHistory ?? [],
+      srHistory: target.legalAssessment?.srHistory ?? [],
+      submittedAt: null,
+      submittedBy: null,
+    };
+    target.allowedActions = Array.from(new Set([...target.allowedActions, 'RS_LEGAL_EDIT', 'RS_LEGAL_SUBMIT']));
+    target.revision += 1;
+
+    appendAudit({
+      category: 'INSPECTION',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Handed off locked physical report to Serbia Legal',
+      targetReference: target.clientReference,
+      summary: `Pinned F-0279 report ${rpt.fileName} (${rpt.sha256}) for Legal review.`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'OW14_LEGAL_HANDOFF',
+    });
+
+    return createFixtureEnvelope('N02', cloneSerbiaCase(target));
+  },
+
+  /** SC54 — List cases waiting for or in Legal review */
+  async getLegalQueue(): Promise<ApiEnvelope<SerbiaCaseRecord[]>> {
+    if (!isFixtureMode()) {
+      throw new OwbdApiError({
+        operationId: 'N01',
+        code: 'BACKEND_PENDING',
+        status: 501,
+        message: 'Backend contract pending: GET /cases/:caseId/legal (OW14 N01).',
+      });
+    }
+    const items = devStore.serbiaCases
+      .filter((c) => c.status === 'LEGAL_REVIEW_PENDING' || c.status === 'LEGAL_IN_PROGRESS' || Boolean(c.legalAssessment))
+      .map(cloneSerbiaCase);
+    return createFixtureEnvelope('N01', items);
+  },
+
+  /** N01 — Get pinned physical report + EN/SR legal assessment state */
+  async getLegalAssessment(caseId: string): Promise<ApiEnvelope<LegalAssessmentRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'N01',
+        method: 'GET',
+        path: `/cases/${caseId}/legal`,
+        responseValidator: validateLegalAssessmentPayload<LegalAssessmentRecord>,
+      }).catch(() => {
+        throw new OwbdApiError({
+          operationId: 'N01',
+          code: 'BACKEND_PENDING',
+          status: 501,
+          message: 'Backend contract pending: GET /cases/:caseId/legal (OW14 N01).',
+        });
+      });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === caseId);
+    if (!target || !target.legalAssessment) {
+      throw new OwbdApiError({
+        operationId: 'N01',
+        code: 'NOT_FOUND',
+        status: 404,
+        message: 'Legal assessment record not initialized for this case.',
+      });
+    }
+    return createFixtureEnvelope('N01', {
+      ...target.legalAssessment,
+      enHistory: target.legalAssessment.enHistory.map((v) => ({ ...v })),
+      srHistory: target.legalAssessment.srHistory.map((v) => ({ ...v })),
+    });
+  },
+
+  /** N02 — Save partial EN and/or SR legal draft with revision guard and version history */
+  async saveLegalDraft(params: {
+    caseId: string;
+    expectedRevision: number;
+    enSummary: string;
+    srSummary: string;
+    enFileName?: string;
+    srFileName?: string;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<LegalAssessmentRecord>> {
+    if (!isFixtureMode()) {
+      throw new OwbdApiError({
+        operationId: 'N02',
+        code: 'BACKEND_PENDING',
+        status: 501,
+        message: 'Backend contract pending: PATCH /cases/:caseId/legal (OW14 N02).',
+      });
+    }
+    if (params.actor.activeRole === 'SUPER_ADMIN') {
+      throw new OwbdApiError({ operationId: 'N02', code: 'FORBIDDEN', status: 403, message: 'Super Admin cannot edit legal assessments.' });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    if (!target || !target.legalAssessment) {
+      throw new OwbdApiError({ operationId: 'N02', code: 'NOT_FOUND', status: 404, message: 'Legal assessment not found.' });
+    }
+    const legal = target.legalAssessment;
+    if (legal.revision !== params.expectedRevision) {
+      throw new OwbdApiError({
+        operationId: 'N02',
+        code: 'REVISION_CONFLICT',
+        status: 409,
+        message: 'Legal assessment revision conflict. Reload the latest version before saving.',
+      });
+    }
+    const now = new Date().toISOString();
+    legal.enSummary = params.enSummary;
+    legal.srSummary = params.srSummary;
+    if (params.enFileName?.trim()) {
+      const nextV = legal.enHistory.length + 1;
+      const digest = `sha256:leg-en-${target.caseId}-v${nextV}-${Date.now().toString(36)}`;
+      legal.enFile = {
+        fileId: `file-${target.caseId}-leg-en-v${nextV}`,
+        linkId: `lnk-${target.caseId}-leg-en-v${nextV}`,
+        fieldId: 'OW14-F05',
+        labelEn: 'Legal report (English)',
+        labelBn: 'আইনি প্রতিবেদন (ইংরেজি)',
+        fileName: params.enFileName.trim(),
+        mimeType: 'application/pdf',
+        sizeBytes: 245760,
+        sha256: digest,
+        uploadedAt: now,
+        uploadedBy: params.actor.fullName,
+        status: 'ATTACHED',
+      };
+      legal.enHistory.unshift({
+        version: nextV,
+        language: 'EN',
+        fileName: params.enFileName.trim(),
+        digest,
+        summaryText: params.enSummary.trim(),
+        uploadedAt: now,
+        uploadedBy: params.actor.fullName,
+      });
+    }
+    if (params.srFileName?.trim()) {
+      const nextV = legal.srHistory.length + 1;
+      const digest = `sha256:leg-sr-${target.caseId}-v${nextV}-${Date.now().toString(36)}`;
+      legal.srFile = {
+        fileId: `file-${target.caseId}-leg-sr-v${nextV}`,
+        linkId: `lnk-${target.caseId}-leg-sr-v${nextV}`,
+        fieldId: 'OW14-F06',
+        labelEn: 'Legal report (Serbian)',
+        labelBn: 'আইনি প্রতিবেদন (সার্বিয়ান)',
+        fileName: params.srFileName.trim(),
+        mimeType: 'application/pdf',
+        sizeBytes: 251904,
+        sha256: digest,
+        uploadedAt: now,
+        uploadedBy: params.actor.fullName,
+        status: 'ATTACHED',
+      };
+      legal.srHistory.unshift({
+        version: nextV,
+        language: 'SR',
+        fileName: params.srFileName.trim(),
+        digest,
+        summaryText: params.srSummary.trim(),
+        uploadedAt: now,
+        uploadedBy: params.actor.fullName,
+      });
+    }
+    legal.revision += 1;
+    target.status = 'LEGAL_IN_PROGRESS';
+    target.revision += 1;
+
+    appendAudit({
+      category: 'DECISION',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Saved Legal assessment draft (EN/SR)',
+      targetReference: target.clientReference,
+      summary: `Saved legal draft revision ${legal.revision} pinned to ${legal.pinnedPhysicalReportFileName}.`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'OW14_LEGAL_DRAFT',
+    });
+
+    return createFixtureEnvelope('N02', {
+      ...legal,
+      enHistory: legal.enHistory.map((v) => ({ ...v })),
+      srHistory: legal.srHistory.map((v) => ({ ...v })),
+    });
+  },
+
+  /** N03 — Atomically submit both EN + SR legal reports and move case to Final Checker queue */
+  async submitLegalAssessment(params: {
+    caseId: string;
+    expectedRevision: number;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<LegalAssessmentRecord>> {
+    if (!isFixtureMode()) {
+      throw new OwbdApiError({
+        operationId: 'N03',
+        code: 'BACKEND_PENDING',
+        status: 501,
+        message: 'Backend contract pending: POST /cases/:caseId/legal/submit (OW14 N03).',
+      });
+    }
+    if (params.actor.activeRole === 'SUPER_ADMIN') {
+      throw new OwbdApiError({ operationId: 'N03', code: 'FORBIDDEN', status: 403, message: 'Super Admin cannot submit legal assessments.' });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    if (!target || !target.legalAssessment) {
+      throw new OwbdApiError({ operationId: 'N03', code: 'NOT_FOUND', status: 404, message: 'Legal assessment not found.' });
+    }
+    const legal = target.legalAssessment;
+    if (legal.revision !== params.expectedRevision) {
+      throw new OwbdApiError({ operationId: 'N03', code: 'REVISION_CONFLICT', status: 409, message: 'Legal assessment revision conflict. Reload before submitting.' });
+    }
+    const legalCheck = validateLegalAssessmentSubmission({
+      pinnedPhysicalReportRef: legal.pinnedPhysicalReportFileId,
+      englishReportPresent: Boolean(legal.enFile),
+      serbianReportPresent: Boolean(legal.srFile),
+      englishDigest: legal.enFile?.sha256 ?? null,
+      serbianDigest: legal.srFile?.sha256 ?? null,
+    });
+    if (!legalCheck.valid) {
+      throw new OwbdApiError({
+        operationId: 'N03',
+        code: 'VALIDATION_ERROR',
+        status: 400,
+        message: Object.values(legalCheck.errors).join(' '),
+      });
+    }
+    if (!legal.enSummary.trim() || !legal.srSummary.trim()) {
+      throw new OwbdApiError({
+        operationId: 'N03',
+        code: 'VALIDATION_ERROR',
+        status: 400,
+        message: 'Both English and Serbian legal summaries are required.',
+      });
+    }
+    legal.status = 'SUBMITTED';
+    legal.submittedAt = new Date().toISOString();
+    legal.submittedBy = params.actor.fullName;
+    legal.revision += 1;
+    target.status = 'DECISION_PENDING';
+    target.revision += 1;
+    target.allowedActions = Array.from(new Set([...target.allowedActions, 'RS_FINAL_DECIDE', 'RS_REFER_TO_GOV']));
+
+    appendAudit({
+      category: 'DECISION',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Submitted atomic EN+SR legal assessment',
+      targetReference: target.clientReference,
+      summary: `Both EN and SR legal reports submitted and pinned to ${legal.pinnedPhysicalReportFileName}; routed to Final Checker.`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'OW14_LEGAL_SUBMIT',
+    });
+
+    return createFixtureEnvelope('N03', {
+      ...legal,
+      enHistory: legal.enHistory.map((v) => ({ ...v })),
+      srHistory: legal.srHistory.map((v) => ({ ...v })),
+    });
+  },
+
+  /** OW14 Final Checker decision: ACCEPT | REJECT (mandatory comment) | PENDING (published option only) */
+  async submitFinalCheckerDecision(params: {
+    caseId: string;
+    expectedRevision: number;
+    action: FinalCheckerAction;
+    comment: string;
+    pendingOptionId?: string;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
+    if (!isFixtureMode()) {
+      throw new OwbdApiError({
+        operationId: 'A42',
+        code: 'BACKEND_PENDING',
+        status: 501,
+        message: 'Backend contract pending for OW14 Final Checker Accept/Reject/Pending semantics.',
+      });
+    }
+    if (params.actor.activeRole === 'SUPER_ADMIN') {
+      throw new OwbdApiError({ operationId: 'A42', code: 'FORBIDDEN', status: 403, message: 'Super Admin cannot perform Final Checker decisions.' });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'A42', code: 'NOT_FOUND', status: 404, message: 'Case not found.' });
+    }
+    if (target.revision !== params.expectedRevision) {
+      throw new OwbdApiError({ operationId: 'A42', code: 'REVISION_CONFLICT', status: 409, message: 'Case revision is stale. Reload and retry.' });
+    }
+    const activePendingOptions = devStore.pendingDurationOptions.filter((o) => o.active);
+    const valCheck = validateFinalCheckerDecision({
+      action: params.action,
+      legalSubmitted: target.legalAssessment?.status === 'SUBMITTED',
+      comment: params.comment,
+      pendingDurationOptionId: params.pendingOptionId ?? null,
+      activeDurationOptionIds: activePendingOptions.map((o) => o.optionId),
+    });
+    if (!valCheck.valid) {
+      throw new OwbdApiError({
+        operationId: 'A42',
+        code: 'VALIDATION_ERROR',
+        status: 400,
+        message: Object.values(valCheck.errors).join(' '),
+      });
+    }
+
+    const now = new Date();
+    target.finalCheckerAction = params.action;
+    target.finalCheckerComment = params.comment.trim();
+    if (params.action === 'ACCEPT') {
+      target.decisionOutcome = 'APPROVED';
+      target.decisionReason = params.comment.trim() || 'Accepted by Serbia Final Checker.';
+      target.decisionCommittedAt = now.toISOString();
+      target.status = 'TRANSLATION_PENDING';
+      if (target.legalAssessment?.enFile && target.legalAssessment?.srFile) {
+        target.translationRecord = {
+          caseId: target.caseId,
+          revision: 1,
+          status: 'PENDING',
+          sourceLegalEnDigest: target.legalAssessment.enFile.sha256,
+          sourceLegalSrDigest: target.legalAssessment.srFile.sha256,
+          sourceLegalEnFileName: target.legalAssessment.enFile.fileName,
+          sourceLegalSrFileName: target.legalAssessment.srFile.fileName,
+          sourceLegalEnSummary: target.legalAssessment.enSummary,
+          sourceLegalSrSummary: target.legalAssessment.srSummary,
+          banglaText: '',
+          banglaFile: null,
+          history: [],
+          submittedAt: null,
+          submittedBy: null,
+          staleSourceDetected: false,
+        };
+      }
+      target.allowedActions = Array.from(new Set([...target.allowedActions, 'BD_TRANSLATION_EDIT', 'BD_TRANSLATION_SUBMIT']));
+    } else if (params.action === 'REJECT') {
+      target.decisionOutcome = 'NOT_APPROVED';
+      target.decisionReason = params.comment.trim();
+      target.decisionCommittedAt = now.toISOString();
+      target.status = 'DECIDED';
+    } else {
+      const selected = activePendingOptions.find((o) => o.optionId === params.pendingOptionId);
+      if (!selected) {
+        throw new OwbdApiError({ operationId: 'A42', code: 'VALIDATION_ERROR', status: 400, message: 'Selected Pending duration option is not active.' });
+      }
+      const due = new Date(now.getTime() + selected.durationDays * 86_400_000);
+      target.pendingOptionId = selected.optionId;
+      target.pendingDueAt = due.toISOString();
+      target.status = 'PENDING_HOLD';
+    }
+    target.revision += 1;
+
+    appendAudit({
+      category: 'DECISION',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: `Final Checker recorded ${params.action}`,
+      targetReference: target.clientReference,
+      summary:
+        params.action === 'PENDING'
+          ? `Placed on hold until ${target.pendingDueAt}. ${params.comment.trim()}`
+          : params.comment.trim() || `Action: ${params.action}`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'OW14_FINAL_DECISION',
+    });
+
+    return createFixtureEnvelope('A42', cloneSerbiaCase(target));
+  },
+
+  /** N04 — Separate explicit referral event to Bangladesh Ministry/Government queue */
+  async submitCaseReferral(params: {
+    caseId: string;
+    expectedRevision: number;
+    reason: string;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<ReferralRecord>> {
+    if (!isFixtureMode()) {
+      throw new OwbdApiError({
+        operationId: 'N04',
+        code: 'BACKEND_PENDING',
+        status: 501,
+        message: 'Backend contract pending: POST /cases/:caseId/referrals (OW14 N04).',
+      });
+    }
+    if (params.actor.activeRole === 'SUPER_ADMIN' || !['RS_FINAL', 'RS_LEAD', 'RS_DECIDER'].includes(params.actor.activeRole)) {
+      throw new OwbdApiError({
+        operationId: 'N04',
+        code: 'FORBIDDEN',
+        status: 403,
+        message: 'Only authorized Serbia Final Checker / Lead roles can refer cases to Government.',
+      });
+    }
+    const reasonCheck = validateReferralSubmission(params.reason);
+    if (!reasonCheck.valid) {
+      throw new OwbdApiError({
+        operationId: 'N04',
+        code: 'VALIDATION_ERROR',
+        status: 400,
+        message: Object.values(reasonCheck.errors).join(' '),
+      });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'N04', code: 'NOT_FOUND', status: 404, message: 'Case not found.' });
+    }
+    if (target.referralRecord) {
+      throw new OwbdApiError({
+        operationId: 'N04',
+        code: 'DUPLICATE_REFERRAL',
+        status: 409,
+        message: 'Case has already been referred once.',
+      });
+    }
+    if (target.revision !== params.expectedRevision) {
+      throw new OwbdApiError({ operationId: 'N04', code: 'REVISION_CONFLICT', status: 409, message: 'Case revision is stale. Reload and retry.' });
+    }
+    const record: ReferralRecord = {
+      referralId: `ref-${target.caseId}-${Date.now().toString(36)}`,
+      caseId: target.caseId,
+      reason: params.reason.trim(),
+      referredAt: new Date().toISOString(),
+      referredBy: params.actor.fullName,
+      sourceVersion: target.legalAssessment?.revision ?? target.revision,
+      status: 'OPEN',
+    };
+    target.referralRecord = record;
+    target.status = target.translationRecord?.status === 'SUBMITTED' ? 'GOV_DECISION_PENDING' : 'REFERRED_TO_GOV';
+    target.revision += 1;
+    target.allowedActions = Array.from(new Set([...target.allowedActions, 'BD_RECORD_GOV_DECISION']));
+
+    appendAudit({
+      category: 'DECISION',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Referred case to Bangladesh Government review queue',
+      targetReference: target.clientReference,
+      summary: record.reason,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'OW14_GOV_REFERRAL',
+    });
+
+    return createFixtureEnvelope('N04', { ...record });
+  },
+
+  /** SC56 — List cases awaiting Bangla translation */
+  async getTranslationQueue(): Promise<ApiEnvelope<SerbiaCaseRecord[]>> {
+    if (!isFixtureMode()) {
+      throw new OwbdApiError({
+        operationId: 'N05',
+        code: 'BACKEND_PENDING',
+        status: 501,
+        message: 'Backend contract pending: GET /cases/:caseId/translation (OW14 N05).',
+      });
+    }
+    const items = devStore.serbiaCases
+      .filter((c) => Boolean(c.translationRecord) || c.status === 'TRANSLATION_PENDING' || c.status === 'REFERRED_TO_GOV')
+      .map(cloneSerbiaCase);
+    return createFixtureEnvelope('N05', items);
+  },
+
+  /** N05 — Get EN/SR legal source digests + Bangla translation drafts/history */
+  async getTranslation(caseId: string): Promise<ApiEnvelope<TranslationRecord>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'N05',
+        method: 'GET',
+        path: `/cases/${caseId}/translation`,
+        responseValidator: validateTranslationPayload<TranslationRecord>,
+      }).catch(() => {
+        throw new OwbdApiError({
+          operationId: 'N05',
+          code: 'BACKEND_PENDING',
+          status: 501,
+          message: 'Backend contract pending: GET /cases/:caseId/translation (OW14 N05).',
+        });
+      });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === caseId);
+    if (!target || !target.translationRecord) {
+      throw new OwbdApiError({ operationId: 'N05', code: 'NOT_FOUND', status: 404, message: 'Translation task not found for this case.' });
+    }
+    return createFixtureEnvelope('N05', {
+      ...target.translationRecord,
+      history: target.translationRecord.history.map((v) => ({ ...v })),
+    });
+  },
+
+  /** N06 — Save Bangla translation draft and optional file metadata with version history */
+  async saveTranslationDraft(params: {
+    caseId: string;
+    expectedRevision: number;
+    banglaText: string;
+    banglaFileName?: string;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<TranslationRecord>> {
+    if (!isFixtureMode()) {
+      throw new OwbdApiError({
+        operationId: 'N06',
+        code: 'BACKEND_PENDING',
+        status: 501,
+        message: 'Backend contract pending: PATCH /cases/:caseId/translation (OW14 N06).',
+      });
+    }
+    if (params.actor.activeRole === 'SUPER_ADMIN') {
+      throw new OwbdApiError({ operationId: 'N06', code: 'FORBIDDEN', status: 403, message: 'Super Admin cannot edit translations.' });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    if (!target || !target.translationRecord) {
+      throw new OwbdApiError({ operationId: 'N06', code: 'NOT_FOUND', status: 404, message: 'Translation task not found.' });
+    }
+    const tr = target.translationRecord;
+    if (tr.revision !== params.expectedRevision) {
+      throw new OwbdApiError({ operationId: 'N06', code: 'REVISION_CONFLICT', status: 409, message: 'Translation revision conflict. Reload before saving.' });
+    }
+    const now = new Date().toISOString();
+    tr.banglaText = params.banglaText;
+    tr.status = 'DRAFT';
+    if (params.banglaFileName?.trim()) {
+      const nextV = tr.history.length + 1;
+      const digest = `sha256:tr-bn-${target.caseId}-v${nextV}-${Date.now().toString(36)}`;
+      tr.banglaFile = {
+        fileId: `file-${target.caseId}-tr-bn-v${nextV}`,
+        linkId: `lnk-${target.caseId}-tr-bn-v${nextV}`,
+        fieldId: 'OW14-F11',
+        labelEn: 'Bangla translation',
+        labelBn: 'বাংলা অনুবাদ',
+        fileName: params.banglaFileName.trim(),
+        mimeType: 'application/pdf',
+        sizeBytes: 218400,
+        sha256: digest,
+        uploadedAt: now,
+        uploadedBy: params.actor.fullName,
+        status: 'ATTACHED',
+      };
+      tr.history.unshift({
+        version: nextV,
+        fileName: params.banglaFileName.trim(),
+        digest,
+        textContent: params.banglaText.trim(),
+        sourceLegalEnDigest: tr.sourceLegalEnDigest,
+        sourceLegalSrDigest: tr.sourceLegalSrDigest,
+        uploadedAt: now,
+        uploadedBy: params.actor.fullName,
+      });
+    }
+    tr.revision += 1;
+    target.revision += 1;
+    return createFixtureEnvelope('N06', { ...tr, history: tr.history.map((v) => ({ ...v })) });
+  },
+
+  /** N07 — Submit Bangla translation; blocks stale source digests */
+  async submitTranslation(params: {
+    caseId: string;
+    expectedRevision: number;
+    expectedSourceEnDigest: string;
+    expectedSourceSrDigest: string;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<TranslationRecord>> {
+    if (!isFixtureMode()) {
+      throw new OwbdApiError({
+        operationId: 'N07',
+        code: 'BACKEND_PENDING',
+        status: 501,
+        message: 'Backend contract pending: POST /cases/:caseId/translation/submit (OW14 N07).',
+      });
+    }
+    if (params.actor.activeRole === 'SUPER_ADMIN') {
+      throw new OwbdApiError({ operationId: 'N07', code: 'FORBIDDEN', status: 403, message: 'Super Admin cannot submit translations.' });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    if (!target || !target.translationRecord) {
+      throw new OwbdApiError({ operationId: 'N07', code: 'NOT_FOUND', status: 404, message: 'Translation task not found.' });
+    }
+    const tr = target.translationRecord;
+    if (tr.revision !== params.expectedRevision) {
+      throw new OwbdApiError({ operationId: 'N07', code: 'REVISION_CONFLICT', status: 409, message: 'Translation revision conflict.' });
+    }
+    const currentEnDigest = target.legalAssessment?.enFile?.sha256 ?? tr.sourceLegalEnDigest;
+    const currentSrDigest = target.legalAssessment?.srFile?.sha256 ?? tr.sourceLegalSrDigest;
+    const valCheck = validateTranslationSubmission({
+      banglaReportPresent: Boolean(tr.banglaFile),
+      pinnedEnDigest: params.expectedSourceEnDigest,
+      currentEnDigest: currentEnDigest,
+      pinnedSrDigest: params.expectedSourceSrDigest,
+      currentSrDigest: currentSrDigest,
+    });
+    if (!valCheck.valid) {
+      const isStale = Boolean(valCheck.errors.sourceStale);
+      if (isStale) tr.staleSourceDetected = true;
+      throw new OwbdApiError({
+        operationId: 'N07',
+        code: isStale ? 'STALE_SOURCE' : 'VALIDATION_ERROR',
+        status: isStale ? 409 : 400,
+        message: Object.values(valCheck.errors).join(' '),
+      });
+    }
+    if (!tr.banglaText.trim()) {
+      throw new OwbdApiError({
+        operationId: 'N07',
+        code: 'VALIDATION_ERROR',
+        status: 400,
+        message: 'Bangla translation text is required before submission.',
+      });
+    }
+    tr.status = 'SUBMITTED';
+    tr.staleSourceDetected = false;
+    tr.submittedAt = new Date().toISOString();
+    tr.submittedBy = params.actor.fullName;
+    tr.revision += 1;
+    target.reportPublishableExplanationBn = tr.banglaText.trim() || target.reportPublishableExplanationBn;
+    target.status = target.referralRecord ? 'GOV_DECISION_PENDING' : 'DECIDED';
+    target.revision += 1;
+
+    appendAudit({
+      category: 'REPORT',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Submitted Bangla translation package',
+      targetReference: target.clientReference,
+      summary: `Bangla translation bound to EN/SR digests submitted; routed to ${target.status}.`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'OW14_TRANSLATION_SUBMIT',
+    });
+
+    return createFixtureEnvelope('N07', { ...tr, history: tr.history.map((v) => ({ ...v })) });
+  },
+
+  /** SC58 — List cases referred to Ministry/Government review */
+  async getGovernmentReferralQueue(): Promise<ApiEnvelope<SerbiaCaseRecord[]>> {
+    if (!isFixtureMode()) {
+      throw new OwbdApiError({
+        operationId: 'N08',
+        code: 'BACKEND_PENDING',
+        status: 501,
+        message: 'Backend contract pending: GET /bd/referrals queue (OW14 N08).',
+      });
+    }
+    const items = devStore.serbiaCases
+      .filter((c) => Boolean(c.referralRecord) || c.status === 'GOV_DECISION_PENDING' || c.status === 'REFERRED_TO_GOV')
+      .map(cloneSerbiaCase);
+    return createFixtureEnvelope('N08', items);
+  },
+
+  /** N08 — Record simulated Ministry/Government decision (single-winner guard + provenance) */
+  async recordGovernmentDecision(params: {
+    caseId: string;
+    expectedRevision: number;
+    outcome: GovernmentDecisionOutcome;
+    provenanceReference: string;
+    evidenceNote: string;
+    evidenceFileName?: string;
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<GovernmentDecisionRecord>> {
+    if (!isFixtureMode()) {
+      throw new OwbdApiError({
+        operationId: 'N08',
+        code: 'BACKEND_PENDING',
+        status: 501,
+        message: 'Backend contract pending: POST /cases/:caseId/government-decision (OW14 N08).',
+      });
+    }
+    if (params.actor.activeRole === 'SUPER_ADMIN' || !['BD_GOV_RECORDER', 'BD_LEAD'].includes(params.actor.activeRole)) {
+      throw new OwbdApiError({
+        operationId: 'N08',
+        code: 'FORBIDDEN',
+        status: 403,
+        message: 'Only authorized Government Decision Recorder / BD Lead can record Ministry decisions.',
+      });
+    }
+    const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
+    if (!target) {
+      throw new OwbdApiError({ operationId: 'N08', code: 'NOT_FOUND', status: 404, message: 'Case not found.' });
+    }
+    if (target.governmentDecision) {
+      throw new OwbdApiError({
+        operationId: 'N08',
+        code: 'ALREADY_RECORDED',
+        status: 409,
+        message: `A final Ministry outcome (${target.governmentDecision.outcome}) has already been recorded for this case.`,
+      });
+    }
+    if (target.revision !== params.expectedRevision) {
+      throw new OwbdApiError({ operationId: 'N08', code: 'REVISION_CONFLICT', status: 409, message: 'Case revision conflict. Reload before recording.' });
+    }
+    const valCheck = validateGovernmentDecisionSubmission({
+      outcome: params.outcome === 'GOV_APPROVED' ? 'APPROVE' : params.outcome === 'GOV_REJECTED' ? 'REJECT' : '',
+      provenanceReference: params.provenanceReference,
+    });
+    if (!valCheck.valid) {
+      throw new OwbdApiError({
+        operationId: 'N08',
+        code: 'VALIDATION_ERROR',
+        status: 400,
+        message: Object.values(valCheck.errors).join(' '),
+      });
+    }
+    if (!params.evidenceNote.trim()) {
+      throw new OwbdApiError({
+        operationId: 'N08',
+        code: 'VALIDATION_ERROR',
+        status: 400,
+        message: 'Evidence summary note is required for simulated Ministry decisions.',
+      });
+    }
+    const decision: GovernmentDecisionRecord = {
+      decisionId: `gov-${target.caseId}-${Date.now().toString(36)}`,
+      caseId: target.caseId,
+      outcome: params.outcome,
+      provenanceReference: params.provenanceReference.trim(),
+      evidenceNote: params.evidenceNote.trim(),
+      evidenceFileName: params.evidenceFileName?.trim() || undefined,
+      simulated: true,
+      recordedAt: new Date().toISOString(),
+      recordedBy: params.actor.fullName,
+      revision: target.revision + 1,
+    };
+    target.governmentDecision = decision;
+    if (target.referralRecord) target.referralRecord.status = 'DECIDED';
+    target.decisionOutcome = params.outcome === 'GOV_APPROVED' ? 'APPROVED' : 'NOT_APPROVED';
+    target.decisionReason = `Simulated Ministry outcome (${decision.provenanceReference}): ${decision.evidenceNote}`;
+    target.decisionCommittedAt = decision.recordedAt;
+    target.status = 'DECIDED';
+    target.revision += 1;
+
+    appendAudit({
+      category: 'DECISION',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: `Recorded simulated Ministry decision (${decision.outcome})`,
+      targetReference: target.clientReference,
+      summary: `Ref: ${decision.provenanceReference}. ${decision.evidenceNote}`,
+      revisionLabel: `Rev ${target.revision}`,
+      purposeScope: 'OW14_GOV_DECISION',
+    });
+
+    return createFixtureEnvelope('N08', { ...decision });
+  },
+
+  /** N09 — Staff-only Bangladesh company registry list */
+  async listBangladeshCompanies(search?: string): Promise<ApiEnvelope<CompanyRegistryRecord[]>> {
+    if (!isFixtureMode()) {
+      return executeConnectedRequest({
+        operationId: 'N09',
+        method: 'GET',
+        path: `/bd/companies${search?.trim() ? `?q=${encodeURIComponent(search.trim())}` : ''}`,
+        responseValidator: validateCompanyRegistryListPayload<CompanyRegistryRecord[]>,
+      }).catch(() => {
+        throw new OwbdApiError({
+          operationId: 'N09',
+          code: 'BACKEND_PENDING',
+          status: 501,
+          message: 'Backend contract pending: GET /bd/companies (OW14 N09).',
+        });
+      });
+    }
+    const q = (search ?? '').trim().toLowerCase();
+    const list = devStore.companies
+      .filter((c) => {
+        if (!q) return true;
+        return (
+          c.legalName.toLowerCase().includes(q) ||
+          c.registrationCode.toLowerCase().includes(q) ||
+          c.recruitingLicenseNumber.toLowerCase().includes(q)
+        );
+      })
+      .map((c) => ({
+        ...c,
+        linkedApplicationCount: devStore.bangladeshApps.filter((a) => a.submittingCompanyId === c.companyId).length,
+      }));
+    return createFixtureEnvelope('N09', list);
+  },
+
+  /** Register or update a company in staff-only registry (OW13-S02..S05) */
+  async saveBangladeshCompany(params: {
+    companyId?: string;
+    legalName: string;
+    registrationCode: string;
+    tradeLicenseNumber: string;
+    recruitingLicenseNumber: string;
+    contactPerson: string;
+    contactEmail: string;
+    contactPhone: string;
+    address: string;
+    district: string;
+    status?: CompanyRegistryRecord['status'];
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<CompanyRegistryRecord>> {
+    if (!isFixtureMode()) {
+      throw new OwbdApiError({
+        operationId: 'N09',
+        code: 'BACKEND_PENDING',
+        status: 501,
+        message: 'Backend contract pending for company registration/update (OW14 N09 write contract missing).',
+      });
+    }
+    const compCheck = validateCompanyRegistryDraft({
+      legalName: params.legalName,
+      registrationCountry: 'Bangladesh',
+      registrationNumber: params.registrationCode,
+      division: 'Dhaka',
+      district: params.district,
+      companyEmail: params.contactEmail,
+      companyPhone: params.contactPhone,
+      representativeName: params.contactPerson,
+      representativeEmail: params.contactEmail,
+      representativePhone: params.contactPhone,
+      registrationDocAttached: Boolean(params.tradeLicenseNumber.trim()),
+      representativeAuthAttached: Boolean(params.recruitingLicenseNumber.trim()),
+    });
+    if (!compCheck.valid) {
+      throw new OwbdApiError({
+        operationId: 'N09',
+        code: 'VALIDATION_ERROR',
+        status: 400,
+        message: Object.values(compCheck.errors).join(' '),
+      });
+    }
+    const now = new Date().toISOString();
+    if (params.companyId) {
+      const existing = devStore.companies.find((c) => c.companyId === params.companyId);
+      if (!existing) {
+        throw new OwbdApiError({ operationId: 'N09', code: 'NOT_FOUND', status: 404, message: 'Company not found.' });
+      }
+      existing.legalName = params.legalName.trim();
+      existing.registrationCode = params.registrationCode.trim();
+      existing.tradeLicenseNumber = params.tradeLicenseNumber.trim();
+      existing.recruitingLicenseNumber = params.recruitingLicenseNumber.trim();
+      existing.contactPerson = params.contactPerson.trim();
+      existing.contactEmail = params.contactEmail.trim();
+      existing.contactPhone = params.contactPhone.trim();
+      existing.address = params.address.trim();
+      existing.district = params.district.trim();
+      existing.status = params.status ?? existing.status;
+      existing.revision += 1;
+      existing.updatedAt = now;
+      return createFixtureEnvelope('N09', { ...existing });
+    }
+    const created: CompanyRegistryRecord = {
+      companyId: `comp-${Date.now().toString(36)}`,
+      legalName: params.legalName.trim(),
+      registrationCode: params.registrationCode.trim(),
+      tradeLicenseNumber: params.tradeLicenseNumber.trim(),
+      recruitingLicenseNumber: params.recruitingLicenseNumber.trim(),
+      contactPerson: params.contactPerson.trim(),
+      contactEmail: params.contactEmail.trim(),
+      contactPhone: params.contactPhone.trim(),
+      address: params.address.trim(),
+      district: params.district.trim(),
+      status: params.status ?? 'ACTIVE',
+      revision: 1,
+      updatedAt: now,
+      linkedApplicationCount: 0,
+    };
+    devStore.companies.unshift(created);
+    return createFixtureEnvelope('N09', { ...created });
+  },
+
+  /** Unlimited applicant roster for a selected company (no 10–12 cap) */
+  async getBangladeshCompanyRoster(companyId: string): Promise<ApiEnvelope<BangladeshCompanyRosterItem[]>> {
+    if (!isFixtureMode()) {
+      throw new OwbdApiError({
+        operationId: 'N09',
+        code: 'BACKEND_PENDING',
+        status: 501,
+        message: 'Backend contract pending for company applicant roster.',
+      });
+    }
+    const rows = devStore.bangladeshApps
+      .filter((a) => a.submittingCompanyId === companyId)
+      .map((a) => ({
+        caseId: a.caseId,
+        reference: a.reference,
+        applicantName: a.applicantName,
+        passportNumber: a.passportNumber,
+        paidStatus: a.paidStatus,
+        reviewStatus: a.reviewStatus,
+        provisioningStatus: a.provisioningStatus,
+        submittedAt: a.submittedAt,
+      }));
+    return createFixtureEnvelope('N09', rows);
+  },
+
+  /** Read published Pending duration policy options (returns empty list when none published) */
+  async getPendingDurationPolicyOptions(): Promise<ApiEnvelope<PendingDurationOption[]>> {
+    if (!isFixtureMode()) {
+      throw new OwbdApiError({
+        operationId: 'A58',
+        code: 'BACKEND_PENDING',
+        status: 501,
+        message: 'Backend contract pending for OW14 Pending duration policy options.',
+      });
+    }
+    return createFixtureEnvelope(
+      'A58',
+      devStore.pendingDurationOptions.map((o) => ({ ...o })),
+    );
+  },
+
+  /** Publish or update configurable Pending duration policy options (Super Admin only) */
+  async savePendingDurationPolicyOptions(params: {
+    options: PendingDurationOption[];
+    actor: StaffSession;
+  }): Promise<ApiEnvelope<PendingDurationOption[]>> {
+    if (!isFixtureMode()) {
+      throw new OwbdApiError({
+        operationId: 'A58',
+        code: 'BACKEND_PENDING',
+        status: 501,
+        message: 'Backend contract pending for saving Pending duration policy options.',
+      });
+    }
+    if (params.actor.activeRole !== 'SUPER_ADMIN') {
+      throw new OwbdApiError({ operationId: 'A58', code: 'FORBIDDEN', status: 403, message: 'Only Super Admin can configure Pending duration policies.' });
+    }
+    devStore.pendingDurationOptions = params.options
+      .filter((o) => o.label.trim().length > 0 && Number.isFinite(o.durationDays) && o.durationDays > 0)
+      .map((o) => ({ ...o, label: o.label.trim(), durationDays: Math.floor(o.durationDays) }));
+    appendAudit({
+      category: 'GOVERNANCE',
+      actorName: params.actor.fullName,
+      actorRole: params.actor.activeRole,
+      action: 'Updated Pending duration policy options',
+      targetReference: 'OW14-PENDING-POLICY',
+      summary: `Published ${devStore.pendingDurationOptions.filter((o) => o.active).length} active Pending duration option(s).`,
+      revisionLabel: 'Policy update',
+      purposeScope: 'POLICY_GOVERNANCE',
+    });
+    return createFixtureEnvelope(
+      'A58',
+      devStore.pendingDurationOptions.map((o) => ({ ...o })),
+    );
   },
 };

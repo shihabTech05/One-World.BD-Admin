@@ -538,6 +538,12 @@ export const BangladeshCaseDetailPage: React.FC = () => {
         }}
       />
 
+      {record.provisioningStatus === 'PAID_PROVISIONING_PENDING' && (
+        <Alert severity="warning" sx={{ mb: 4 }}>
+          {t('ow14ProvisioningPendingNotice')}
+        </Alert>
+      )}
+
       <Box sx={{ borderBottom: `1px solid ${OW09_COLORS.border}`, mb: 5 }}>
         <Tabs
           value={activeTab}
@@ -590,6 +596,12 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                 <Typography variant="subtitle2">Declared Serbian employer</Typography>
                 <Typography variant="body1" sx={{ mt: 1 }}>
                   {record.employerDeclaredName}
+                </Typography>
+              </Box>
+              <Box>
+                <Typography variant="subtitle2">{t('ow14RecruitingAgencyLabel')}</Typography>
+                <Typography variant="body1" sx={{ mt: 1 }}>
+                  {record.recruitingAgencyName ?? t('labelNotApplicable')}
                 </Typography>
               </Box>
               <Box>
