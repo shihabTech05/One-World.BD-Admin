@@ -11,4 +11,4 @@ coverage/
 public/assets/aistudio/
 **/Paste_*
 *Execution_Master*.txt
-*Gemini_Admin_Master_Prompt*.txt
+*Master_Prompt*.txt
