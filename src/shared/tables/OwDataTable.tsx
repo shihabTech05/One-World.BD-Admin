@@ -19,6 +19,10 @@ import CloseIcon from '@mui/icons-material/Close';
 import SearchIcon from '@mui/icons-material/Search';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { OwEmptyState } from '../../design-system/components/OwEmptyState';
+import {
+  DEFAULT_SEARCH_DEBOUNCE_MS,
+  createSearchDebounceController,
+} from './searchDebounce';
 
 export interface OwTableColumn<T> {
   id: string;
@@ -85,7 +89,7 @@ export function OwDataTable<T>({
   onRowsPerPageChange,
   searchValue,
   onSearchChange,
-  searchDebounceMs = 300,
+  searchDebounceMs = DEFAULT_SEARCH_DEBOUNCE_MS,
   searchLabel = 'Search',
   searchPlaceholder = 'Search records',
   searchAriaLabel = 'Search table records',
@@ -113,45 +117,38 @@ export function OwDataTable<T>({
   'data-testid': testId,
 }: OwDataTableProps<T>) {
   const [localSearch, setLocalSearch] = React.useState(searchValue ?? '');
-  const debounceTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const onSearchChangeRef = React.useRef(onSearchChange);
+  const searchControllerRef = React.useRef<ReturnType<typeof createSearchDebounceController> | null>(
+    null,
+  );
+  if (searchControllerRef.current === null) {
+    searchControllerRef.current = createSearchDebounceController({
+      initialValue: searchValue,
+      delayMs: searchDebounceMs,
+      onChange: onSearchChange,
+      onLocalValueChange: setLocalSearch,
+    });
+  }
 
   React.useEffect(() => {
-    onSearchChangeRef.current = onSearchChange;
+    searchControllerRef.current?.setCallback(onSearchChange);
   }, [onSearchChange]);
 
-  const clearPendingSearch = React.useCallback(() => {
-    if (debounceTimerRef.current !== null) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-  }, []);
+  React.useEffect(() => {
+    searchControllerRef.current?.setDelay(searchDebounceMs);
+  }, [searchDebounceMs]);
 
   React.useEffect(() => {
-    clearPendingSearch();
-    setLocalSearch(searchValue ?? '');
-  }, [searchValue, clearPendingSearch]);
+    searchControllerRef.current?.syncExternalValue(searchValue);
+  }, [searchValue]);
 
-  React.useEffect(() => clearPendingSearch, [clearPendingSearch]);
+  React.useEffect(() => () => searchControllerRef.current?.dispose(), []);
 
   const handleSearchInputChange = (nextValue: string) => {
-    setLocalSearch(nextValue);
-    if (!onSearchChangeRef.current) return;
-    clearPendingSearch();
-    if (searchDebounceMs <= 0) {
-      onSearchChangeRef.current(nextValue);
-      return;
-    }
-    debounceTimerRef.current = setTimeout(() => {
-      debounceTimerRef.current = null;
-      onSearchChangeRef.current?.(nextValue);
-    }, searchDebounceMs);
+    searchControllerRef.current?.handleInput(nextValue);
   };
 
   const handleSearchClear = () => {
-    clearPendingSearch();
-    setLocalSearch('');
-    onSearchChangeRef.current?.('');
+    searchControllerRef.current?.clearNow();
   };
 
   const allVisibleSelected =
