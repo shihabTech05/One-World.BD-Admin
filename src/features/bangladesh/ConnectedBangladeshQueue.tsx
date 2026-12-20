@@ -23,7 +23,7 @@ import { useLocalization } from '../../localization/LocalizationContext';
 import { intakeText } from '../../localization/connectedIntake';
 import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
-import { canPerformAction } from '../authentication/permissions';
+import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { connectedIntakeRows } from './ConnectedAssistedIntakePage';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,7 +43,7 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
   const [downloadError,setDownloadError] = useState(false);
   const client = useMemo(() => createConnectedOfficeWorkflow().client, []);
   const lang = ({en:'EN','bn-BD':'BN','sr-Cyrl-RS':'EN'} as const)[locale];
-  const canCreate = canPerformAction({ session, action:'BD_ASSISTED_CREATE', requiredOffice:'BD' });
+  const canCreate = canUseConnectedIntake(session);
   const queue = useQuery({
     queryKey:createScopedQueryKey(session,'bangladesh','connected-intake-queue',role,search),
     enabled:!!session,

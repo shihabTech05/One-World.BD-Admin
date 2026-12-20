@@ -25,7 +25,7 @@ import { useLocalization } from '../../localization/LocalizationContext';
 import { intakeText } from '../../localization/connectedIntake';
 import { resolveLocalizedRecordLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
-import { canPerformAction } from '../authentication/permissions';
+import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { serializeAssistedIntakeSnapshot } from './assistedIntakeSerializer';
 import { validateConnectedIntake } from './connectedIntakeValidation';
 
@@ -140,7 +140,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const lang = ({en:'EN','bn-BD':'BN','sr-Cyrl-RS':'EN'} as const)[locale];
   const tr = (en: string, bn: string) => intakeText(locale,en,bn);
   const { session } = useAuth();
-  const allowed = canPerformAction({ session, action:'BD_ASSISTED_CREATE', requiredOffice:'BD' });
+  const allowed = canUseConnectedIntake(session);
   const navigate = useNavigate();
   const location = useLocation();
   const client = useMemo(() => createConnectedOfficeWorkflow().client, []);
