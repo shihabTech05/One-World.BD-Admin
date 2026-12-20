@@ -47,7 +47,7 @@ export const OwSurfaceCard: React.FC<OwSurfaceCardProps> = ({
             gap: 2,
           }}
         >
-          <Box>
+          <Box sx={{ minWidth: 0 }}>
             {title && (
               <Typography variant="h3" component="h2">
                 {title}
@@ -60,11 +60,13 @@ export const OwSurfaceCard: React.FC<OwSurfaceCardProps> = ({
             )}
           </Box>
           {headerActions && (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>{headerActions}</Box>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2, maxWidth: '100%' }}>
+              {headerActions}
+            </Box>
           )}
         </Box>
       )}
-      <Box sx={noPadding ? undefined : { p: { xs: 4, md: 6 } }}>{children}</Box>
+      <Box sx={noPadding ? { minWidth: 0 } : { p: { xs: 4, md: 6 }, minWidth: 0 }}>{children}</Box>
     </Box>
   );
 };

@@ -43,8 +43,12 @@ const VALID_STAFF_ROLES: readonly StaffRole[] = [
   'BD_INTAKE',
   'BD_REVIEWER',
   'BD_LEAD',
+  'BD_TRANSLATOR',
+  'BD_GOV_RECORDER',
   'RS_INTAKE',
   'RS_INSPECTOR',
+  'RS_LEGAL',
+  'RS_FINAL',
   'RS_DECIDER',
   'RS_RELEASER',
   'RS_LEAD',
@@ -1776,3 +1780,75 @@ export function sanitizeUserFacingErrorMessage(
   }
   return trimmed;
 }
+
+export function validateLegalAssessmentPayload<T>(raw: unknown): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Legal assessment payload must be a JSON object.' };
+  }
+  if (!isNonEmptyString(raw.caseId) || typeof raw.revision !== 'number') {
+    return { valid: false, reason: 'Legal assessment requires caseId and numeric revision.' };
+  }
+  if (!isNonEmptyString(raw.pinnedPhysicalReportFileId) || !isNonEmptyString(raw.pinnedPhysicalReportDigest)) {
+    return { valid: false, reason: 'Legal assessment must pin physical inspection report ID and digest.' };
+  }
+  return { valid: true, data: raw as T };
+}
+
+export function validateReferralPayload<T>(raw: unknown): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Referral payload must be a JSON object.' };
+  }
+  if (!isNonEmptyString(raw.referralId) || !isNonEmptyString(raw.caseId) || !isNonEmptyString(raw.reason)) {
+    return { valid: false, reason: 'Referral payload requires referralId, caseId, and reason.' };
+  }
+  return { valid: true, data: raw as T };
+}
+
+export function validateTranslationPayload<T>(raw: unknown): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Translation payload must be a JSON object.' };
+  }
+  if (!isNonEmptyString(raw.caseId) || typeof raw.revision !== 'number') {
+    return { valid: false, reason: 'Translation payload requires caseId and numeric revision.' };
+  }
+  if (!isNonEmptyString(raw.sourceLegalEnDigest) || !isNonEmptyString(raw.sourceLegalSrDigest)) {
+    return { valid: false, reason: 'Translation payload must include source EN and SR legal digests.' };
+  }
+  return { valid: true, data: raw as T };
+}
+
+export function validateGovernmentDecisionPayload<T>(raw: unknown): PayloadValidationResult<T> {
+  if (!isPlainRecord(raw)) {
+    return { valid: false, reason: 'Government decision payload must be a JSON object.' };
+  }
+  if (
+    !isNonEmptyString(raw.decisionId) ||
+    !isNonEmptyString(raw.caseId) ||
+    (raw.outcome !== 'GOV_APPROVED' && raw.outcome !== 'GOV_REJECTED') ||
+    !isNonEmptyString(raw.provenanceReference)
+  ) {
+    return {
+      valid: false,
+      reason: 'Government decision requires decisionId, caseId, GOV_APPROVED/GOV_REJECTED outcome, and provenanceReference.',
+    };
+  }
+  return { valid: true, data: raw as T };
+}
+
+export function validateCompanyRegistryListPayload<T>(raw: unknown): PayloadValidationResult<T> {
+  const items = Array.isArray(raw)
+    ? raw
+    : isPlainRecord(raw) && Array.isArray(raw.items)
+      ? raw.items
+      : null;
+  if (!items) {
+    return { valid: false, reason: 'Company registry response must be an array or { items: [] }.' };
+  }
+  for (const item of items) {
+    if (!isPlainRecord(item) || !isNonEmptyString(item.companyId) || !isNonEmptyString(item.legalName)) {
+      return { valid: false, reason: 'Each company registry entry requires companyId and legalName.' };
+    }
+  }
+  return { valid: true, data: raw as T };
+}
+

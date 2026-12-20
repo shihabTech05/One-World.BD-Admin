@@ -19,6 +19,10 @@ import CloseIcon from '@mui/icons-material/Close';
 import SearchIcon from '@mui/icons-material/Search';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { OwEmptyState } from '../../design-system/components/OwEmptyState';
+import {
+  DEFAULT_SEARCH_DEBOUNCE_MS,
+  createSearchDebounceController,
+} from './searchDebounce';
 
 export interface OwTableColumn<T> {
   id: string;
@@ -41,6 +45,7 @@ export interface OwDataTableProps<T> {
   onRowsPerPageChange?: (rowsPerPage: number) => void;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
+  searchDebounceMs?: number;
   searchLabel?: string;
   searchPlaceholder?: string;
   searchAriaLabel?: string;
@@ -84,6 +89,7 @@ export function OwDataTable<T>({
   onRowsPerPageChange,
   searchValue,
   onSearchChange,
+  searchDebounceMs = DEFAULT_SEARCH_DEBOUNCE_MS,
   searchLabel = 'Search',
   searchPlaceholder = 'Search records',
   searchAriaLabel = 'Search table records',
@@ -110,6 +116,41 @@ export function OwDataTable<T>({
   rowsPerPageLabel = 'Rows per page',
   'data-testid': testId,
 }: OwDataTableProps<T>) {
+  const [localSearch, setLocalSearch] = React.useState(searchValue ?? '');
+  const searchControllerRef = React.useRef<ReturnType<typeof createSearchDebounceController> | null>(
+    null,
+  );
+  if (searchControllerRef.current === null) {
+    searchControllerRef.current = createSearchDebounceController({
+      initialValue: searchValue,
+      delayMs: searchDebounceMs,
+      onChange: onSearchChange,
+      onLocalValueChange: setLocalSearch,
+    });
+  }
+
+  React.useEffect(() => {
+    searchControllerRef.current?.setCallback(onSearchChange);
+  }, [onSearchChange]);
+
+  React.useEffect(() => {
+    searchControllerRef.current?.setDelay(searchDebounceMs);
+  }, [searchDebounceMs]);
+
+  React.useEffect(() => {
+    searchControllerRef.current?.syncExternalValue(searchValue);
+  }, [searchValue]);
+
+  React.useEffect(() => () => searchControllerRef.current?.dispose(), []);
+
+  const handleSearchInputChange = (nextValue: string) => {
+    searchControllerRef.current?.handleInput(nextValue);
+  };
+
+  const handleSearchClear = () => {
+    searchControllerRef.current?.clearNow();
+  };
+
   const allVisibleSelected =
     rows.length > 0 && rows.every((row) => selectedIds.includes(getRowId(row)));
   const someVisibleSelected =
@@ -182,8 +223,8 @@ export function OwDataTable<T>({
                   variant="outlined"
                   hiddenLabel
                   fullWidth
-                  value={searchValue ?? ''}
-                  onChange={(e) => onSearchChange(e.target.value)}
+                  value={localSearch}
+                  onChange={(e) => handleSearchInputChange(e.target.value)}
                   placeholder={searchPlaceholder}
                   slotProps={{
                     htmlInput: { 'aria-label': searchAriaLabel },
@@ -193,14 +234,14 @@ export function OwDataTable<T>({
                           <SearchIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />
                         </InputAdornment>
                       ),
-                      endAdornment: searchValue ? (
+                      endAdornment: localSearch ? (
                         <InputAdornment position="end">
                           <IconButton
                             type="button"
                             size="small"
                             edge="end"
                             aria-label={resetFiltersLabel}
-                            onClick={() => onSearchChange('')}
+                            onClick={handleSearchClear}
                             sx={{ minWidth: 32, minHeight: 32, color: OW09_COLORS.secondaryText }}
                           >
                             <CloseIcon fontSize="small" />
@@ -395,7 +436,7 @@ export function OwDataTable<T>({
                   ? (event) => onRowsPerPageChange(parseInt(event.target.value, 10))
                   : undefined
               }
-              rowsPerPageOptions={onRowsPerPageChange ? [5, 10, 25] : [rowsPerPage]}
+              rowsPerPageOptions={onRowsPerPageChange ? [10, 20, 50] : [rowsPerPage]}
               labelRowsPerPage={rowsPerPageLabel}
               sx={{
                 borderTop: `1px solid ${OW09_COLORS.borderSubtle}`,

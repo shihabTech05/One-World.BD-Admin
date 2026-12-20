@@ -1222,6 +1222,23 @@ export async function runHostedAcceptanceHandoff(options = {}) {
     };
   }
 
+  // Verify the actual hosted gateway before any authenticated synthetic mutations.
+  // Environment labels alone cannot establish the backend version.
+  try {
+    const response = await fetchImpl(`${cfg.apiBaseUrl}/help?locale=EN`, {
+      method: 'GET', redirect: 'error', headers: { Accept: 'application/json', apikey: cfg.anonKey },
+    });
+    const body = await response.json().catch(() => null);
+    const actual = typeof body?.meta?.backendVersion === 'string' ? body.meta.backendVersion.trim() : '';
+    if (response.status !== 200 || !cfg.backendVersion || actual !== cfg.backendVersion) {
+      return { passed: false, blocked: true, evidence: null,
+        errors: [`BACKEND_VERSION_UNVERIFIED: Expected ${cfg.backendVersion || 'a specified version'}, received ${actual || 'no version'} (HTTP ${response.status}).`] };
+    }
+  } catch (error) {
+    return { passed: false, blocked: true, evidence: null,
+      errors: [`BACKEND_VERSION_UNVERIFIED: ${error instanceof Error ? error.message : String(error)}`] };
+  }
+
   const nowIso = () => new Date().toISOString();
   const tokens = { bd: '', rs: '', admin: '' };
   try {

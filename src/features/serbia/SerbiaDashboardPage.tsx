@@ -7,6 +7,7 @@ import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi, type SerbiaQueueQuery } from '../../api/endpoints/adminApi';
+import { OfficeFinalQueue } from './OfficeFinalReview';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type { AgingBand, SerbiaCaseRecord } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
@@ -94,6 +95,12 @@ export function getAgingLabel(
  * Transfer Receipt (A30), and Verified Employer Linking (A32) (ADM-31, ADM-33, ADM-34, ADM-37).
  */
 export const SerbiaDashboardPage: React.FC = () => {
+  const { session } = useAuth();
+  return adminApi.isOfficeConnected() && session?.activeRole === 'RS_DECIDER'
+    ? <OfficeFinalQueue /> : <SerbiaDashboardLegacy />;
+};
+
+const SerbiaDashboardLegacy: React.FC = () => {
   const { t, locale, formatDate, formatNumber } = useLocalization();
   const { session } = useAuth();
   const { notify } = useNotification();
@@ -107,7 +114,7 @@ export const SerbiaDashboardPage: React.FC = () => {
     useState<SerbiaQueueQuery['employerFilter']>('ALL');
   const [companyFilter, setCompanyFilter] = useState('ALL');
   const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [rowsPerPage, setRowsPerPage] = useState(20);
 
   // Separate Submitting Company Drill-Down Drawer (ADM-33)
   const [drilldownCompany, setDrilldownCompany] = useState<{
@@ -396,6 +403,17 @@ export const SerbiaDashboardPage: React.FC = () => {
         title={t('rsPageTitle')}
         subtitle={t('rsPageSubtitle')}
         breadcrumbs={[{ label: t('workspaceSerbia') }, { label: t('navRsDashboard') }]}
+        actions={
+          canPerformAction({
+            session,
+            action: 'RS_LEGAL_EDIT',
+            requiredOffice: 'RS',
+          }) ? (
+            <OwButton intent="secondary" onClick={() => navigate('/serbia/legal')}>
+              {t('navRsLegalQueue')}
+            </OwButton>
+          ) : undefined
+        }
       />
 
       <Box

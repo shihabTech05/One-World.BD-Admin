@@ -7,9 +7,11 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { OfficeFinalReview } from './OfficeFinalReview';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type {
   DecisionOutcome,
+  FinalCheckerAction,
   InspectionAreaId,
   InspectionCriterionRecord,
   InspectionEvidenceBundle,
@@ -58,6 +60,12 @@ const RS_STAFF_ROSTER = [
  * and 6-Category Distribution Ledger & Retry (A51–A52).
  */
 export const SerbiaCaseDetailPage: React.FC = () => {
+  const { session } = useAuth();
+  return adminApi.isOfficeConnected() && session?.activeRole === 'RS_DECIDER'
+    ? <OfficeFinalReview /> : <SerbiaCaseDetailLegacy />;
+};
+
+const SerbiaCaseDetailLegacy: React.FC = () => {
   const { caseId = '' } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -90,8 +98,13 @@ export const SerbiaCaseDetailPage: React.FC = () => {
   const [explanationEn, setExplanationEn] = useState('');
   const [explanationBn, setExplanationBn] = useState('');
 
+  // OW14 Final Checker & separate referral state
+  const [finalAction, setFinalAction] = useState<FinalCheckerAction>('ACCEPT');
+  const [finalComment, setFinalComment] = useState('');
+  const [finalPendingOptionId, setFinalPendingOptionId] = useState('');
+  const [referralReason, setReferralReason] = useState('');
+
   // Dialog states
-  const [vetoOpen, setVetoOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [reinspectOpen, setReinspectOpen] = useState(false);
 
@@ -167,6 +180,13 @@ export const SerbiaCaseDetailPage: React.FC = () => {
     queryFn: () => adminApi.getCaseDistribution(caseId),
     enabled: Boolean(session) && Boolean(caseId) && activeTab === 4,
   });
+
+  const { data: pendingOptionsData } = useQuery({
+    queryKey: createScopedQueryKey(session, 'serbia', 'pending-duration-options'),
+    queryFn: () => adminApi.getPendingDurationPolicyOptions(),
+    enabled: Boolean(session) && activeTab === 3,
+  });
+  const activePendingOptions = (pendingOptionsData?.data ?? []).filter((o) => o.active);
 
   const invalidateCase = () => {
     queryClient.invalidateQueries({
@@ -432,20 +452,57 @@ export const SerbiaCaseDetailPage: React.FC = () => {
     onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
 
-  const vetoMutation = useMutation({
-    mutationFn: (reason: string) => {
+  const handoffLegalMutation = useMutation({
+    mutationFn: () => {
       if (!record || !session) throw new Error('Missing record or session');
-      return adminApi.vetoAutoApproval({
+      return adminApi.handoffToLegalAssessment({
         caseId: record.caseId,
         expectedRevision: record.revision,
-        reason,
         actor: session,
       });
     },
     onSuccess: () => {
-      setVetoOpen(false);
       invalidateCase();
-      notify('Automated positive-only evaluation vetoed.', 'info');
+      notify(t('ow14HandoffToLegal'), 'success');
+      navigate(`/serbia/cases/${record?.caseId}/legal`);
+    },
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
+  });
+
+  const finalCheckerMutation = useMutation({
+    mutationFn: () => {
+      if (!record || !session) throw new Error('Missing record or session');
+      return adminApi.submitFinalCheckerDecision({
+        caseId: record.caseId,
+        expectedRevision: record.revision,
+        action: finalAction,
+        comment: finalComment,
+        pendingOptionId: finalAction === 'PENDING' ? finalPendingOptionId : undefined,
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      setFinalComment('');
+      invalidateCase();
+      notify(t('ow14FinalCheckerSubmit'), 'success');
+    },
+    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
+  });
+
+  const referralMutation = useMutation({
+    mutationFn: () => {
+      if (!record || !session) throw new Error('Missing record or session');
+      return adminApi.submitCaseReferral({
+        caseId: record.caseId,
+        expectedRevision: record.revision,
+        reason: referralReason,
+        actor: session,
+      });
+    },
+    onSuccess: () => {
+      setReferralReason('');
+      invalidateCase();
+      notify(t('ow14ReferralSubmit'), 'success');
     },
     onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
@@ -483,7 +540,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
       invalidateCase();
       notify(
         vars.release
-          ? 'Canonical verification report released to six recipient categories.'
+          ? 'Canonical verification report released to five authorized destinations.'
           : 'Released verification report withdrawn.',
         'success',
       );
@@ -605,11 +662,22 @@ export const SerbiaCaseDetailPage: React.FC = () => {
     recordAllowedActions: record.allowedActions,
   });
 
-  const canVeto = canPerformAction({
+  const canFinalDecide = canPerformAction({
     session,
-    action: 'RS_VETO_AUTO_APPROVAL',
+    action: 'RS_FINAL_DECIDE',
     requiredOffice: 'RS',
-    recordAllowedActions: record.allowedActions,
+  });
+
+  const canReferGov = canPerformAction({
+    session,
+    action: 'RS_REFER_TO_GOV',
+    requiredOffice: 'RS',
+  });
+
+  const canEditLegal = canPerformAction({
+    session,
+    action: 'RS_LEGAL_EDIT',
+    requiredOffice: 'RS',
   });
 
   const canRenderReport = canPerformAction({
@@ -711,10 +779,6 @@ export const SerbiaCaseDetailPage: React.FC = () => {
   };
 
   const activeSites = sitesQueryData?.data ?? record.sites;
-  const effectiveAutoEligible =
-    decisionContextData?.data?.autoApprovalEligible ?? record.autoApprovalEligible;
-  const effectiveAutoRuleVersion =
-    decisionContextData?.data?.ruleVersion ?? record.autoApprovalRuleVersion;
   const activeDistributions = distributionQueryData?.data ?? record.distributions;
 
   return (
@@ -998,68 +1062,161 @@ export const SerbiaCaseDetailPage: React.FC = () => {
 
       {/* Tab 2: 30-Criterion 3-Area Inspection + FM16/FM18/FM19 */}
       {activeTab === 2 && session && (
-        <SerbiaInspectionPanel
-          caseId={record.caseId}
-          attemptId={record.inspectionAttemptId}
-          actor={session}
-          sites={record.sites}
-          header={headerDraft}
-          accessEvents={record.inspectionAccessEvents}
-          criteria={criteriaDraft}
-          evidence={evidenceDraft}
-          history={record.inspectionHistory}
-          locked={record.inspectionLocked}
-          attemptNumber={record.inspectionAttempt}
-          canEdit={canEditInspection}
-          canLock={canLockInspection}
-          canReinspect={canReinspect}
-          saving={saveInspectionMutation.isPending}
-          savingAccess={recordAccessMutation.isPending}
-          locking={lockInspectionMutation.isPending}
-          onChangeHeader={setHeaderDraft}
-          onChangeCriteria={setCriteriaDraft}
-          onChangeEvidence={setEvidenceDraft}
-          onSaveDraft={() => saveInspectionMutation.mutate()}
-          onRecordAccessEvent={(evt) => recordAccessMutation.mutate(evt)}
-          onLockInspection={() => lockInspectionMutation.mutate()}
-          onRequestReinspection={() => setReinspectOpen(true)}
-        />
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <Alert severity={record.inspectionEvidence.reportFile ? 'info' : 'warning'}>
+            {t('ow14F0279Required')}
+          </Alert>
+          <SerbiaInspectionPanel
+            caseId={record.caseId}
+            attemptId={record.inspectionAttemptId}
+            actor={session}
+            sites={record.sites}
+            header={headerDraft}
+            accessEvents={record.inspectionAccessEvents}
+            criteria={criteriaDraft}
+            evidence={evidenceDraft}
+            history={record.inspectionHistory}
+            locked={record.inspectionLocked}
+            attemptNumber={record.inspectionAttempt}
+            canEdit={canEditInspection}
+            canLock={canLockInspection}
+            canReinspect={canReinspect}
+            saving={saveInspectionMutation.isPending}
+            savingAccess={recordAccessMutation.isPending}
+            locking={lockInspectionMutation.isPending}
+            onChangeHeader={setHeaderDraft}
+            onChangeCriteria={setCriteriaDraft}
+            onChangeEvidence={setEvidenceDraft}
+            onSaveDraft={() => saveInspectionMutation.mutate()}
+            onRecordAccessEvent={(evt) => recordAccessMutation.mutate(evt)}
+            onLockInspection={() => lockInspectionMutation.mutate()}
+            onRequestReinspection={() => setReinspectOpen(true)}
+          />
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2, flexWrap: 'wrap' }}>
+            {record.legalAssessment && canEditLegal && (
+              <OwButton
+                intent="secondary"
+                onClick={() => navigate(`/serbia/cases/${record.caseId}/legal`)}
+              >
+                {t('ow14LegalDetailTitle')}
+              </OwButton>
+            )}
+            <OwButton
+              intent="primary"
+              disabled={!record.inspectionLocked || !record.inspectionEvidence.reportFile}
+              loading={handoffLegalMutation.isPending}
+              onClick={() => handoffLegalMutation.mutate()}
+            >
+              {t('ow14HandoffToLegal')}
+            </OwButton>
+          </Box>
+        </Box>
       )}
 
-      {/* Tab 3: Decision & Positive-Only Automated Evaluation Veto */}
+      {/* Tab 3: OW14 Final Checker Decision (SC37/A43/A44 excluded from active controls) */}
       {activeTab === 3 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <Alert severity="info">{t('ow14ExcludedSc37Notice')}</Alert>
+
           <OwSurfaceCard
-            title="Optional automated approval evaluation"
-            subtitle="Manual decision is the default. Positive-only automation never performs automatic rejection."
+            title={t('ow14FinalCheckerTitle')}
+            subtitle="Accept moves to Bangla translation; Reject requires a trimmed non-blank comment; Pending uses only active published policy durations."
           >
-            <Box
-              sx={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 3,
-              }}
-            >
-              <Box>
-                <Typography variant="subtitle1">
-                  Rule version: {effectiveAutoRuleVersion}
-                </Typography>
-                <Typography variant="body2" sx={{ mt: 0.5 }}>
-                  {record.autoApprovalVetoed
-                    ? `Vetoed: ${record.autoApprovalVetoReason}`
-                    : effectiveAutoEligible
-                      ? 'Server evaluation flagged positive-only eligibility (30/30 satisfactory locked inspection).'
-                      : 'Not eligible for automated positive evaluation; manual review required.'}
-                </Typography>
-              </Box>
-              {effectiveAutoEligible && !record.autoApprovalVetoed && canVeto && (
-                <OwButton intent="danger" onClick={() => setVetoOpen(true)}>
-                  {t('rsVetoAutoApproval')}
-                </OwButton>
+            {record.pendingDueAt && (
+              <Alert severity="warning" sx={{ mb: 3 }}>
+                Pending hold deadline: {formatDateTime(record.pendingDueAt, 'Europe/Belgrade')}
+              </Alert>
+            )}
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <OwSelectField
+                id="ow14-final-action"
+                label={t('ow14FinalCheckerTitle')}
+                value={finalAction}
+                disabled={!canFinalDecide && !canDecide}
+                onChange={(val) => setFinalAction(val as FinalCheckerAction)}
+                options={[
+                  { value: 'ACCEPT', label: t('ow14FinalCheckerAccept') },
+                  { value: 'REJECT', label: t('ow14FinalCheckerReject') },
+                  {
+                    value: 'PENDING',
+                    label: t('ow14FinalCheckerPending'),
+                    disabled: activePendingOptions.length === 0,
+                  },
+                ]}
+              />
+              {activePendingOptions.length === 0 && (
+                <Alert severity="warning">{t('ow14FinalCheckerPendingUnavailable')}</Alert>
               )}
+              {finalAction === 'PENDING' && activePendingOptions.length > 0 && (
+                <OwSelectField
+                  id="ow14-pending-option"
+                  label={t('ow14FinalCheckerPendingOptionLabel')}
+                  value={finalPendingOptionId}
+                  onChange={setFinalPendingOptionId}
+                  options={activePendingOptions.map((o) => ({
+                    value: o.optionId,
+                    label: `${o.label} (${o.durationDays} days)`,
+                  }))}
+                />
+              )}
+              <OwTextField
+                id="ow14-final-comment"
+                label={t('ow14FinalCheckerCommentLabel')}
+                helperText={finalAction === 'REJECT' ? t('ow14FinalCheckerRejectHint') : undefined}
+                required={finalAction === 'REJECT'}
+                multiline
+                minRows={3}
+                value={finalComment}
+                onChange={(e) => setFinalComment(e.target.value)}
+              />
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <OwButton
+                  intent="primary"
+                  loading={finalCheckerMutation.isPending}
+                  disabled={
+                    (!canFinalDecide && !canDecide) ||
+                    (finalAction === 'REJECT' && finalComment.trim().length === 0) ||
+                    (finalAction === 'PENDING' && !finalPendingOptionId)
+                  }
+                  onClick={() => finalCheckerMutation.mutate()}
+                >
+                  {t('ow14FinalCheckerSubmit')}
+                </OwButton>
+              </Box>
             </Box>
+          </OwSurfaceCard>
+
+          <OwSurfaceCard
+            title={t('ow14ReferralTitle')}
+            subtitle="Separate explicit referral event to Bangladesh Ministry/Government review queue (N04)."
+          >
+            {record.referralRecord ? (
+              <Alert severity="success">
+                {t('ow14ReferralAlreadySent')} — {record.referralRecord.reason}
+              </Alert>
+            ) : (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                <OwTextField
+                  id="ow14-referral-reason"
+                  label={t('ow14ReferralReasonLabel')}
+                  required
+                  multiline
+                  minRows={2}
+                  value={referralReason}
+                  onChange={(e) => setReferralReason(e.target.value)}
+                />
+                <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <OwButton
+                    intent="secondary"
+                    disabled={(!canReferGov && !canDecide) || referralReason.trim().length === 0}
+                    loading={referralMutation.isPending}
+                    onClick={() => referralMutation.mutate()}
+                  >
+                    {t('ow14ReferralSubmit')}
+                  </OwButton>
+                </Box>
+              </Box>
+            )}
           </OwSurfaceCard>
 
           <OwSurfaceCard
@@ -1204,9 +1361,14 @@ export const SerbiaCaseDetailPage: React.FC = () => {
           </OwSurfaceCard>
 
           <OwSurfaceCard
-            title="Six-category report distribution"
-            subtitle="Government recipient channels (Ministry, BMET, Embassy Rome) are simulated only."
+            title="Five-destination report distribution"
+            subtitle={t('ow14FiveDistributionsNotice')}
           >
+            {activeDistributions.some((d) => d.recipientCategory === 'EMBASSY_ROME' || d.recipientCategory === 'BANGLADESH_OFFICE' || d.recipientCategory === 'SERBIA_OFFICE') && (
+              <Alert severity="info" sx={{ mb: 3 }}>
+                {t('ow14LegacyDistributionNotice')}
+              </Alert>
+            )}
             {activeDistributions.length === 0 ? (
               <Typography variant="body2">
                 Distribution ledger will populate once the verification report is released.
@@ -1418,22 +1580,6 @@ export const SerbiaCaseDetailPage: React.FC = () => {
           />
         </Box>
       </OwDialog>
-
-      <OwConfirmDialog
-        open={vetoOpen}
-        onClose={() => setVetoOpen(false)}
-        onConfirm={async (reason) => {
-          await vetoMutation.mutateAsync(reason);
-        }}
-        title={t('rsVetoAutoApproval')}
-        description="Vetoing automated positive evaluation returns this case exclusively to manual decision."
-        confirmLabel={t('confirm')}
-        cancelLabel={t('cancel')}
-        intent="danger"
-        requireReason
-        reasonLabel="Mandatory veto reason"
-        loading={vetoMutation.isPending}
-      />
 
       <OwConfirmDialog
         open={withdrawOpen}

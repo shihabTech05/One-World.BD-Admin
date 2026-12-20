@@ -105,6 +105,12 @@ export function setAuthTokenProvider(provider: TokenProvider): void {
   registeredTokenProvider = provider;
 }
 
+/** Read the current managed session only when an authorized request is made. */
+export function getManagedAccessToken(): string | null {
+  const token = registeredTokenProvider();
+  return typeof token === 'string' && token.trim() ? token.trim() : null;
+}
+
 /**
  * Registers the active workspace/role/session context provider so protected requests
  * carry backend-defined X-OWBD-Context metadata and isolate cross-workspace/session mutations.

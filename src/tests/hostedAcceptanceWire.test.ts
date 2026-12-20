@@ -93,3 +93,13 @@ for (const [name, options, id] of [
     assert.equal(journeyStatus(result, id), 'FAIL');
   });
 }
+
+
+test('runner rejects an unverified backend before managed sign-in or writes', async () => {
+  const mock = createHostedAcceptanceMock(api, { backendVersion: 'outdated-version' });
+  const result = await runHostedAcceptanceHandoff({ env, fetchImpl: mock.fetchImpl });
+  assert.equal(result.passed, false);
+  assert.equal(result.evidence, null);
+  assert.match(result.errors.join(' '), /BACKEND_VERSION_UNVERIFIED/);
+  assert.ok(mock.calls.every(call => call.route.startsWith('/help')));
+});

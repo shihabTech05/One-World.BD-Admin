@@ -191,11 +191,23 @@ async function runDevLoginAcceptance(browser) {
     const passInput = page.locator('#staff-login-password');
     await page.locator('#staff-login-email[role="combobox"]').waitFor({ timeout: 10000 });
 
-    // Checks 1-2: Empty click opens all 4 synthetic profiles
+    // Checks 1-2: Empty click opens all 8 synthetic profiles (4 baseline + 4 OW14 roles)
     await emailInput.click();
     const listbox = page.getByRole('listbox');
     await listbox.waitFor({ timeout: 5000 });
-    assert.equal(await page.locator('[data-testid^="dev-profile-option-"]').count(), 4);
+    assert.equal(await page.locator('[data-testid^="dev-profile-option-"]').count(), 8);
+    for (const role of [
+      'BD_LEAD',
+      'BD_INTAKE',
+      'RS_INSPECTOR',
+      'SUPER_ADMIN',
+      'RS_LEGAL',
+      'RS_FINAL',
+      'BD_TRANSLATOR',
+      'BD_GOV_RECORDER',
+    ]) {
+      assert.equal(await page.getByTestId(`dev-profile-option-${role}`).count(), 1);
+    }
 
     // Checks 3-4: Filter by name and email
     await emailInput.fill('Marko');

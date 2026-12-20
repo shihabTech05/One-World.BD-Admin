@@ -152,7 +152,7 @@ export const SerbiaEmployersPage: React.FC = () => {
       </Alert>
 
       <OwDataTable
-        rows={filtered}
+        rows={filtered.slice(page * 10, page * 10 + 10)}
         columns={columns}
         getRowId={(r) => r.employerId}
         totalCount={filtered.length}
@@ -160,7 +160,10 @@ export const SerbiaEmployersPage: React.FC = () => {
         rowsPerPage={10}
         onPageChange={setPage}
         searchValue={search}
-        onSearchChange={setSearch}
+        onSearchChange={(val) => {
+          setSearch(val);
+          setPage(0);
+        }}
         searchLabel={t('searchLabel')}
         searchPlaceholder="Search verified Serbian employer or registry code"
         loading={isLoading}

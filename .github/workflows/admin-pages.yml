@@ -152,7 +152,7 @@ jobs:
           if-no-files-found: ignore
   hosted-acceptance:
     name: ADM-121 hosted synthetic acceptance (16 journeys)
-    if: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fix/legacy-pages-entry-safety') }}
+    if: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/fix/legacy-pages-entry-safety') }}
     needs: [build]
     runs-on: ubuntu-latest
     permissions:
@@ -177,7 +177,7 @@ jobs:
           VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY || 'sb_publishable_IuJdJVxfH8_zoGgcw_hO5A_0GX7LQX-' }}
           EXPECTED_SOURCE_COMMIT: ${{ github.sha }}
           OWBD_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION || format('v4.8.0-{0}', github.sha) }}
-          OWBD_BACKEND_VERSION: ${{ inputs.expected_backend_version || vars.EXPECTED_BACKEND_VERSION || 'owbd-api-v2' }}
+          OWBD_BACKEND_VERSION: owbd-api-office-v1
           OWBD_TEST_BD_EMAIL: ${{ secrets.OWBD_TEST_BD_EMAIL }}
           OWBD_TEST_BD_PASSWORD: ${{ secrets.OWBD_TEST_BD_PASSWORD }}
           OWBD_TEST_RS_EMAIL: ${{ secrets.OWBD_TEST_RS_EMAIL }}
@@ -197,7 +197,7 @@ jobs:
           retention-days: 7
   release-gate:
     name: Mandatory hosted production release gate (D10)
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/fix/legacy-pages-entry-safety') }}
     needs: [build, browser-dev-login, browser-prod-compiled, hosted-acceptance]
     runs-on: ubuntu-latest
     permissions:
@@ -249,7 +249,7 @@ jobs:
           EXPECTED_SOURCE_COMMIT: ${{ github.sha }}
           EXPECTED_RUN_ID: ${{ github.run_id }}
           EXPECTED_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION || format('v4.8.0-{0}', github.sha) }}
-          EXPECTED_BACKEND_VERSION: ${{ inputs.expected_backend_version || vars.EXPECTED_BACKEND_VERSION || 'owbd-api-v2' }}
+          EXPECTED_BACKEND_VERSION: owbd-api-office-v1
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [build, browser-dev-login, browser-prod-compiled, release-gate]

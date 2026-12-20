@@ -291,6 +291,9 @@ test('V4.6 F03: Hosted acceptance runner validates authoritative envelopes/actor
     env: baseEnv,
     fetchImpl: async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url.includes('/help?locale=EN')) {
+        return Response.json({ data: { status: 'READY' }, meta: { backendVersion: 'owbd-api-r29-live' } });
+      }
       if (url.includes('/auth/v1/token')) {
         return new Response(
           JSON.stringify({ access_token: 'tok-x', user: { id: 'sub-x' } }),
@@ -310,7 +313,7 @@ test('V4.6 F03: Hosted acceptance runner validates authoritative envelopes/actor
   assert.equal(j01Bare?.status, 'FAIL');
 
   // Local-only transport exercises the canonical runner paths; it is not hosted release evidence.
-  const validLiveFetch = createHostedAcceptanceMock(PROD_API_URL).fetchImpl;
+  const validLiveFetch = createHostedAcceptanceMock(PROD_API_URL, { backendVersion: 'owbd-api-r29-live' }).fetchImpl;
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'owbd-v46-handoff-'));
   try {

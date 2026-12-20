@@ -209,6 +209,66 @@ const ENUM_LABELS: Record<string, Record<AppLocale, string>> = {
     'bn-BD': 'প্রতিবেদন প্রত্যাহৃত',
     'sr-Cyrl-RS': 'Извештај повучен',
   },
+  LEGAL_REVIEW_PENDING: {
+    en: 'Legal review pending',
+    'bn-BD': 'আইনি পর্যালোচনা অপেক্ষমাণ',
+    'sr-Cyrl-RS': 'Чека правну проверу',
+  },
+  LEGAL_IN_PROGRESS: {
+    en: 'Legal review in progress',
+    'bn-BD': 'আইনি পর্যালোচনা চলমান',
+    'sr-Cyrl-RS': 'Правна провера у току',
+  },
+  PENDING_HOLD: {
+    en: 'Pending hold',
+    'bn-BD': 'স্থগিত (অপেক্ষমাণ)',
+    'sr-Cyrl-RS': 'Привремено на чекању',
+  },
+  REFERRED_TO_GOV: {
+    en: 'Referred to government',
+    'bn-BD': 'সরকারে প্রেরিত',
+    'sr-Cyrl-RS': 'Упућено влади',
+  },
+  TRANSLATION_PENDING: {
+    en: 'Translation pending',
+    'bn-BD': 'বাংলা অনুবাদ অপেক্ষমাণ',
+    'sr-Cyrl-RS': 'Чека превод на бенгалски',
+  },
+  GOV_DECISION_PENDING: {
+    en: 'Ministry decision pending',
+    'bn-BD': 'মন্ত্রণালয়ের সিদ্ধান্ত অপেক্ষমাণ',
+    'sr-Cyrl-RS': 'Чека одлуку министарства',
+  },
+  PAID_PROVISIONING_PENDING: {
+    en: 'Paid — provisioning pending',
+    'bn-BD': 'পরিশোধিত — অ্যাক্সেস প্রক্রিয়াধীন',
+    'sr-Cyrl-RS': 'Плаћено — налог на чекању',
+  },
+  PROVISIONED: {
+    en: 'Provisioned',
+    'bn-BD': 'সক্রিয়কৃত',
+    'sr-Cyrl-RS': 'Активирано',
+  },
+  ACCEPT: {
+    en: 'Accept',
+    'bn-BD': 'গ্রহণ করুন',
+    'sr-Cyrl-RS': 'Прихвати',
+  },
+  REJECT: {
+    en: 'Reject',
+    'bn-BD': 'প্রত্যাখ্যান করুন',
+    'sr-Cyrl-RS': 'Одбиј',
+  },
+  GOV_APPROVED: {
+    en: 'Approved (simulated)',
+    'bn-BD': 'অনুমোদিত (সিমুলেটেড)',
+    'sr-Cyrl-RS': 'Одобрено (симулирано)',
+  },
+  GOV_REJECTED: {
+    en: 'Rejected (simulated)',
+    'bn-BD': 'প্রত্যাখ্যাত (সিমুলেটেড)',
+    'sr-Cyrl-RS': 'Одбијено (симулирано)',
+  },
   APPROVED: {
     en: 'Approved',
     'bn-BD': 'অনুমোদিত',
@@ -353,6 +413,26 @@ const ENUM_LABELS: Record<string, Record<AppLocale, string>> = {
     en: 'Serbia Office',
     'bn-BD': 'সার্বিয়া অফিস',
     'sr-Cyrl-RS': 'Канцеларија у Србији',
+  },
+  OWBD: {
+    en: 'One World.BD',
+    'bn-BD': 'ওয়ান ওয়ার্ল্ড.বিডি',
+    'sr-Cyrl-RS': 'One World.BD',
+  },
+  BD_MINISTRY: {
+    en: 'Bangladesh Ministry',
+    'bn-BD': 'বাংলাদেশ মন্ত্রণালয়',
+    'sr-Cyrl-RS': 'Министарство Бангладеша',
+  },
+  RS_OFFICE: {
+    en: 'Serbia Office',
+    'bn-BD': 'সার্বিয়া অফিস',
+    'sr-Cyrl-RS': 'Канцеларија у Србији',
+  },
+  ARCHIVE: {
+    en: 'Archive',
+    'bn-BD': 'আর্কাইভ',
+    'sr-Cyrl-RS': 'Архива',
   },
   ACTIVE: {
     en: 'Active',
@@ -523,6 +603,26 @@ const ENUM_LABELS: Record<string, Record<AppLocale, string>> = {
     en: 'Serbia report releaser',
     'bn-BD': 'সার্বিয়া প্রতিবেদন প্রকাশক',
     'sr-Cyrl-RS': 'Службеник за објаву извештаја (Србија)',
+  },
+  RS_LEGAL: {
+    en: 'Serbia legal assessor',
+    'bn-BD': 'সার্বিয়া আইনি মূল্যায়ক',
+    'sr-Cyrl-RS': 'Правни проценитељ (Србија)',
+  },
+  RS_FINAL: {
+    en: 'Serbia final checker',
+    'bn-BD': 'সার্বিয়া চূড়ান্ত যাচাইকারী',
+    'sr-Cyrl-RS': 'Коначни контролор (Србија)',
+  },
+  BD_TRANSLATOR: {
+    en: 'Bangladesh translator',
+    'bn-BD': 'বাংলাদেশ অনুবাদক',
+    'sr-Cyrl-RS': 'Преводилац (Бангладеш)',
+  },
+  BD_GOV_RECORDER: {
+    en: 'Bangladesh gov decision recorder',
+    'bn-BD': 'সরকারি সিদ্ধান্ত লিপিবদ্ধকারী',
+    'sr-Cyrl-RS': 'Евидентичар одлука владе (Бангладеш)',
   },
   SUPER_ADMIN: {
     en: 'Super Admin',

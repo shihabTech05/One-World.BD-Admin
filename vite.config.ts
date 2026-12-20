@@ -70,6 +70,8 @@ export default defineConfig(() => {
         '@mui/material/Autocomplete',
         '@mui/material/Select',
         '@mui/material/TextField',
+        '@mui/material/Grid',
+        '@mui/material/Stack',
       ],
     },
     server: {

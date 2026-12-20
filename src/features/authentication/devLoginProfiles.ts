@@ -20,6 +20,10 @@ export const DEV_STAFF_SYNTHETIC_PASSWORDS: Record<string, string> = {
   'stf-bd-intake-02': 'OwbdDev#Intake02',
   'stf-rs-insp-03': 'OwbdDev#Inspector03',
   'stf-admin-04': 'OwbdDev#Admin04',
+  'stf-rs-legal-06': 'OwbdDev#Legal06',
+  'stf-rs-final-07': 'OwbdDev#Final07',
+  'stf-bd-trans-08': 'OwbdDev#Translator08',
+  'stf-bd-gov-09': 'OwbdDev#GovRec09',
 };
 
 export function getDevLoginProfileOptions(): DevLoginProfileOption[] {

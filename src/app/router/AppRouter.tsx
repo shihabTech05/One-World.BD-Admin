@@ -1,7 +1,7 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import type { AdminWorkspaceId, OfficeCode, ServerActionCode } from '../../api/contracts/types';
 import { DEV_STAFF_PROFILES } from '../../api/client/fixtures';
 import { getAppEnvironment } from '../configuration/env';
@@ -86,6 +86,44 @@ const ComponentCataloguePage = React.lazy(() =>
     default: m.ComponentCataloguePage,
   })),
 );
+const LegalQueuePage = React.lazy(() =>
+  import('../../features/serbia/LegalQueuePage').then((m) => ({
+    default: m.LegalQueuePage,
+  })),
+);
+const LegalAssessmentPage = React.lazy(() =>
+  import('../../features/serbia/LegalAssessmentPage').then((m) => ({
+    default: m.LegalAssessmentPage,
+  })),
+);
+const TranslationQueuePage = React.lazy(() =>
+  import('../../features/bangladesh/TranslationQueuePage').then((m) => ({
+    default: m.TranslationQueuePage,
+  })),
+);
+const TranslationDetailPage = React.lazy(() =>
+  import('../../features/bangladesh/TranslationDetailPage').then((m) => ({
+    default: m.TranslationDetailPage,
+  })),
+);
+const GovernmentReferralQueuePage = React.lazy(() =>
+  import('../../features/bangladesh/GovernmentReferralQueuePage').then((m) => ({
+    default: m.GovernmentReferralQueuePage,
+  })),
+);
+const GovernmentDecisionPage = React.lazy(() =>
+  import('../../features/bangladesh/GovernmentDecisionPage').then((m) => ({
+    default: m.GovernmentDecisionPage,
+  })),
+);
+
+/** Preserves :caseId, query string, and hash when redirecting guarded OW14 alias paths */
+const AliasRedirect: React.FC<{ targetTemplate: string }> = ({ targetTemplate }) => {
+  const { caseId } = useParams();
+  const location = useLocation();
+  const path = caseId ? targetTemplate.replace(':caseId', caseId) : targetTemplate;
+  return <Navigate to={`${path}${location.search}${location.hash}`} replace />;
+};
 
 const RouteLoadingFallback: React.FC = () => {
   const { t } = useLocalization();
@@ -265,6 +303,38 @@ export const AppRouter: React.FC = () => {
                 }
               />
               <Route path="cases/:caseId" element={<BangladeshCaseDetailPage />} />
+              <Route
+                path="translation"
+                element={
+                  <ActionGuard action="BD_TRANSLATION_EDIT" requiredOffice="BD">
+                    <TranslationQueuePage />
+                  </ActionGuard>
+                }
+              />
+              <Route
+                path="cases/:caseId/translation"
+                element={
+                  <ActionGuard action="BD_TRANSLATION_EDIT" requiredOffice="BD">
+                    <TranslationDetailPage />
+                  </ActionGuard>
+                }
+              />
+              <Route
+                path="referrals"
+                element={
+                  <ActionGuard action="BD_RECORD_GOV_DECISION" requiredOffice="BD">
+                    <GovernmentReferralQueuePage />
+                  </ActionGuard>
+                }
+              />
+              <Route
+                path="cases/:caseId/government-decision"
+                element={
+                  <ActionGuard action="BD_RECORD_GOV_DECISION" requiredOffice="BD">
+                    <GovernmentDecisionPage />
+                  </ActionGuard>
+                }
+              />
             </Route>
 
             {/* Authorized Serbia Office Workspace */}
@@ -279,8 +349,41 @@ export const AppRouter: React.FC = () => {
               <Route index element={<SerbiaDashboardPage />} />
               <Route path="employers" element={<SerbiaEmployersPage />} />
               <Route path="escalations" element={<SerbiaEscalationsPage />} />
+              <Route
+                path="legal"
+                element={
+                  <ActionGuard action="RS_LEGAL_EDIT" requiredOffice="RS">
+                    <LegalQueuePage />
+                  </ActionGuard>
+                }
+              />
+              <Route
+                path="cases/:caseId/legal"
+                element={
+                  <ActionGuard action="RS_LEGAL_EDIT" requiredOffice="RS">
+                    <LegalAssessmentPage />
+                  </ActionGuard>
+                }
+              />
               <Route path="cases/:caseId" element={<SerbiaCaseDetailPage />} />
             </Route>
+
+            {/* Guarded OW14 shorthand alias redirects preserving caseId, search, and hash */}
+            <Route path="/rs/legal" element={<AliasRedirect targetTemplate="/serbia/legal" />} />
+            <Route
+              path="/rs/cases/:caseId/legal"
+              element={<AliasRedirect targetTemplate="/serbia/cases/:caseId/legal" />}
+            />
+            <Route path="/bd/translation" element={<AliasRedirect targetTemplate="/bangladesh/translation" />} />
+            <Route
+              path="/bd/cases/:caseId/translation"
+              element={<AliasRedirect targetTemplate="/bangladesh/cases/:caseId/translation" />}
+            />
+            <Route path="/bd/referrals" element={<AliasRedirect targetTemplate="/bangladesh/referrals" />} />
+            <Route
+              path="/bd/cases/:caseId/government-decision"
+              element={<AliasRedirect targetTemplate="/bangladesh/cases/:caseId/government-decision" />}
+            />
 
             {/* Authorized Super Admin Workspace */}
             <Route

@@ -13,6 +13,7 @@ import {
 } from '../../api/contracts/acceptanceMatrix';
 import {
   ADMIN_OPERATIONS_REGISTRY,
+  OW14_PENDING_OPERATIONS_REGISTRY,
   type ApiOperationSpec,
 } from '../../api/contracts/operationsRegistry';
 import { OwMetricCard } from '../../design-system/components/OwMetricCard';
@@ -222,6 +223,17 @@ export const ComponentCataloguePage: React.FC = () => {
     if (!search.trim()) return [...ADMIN_OPERATIONS_REGISTRY];
     const q = search.trim().toLowerCase();
     return ADMIN_OPERATIONS_REGISTRY.filter(
+      (op) =>
+        op.operationId.toLowerCase().includes(q) ||
+        op.route.toLowerCase().includes(q) ||
+        op.summary.toLowerCase().includes(q),
+    );
+  }, [search]);
+
+  const filteredPendingOps = useMemo(() => {
+    if (!search.trim()) return [...OW14_PENDING_OPERATIONS_REGISTRY];
+    const q = search.trim().toLowerCase();
+    return OW14_PENDING_OPERATIONS_REGISTRY.filter(
       (op) =>
         op.operationId.toLowerCase().includes(q) ||
         op.route.toLowerCase().includes(q) ||
@@ -467,6 +479,7 @@ export const ComponentCataloguePage: React.FC = () => {
         >
           <Tab label={`Reusable components (${SHARED_COMPONENT_CATALOGUE.length})`} />
           <Tab label={`FINAL R3 API registry (${ADMIN_OPERATIONS_REGISTRY.length})`} />
+          <Tab label={`OW14 pending contracts (${OW14_PENDING_OPERATIONS_REGISTRY.length})`} />
           <Tab label={`ADM-01–ADM-122 audit matrix (${ADM_ACCEPTANCE_MATRIX.length})`} />
         </Tabs>
       </Box>
@@ -507,6 +520,28 @@ export const ComponentCataloguePage: React.FC = () => {
       )}
 
       {tab === 2 && (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <Alert severity="warning">
+            {t('ow14PendingOpsTitle')}: {t('ow14PendingOpsSubtitle')}
+          </Alert>
+          <OwDataTable
+            data-testid="ow14-pending-operations-table"
+            rows={filteredPendingOps}
+            columns={opColumns}
+            getRowId={(r) => r.operationId}
+            totalCount={filteredPendingOps.length}
+            page={0}
+            rowsPerPage={25}
+            onPageChange={() => undefined}
+            searchValue={search}
+            onSearchChange={setSearch}
+            searchLabel={t('searchLabel')}
+            searchPlaceholder="Search N01–N09 operation ID, route, or screen"
+          />
+        </Box>
+      )}
+
+      {tab === 3 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <Alert severity="info">
             Evidence-based status discipline: frontend verification is tracked separately from live connected API execution, which remains unverified without live authenticated staff credentials.

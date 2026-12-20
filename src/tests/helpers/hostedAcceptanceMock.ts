@@ -23,6 +23,7 @@ function sha256(bytes: Uint8Array) {
 }
 
 export function createHostedAcceptanceMock(apiBase: string, opts: {
+  backendVersion?: string;
   denyAfterLogout?: boolean;
   grantStillWorks?: boolean;
   grantPrecheckFails?: boolean;
@@ -99,6 +100,9 @@ export function createHostedAcceptanceMock(apiBase: string, opts: {
     calls.push({ route: safeRoute, method: init?.method ?? 'GET', phase: loggedOut ? 'logged-out' : revoked ? 'revoked' : 'active', operationId, workspace, expectedRevision, idempotencyKey, body });
 
     if (parsed.origin !== api.origin) throw new Error('unexpected origin');
+    if (parsed.pathname === api.pathname + '/help') {
+      return Response.json({ data: { status: 'READY' }, meta: { backendVersion: opts.backendVersion ?? 'r42-unit' } });
+    }
     if (parsed.pathname === '/auth/v1/token' && parsed.searchParams.get('grant_type') === 'password') {
       const email = String(body?.email ?? '');
       const role = email.startsWith('bd-') ? 'bd' : email.startsWith('rs-') ? 'rs' : 'admin';

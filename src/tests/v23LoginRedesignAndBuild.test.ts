@@ -28,11 +28,12 @@ function readRepoFile(relPath: string): string {
 
 test('V2.3 P02: dev login dropdown options filter by name, email, and localized role, replace password on switch, and clear synthetic password on manual email edit', () => {
   const options = getDevLoginProfileOptions();
-  assert.equal(options.length, 4);
+  // Superseded by OW14 Execution Master: 4 baseline dev profiles + 4 OW14 role profiles (RS_LEGAL, RS_FINAL, BD_TRANSLATOR, BD_GOV_RECORDER)
+  assert.equal(options.length, 8);
 
-  // Empty query returns all 4 staff profiles
+  // Empty query returns all 8 staff profiles
   const allOnEmpty = filterDevLoginOptions(options, '', null, (r) => formatStatusLabel(r, 'en'));
-  assert.equal(allOnEmpty.length, 4);
+  assert.equal(allOnEmpty.length, 8);
 
   // Filter by name, email, and localized role across EN, BN, SR Cyrillic
   assert.deepEqual(
@@ -68,10 +69,10 @@ test('V2.3 P02: dev login dropdown options filter by name, email, and localized 
   assert.equal(selected1.password, DEV_STAFF_SYNTHETIC_PASSWORDS[farhana.staffId]);
   assert.equal(selected1.isSyntheticPasswordAutofill, true);
 
-  // Re-opening dropdown when selected email matches shows all 4 profiles so switching is seamless
+  // Re-opening dropdown when selected email matches shows all 8 profiles so switching is seamless
   assert.equal(
     filterDevLoginOptions(options, selected1.email, selected1.selectedEmail, (r) => formatStatusLabel(r, 'en')).length,
-    4,
+    8,
   );
 
   // Switching to profile 2 replaces synthetic password cleanly

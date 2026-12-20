@@ -1,0 +1,250 @@
+import React, { useEffect, useState } from 'react';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Divider from '@mui/material/Divider';
+import Grid from '@mui/material/Grid';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useParams } from 'react-router-dom';
+import { adminApi } from '../../api/endpoints/adminApi';
+import { downloadOfficeFile, officeLocaleFor } from '../../api/office/officeWorkflows';
+import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
+import { OwButton } from '../../design-system/components/OwButton';
+import { OwPageHeader } from '../../design-system/components/OwPageHeader';
+import { OwStatusChip } from '../../design-system/components/OwStatusChip';
+import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
+import { OW09_COLORS } from '../../design-system/tokens/ow09Tokens';
+import { useLocalization } from '../../localization/LocalizationContext';
+import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
+import { useNotification } from '../../shared/feedback/NotificationContext';
+import { OwTextField } from '../../shared/forms/OwTextField';
+import { OwPdfPicker } from '../../shared/forms/OwPdfPicker';
+import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
+import { useAuth } from '../authentication/AuthContext';
+import { formatDateTime12h, formatStatusLabel } from '../../utilities/formatters';
+
+/**
+ * SC57 — Bangla Translation Detail Workspace (OW14 N05–N07).
+ */
+export const TranslationDetailPage: React.FC = () => {
+  const { caseId = '' } = useParams();
+  const { t, locale } = useLocalization();
+  const { session } = useAuth();
+  const { notify } = useNotification();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const [banglaText, setBanglaText] = useState('');
+  const [banglaFile, setBanglaFile] = useState<File>();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const trQuery = useQuery({
+    queryKey: createScopedQueryKey(session, 'bangladesh', 'bd-translation-detail', { caseId, locale }),
+    queryFn: () => adminApi.getTranslation(caseId, officeLocaleFor(locale)),
+    enabled: Boolean(session && caseId),
+  });
+
+  const tr = trQuery.data?.data ?? null;
+
+  useEffect(() => {
+    setBanglaText('');
+    setBanglaFile(undefined);
+  }, [caseId]);
+
+  useEffect(() => {
+    if (tr) {
+      setBanglaText(tr.banglaText);
+    }
+  }, [tr?.caseId, tr?.revision]);
+
+  const saveDraftMutation = useMutation({
+    mutationFn: () =>
+      adminApi.saveTranslationDraft({
+        caseId,
+        expectedRevision: tr?.revision ?? 0,
+        banglaText,
+        banglaFile, banglaFileName: banglaFile?.name, view: tr?.officeView,
+        actor: session!,
+      }),
+    onSuccess: () => {
+      setBanglaFile(undefined);
+      notify(t('ow14TranslationSaveDraft'), 'success');
+      void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-translation-detail') });
+      void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-translation-queue') });
+    },
+    onError: (err) => {
+      notify(resolveLocalizedErrorMessage(err, t), 'error');
+    },
+  });
+
+  const submitMutation = useMutation({
+    mutationFn: () =>
+      adminApi.submitTranslation({
+        caseId,
+        expectedRevision: tr?.revision ?? 0,
+        expectedSourceEnDigest: tr?.sourceLegalEnDigest ?? '',
+        expectedSourceSrDigest: tr?.sourceLegalSrDigest ?? '',
+        view: tr?.officeView,
+        actor: session!,
+      }),
+    onSuccess: () => {
+      setConfirmOpen(false);
+      notify(t('ow14TranslationSubmit'), 'success');
+      void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-translation-queue') });
+      void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-gov-queue') });
+      navigate('/bangladesh/translation');
+    },
+    onError: (err) => {
+      setConfirmOpen(false);
+      notify(resolveLocalizedErrorMessage(err, t), 'error');
+    },
+  });
+
+  const isSubmitted = tr?.status === 'SUBMITTED';
+
+  return (
+    <Box>
+      <OwPageHeader
+        title={t('ow14TranslationDetailTitle')}
+        subtitle={t('ow14TranslationDetailSubtitle')}
+        actions={
+          <OwButton intent="secondary" onClick={() => navigate('/bangladesh/translation')}>
+            {t('ow14TranslationQueueTitle')}
+          </OwButton>
+        }
+      />
+
+      {trQuery.isError && (
+        <Alert severity="warning" sx={{ mb: 4 }}>
+          <Typography variant="subtitle2">{t('ow14BackendPendingTitle')}</Typography>
+          <Typography variant="body2">{resolveLocalizedErrorMessage(trQuery.error, t)}</Typography>
+        </Alert>
+      )}
+
+      {tr && (
+        <Stack spacing={4}>
+          {tr.staleSourceDetected && (
+            <Alert severity="error">{t('ow14TranslationStaleWarning')}</Alert>
+          )}
+
+          <Grid container spacing={3}>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <OwSurfaceCard>
+                <Typography variant="h6" sx={{ mb: 1 }}>
+                  {t('ow14TranslationSourceEn')}
+                </Typography>
+                <Typography variant="body2" sx={{ mb: 1.5 }}>
+                  {tr.sourceLegalEnSummary}
+                </Typography>
+                <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
+                  {tr.sourceLegalEnFileName} · {tr.sourceLegalEnDigest}
+                </Typography>
+                {tr.officeView?.english && <OwButton intent="secondary" onClick={() =>
+                  void downloadOfficeFile(tr.officeView!.english!, tr.sourceLegalEnFileName, 'BD_TRANSLATOR')
+                    .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'))}>
+                  {t('officeDownloadPdf')}</OwButton>}
+              </OwSurfaceCard>
+            </Grid>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <OwSurfaceCard>
+                <Typography variant="h6" sx={{ mb: 1 }}>
+                  {t('ow14TranslationSourceSr')}
+                </Typography>
+                <Typography variant="body2" sx={{ mb: 1.5 }}>
+                  {tr.sourceLegalSrSummary}
+                </Typography>
+                <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
+                  {tr.sourceLegalSrFileName} · {tr.sourceLegalSrDigest}
+                </Typography>
+                {tr.officeView?.serbian && <OwButton intent="secondary" onClick={() =>
+                  void downloadOfficeFile(tr.officeView!.serbian!, tr.sourceLegalSrFileName, 'BD_TRANSLATOR')
+                    .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'))}>
+                  {t('officeDownloadPdf')}</OwButton>}
+              </OwSurfaceCard>
+            </Grid>
+          </Grid>
+
+          <OwSurfaceCard>
+            <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+              <Typography variant="h6">{t('ow14TranslationBnSection')}</Typography>
+              <OwStatusChip
+                label={formatStatusLabel(tr.status, locale)}
+                tone={isSubmitted ? 'success' : 'warning'}
+              />
+            </Stack>
+
+            <Stack spacing={2.5}>
+              <OwTextField
+                id="sc57-bn-text"
+                label={t('ow14TranslationTextLabel')}
+                multiline
+                minRows={5}
+                value={banglaText}
+                disabled={isSubmitted}
+                onChange={(e) => setBanglaText(e.target.value)}
+              />
+              <OwPdfPicker label={t('officeBanglaPdf')} file={banglaFile}
+                disabled={isSubmitted} onChange={setBanglaFile} />
+              <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
+                {tr.banglaFile
+                  ? `${tr.banglaFile.fileName} (${tr.banglaFile.sha256})`
+                  : 'No Bangla PDF attached yet.'}
+              </Typography>
+              {tr.officeView && tr.banglaFile && <OwButton intent="secondary" onClick={() => {
+                const file = tr.banglaFile!;
+                void downloadOfficeFile(file.fileId, file.fileName, 'BD_TRANSLATOR')
+                  .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'));
+              }}>{t('officeDownloadPdf')}</OwButton>}
+
+              {!isSubmitted && (
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'flex-end' }}>
+                  <OwButton
+                    intent="secondary"
+                    loading={saveDraftMutation.isPending}
+                    onClick={() => saveDraftMutation.mutate()}
+                  >
+                    {t('ow14TranslationSaveDraft')}
+                  </OwButton>
+                  <OwButton
+                    intent="primary"
+                    disabled={banglaText.trim().length < 10 || !tr.banglaFile || Boolean(banglaFile) || banglaText !== tr.banglaText || submitMutation.isPending}
+                    loading={submitMutation.isPending}
+                    onClick={() => setConfirmOpen(true)}
+                  >
+                    {t('ow14TranslationSubmit')}
+                  </OwButton>
+                </Stack>
+              )}
+
+              <Divider />
+              <Typography variant="subtitle2">{t('ow14LegalVersionHistory')}</Typography>
+              {tr.history.length === 0 ? (
+                <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                  —
+                </Typography>
+              ) : (
+                tr.history.map((v) => (
+                  <Typography key={`bn-${v.version}`} variant="caption" sx={{ display: 'block' }}>
+                    v{v.version} · {v.fileName} · {formatDateTime12h(v.uploadedAt, locale, 'Asia/Dhaka')}
+                  </Typography>
+                ))
+              )}
+            </Stack>
+          </OwSurfaceCard>
+        </Stack>
+      )}
+
+      <OwConfirmDialog
+        open={confirmOpen}
+        title={t('ow14TranslationSubmit')}
+        description={t('ow14TranslationDetailSubtitle')}
+        confirmLabel={t('ow14TranslationSubmit')}
+        cancelLabel={t('cancel')}
+        loading={submitMutation.isPending}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => submitMutation.mutate()}
+      />
+    </Box>
+  );
+};

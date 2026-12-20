@@ -207,7 +207,7 @@ test('V4.7 hosted handoff: runner executes every journey directly, ignores stale
     executedAt: new Date().toISOString(),
   }));
 
-  const createLiveFetchMock = (opts: {denyAfterRevoke:boolean;grantStillWorks?:boolean}) => createHostedAcceptanceMock(PROD_API_URL,{denyAfterLogout:opts.denyAfterRevoke,grantStillWorks:opts.grantStillWorks}).fetchImpl;
+  const createLiveFetchMock = (opts: {denyAfterRevoke:boolean;grantStillWorks?:boolean}) => createHostedAcceptanceMock(PROD_API_URL,{backendVersion:'owbd-api-r30-live',denyAfterLogout:opts.denyAfterRevoke,grantStillWorks:opts.grantStillWorks}).fetchImpl;
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'owbd-v47-handoff-'));
   try {

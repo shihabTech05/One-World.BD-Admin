@@ -133,6 +133,8 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
               alignItems: 'center',
               gap: 2,
               flexShrink: 0,
+              maxWidth: '100%',
+              minWidth: 0,
             }}
           >
             {actions}

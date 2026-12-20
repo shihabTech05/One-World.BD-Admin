@@ -603,7 +603,9 @@ export async function runReleaseGate(options = {}) {
                 liveBackendVersion = trimmedVer;
               }
             }
-            if (
+            if (expectedBackendVersion && !liveBackendVersion) {
+              failures.push('BACKEND_VERSION_UNVERIFIED: The live API did not report a backend version.');
+            } else if (
               liveBackendVersion &&
               expectedBackendVersion &&
               liveBackendVersion !== expectedBackendVersion

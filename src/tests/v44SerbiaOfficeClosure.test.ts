@@ -869,9 +869,14 @@ test('V4.4 B03 End-to-End Serbia Office Business Journey (ADM-31 to ADM-63): rec
     });
     current = released.data!;
     assert.equal(current.reportReleased, true);
-    assert.equal(current.distributions.length, 6, 'Release must fan out to all 6 authorized categories');
+    // Superseded by OW14 Execution Master: 5-destination distribution order (OWBD, BD_MINISTRY, BMET, RS_OFFICE, ARCHIVE).
+    assert.equal(current.distributions.length, 5, 'Release must fan out to all 5 OW14 destinations');
+    assert.deepEqual(
+      current.distributions.map((d) => d.recipientCategory),
+      ['OWBD', 'BD_MINISTRY', 'BMET', 'RS_OFFICE', 'ARCHIVE'],
+    );
     const distLedger = await adminApi.getCaseDistribution(caseId);
-    assert.equal(distLedger.data?.length, 6);
+    assert.equal(distLedger.data?.length, 5);
 
     // A52 retry blocked on non-FAILED delivery
     await assert.rejects(
