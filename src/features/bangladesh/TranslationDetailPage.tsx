@@ -134,7 +134,7 @@ export const TranslationDetailPage: React.FC = () => {
                 <Typography variant="body2" sx={{ mb: 1.5 }}>
                   {tr.sourceLegalEnSummary}
                 </Typography>
-                <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText }}>
+                <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                   {tr.sourceLegalEnFileName} · {tr.sourceLegalEnDigest}
                 </Typography>
               </OwSurfaceCard>
@@ -147,7 +147,7 @@ export const TranslationDetailPage: React.FC = () => {
                 <Typography variant="body2" sx={{ mb: 1.5 }}>
                   {tr.sourceLegalSrSummary}
                 </Typography>
-                <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText }}>
+                <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                   {tr.sourceLegalSrFileName} · {tr.sourceLegalSrDigest}
                 </Typography>
               </OwSurfaceCard>
@@ -155,7 +155,7 @@ export const TranslationDetailPage: React.FC = () => {
           </Grid>
 
           <OwSurfaceCard>
-            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+            <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
               <Typography variant="h6">{t('ow14TranslationBnSection')}</Typography>
               <OwStatusChip
                 label={formatStatusLabel(tr.status, locale)}
@@ -181,7 +181,7 @@ export const TranslationDetailPage: React.FC = () => {
                 placeholder={tr.banglaFile?.fileName || 'translation-bn-v1.pdf'}
                 onChange={(e) => setBanglaFileName(e.target.value)}
               />
-              <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+              <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                 {tr.banglaFile
                   ? `${tr.banglaFile.fileName} (${tr.banglaFile.sha256})`
                   : 'No Bangla PDF attached yet.'}

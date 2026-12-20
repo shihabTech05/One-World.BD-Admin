@@ -74,7 +74,7 @@ export const OwSelectField: React.FC<OwSelectFieldProps> = ({
   const safeValue = value;
 
   return (
-    <Box sx={{ width: fullWidth ? '100%' : 'auto', minWidth }}>
+    <Box sx={{ width: fullWidth ? '100%' : 'auto', minWidth: fullWidth ? 0 : minWidth, maxWidth: '100%' }}>
       <InputLabel
         id={labelId}
         htmlFor={id}
@@ -91,7 +91,12 @@ export const OwSelectField: React.FC<OwSelectFieldProps> = ({
       >
         {label}
       </InputLabel>
-      <FormControl fullWidth={fullWidth} error={hasError} disabled={disabled || loading}>
+      <FormControl
+        fullWidth={fullWidth}
+        error={hasError}
+        disabled={disabled || loading}
+        sx={{ minWidth: 0, maxWidth: '100%' }}
+      >
         <Select
           id={id}
           labelId={labelId}
@@ -109,6 +114,11 @@ export const OwSelectField: React.FC<OwSelectFieldProps> = ({
           }
           sx={{
             minHeight: 44,
+            maxWidth: '100%',
+            '& .MuiSelect-select': {
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            },
             ...(readOnly ? { backgroundColor: OW09_COLORS.surfaceSubtle } : {}),
           }}
         >

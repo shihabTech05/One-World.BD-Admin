@@ -194,7 +194,7 @@ export const CorrectionsPage: React.FC = () => {
       >
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {errorText && <Alert severity="error">{errorText}</Alert>}
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(3, minmax(0, 1fr))' }, gap: 4 }}>
             <OwSelectField
               id="fm22-case-ref"
               label="Locked case reference"
@@ -266,7 +266,7 @@ export const CorrectionsPage: React.FC = () => {
             <Box
               sx={{
                 display: 'grid',
-                gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+                gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' },
                 gap: 4,
               }}
             >
@@ -326,7 +326,7 @@ export const CorrectionsPage: React.FC = () => {
               placeholder="Document the verified justification for modifying a locked record"
             />
 
-            <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 2 }}>
               <OwButton intent="secondary" onClick={() => setPreview(null)}>
                 {t('cancel')}
               </OwButton>

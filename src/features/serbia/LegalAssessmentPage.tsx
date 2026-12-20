@@ -127,7 +127,7 @@ export const LegalAssessmentPage: React.FC = () => {
         title={t('ow14LegalDetailTitle')}
         subtitle={caseRec ? `${caseRec.clientReference} · ${caseRec.applicantName}` : t('ow14LegalDetailSubtitle')}
         actions={
-          <Stack direction="row" spacing={2}>
+          <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', maxWidth: '100%' }}>
             <OwButton intent="secondary" onClick={() => navigate('/serbia/legal')}>
               {t('ow14LegalQueueTitle')}
             </OwButton>
@@ -156,7 +156,7 @@ export const LegalAssessmentPage: React.FC = () => {
                 <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, mt: 0.5 }}>
                   {legal.pinnedPhysicalReportFileName} · Source v{legal.sourceVersion}
                 </Typography>
-                <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText }}>
+                <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                   {legal.pinnedPhysicalReportDigest}
                 </Typography>
               </Box>
@@ -205,7 +205,7 @@ export const LegalAssessmentPage: React.FC = () => {
                     placeholder={legal.enFile?.fileName || 'legal-assessment-en-v1.pdf'}
                     onChange={(e) => setEnFileName(e.target.value)}
                   />
-                  <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                  <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                     {legal.enFile
                       ? `${legal.enFile.fileName} (${legal.enFile.sha256})`
                       : 'No EN legal artifact attached yet.'}
@@ -250,7 +250,7 @@ export const LegalAssessmentPage: React.FC = () => {
                     placeholder={legal.srFile?.fileName || 'legal-assessment-sr-v1.pdf'}
                     onChange={(e) => setSrFileName(e.target.value)}
                   />
-                  <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                  <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                     {legal.srFile
                       ? `${legal.srFile.fileName} (${legal.srFile.sha256})`
                       : 'No SR legal artifact attached yet.'}

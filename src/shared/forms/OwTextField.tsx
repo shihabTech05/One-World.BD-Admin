@@ -89,7 +89,7 @@ export const OwTextField: React.FC<OwTextFieldProps> = ({
       : {};
 
   return (
-    <Box sx={{ width: fullWidth ? '100%' : 'auto' }}>
+    <Box sx={{ width: fullWidth ? '100%' : 'auto', minWidth: 0, maxWidth: '100%' }}>
       <InputLabel
         htmlFor={id}
         required={required}
