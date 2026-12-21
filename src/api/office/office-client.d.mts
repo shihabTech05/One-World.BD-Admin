@@ -98,7 +98,7 @@ export interface OfficeApiClient{
 }
 export function createOfficeApiClient(config:{url:string;publicKey:string;getAccessToken:()=>Promise<string|null>;slug?:'owbd-api'|'owbd-api-candidate';fetchImpl?:typeof fetch}):OfficeApiClient;
 
-export type PolicyFile={fileId:string;filename:string;sha256:string;sizeBytes:number;mimeType?:string;language?:'EN'|'SR';fieldId?:string;linkId?:string;criterionId?:string};
+export type PolicyFile={fileId:string;filename:string;sha256:string;sizeBytes:number;status?:string;mimeType?:string;language?:'EN'|'SR';fieldId?:string;linkId?:string;criterionId?:string};
 export type AgencyLicense={id:string;number:string;issuer:string;validFrom:string;validUntil:string;version:number};
 export type AgencyLicenseLink={linkId:string;agencyId:string;licenseId:string;licenseNumber:string;issuer:string;validFrom:string;validUntil:string;sha256:string;documentId:string};
 export type AgencyLicenseDirectory={current:AgencyLicenseLink|null;licenses:AgencyLicense[]};

@@ -1,3 +1,4 @@
+import {physicalReadiness,type PhysicalIssue} from '../../api/office/physical-readiness.mjs';
 import {OfficeEvidenceRequests} from './OfficeEvidenceRequests';
 import {useState} from 'react';
 import Alert from '@mui/material/Alert';
@@ -70,6 +71,15 @@ function PhysicalEditor({caseId,context,inspection,refresh}:{caseId:string;conte
  const options=(xs:string[])=>xs.map(v=>({value:v,label:optionLabel(v,tr)}));
  const iso=belgradeLocalToIso(visit);
  const report=inspection.evidence.filter(f=>f.fieldId==='F-0279');
+ const issues=physicalReadiness(context);
+ const issueLabels:Record<PhysicalIssue,[string,string,string]>={
+  inspection:['Start the inspection','পরিদর্শন শুরু করুন','Започните преглед'],
+  header:['Complete inspection details and findings','পরিদর্শনের তথ্য ও পর্যবেক্ষণ পূরণ করুন','Попуните детаље и налазе'],
+  access:['Record granted access for all three areas','তিনটি এলাকায় প্রবেশ নথিভুক্ত করুন','Забележите приступ за све три области'],
+  criteria:['Complete all 30 criteria with linked evidence and required comments','প্রমাণ ও প্রয়োজনীয় মন্তব্যসহ ৩০টি মানদণ্ড পূরণ করুন','Попуните свих 30 критеријума са доказима и напоменама'],
+  areas:['At least one criterion in each area must apply','প্রতি এলাকায় অন্তত একটি প্রযোজ্য মানদণ্ড লাগবে','У свакој области бар један критеријум мора бити применљив'],
+  files:['Attach workplace and accommodation photos and the Serbian report','কর্মস্থল ও আবাসনের ছবি এবং সার্বিয়ান প্রতিবেদন সংযুক্ত করুন','Приложите фотографије и српски извештај'],
+  attestation:['Review and attest the Serbian report','সার্বিয়ান প্রতিবেদন পর্যালোচনা ও নিশ্চিত করুন','Прегледајте и потврдите српски извештај']};
  const selectedArea=context.criterionLabels.find(c=>c.id===criterion)?.area;
  return <Stack spacing={2}>
   <Typography variant="h6">{tr('Physical inspection','শারীরিক পরিদর্শন','Физички преглед')} · {inspection.status}</Typography>
@@ -142,7 +152,11 @@ function PhysicalEditor({caseId,context,inspection,refresh}:{caseId:string;conte
     onClick={()=>void command.run('ATTEST',[inspection.revision,reviewed],key=>client.attestPhysical(caseId,
      {inspectionId:inspection.inspectionId,expectedVersion:inspection.revision,requestKey:key,fileId:reviewed,confirmed:true}))}>
     {tr('Attest report','প্রতিবেদন নিশ্চিত করুন','Потврди извештај')}</OwButton>
-   <OwButton disabled={command.busy||!context.attested} onClick={()=>void command.run('PHYSICAL_LOCK',inspection.revision,
+   {issues.length>0&&<Alert severity="info">
+    <Typography variant="subtitle2">{tr('Before locking','লক করার আগে','Пре закључавања')}</Typography>
+    {issues.map(issue=><Typography key={issue} variant="body2">• {tr(...issueLabels[issue])}</Typography>)}
+   </Alert>}
+   <OwButton disabled={command.busy||issues.length>0} onClick={()=>void command.run('PHYSICAL_LOCK',inspection.revision,
     key=>client.lockInspection(inspection.inspectionId,{expectedVersion:inspection.revision,requestKey:key}))}>
     {tr('Complete and lock inspection','পরিদর্শন সম্পন্ন ও লক করুন','Заврши и закључај преглед')}</OwButton>
   </>}
