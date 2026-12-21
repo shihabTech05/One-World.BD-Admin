@@ -21,6 +21,8 @@ import path from 'node:path';
 import process from 'node:process';
 import { createHash, randomUUID } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
+import { validateOfficeAccess, checkOfficeWorkspaces, checkOfficeGrantRevocation } from './office-hosted-workspaces.mjs';
+import { exerciseOfficeIntake } from './office-hosted-intake.mjs';
 import {
   MANDATORY_HOSTED_JOURNEYS,
 } from './hosted-acceptance-registry.mjs';
@@ -177,6 +179,9 @@ export function validateHostedHandoffConfig(env = process.env) {
             syntheticEmployerLegalName: String(env.OWBD_TEST_EMPLOYER_LEGAL_NAME ?? '').trim(),
             testFileId: String(env.OWBD_TEST_FILE_ID ?? '').trim(),
             testFilePurpose: String(env.OWBD_TEST_FILE_PURPOSE ?? 'INTAKE').trim(),
+            testFileSha256: String(env.OWBD_TEST_FILE_SHA256 ?? '').trim().toLowerCase(),
+            testFileSize: Number(env.OWBD_TEST_FILE_SIZE_BYTES ?? 0),
+            testFileMime: String(env.OWBD_TEST_FILE_MIME_TYPE ?? '').trim(),
             credentials: {
               bd: {
                 email: String(env.OWBD_TEST_BD_EMAIL).trim(),
@@ -211,9 +216,9 @@ async function signInManagedAccount(supabaseUrl, anonKey, email, password, fetch
   const accessToken = typeof body?.access_token === 'string' ? body.access_token.trim() : '';
   const subjectId = typeof body?.user?.id === 'string' ? body.user.id.trim() : '';
   if (!response.ok || !accessToken || !subjectId) {
-    throw new Error(`Managed sign-in failed or lacked verified subject identity for ${email}: HTTP ${response.status}`);
+    throw new Error(`Managed sign-in failed or lacked verified subject identity: HTTP ${response.status}`);
   }
-  return { accessToken, subjectId };
+  return { accessToken, subjectId, synthetic: body?.user?.app_metadata?.owbd_synthetic === true && body?.user?.app_metadata?.owbd_acceptance === true };
 }
 
 async function callApi(apiBaseUrl, anonKey, accessToken, method, route, body, fetchImpl) {
@@ -1167,6 +1172,10 @@ export async function runHostedAcceptanceHandoff(options = {}) {
   }
 
   const cfg = validation.config;
+  const officeMode = cfg.backendVersion === 'owbd-api-office-v1';
+  if (officeMode && cfg.apiBaseUrl !== cfg.supabaseUrl + '/functions/v1/owbd-api') {
+    return {passed:false,blocked:true,evidence:null,errors:['Office acceptance requires the canonical Supabase production gateway.']};
+  }
   const loadedSupplemental = loadSupplementalResults(options);
   if (!loadedSupplemental.ok) {
     return {
@@ -1275,18 +1284,18 @@ export async function runHostedAcceptanceHandoff(options = {}) {
 
     const bdScope =
       bdAccess.status === 200
-        ? validateStaffAccessProjection(bdAccess.json, { subjectId: bdSign.subjectId, workspace: 'BD' })
+        ? (officeMode ? validateOfficeAccess(bdAccess.json, bdSign.subjectId, 'BD') : validateStaffAccessProjection(bdAccess.json, { subjectId: bdSign.subjectId, workspace: 'BD' }))
         : { ok: false, reason: `HTTP ${bdAccess.status}` };
     const rsScope =
       rsAccess.status === 200
-        ? validateStaffAccessProjection(rsAccess.json, { subjectId: rsSign.subjectId, workspace: 'RS' })
+        ? (officeMode ? validateOfficeAccess(rsAccess.json, rsSign.subjectId, 'RS') : validateStaffAccessProjection(rsAccess.json, { subjectId: rsSign.subjectId, workspace: 'RS' }))
         : { ok: false, reason: `HTTP ${rsAccess.status}` };
     const adminScope =
       adminAccess.status === 200
-        ? validateStaffAccessProjection(adminAccess.json, { subjectId: adminSign.subjectId, workspace: 'ADMIN' })
+        ? (officeMode ? validateOfficeAccess(adminAccess.json, adminSign.subjectId, 'ADMIN') : validateStaffAccessProjection(adminAccess.json, { subjectId: adminSign.subjectId, workspace: 'ADMIN' }))
         : { ok: false, reason: `HTTP ${adminAccess.status}` };
 
-    const authOk = bdScope.ok && rsScope.ok && adminScope.ok && new Set([bdScope.officeId, rsScope.officeId, adminScope.officeId]).size === 3 && new Set([bdSign.subjectId, rsSign.subjectId, adminSign.subjectId]).size === 3;
+    const authOk = (!officeMode || (bdSign.synthetic && rsSign.synthetic && adminSign.synthetic)) && bdScope.ok && rsScope.ok && adminScope.ok && new Set([bdScope.officeId, rsScope.officeId, adminScope.officeId]).size === 3 && new Set([bdSign.subjectId, rsSign.subjectId, adminSign.subjectId]).size === 3;
     results.set('J01_MANAGED_STAFF_SIGN_IN', {
       id: 'J01_MANAGED_STAFF_SIGN_IN',
       name: journeyMetaById.get('J01_MANAGED_STAFF_SIGN_IN').name,
@@ -1298,7 +1307,20 @@ export async function runHostedAcceptanceHandoff(options = {}) {
     });
 
     let adminAcceptanceState = {};
-    if (authOk) {
+    let officeIntakeState = null;
+    if (authOk && officeMode) {
+      const call = (token, method, route, body) => callApi(cfg.apiBaseUrl, cfg.anonKey, token, method, route, body, fetchImpl);
+      const checks = await checkOfficeWorkspaces({call,tokens,scopes:{bd:bdScope,rs:rsScope,admin:adminScope}});
+      for (const [id, result] of Object.entries(checks)) setJourney(results,journeyMetaById,id,result.status,result.detail,nowIso);
+      const intake = await exerciseOfficeIntake({cfg,tokens,call,fetchImpl,
+        makeSnapshot:makeSyntheticApplicationSnapshot,makeForms:canonicalAssistedDraftForms,makePdf:makeSyntheticPdf});
+      officeIntakeState = intake.state;
+      for (const [id, result] of Object.entries(intake.results)) setJourney(results,journeyMetaById,id,result.status,result.detail,nowIso);
+      blockJourneys(results,journeyMetaById,[
+        'J10_EVIDENCE_REQUEST_RESOLUTION','J11_CROSS_OFFICE_TRANSFER','J12_SERBIA_INSPECTION_DECISION',
+        'J13_REPORT_RELEASE_DISTRIBUTION','J14_CITIZEN_VISIBILITY_SYNC','J16_PERSISTENT_SQL_VERIFICATION',
+      ],'These journeys require approved office policies, separately assigned synthetic roles, and an issued client.',nowIso);
+    } else if (authOk) {
       const [bdQueue, rsQueue, adminConfig, wrongBdToRs, wrongRsToBd, wrongBdToAdmin] =
         await Promise.all([
           callApi(cfg.apiBaseUrl, cfg.anonKey, tokens.bd, 'GET', QUEUE_ROUTES.bd, undefined, fetchImpl),
@@ -1384,6 +1406,21 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       ], 'Depends on verified BD, RS, and Super Admin managed staff scopes.', nowIso);
     }
 
+    if (officeMode) {
+      if (authOk) {
+        const call = (token, method, route, body) => callApi(cfg.apiBaseUrl, cfg.anonKey, token, method, route, body, fetchImpl);
+        const result = await checkOfficeGrantRevocation({cfg,tokens,call,fetchImpl,fixture:{
+          fileId:officeIntakeState?.lastDocument?.fileId ?? cfg.testFileId,
+          sha256:officeIntakeState?.lastDocument?.sha256 ?? cfg.testFileSha256,
+          sizeBytes:officeIntakeState?.lastDocument?.sizeBytes ?? cfg.testFileSize,
+          mimeType:officeIntakeState?.lastDocument?.mimeType ?? cfg.testFileMime}});
+        setJourney(results,journeyMetaById,'J15_LOGOUT_AND_GRANT_REVOCATION',result.status,result.detail,nowIso);
+      }
+      // Revoke the other managed sessions without disclosing their tokens.
+      await Promise.allSettled([tokens.bd,tokens.rs,tokens.admin].filter(Boolean).map(token =>
+        fetchImpl(cfg.supabaseUrl+'/auth/v1/logout?scope=local',{method:'POST',redirect:'error',
+          headers:{apikey:cfg.anonKey,Authorization:'Bearer '+token}})));
+    } else {
     // J15: Exercise the SAME real, previously readable A50/A71 grant before A77,
     // after A77 while the session is still valid, and after provider sign-out.
     // No test file or a failed initial stream can never certify revocation.
@@ -1465,6 +1502,7 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       detail: `A50/A71 initial grant HTTP ${preRevokeGrantStatus}, bytes=${preRevokeBytes}; A77 HTTP ${revokeRes.status}, canonicalAccepted=${String(a77Canonical)}; pre-logout A78 active=${String(sessionStillActive)}, same A71 HTTP ${afterA77.status} denied=${String(afterA77.denied)}; providerLogout HTTP ${providerLogoutRes.status}, post-logout A78 HTTP ${postRevokeSessionRes.status} denied=${String(postRevokeSessionDenied)}, same A71 HTTP ${afterLogout.status} denied=${String(afterLogout.denied)}.`,
       executedAt: nowIso(),
     });
+    }
   } catch (err) {
     return {
       passed: false,
