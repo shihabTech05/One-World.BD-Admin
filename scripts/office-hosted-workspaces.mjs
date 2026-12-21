@@ -10,7 +10,7 @@ const roles = {
   ADMIN: ['SUPER_ADMIN'],
 };
 
-export function validateOfficeAccess(envelope, subjectId, workspace) {
+export function validateOfficeAccess(envelope, subjectId, workspace, requiredRole) {
   const d = envelope?.data, m = envelope?.meta;
   if (!m || m.contractVersion !== '1.1' || !m.requestId ||
       !Number.isFinite(Date.parse(m.serverTime)) || !UUID.test(subjectId ?? '') ||
@@ -25,7 +25,8 @@ export function validateOfficeAccess(envelope, subjectId, workspace) {
       (d.allowedContexts !== undefined && JSON.stringify(d.allowedContexts) !== '["INDIVIDUAL"]')) {
     return { ok: false, reason: 'Managed identity or office scope did not match.' };
   }
-  const required = { BD: ['BD_INTAKE'], RS: ['RS_LEGAL','RS_DECIDER'], ADMIN: ['SUPER_ADMIN'] }[workspace];
+  const required = requiredRole ? (roles[workspace]?.includes(requiredRole) ? [requiredRole] : []) :
+    { BD: ['BD_INTAKE'], RS: ['RS_LEGAL','RS_DECIDER'], ADMIN: ['SUPER_ADMIN'] }[workspace];
   if (!required.some(r => d.activeRoles.includes(r))) return { ok: false, reason: 'Required office role is missing.' };
   return { ok: true, officeId: d.officeIds[0], activeRoles: d.activeRoles, requestId: m.requestId };
 }

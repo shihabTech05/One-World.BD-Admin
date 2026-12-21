@@ -37,3 +37,12 @@ test('Non-synthetic managed identities cannot perform candidate writes',async()=
   assert.equal(result.passed,false);
   assert.equal(urls.some(url=>url.includes('/office/')),false);
 });
+
+test('An incomplete Serbia intake credential pair is rejected before connecting',async()=>{
+  let calls=0;
+  const fetchImpl=async()=>{calls++;throw Error('unexpected');};
+  const result=await runOfficeCandidatePreflight({env:{...env,OWBD_TEST_RS_INTAKE_EMAIL:'intake'},fetchImpl});
+  assert.equal(result.passed,false);
+  assert.match(result.reason,/Both Serbia intake credentials/);
+  assert.equal(calls,0);
+});

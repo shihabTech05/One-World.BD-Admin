@@ -72,8 +72,8 @@ export const MANDATORY_HOSTED_JOURNEYS = Object.freeze([
   }),
   Object.freeze({
     id: 'J11_CROSS_OFFICE_TRANSFER',
-    name: 'Bangladesh-to-Serbia transfer handoff and Serbia receipt acknowledgement',
-    operations: ['A29', 'A30'],
+    name: 'Automatic paid transfer and Serbia receipt acknowledgement',
+    operations: ['A30'],
     automatedByRunner: false,
   }),
   Object.freeze({
