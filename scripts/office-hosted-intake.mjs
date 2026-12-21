@@ -24,14 +24,17 @@ export async function exerciseOfficeIntake({
     catch (e) { results[id] = {status:'FAIL',detail:e instanceof Error ? e.message : 'Request failed.'}; return false; }
   };
   const blocked = (id, detail) => { results[id] = {status:'BLOCKED',detail}; };
-  // Prevent redirects or calls to another origin when transporting managed tokens.
+  // A candidate preflight is explicitly isolated from production evidence.
+  const slug = cfg.acceptanceScope === 'candidate' ? 'owbd-api-candidate' : 'owbd-api';
+  const prefix = '/functions/v1/'+slug;
+  ensure(cfg.apiBaseUrl === cfg.supabaseUrl+prefix, 'Invalid office gateway.');
   const transport = (url, options={}) => {
     const u = new URL(url);
-    ensure(u.origin === cfg.supabaseUrl && u.pathname.startsWith('/functions/v1/owbd-api/'),
-      'Office request left the approved production gateway.');
+    ensure(u.origin === cfg.supabaseUrl && u.pathname.startsWith(prefix+'/'),
+      'Office request left the approved gateway.');
     return fetchImpl(url,{...options,redirect:'error'});
   };
-  const client = createOfficeApiClient({url:cfg.supabaseUrl,publicKey:cfg.anonKey,
+  const client = createOfficeApiClient({url:cfg.supabaseUrl,publicKey:cfg.anonKey,slug,
     getAccessToken:async()=>tokens.bd,fetchImpl:transport});
   const file = (slot, suffix='') => new File([
     makePdf(['OWBD synthetic acceptance',marker,slot,suffix])

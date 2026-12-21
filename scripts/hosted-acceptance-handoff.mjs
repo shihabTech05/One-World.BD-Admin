@@ -201,7 +201,7 @@ export function validateHostedHandoffConfig(env = process.env) {
   };
 }
 
-async function signInManagedAccount(supabaseUrl, anonKey, email, password, fetchImpl) {
+export async function signInManagedAccount(supabaseUrl, anonKey, email, password, fetchImpl) {
   const response = await fetchImpl(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
     method: 'POST',
     redirect: 'error',
@@ -221,7 +221,7 @@ async function signInManagedAccount(supabaseUrl, anonKey, email, password, fetch
   return { accessToken, subjectId, synthetic: body?.user?.app_metadata?.owbd_synthetic === true && body?.user?.app_metadata?.owbd_acceptance === true };
 }
 
-async function callApi(apiBaseUrl, anonKey, accessToken, method, route, body, fetchImpl) {
+export async function callApi(apiBaseUrl, anonKey, accessToken, method, route, body, fetchImpl) {
   const response = await fetchImpl(`${apiBaseUrl}${route}`, {
     method,
     redirect: 'error',
@@ -307,7 +307,7 @@ function requireOperationData(result, operationId, predicate, requirement) {
   return { data, requestId: result.json.meta.requestId };
 }
 
-function makeSyntheticApplicationSnapshot(runMarker, employerName) {
+export function makeSyntheticApplicationSnapshot(runMarker, employerName) {
   const marker = runMarker.replace(/-/g, '').slice(0, 10).toUpperCase();
   return {
     destinationCountry: 'Serbia',
@@ -354,7 +354,7 @@ function makeSyntheticApplicationSnapshot(runMarker, employerName) {
   };
 }
 
-function canonicalAssistedDraftForms(snapshot) {
+export function canonicalAssistedDraftForms(snapshot) {
   const text = (value) => String(value ?? '').trim() || null;
   const countryCode = (value) => ({ Bangladesh: 'BD', Bangladeshi: 'BD', Serbia: 'RS' }[value] ?? text(value));
   return [
@@ -393,7 +393,7 @@ function escapePdfText(value) {
   return String(value).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 }
 
-function makeSyntheticPdf(lines) {
+export function makeSyntheticPdf(lines) {
   const content = [
     'BT',
     '/F1 13 Tf',
