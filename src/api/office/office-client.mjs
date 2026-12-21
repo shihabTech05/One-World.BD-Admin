@@ -1,0 +1,131 @@
+// Browser transport for the office workflow. Supply a managed session token, never a service key.
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const roles=['BD_INTAKE','RS_LEGAL','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDER'];
+const slots=['REGISTRATION','REP_AUTH'];
+const categories=['LEGAL_EN','LEGAL_SR','TRANSLATION_BN'];
+const mime=['application/pdf','image/jpeg','image/png'];
+const invalid=()=>{throw Error('VALIDATION_FAILED');};
+const id=x=>typeof x==='string'&&uuid.test(x)?x:invalid();
+const choice=(x,options)=>options.includes(x)?x:invalid();
+const rev=x=>Number.isSafeInteger(x)&&x>=0?String(x):invalid();
+const hash=async file=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),v=>v.toString(16).padStart(2,'0')).join('');
+export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-api',fetchImpl=fetch}){
+ const origin=new URL(url);
+ if(origin.protocol!=='https:'||origin.username||origin.password||origin.search||origin.hash||origin.pathname!=='/'||
+  !['owbd-api','owbd-api-candidate'].includes(slug)||!publicKey||typeof getAccessToken!=='function')invalid();
+ const base=origin.origin+'/functions/v1/'+slug;
+ async function send(path,{method='GET',body,headers={}}={}){
+  const token=await getAccessToken();if(typeof token!=='string'||!token||/\s/.test(token))throw Error('UNAUTHENTICATED');
+  const response=await fetchImpl(base+path,{method,headers:{apikey:publicKey,Authorization:'Bearer '+token,...headers},...(body===undefined?{}:{body})});
+  if(!response.ok){const payload=await response.json().catch(()=>null);throw Error(payload?.error?.code??'TEMPORARILY_UNAVAILABLE');}
+  return response;
+ }
+ const json=async(path,body)=>(await send(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+ const patch=async(path,body)=>(await send(path,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+ const casePath=caseId=>'/cases/'+id(caseId);
+ const localeQuery=locale=>'?locale='+choice(locale,['EN','BN']);
+ async function upload(path,file,extra={}){
+  if(!(file instanceof Blob)||!mime.includes(file.type)||file.size<1||file.size>10485760)invalid();
+  const headers={'Content-Type':file.type,'X-OWBD-Size':String(file.size),'X-OWBD-SHA256':await hash(file),...extra};
+  return (await send(path,{method:'PUT',headers,body:file})).json();
+ }
+ return {
+  intakeContext:()=>json('/office/intake-context'),
+  intakeOptions:(set,locale)=>json('/reference/'+choice(set,['passport_type','salary_currency'])+
+   '?'+new URLSearchParams({locale:choice(locale,['EN','BN']),limit:'50'})),
+  paymentMethods:(group,locale)=>json('/reference/payment_method?'+new URLSearchParams({
+   locale:choice(locale,['EN','BN']),parent:choice(group,['MOBILE','BANKING','CARD','BRANCH']),limit:'50'})),
+  readReceipt:(caseId,locale)=>json('/cases/'+id(caseId)+'/receipt'+localeQuery(locale)),
+  readIntake:(caseId,locale)=>json('/cases/'+id(caseId)+'?locale='+choice(locale,['EN','BN'])),
+  saveIntakeForm:(caseId,body)=>patch('/cases/'+id(caseId)+'/draft',body),
+  finalizeIntake:(caseId,body)=>json('/cases/'+id(caseId)+'/finalize',body),
+  cancelIntake:(caseId,body)=>json('/cases/'+id(caseId)+'/cancel',body),
+  createPayment:(caseId,body)=>json('/payments/'+id(caseId)+'/order',body),
+  simulatePayment:(orderId,body)=>json('/orders/'+id(orderId)+'/simulate',body),
+  paymentStatus:orderId=>json('/orders/'+id(orderId)+'/status'),
+  cancelPayment:(attemptId,body)=>json('/attempts/'+id(attemptId)+'/cancel',body),
+  removeIntakeFile:async(linkId,revision,requestKey)=>{
+   id(linkId);rev(revision);id(requestKey);
+   const result=await (await send('/uploads/'+linkId,{method:'DELETE',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({expectedVersion:revision,requestKey})})).json();
+   if(!Number.isSafeInteger(result?.data?.parentVersion)||result.data.parentVersion<=revision)throw Error('INVALID_RESPONSE');
+   return result;
+  },
+  downloadIntake:async(document,requestKey)=>{
+   id(document?.fileId);id(requestKey);
+   if(!/^[0-9a-f]{64}$/.test(document.sha256)||!Number.isSafeInteger(document.sizeBytes))invalid();
+   const grant=(await json('/files/'+document.fileId+'/grant',{purpose:'INTAKE',requestKey})).data;
+   const prefix=base+'/files/grants/';
+   if(typeof grant?.grantUrl!=='string'||!grant.grantUrl.startsWith(prefix)||
+      !/^[0-9a-f]{64}$/.test(grant.grantUrl.slice(prefix.length))||grant.fileId!==document.fileId)throw Error('INVALID_RESPONSE');
+   const blob=await (await send('/files/grants/'+grant.grantUrl.slice(prefix.length))).blob();
+   if(blob.size!==document.sizeBytes||await hash(blob)!==document.sha256)throw Error('INVALID_RESPONSE');
+   return blob;
+  },
+  uploadIntake:async(version,revision,field,file,stageKey,attachKey)=>{
+   id(version);rev(revision);id(stageKey);id(attachKey);
+   if(!['F-0260','F-0261','F-0262','F-0263','F-0264','OW14-F01','OW14-F02','OW14-F03'].includes(field)||
+      !(file instanceof Blob)||!mime.includes(file.type)||file.size<1||file.size>10485760||
+      typeof file.name!=='string'||!file.name||file.name.length>255||/[\x00-\x1f/\\]/.test(file.name))invalid();
+   const sha256=await hash(file);
+   const staged=await json('/uploads/stage',{parentType:'APPLICATION_DRAFT',parentId:version,
+    expectedVersion:revision,fieldId:field,filename:file.name,mimeType:file.type,sizeBytes:file.size,sha256,requestKey:stageKey});
+   const d=staged?.data;
+   if(!d||!uuid.test(d.stageId)||d.uploadUrl!==base+'/uploads/'+d.stageId+'/bytes'||d.maxBytes<file.size)throw Error('INVALID_RESPONSE');
+   await send('/uploads/'+d.stageId+'/bytes',{method:'PUT',headers:{'Content-Type':file.type},body:file});
+   const attached=await json('/uploads/'+d.stageId+'/attach',{expectedVersion:revision,requestKey:attachKey});
+   const a=attached?.data;
+   if(!a||!uuid.test(a.fileId)||!uuid.test(a.linkId)||a.fieldId!==field||a.sha256!==sha256||
+      a.sizeBytes!==file.size||a.mimeType!==file.type||!Number.isSafeInteger(a.parentVersion)||a.parentVersion<=revision)throw Error('INVALID_RESPONSE');
+   return attached;
+  },
+  bdIntakeQueue:(role,{after,search=''}={})=>{
+   choice(role,['BD_INTAKE','BD_REVIEWER','BD_LEAD']);if(after!==undefined)id(after);
+   if(typeof search!=='string'||search.length>128)invalid();
+   const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/intake-queue/'+role+'?'+q);
+  },
+  companies:({after,search=''}={})=>{if(after!==undefined)id(after);if(typeof search!=='string'||search.length>128)invalid();const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/companies?'+q);},
+  roster:(company,after)=>json('/office/companies/'+id(company)+'/roster'+(after?'?after='+id(after):'')),
+  saveProfile:body=>json('/office/profiles',body),
+  confirmProfile:(company,body)=>json('/office/companies/'+id(company)+'/confirm',body),
+  createIntake:(company,body)=>json('/office/companies/'+id(company)+'/intake',body),
+  queue:(role,{after,search=''}={})=>{
+   choice(role,['RS_LEGAL','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDER']);if(after!==undefined)id(after);
+   if(typeof search!=='string'||search.length>128)invalid();
+   const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/queue/'+role+'?'+q);
+  },
+  clockNotices:()=>json('/office/clock-notices'),
+  clockNotices:()=>json('/office/clock-notices'),
+  escalations:mode=>json('/office/escalations?mode='+choice(mode,['ADMIN','LEAD'])),
+  designateEscalation:(task,body)=>json('/office/escalations/'+id(task)+'/designate',body),
+  acknowledgeEscalation:(task,body)=>json('/office/escalations/'+id(task)+'/ack',body),
+  leadCases:({after,search=''}={})=>{
+   if(typeof search!=='string'||search.length>128)invalid();
+   const q=new URLSearchParams();if(after)q.set('after',id(after));if(search)q.set('search',search);
+   return json('/office/lead-cases'+(q.size?'?'+q:''));
+  },
+  assignmentDirectory:(caseId,duty)=>json('/office/cases/'+id(caseId)+'/assignments/'+choice(duty,['RS_INSPECTION','RS_LEGAL','RS_DECISION','BD_TRANSLATOR','BD_GOV_RECORDER','RS_RELEASE'])),
+  changeAssignment:(caseId,duty,body)=>json('/office/cases/'+id(caseId)+'/assignments/'+choice(duty,['RS_INSPECTION','RS_LEGAL','RS_DECISION','BD_TRANSLATOR','BD_GOV_RECORDER','RS_RELEASE']),body),
+  holdView:caseId=>json('/office/cases/'+id(caseId)+'/hold'),
+  holdCommand:(caseId,release,body)=>json('/office/cases/'+id(caseId)+'/hold'+(release?'/release':''),body),
+  pendingNotices:()=>json('/office/pending-notices'),
+  reviewView:(caseId,role)=>json('/office/cases/'+id(caseId)+'/review/'+choice(role,roles.slice(1))),
+  review:(caseId,body)=>{choice(body?.action,['ACCEPT','REJECT','PENDING']);return json('/office/cases/'+id(caseId)+'/review',body);},
+  legalView:(caseId,locale)=>json(casePath(caseId)+'/legal'+localeQuery(locale)),
+  saveLegal:(caseId,body)=>patch(casePath(caseId)+'/legal',body),
+  submitLegal:(caseId,body)=>json(casePath(caseId)+'/legal/submit',body),
+  refer:(caseId,body)=>json(casePath(caseId)+'/referral',body),
+  translationView:(caseId,locale)=>json(casePath(caseId)+'/translation'+localeQuery(locale)),
+  saveTranslation:(caseId,body)=>patch(casePath(caseId)+'/translation',body),
+  submitTranslation:(caseId,body)=>json(casePath(caseId)+'/translation/submit',body),
+  recordGovernmentDecision:(caseId,body)=>json(casePath(caseId)+'/government-decision',body),
+  assign:(caseId,body)=>json('/office/cases/'+id(caseId)+'/assign',body),
+  uploadRegistry:(company,profile,slot,key,file)=>upload('/office/companies/'+id(company)+'/profiles/'+id(profile)+'/files/'+choice(slot,slots)+'/'+id(key),file),
+  uploadReport:(caseId,version,inspection,category,key,revision,referral,file)=>{
+   const headers={'X-OWBD-Revision':rev(revision),...(referral?{'X-OWBD-Referral':id(referral)}:{})};
+   if(file?.type!=='application/pdf')invalid();
+   return upload('/office/cases/'+id(caseId)+'/versions/'+id(version)+'/inspections/'+id(inspection)+'/files/'+choice(category,categories)+'/'+id(key),file,headers);
+  },
+  download:async(fileId,role)=>(await send('/office/files/'+id(fileId)+'?role='+choice(role,roles))).blob(),
+ };
+}

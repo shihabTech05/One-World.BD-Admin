@@ -1,0 +1,54 @@
+import type { ApplicationIntakeSnapshot } from '../../api/contracts/types';
+import type { OfficeIntakeDocument } from '../../api/office/office-client.mjs';
+
+export type IntakeIssue = {field:string;step:1|2|3;code:'REQUIRED'|'INVALID'};
+
+export const REQUIRED_DOCUMENT_SLOTS = ['F-0260','F-0261','F-0262','F-0263','F-0264','OW14-F02'] as const;
+export function validateConnectedIntake(
+  s:ApplicationIntakeSnapshot, route:'EMAIL'|'PHONE'|'',
+  documents:OfficeIntakeDocument[],
+):IntakeIssue[] {
+  const issues:IntakeIssue[]=[];
+  const required=(field:keyof ApplicationIntakeSnapshot,step:1|2|3)=>{
+    if(!String(s[field]??'').trim()) issues.push({field,step,code:'REQUIRED'});
+  };
+  const invalid=(field:string,step:1|2|3)=>issues.push({field,step,code:'INVALID'});
+  if(!s.givenNames.trim()&&!s.surname.trim()) issues.push({field:'givenNames',step:1,code:'REQUIRED'});
+  for(const f of ['dateOfBirth','passportType','passportNumber','passportIssuingCountry','passportIssueDate',
+    'passportExpiryDate','addressCountry','addressLine'] as const) required(f,1);
+  if(s.passportType==='OTHER') required('otherPassportType',1);
+  const nationalities=s.currentNationalities.split(';').map(x=>x.trim()).filter(Boolean);
+  if(!nationalities.length) issues.push({field:'currentNationalities',step:1,code:'REQUIRED'});
+  else if(nationalities.length>5||new Set(nationalities).size!==nationalities.length) invalid('currentNationalities',1);
+  if(!route) issues.push({field:'contactRoute',step:1,code:'REQUIRED'});
+  if(route==='EMAIL') required('applicantEmail',1);
+  if(route==='PHONE') required('applicantMobile',1);
+  if(s.addressCountry==='BD') { required('division',1);required('district',1); }
+  const email=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const phone=/^\+[0-9]{7,15}$/;
+  const today=new Date().toISOString().slice(0,10);
+  const validDate=(value:string)=>{
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date=new Date(value+'T00:00:00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10)===value;
+  };
+  for(const f of ['dateOfBirth','passportIssueDate','passportExpiryDate'] as const) {
+    const value=s[f];
+    if(value && (!validDate(value)||(f==='passportIssueDate'?value>today:
+      f==='dateOfBirth'?value>=today:value<=today))) invalid(f,1);
+  }
+  for(const f of ['applicantEmail','employerContactEmail'] as const)
+    if(s[f].trim()&&(s[f].trim().length>254||!email.test(s[f].trim()))) invalid(f,f==='applicantEmail'?1:2);
+  for(const f of ['applicantMobile','employerContactPhone'] as const)
+    if(s[f].trim()&&!phone.test(s[f].trim())) invalid(f,f==='applicantMobile'?1:2);
+  if(s.passportIssueDate&&s.passportExpiryDate&&s.passportIssueDate>s.passportExpiryDate) invalid('passportExpiryDate',1);
+  for(const f of ['employerLegalName','employerRegistrationNumber','employerRegisteredAddress','jobTitle'] as const) required(f,2);
+  if(Boolean(s.monthlySalary.trim())!==Boolean(s.salaryCurrency.trim()))
+    issues.push({field:s.monthlySalary.trim()?'salaryCurrency':'monthlySalary',step:2,code:'REQUIRED'});
+  if(s.monthlySalary.trim()&&(!/^[0-9]+(\.[0-9]{1,2})?$/.test(s.monthlySalary.trim())||
+     s.monthlySalary.replace('.','').length>14||Number(s.monthlySalary)<=0)) invalid('monthlySalary',2);
+  if(!s.representativeActing) issues.push({field:'representativeActing',step:2,code:'REQUIRED'});
+  for(const field of REQUIRED_DOCUMENT_SLOTS)
+    if(!documents.some(d=>d.fieldId===field&&d.status==='VERIFIED')) issues.push({field,step:3,code:'REQUIRED'});
+  return issues;
+}
