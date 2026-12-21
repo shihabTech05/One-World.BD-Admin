@@ -94,6 +94,11 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
    if(typeof search!=='string'||search.length>128)invalid();
    const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/queue/'+role+'?'+q);
   },
+  clockNotices:()=>json('/office/clock-notices'),
+  clockNotices:()=>json('/office/clock-notices'),
+  escalations:mode=>json('/office/escalations?mode='+choice(mode,['ADMIN','LEAD'])),
+  designateEscalation:(task,body)=>json('/office/escalations/'+id(task)+'/designate',body),
+  acknowledgeEscalation:(task,body)=>json('/office/escalations/'+id(task)+'/ack',body),
   leadCases:({after,search=''}={})=>{
    if(typeof search!=='string'||search.length>128)invalid();
    const q=new URLSearchParams();if(after)q.set('after',id(after));if(search)q.set('search',search);

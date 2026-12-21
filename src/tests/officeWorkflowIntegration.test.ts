@@ -74,3 +74,17 @@ test('office assignment commands bind the selected duty, case, and revision to t
   assert.throws(()=>client.assignmentDirectory(id(1),'SUPER_ADMIN' as never));
   assert.throws(()=>client.assignmentDirectory('invalid','RS_LEGAL'));
 });
+
+test('escalation commands use the managed session and reject unsupported modes',async()=>{
+  const calls:{url:string;init?:RequestInit}[]=[];
+  const client=createOfficeApiClient({url:'https://example.invalid',publicKey:'public',getAccessToken:async()=> 'managed-token',
+    fetchImpl:async(input,init)=>{calls.push({url:String(input),init});return Response.json({data:{},meta});}});
+  await client.escalations('ADMIN');
+  await client.designateEscalation(id(1),{expectedRevision:1,requestKey:id(2),adminId:id(3),reason:'Synthetic designation'});
+  await client.acknowledgeEscalation(id(1),{expectedRevision:2,requestKey:id(4)});
+  assert.ok(calls[0].url.endsWith('/office/escalations?mode=ADMIN'));
+  assert.ok(calls[1].url.endsWith('/'+id(1)+'/designate'));
+  assert.ok(calls[2].url.endsWith('/'+id(1)+'/ack'));
+  assert.equal((calls[2].init?.headers as Record<string,string>).Authorization,'Bearer managed-token');
+  assert.throws(()=>client.escalations('SUPER_ADMIN' as never));
+});

@@ -1,3 +1,4 @@
+import { OfficeEscalationsPanel } from '../office/OfficeEscalationsPanel';
 import React, { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -250,6 +251,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
         ]}
       />
 
+      {adminApi.isOfficeConnected()&&session?.activeRole==='SUPER_ADMIN'&&<OfficeEscalationsPanel mode="ADMIN"/>}
       <Box
         sx={{
           display: 'grid',

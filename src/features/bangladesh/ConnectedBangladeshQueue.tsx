@@ -1,3 +1,4 @@
+import { OfficeEscalationsPanel } from '../office/OfficeEscalationsPanel';
 import { OfficeAssignmentPanel } from '../office/OfficeAssignmentPanel';
 import React, { useMemo, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
@@ -135,6 +136,7 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     } catch {setDownloadError(true);}
   }
   return <Box>
+    {role==='BD_LEAD'&&<OfficeEscalationsPanel mode="LEAD"/>}
     <OwPageHeader title={t('bdPageTitle')} subtitle={t('bdPageSubtitle')}
       breadcrumbs={[{label:t('workspaceBangladesh')},{label:t('navBdDashboard')}]}
       actions={canCreate&&<Stack direction="row" spacing={1}>

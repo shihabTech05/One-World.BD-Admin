@@ -1,3 +1,4 @@
+import { OfficeEscalationsPanel } from '../office/OfficeEscalationsPanel';
 import { OfficeLeadCases } from './OfficeLeadCases';
 import React, { useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
@@ -100,7 +101,7 @@ export const SerbiaDashboardPage: React.FC = () => {
   const { session } = useAuth();
   const connected = adminApi.isOfficeConnected();
   if (connected && session?.activeRole === 'RS_LEAD') return <>
-    <OfficePendingNotices /><OfficeLeadCases />
+    <OfficePendingNotices /><OfficeEscalationsPanel mode="LEAD" /><OfficeLeadCases />
   </>;
   return <>
     {connected && (session?.activeRole === 'RS_DECIDER' || session?.activeRole === 'RS_LEAD') && <OfficePendingNotices />}

@@ -44,6 +44,10 @@ export type OfficeDuty='RS_INSPECTION'|'RS_LEGAL'|'RS_DECISION'|'BD_TRANSLATOR'|
 export type OfficeAssignmentDirectory={caseId:string;caseRevision:number;duty:OfficeDuty;canChange:boolean;
  current:{assignmentId:string;revision:number;officerId:string;name:string}|null;candidates:{id:string;name:string}[]};
 export type OfficeLeadCasePage={items:{caseId:string;reference:string;applicantName:string;status:string;revision:number}[];nextCursor:string|null};
+export type OfficeEscalation={taskId:string;caseId:string;reference:string;revision:number;taskRevision:number;
+ dueAt:string;acknowledgeBy:string;designatedAdmin:string|null;acknowledgedAt:string|null;status:'OPEN'|'ACKNOWLEDGED';
+ canDesignate:boolean;canAcknowledge:boolean};
+export type OfficeEscalations={items:OfficeEscalation[];admins:{id:string;name:string}[]};
 export interface OfficeApiClient{
  intakeContext():Promise<OfficeEnvelope<OfficeIntakeContext>>;
  intakeOptions(set:'passport_type'|'salary_currency',locale:OfficeLocale):Promise<OfficeEnvelope<{items:{code:string;label:string;enabled:boolean}[];nextCursor?:string}>>;
@@ -67,6 +71,11 @@ export interface OfficeApiClient{
  saveProfile(body:{fields:Record<string,string|null>;consentVersion:string;accepted:true;requestKey:string;companyId?:string;previousProfileId?:string}):Promise<OfficeEnvelope<OfficeProfileResult>>;
  confirmProfile(company:string,body:{profileId:string;registrationId:string;representativeId:string;consentVersion:string;requestKey:string}):Promise<OfficeEnvelope<OfficeProfileResult>>;
  createIntake(company:string,body:{profileId:string;authorityAccepted:true;requestKey:string}):Promise<OfficeEnvelope<OfficeIntakeResult>>;
+ clockNotices():Promise<OfficeEnvelope<{caseId:string;reference:string;phase:'ORANGE'|'RED';dueAt:string;workMinutes:number}[]>>;
+ clockNotices():Promise<OfficeEnvelope<{caseId:string;reference:string;phase:'ORANGE'|'RED';dueAt:string;workMinutes:number}[]>>;
+ escalations(mode:'ADMIN'|'LEAD'):Promise<OfficeEnvelope<OfficeEscalations>>;
+ designateEscalation(task:string,body:{expectedRevision:number;requestKey:string;adminId:string;reason:string}):Promise<OfficeEnvelope<unknown>>;
+ acknowledgeEscalation(task:string,body:{expectedRevision:number;requestKey:string}):Promise<OfficeEnvelope<unknown>>;
  leadCases(query?:{after?:string;search?:string}):Promise<OfficeEnvelope<OfficeLeadCasePage>>;
  assignmentDirectory(caseId:string,duty:OfficeDuty):Promise<OfficeEnvelope<OfficeAssignmentDirectory>>;
  changeAssignment(caseId:string,duty:OfficeDuty,body:{expectedRevision:number;requestKey:string;officerId:string;reason:string;priorId:string|null;priorRevision:number|null}):Promise<OfficeEnvelope<{assignmentId:string;previousAssignmentId?:string;caseRevision:number}>>;

@@ -41,6 +41,7 @@ import { BrandIdentity } from '../../design-system/components/BrandIdentity';
 import { LanguageSelector } from '../../design-system/components/LanguageSelector';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { useAuth } from '../../features/authentication/AuthContext';
+import { OfficeClockNotices } from '../../features/office/OfficeClockNotices';
 import { canPerformAction } from '../../features/authentication/permissions';
 import type { AdminWorkspaceId } from '../../api/contracts/types';
 import { formatStatusLabel } from '../../utilities/formatters';
@@ -585,6 +586,7 @@ export const AdminShell: React.FC = () => {
               {t('fixtureBanner')}
             </Alert>
           )}
+          {env.dataMode !== 'fixtures' && <OfficeClockNotices />}
           <Outlet />
         </Box>
       </Box>
