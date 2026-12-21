@@ -94,6 +94,13 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
    if(typeof search!=='string'||search.length>128)invalid();
    const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/queue/'+role+'?'+q);
   },
+  leadCases:({after,search=''}={})=>{
+   if(typeof search!=='string'||search.length>128)invalid();
+   const q=new URLSearchParams();if(after)q.set('after',id(after));if(search)q.set('search',search);
+   return json('/office/lead-cases'+(q.size?'?'+q:''));
+  },
+  assignmentDirectory:(caseId,duty)=>json('/office/cases/'+id(caseId)+'/assignments/'+choice(duty,['RS_INSPECTION','RS_LEGAL','RS_DECISION','BD_TRANSLATOR','BD_GOV_RECORDER','RS_RELEASE'])),
+  changeAssignment:(caseId,duty,body)=>json('/office/cases/'+id(caseId)+'/assignments/'+choice(duty,['RS_INSPECTION','RS_LEGAL','RS_DECISION','BD_TRANSLATOR','BD_GOV_RECORDER','RS_RELEASE']),body),
   holdView:caseId=>json('/office/cases/'+id(caseId)+'/hold'),
   holdCommand:(caseId,release,body)=>json('/office/cases/'+id(caseId)+'/hold'+(release?'/release':''),body),
   pendingNotices:()=>json('/office/pending-notices'),
