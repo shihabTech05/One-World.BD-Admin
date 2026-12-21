@@ -1,3 +1,4 @@
+import {OfficeEvidenceRequests} from './OfficeEvidenceRequests';
 import {useState} from 'react';
 import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
@@ -42,6 +43,7 @@ export function PhysicalPolicyPanel({caseId}:{caseId:string}){
   {ctx?.canStart&&<OwButton disabled={command.busy} onClick={()=>void command.run('PHYSICAL_START',ctx.caseVersionRevision,
    key=>client.startPhysical(caseId,{expectedVersion:ctx.caseVersionRevision,requestKey:key}))}>
    {tr('Start physical inspection','শারীরিক পরিদর্শন শুরু করুন','Започни физички преглед')}</OwButton>}
+  {ctx&&<OfficeEvidenceRequests caseId={caseId} role="RS_INSPECTOR"/>}
   {ctx?.inspection&&<PhysicalEditor key={ctx.inspection.inspectionId} caseId={caseId} context={ctx}
    inspection={ctx.inspection} refresh={()=>void query.refetch()}/>}
  </Stack>;

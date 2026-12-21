@@ -9,7 +9,7 @@ import { exerciseOfficeTransfer } from './office-hosted-transfer.mjs';
 
 const ORIGIN = 'https://kxnwyeqyutuedowmrjll.supabase.co';
 const BASE = ORIGIN+'/functions/v1/owbd-api-candidate';
-const VERSION = 'owbd-api-office-candidate-v18';
+const VERSION = 'owbd-api-office-candidate-v19';
 const roles = ['BD','RS','ADMIN'];
 
 export async function runOfficeCandidatePreflight({env=process.env,fetchImpl=globalThis.fetch}={}) {

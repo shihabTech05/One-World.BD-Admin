@@ -28,7 +28,7 @@ test('Candidate preflight rejects a different deployed version before sign-in',a
 test('Non-synthetic managed identities cannot perform candidate writes',async()=>{
   const urls=[];
   const fetchImpl=async(url)=>{urls.push(url);
-    if(url.includes('/help?'))return Response.json({meta:{backendVersion:'owbd-api-office-candidate-v18'}});
+    if(url.includes('/help?'))return Response.json({meta:{backendVersion:'owbd-api-office-candidate-v19'}});
     if(url.includes('/auth/v1/token'))return Response.json({access_token:'token',user:{id:'subject',app_metadata:{}}});
     if(url.includes('/auth/v1/logout'))return Response.json({});
     throw Error('Unexpected request');

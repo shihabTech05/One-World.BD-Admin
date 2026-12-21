@@ -1,3 +1,4 @@
+import {OfficeEvidenceRequests} from '../office/OfficeEvidenceRequests';
 import { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
@@ -47,7 +48,7 @@ export function OfficeLeadCases(){
     </Stack>
     <OwDialog open={!!selected} onClose={()=>setSelected(null)} title={selected?.reference??t('viewDetails')}
       size="review" closeLabel={tr('Close','বন্ধ করুন','Затвори')}>
-      {selected&&<><SerbiaPreparationPanel key={"prep-"+selected.caseId} caseId={selected.caseId}/><OfficeAssignmentPanel key={selected.caseId} caseId={selected.caseId} country="RS"/></>}
+      {selected&&<><SerbiaPreparationPanel key={"prep-"+selected.caseId} caseId={selected.caseId}/><OfficeAssignmentPanel key={selected.caseId} caseId={selected.caseId} country="RS"/><OfficeEvidenceRequests caseId={selected.caseId} role="RS_LEAD"/></>}
     </OwDialog>
   </Stack>;
 }

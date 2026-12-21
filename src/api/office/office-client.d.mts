@@ -149,3 +149,20 @@ export interface OfficeApiClient{
  reportPreview(report:string,locale:'EN'|'BN'):Promise<OfficeEnvelope<{reportId:string;revision:number;fields:Record<string,unknown>;status:string;publicExplanation?:{en:string;bn:string};[key:string]:unknown}>>;
  releaseReport(report:string,body:VersionedCommand&{expectedDecisionId:string;publicExplanation?:{en:string;bn:string}}):Promise<OfficeEnvelope<unknown>>;
 }
+
+export type OfficeEvidenceRole='RS_LEAD'|'RS_INSPECTOR'|'RS_DECIDER';
+export type OfficeEvidenceRequest={requestId:string;caseId:string;revision:number;type:'INFORMATION'|'DOCUMENT';
+ documentType?:string;instructions:{en:string;bn:string};dueAt?:string;status:string;issuedAt:string;
+ responses:{responseId:string;text?:string;document?:{fileId:string;filename:string};status:string;submittedAt:string}[];
+ allowedActions:string[]};
+export type OfficeEvidenceContext={caseId:string;reviewId:string;reviewRevision:number;canIssue:boolean;
+ clientIssued:boolean;items:OfficeEvidenceRequest[];nextCursor:string|null};
+export type OfficeEvidenceFields={'F-0464':'INFORMATION'|'DOCUMENT';'F-0465'?:string;
+ 'F-0466':{en:string;bn:string};'F-0467'?:string};
+export type OfficeEvidenceCommand={action:'ISSUE';expectedRevision:number;requestKey:string;fields:OfficeEvidenceFields}|
+ {action:'RESOLVE';expectedRevision:number;requestKey:string;requestId:string;disposition:'ACCEPT'|'REJECT'|'CANCEL'|'SUPERSEDE';reason?:string};
+export interface OfficeApiClient{
+ evidenceContext(caseId:string,role:OfficeEvidenceRole,after?:string):Promise<OfficeEnvelope<OfficeEvidenceContext>>;
+ evidenceCommand(caseId:string,role:OfficeEvidenceRole,body:OfficeEvidenceCommand):Promise<OfficeEnvelope<OfficeEvidenceRequest>>;
+ evidenceFile(caseId:string,role:OfficeEvidenceRole,fileId:string):Promise<Blob>;
+}
