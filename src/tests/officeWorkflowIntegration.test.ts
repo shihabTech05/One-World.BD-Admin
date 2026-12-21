@@ -57,3 +57,20 @@ test('office transport rejects unauthenticated requests before network and valid
   assert.throws(() => client.queue('SUPER_ADMIN' as never));
   assert.equal(calls, 0);
 });
+
+test('office assignment commands bind the selected duty, case, and revision to the managed session', async () => {
+  const calls: {url:string;init?:RequestInit}[]=[];
+  const client=createOfficeApiClient({url:'https://example.invalid',publicKey:'public',getAccessToken:async()=> 'managed-token',
+    fetchImpl:async(input,init)=>{calls.push({url:String(input),init});return Response.json({data:{},meta});}});
+  await client.leadCases({after:id(2),search:'Case'});
+  assert.match(calls[0].url,/\/office\/lead-cases\?after=.*&search=Case$/);
+  await client.assignmentDirectory(id(1),'RS_LEGAL');
+  assert.ok(calls[1].url.endsWith('/office/cases/'+id(1)+'/assignments/RS_LEGAL'));
+  const payload={expectedRevision:4,requestKey:id(3),officerId:id(4),reason:'Workload reassignment',priorId:id(5),priorRevision:2};
+  await client.changeAssignment(id(1),'RS_LEGAL',payload);
+  assert.equal(calls[2].init?.method,'POST');
+  assert.equal((calls[2].init?.headers as Record<string,string>).Authorization,'Bearer managed-token');
+  assert.deepEqual(JSON.parse(String(calls[2].init?.body)),payload);
+  assert.throws(()=>client.assignmentDirectory(id(1),'SUPER_ADMIN' as never));
+  assert.throws(()=>client.assignmentDirectory('invalid','RS_LEGAL'));
+});
