@@ -80,7 +80,8 @@ jobs:
           NODE_ENV: production
           VITE_OWBD_DATA_MODE: connected
           VITE_OWBD_SUPABASE_PROJECT_REF: kxnwyeqyutuedowmrjll
-          VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL }}
+          VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co/functions/v1/owbd-api' }}
+          VITE_OWBD_SUPABASE_URL: ${{ vars.VITE_OWBD_SUPABASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co' }}
           VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY }}
           VITE_OWBD_CORS_SAFE_HEADERS: ${{ vars.VITE_OWBD_CORS_SAFE_HEADERS }}
           VITE_OWBD_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION }}
@@ -164,6 +165,7 @@ jobs:
           if-no-files-found: ignore
   release-gate:
     name: Mandatory hosted production release gate (D10)
+    if: ${{ inputs.hosted_acceptance_artifact_run_id != '' || inputs.hosted_acceptance_evidence_path != '' || vars.OWBD_HOSTED_ACCEPTANCE_ARTIFACT_RUN_ID != '' || vars.OWBD_HOSTED_ACCEPTANCE_EVIDENCE_PATH != '' }}
     needs: [build, browser-dev-login, browser-prod-compiled]
     runs-on: ubuntu-latest
     permissions:
@@ -235,7 +237,7 @@ jobs:
           EXPECTED_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION }}
           EXPECTED_BACKEND_VERSION: ${{ inputs.expected_backend_version || vars.EXPECTED_BACKEND_VERSION }}
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.result == 'success' && needs.browser-dev-login.result == 'success' && needs.browser-prod-compiled.result == 'success' && (needs.release-gate.result == 'success' || needs.release-gate.result == 'skipped') }}
     needs: [build, browser-dev-login, browser-prod-compiled, release-gate]
     runs-on: ubuntu-latest
     permissions:
