@@ -40,6 +40,10 @@ export type OfficeProfileResult={companyId:string;profileId:string;status?:strin
 export type OfficeIntakeDocument={fileId:string;linkId:string;fieldId:string;filename:string;mimeType:string;sizeBytes:number;sha256:string;status:string;version:number};
 export type OfficeIntakeResult={caseId:string;applicationVersionId:string;revision:number;reference:string;status:string;entryChannel:string;fields:Record<string,unknown>;documents:OfficeIntakeDocument[];allowedActions:string[];current:boolean;contactRoute?:'EMAIL'|'PHONE'|null;receiptId?:string};
 export type OfficePaymentView={orderId:string;revision:number;total:string;currency:string;orderStatus:string;receiptId?:string;attempt?:{attemptId:string;status:string};allowedActions:string[]};
+export type OfficeDuty='RS_INSPECTION'|'RS_LEGAL'|'RS_DECISION'|'BD_TRANSLATOR'|'BD_GOV_RECORDER'|'RS_RELEASE';
+export type OfficeAssignmentDirectory={caseId:string;caseRevision:number;duty:OfficeDuty;canChange:boolean;
+ current:{assignmentId:string;revision:number;officerId:string;name:string}|null;candidates:{id:string;name:string}[]};
+export type OfficeLeadCasePage={items:{caseId:string;reference:string;applicantName:string;status:string;revision:number}[];nextCursor:string|null};
 export interface OfficeApiClient{
  intakeContext():Promise<OfficeEnvelope<OfficeIntakeContext>>;
  intakeOptions(set:'passport_type'|'salary_currency',locale:OfficeLocale):Promise<OfficeEnvelope<{items:{code:string;label:string;enabled:boolean}[];nextCursor?:string}>>;
@@ -63,6 +67,9 @@ export interface OfficeApiClient{
  saveProfile(body:{fields:Record<string,string|null>;consentVersion:string;accepted:true;requestKey:string;companyId?:string;previousProfileId?:string}):Promise<OfficeEnvelope<OfficeProfileResult>>;
  confirmProfile(company:string,body:{profileId:string;registrationId:string;representativeId:string;consentVersion:string;requestKey:string}):Promise<OfficeEnvelope<OfficeProfileResult>>;
  createIntake(company:string,body:{profileId:string;authorityAccepted:true;requestKey:string}):Promise<OfficeEnvelope<OfficeIntakeResult>>;
+ leadCases(query?:{after?:string;search?:string}):Promise<OfficeEnvelope<OfficeLeadCasePage>>;
+ assignmentDirectory(caseId:string,duty:OfficeDuty):Promise<OfficeEnvelope<OfficeAssignmentDirectory>>;
+ changeAssignment(caseId:string,duty:OfficeDuty,body:{expectedRevision:number;requestKey:string;officerId:string;reason:string;priorId:string|null;priorRevision:number|null}):Promise<OfficeEnvelope<{assignmentId:string;previousAssignmentId?:string;caseRevision:number}>>;
  holdView(caseId:string):Promise<OfficeEnvelope<{caseId:string;caseRevision:number;versionId:string;holdId?:string;reason?:string;placedAt?:string;active:boolean;canHold:boolean}>>;
  holdCommand(caseId:string,release:boolean,body:{expectedRevision:number;requestKey:string;reason:string;holdId?:string}):Promise<OfficeEnvelope<unknown>>;
  pendingNotices():Promise<OfficeEnvelope<{caseId:string;eventId:string;dueAt:string;dueAtBelgrade:string;createdAt:string}[]>>;
