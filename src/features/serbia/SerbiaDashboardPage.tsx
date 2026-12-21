@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi, type SerbiaQueueQuery } from '../../api/endpoints/adminApi';
 import { OfficeFinalQueue } from './OfficeFinalReview';
+import { OfficePendingNotices } from './OfficePendingNotices';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type { AgingBand, SerbiaCaseRecord } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
@@ -96,8 +97,11 @@ export function getAgingLabel(
  */
 export const SerbiaDashboardPage: React.FC = () => {
   const { session } = useAuth();
-  return adminApi.isOfficeConnected() && session?.activeRole === 'RS_DECIDER'
-    ? <OfficeFinalQueue /> : <SerbiaDashboardLegacy />;
+  const connected = adminApi.isOfficeConnected();
+  return <>
+    {connected && (session?.activeRole === 'RS_DECIDER' || session?.activeRole === 'RS_LEAD') && <OfficePendingNotices />}
+    {connected && session?.activeRole === 'RS_DECIDER' ? <OfficeFinalQueue /> : <SerbiaDashboardLegacy />}
+  </>;
 };
 
 const SerbiaDashboardLegacy: React.FC = () => {

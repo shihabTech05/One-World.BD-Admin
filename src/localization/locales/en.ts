@@ -1,4 +1,9 @@
 export const EN_TRANSLATIONS = {
+  officePendingDueTitle: "Pending cases due for review",
+  officePendingDueDescription: "The review period has elapsed. The case remains Pending until an authorized decision.",
+  officePendingCase: "Case",
+  officePendingOpen: "Open case",
+  officePendingLoadError: "Pending notices could not be loaded.",
   officeDownloadPdf: 'Download PDF',
   officeLegalEnglishPdf: 'English legal report (OW14-F05)',
   officeLegalSerbianPdf: 'Serbian legal report (OW14-F06)',

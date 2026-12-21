@@ -1,6 +1,11 @@
 import type { TranslationDictionary } from './en';
 
 export const SR_CYRL_RS_TRANSLATIONS: TranslationDictionary = {
+  officePendingDueTitle: "Предмети са истеклим роком за преглед",
+  officePendingDueDescription: "Рок за преглед је истекао. Предмет остаје на чекању до овлашћене одлуке.",
+  officePendingCase: "Предмет",
+  officePendingOpen: "Отворите предмет",
+  officePendingLoadError: "Обавештења није могуће учитати.",
   officeDownloadPdf: 'Преузмите PDF',
   officeLegalEnglishPdf: 'Правни извештај на енглеском (OW14-F05)',
   officeLegalSerbianPdf: 'Правни извештај на српском (OW14-F06)',

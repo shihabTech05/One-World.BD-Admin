@@ -1,6 +1,11 @@
 import type { TranslationDictionary } from './en';
 
 export const BN_BD_TRANSLATIONS: TranslationDictionary = {
+  officePendingDueTitle: "পর্যালোচনার সময় পেরিয়ে যাওয়া আবেদন",
+  officePendingDueDescription: "পর্যালোচনার সময় শেষ হয়েছে। অনুমোদিত সিদ্ধান্ত না হওয়া পর্যন্ত আবেদন অপেক্ষমাণ থাকবে।",
+  officePendingCase: "আবেদন",
+  officePendingOpen: "আবেদন খুলুন",
+  officePendingLoadError: "অপেক্ষমাণ বিজ্ঞপ্তি লোড করা যায়নি।",
   officeDownloadPdf: 'পিডিএফ ডাউনলোড করুন',
   officeLegalEnglishPdf: 'ইংরেজি আইনি প্রতিবেদন (OW14-F05)',
   officeLegalSerbianPdf: 'সার্বিয়ান আইনি প্রতিবেদন (OW14-F06)',
