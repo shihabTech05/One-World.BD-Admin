@@ -1,3 +1,4 @@
+import { OfficeLeadCases } from './OfficeLeadCases';
 import React, { useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
@@ -98,6 +99,9 @@ export function getAgingLabel(
 export const SerbiaDashboardPage: React.FC = () => {
   const { session } = useAuth();
   const connected = adminApi.isOfficeConnected();
+  if (connected && session?.activeRole === 'RS_LEAD') return <>
+    <OfficePendingNotices /><OfficeLeadCases />
+  </>;
   return <>
     {connected && (session?.activeRole === 'RS_DECIDER' || session?.activeRole === 'RS_LEAD') && <OfficePendingNotices />}
     {connected && session?.activeRole === 'RS_DECIDER' ? <OfficeFinalQueue /> : <SerbiaDashboardLegacy />}
