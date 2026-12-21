@@ -1,3 +1,4 @@
+import { OfficePolicyQueue } from '../office/OfficePolicyQueue';
 import React, { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -23,6 +24,14 @@ import { formatStatusLabel } from '../../utilities/formatters';
  * SC56 — Bangladesh Bangla Translation Queue (OW14 N05).
  */
 export const TranslationQueuePage: React.FC = () => {
+  const {session}=useAuth();
+  if(adminApi.isOfficeConnected()&&session?.activeRole==='BD_TRANSLATOR')return <>
+    <OfficePolicyQueue kind="referral" role="BD_TRANSLATOR"/>
+    <LegacyQueue/>
+  </>;
+  return <LegacyQueue/>;
+};
+const LegacyQueue: React.FC = () => {
   const { t, locale } = useLocalization();
   const { session } = useAuth();
   const navigate = useNavigate();

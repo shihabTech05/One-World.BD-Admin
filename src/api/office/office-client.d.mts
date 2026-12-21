@@ -38,7 +38,7 @@ export type OfficeIntakeContext={consent:{version:string;titleEn:string;titleBn:
 export type OfficeCompany={id:string;profileId:string;registrationNumber:string;legalName:string;caseCount:number};
 export type OfficeProfileResult={companyId:string;profileId:string;status?:string};
 export type OfficeIntakeDocument={fileId:string;linkId:string;fieldId:string;filename:string;mimeType:string;sizeBytes:number;sha256:string;status:string;version:number};
-export type OfficeIntakeResult={caseId:string;applicationVersionId:string;revision:number;reference:string;status:string;entryChannel:string;fields:Record<string,unknown>;documents:OfficeIntakeDocument[];allowedActions:string[];current:boolean;contactRoute?:'EMAIL'|'PHONE'|null;receiptId?:string};
+export type OfficeIntakeResult={caseId:string;applicationVersionId:string;revision:number;reference:string;status:string;entryChannel:string;fields:Record<string,unknown>;documents:OfficeIntakeDocument[];allowedActions:string[];current:boolean;contactRoute?:'EMAIL'|'PHONE'|null;receiptId?:string;officeAgencyLicense?:AgencyLicenseLink|null};
 export type OfficePaymentView={orderId:string;revision:number;total:string;currency:string;orderStatus:string;receiptId?:string;attempt?:{attemptId:string;status:string};allowedActions:string[]};
 export type OfficeDuty='RS_INSPECTION'|'RS_LEGAL'|'RS_DECISION'|'BD_TRANSLATOR'|'BD_GOV_RECORDER'|'RS_RELEASE';
 export type OfficeAssignmentDirectory={caseId:string;caseRevision:number;duty:OfficeDuty;canChange:boolean;
@@ -72,7 +72,6 @@ export interface OfficeApiClient{
  confirmProfile(company:string,body:{profileId:string;registrationId:string;representativeId:string;consentVersion:string;requestKey:string}):Promise<OfficeEnvelope<OfficeProfileResult>>;
  createIntake(company:string,body:{profileId:string;authorityAccepted:true;requestKey:string}):Promise<OfficeEnvelope<OfficeIntakeResult>>;
  clockNotices():Promise<OfficeEnvelope<{caseId:string;reference:string;phase:'ORANGE'|'RED';dueAt:string;workMinutes:number}[]>>;
- clockNotices():Promise<OfficeEnvelope<{caseId:string;reference:string;phase:'ORANGE'|'RED';dueAt:string;workMinutes:number}[]>>;
  escalations(mode:'ADMIN'|'LEAD'):Promise<OfficeEnvelope<OfficeEscalations>>;
  designateEscalation(task:string,body:{expectedRevision:number;requestKey:string;adminId:string;reason:string}):Promise<OfficeEnvelope<unknown>>;
  acknowledgeEscalation(task:string,body:{expectedRevision:number;requestKey:string}):Promise<OfficeEnvelope<unknown>>;
@@ -98,3 +97,55 @@ export interface OfficeApiClient{
  download(fileId:string,role:OfficeRoleForDownload):Promise<Blob>;
 }
 export function createOfficeApiClient(config:{url:string;publicKey:string;getAccessToken:()=>Promise<string|null>;slug?:'owbd-api'|'owbd-api-candidate';fetchImpl?:typeof fetch}):OfficeApiClient;
+
+export type PolicyFile={fileId:string;filename:string;sha256:string;sizeBytes:number;mimeType?:string;language?:'EN'|'SR';fieldId?:string;linkId?:string;criterionId?:string};
+export type AgencyLicense={id:string;number:string;issuer:string;validFrom:string;validUntil:string;version:number};
+export type AgencyLicenseLink={linkId:string;agencyId:string;licenseId:string;licenseNumber:string;issuer:string;validFrom:string;validUntil:string;sha256:string;documentId:string};
+export type AgencyLicenseDirectory={current:AgencyLicenseLink|null;licenses:AgencyLicense[]};
+export type PolicyRole='RS_LEAD'|'RS_DECIDER'|'BD_TRANSLATOR'|'BD_GOV_RECORDER';
+export type PolicyQueueKind='physical'|'government'|'release'|'referral'|'transfer';
+export type PolicyQueueRow={caseId:string;reference:string;transferId?:string;sentAt?:string;applicantName?:string;status?:string;stage?:string;paused?:boolean;
+ caseVersionRevision?:number;caseRevision?:number;revision?:number;inspectionId?:string;pending?:boolean;
+ decisionId?:string;outcome?:string;summaryApproved?:boolean;reportId?:string;reportRevision?:number;reportStatus?:string};
+export type InspectionView={inspectionId:string;applicationVersionId:string;revision:number;attemptNo:number;status:string;
+ fields:Record<string,string|null>;access:{area:string;result:string;actualVisitAt:string;note?:string}[];
+ criteria:{criterionId:string;result?:string;comment?:string;evidenceId?:string;revision:number}[];
+ evidence:PolicyFile[];allowedActions:string[]};
+export type PhysicalContext={caseId:string;reference:string;caseVersionRevision:number;canStart:boolean;attested:boolean;
+ sites:{id:string;type:string;address:string}[];criterionLabels:{id:string;en:string;bn:string;area:string}[];inspection:InspectionView|null};
+export type ReferralException={caseId:string;reference:string;revision:number;stage:string;referralId:string;referralReason:string;
+ sources:PolicyFile[];requestId?:string;requestReason?:string;resolution?:string;resolutionReason?:string;canRequest:boolean;canResolve:boolean};
+export type SerbiaPreparation={caseId:string;reference:string;revision:number;status:string;
+ declaredEmployer:{name:string;registration:string;country:string}|null;employerId?:string;
+ sites:{siteId:string;type:string;address:string}[];sourceFiles:(PolicyFile&{slot:string})[];canVerify:boolean;canAddSite:boolean};
+export type GovernmentCorrection={caseId:string;caseRevision:number;decisionId:string;sourceDecisionDate:string;
+ provenance:string;evidenceNote:string;outcome:'APPROVED'|'NOT_APPROVED';proposalId?:string;proposedOutcome?:string;
+ proposedSourceDate?:string;proposedProvenance?:string;proposedNote?:string;proposedReason?:string;previewDigest:string;allowedActions:string[]};
+export type PublicSummary={caseId:string;caseReference:string;caseRevision:number;decisionId:string;outcome:string;decidedAt:string;
+ englishFileId:string;serbianFileId:string;englishFile:PolicyFile;serbianFile:PolicyFile;summary?:{en:string;bn:string};approvedAt?:string;previewDigest:string;canApprove:boolean};
+export interface OfficeApiClient{
+ agencyLicenses(caseId:string,agency:string):Promise<OfficeEnvelope<AgencyLicenseDirectory>>;
+ linkAgencyLicense(caseId:string,body:VersionedCommand&{agencyId:string;profileId:string;verified:true;licenseId?:string;documentId?:string;number?:string;issuer?:string;validFrom?:string;validUntil?:string}):Promise<OfficeEnvelope<{linkId:string;revision:number}>>;
+ policyQueue(kind:PolicyQueueKind,query?:{after?:string;search?:string;role?:PolicyRole}):Promise<OfficeEnvelope<{items:PolicyQueueRow[];nextCursor:string|null}>>;
+ receiveTransfer(transferId:string,body:VersionedCommand):Promise<OfficeEnvelope<{transferId:string;revision:number;status:string}>>;
+ physical(caseId:string):Promise<OfficeEnvelope<PhysicalContext>>;
+ startPhysical(caseId:string,body:VersionedCommand):Promise<OfficeEnvelope<PhysicalContext>>;
+ attestPhysical(caseId:string,body:VersionedCommand&{inspectionId:string;fileId:string;confirmed:true}):Promise<OfficeEnvelope<PhysicalContext>>;
+ saveInspection(inspection:string,body:VersionedCommand&{formId:'FM16'|'FM17'|'FM18';criterionId?:string;fields:Record<string,unknown>}):Promise<OfficeEnvelope<InspectionView>>;
+ recordAccess(inspection:string,body:VersionedCommand&{area:string;result:string;actualVisitAt:string;note?:string}):Promise<OfficeEnvelope<InspectionView>>;
+ lockInspection(inspection:string,body:VersionedCommand):Promise<OfficeEnvelope<InspectionView>>;
+ uploadInspection(inspection:string,revision:number,field:string,file:File,stageKey:string,attachKey:string,scope?:{criterionId?:string;area?:string}):Promise<OfficeEnvelope<PolicyFile&{parentVersion:number}>>;
+ referralException(caseId:string,role:PolicyRole):Promise<OfficeEnvelope<ReferralException>>;
+ reviewReferral(caseId:string,role:PolicyRole,body:{expectedRevision:number;requestKey:string;action:'REQUEST'|'UPHOLD'|'RETURN';reason:string;requestId?:string}):Promise<OfficeEnvelope<unknown>>;
+ serbiaPreparation(caseId:string):Promise<OfficeEnvelope<SerbiaPreparation>>;
+ verifyEmployer(caseId:string,body:VersionedCommand&{name:string;code:string;url:string;note:string}):Promise<OfficeEnvelope<unknown>>;
+ addSite(caseId:string,body:VersionedCommand&{type:'WORKPLACE'|'ACCOMMODATION';address:string;provenance:string}):Promise<OfficeEnvelope<unknown>>;
+ governmentCorrection(caseId:string):Promise<OfficeEnvelope<GovernmentCorrection>>;
+ correctGovernment(caseId:string,body:{expectedRevision:number;requestKey:string;previewDigest:string;action:'PROPOSE'|'APPROVE';proposalId?:string;outcome?:'APPROVED'|'NOT_APPROVED';sourceDecisionDate?:string;provenance?:string;note?:string;reason?:string}):Promise<OfficeEnvelope<unknown>>;
+ publicSummary(caseId:string):Promise<OfficeEnvelope<PublicSummary>>;
+ approveSummary(caseId:string,body:{expectedRevision:number;requestKey:string;previewDigest:string;summary:{en:string;bn:string}}):Promise<OfficeEnvelope<unknown>>;
+ policyFile(caseId:string,kind:'physical'|'referral-exception'|'serbia-preparation'|'public-summary',file:PolicyFile|{language:'EN'|'SR';sizeBytes:number;sha256:string},role?:PolicyRole):Promise<Blob>;
+ renderReport(body:{decisionId:string;locale:'EN'|'BN';requestKey:string}):Promise<OfficeEnvelope<{reportId:string;fileId:string;status:string}>>;
+ reportPreview(report:string,locale:'EN'|'BN'):Promise<OfficeEnvelope<{reportId:string;revision:number;fields:Record<string,unknown>;status:string;publicExplanation?:{en:string;bn:string};[key:string]:unknown}>>;
+ releaseReport(report:string,body:VersionedCommand&{expectedDecisionId:string;publicExplanation?:{en:string;bn:string}}):Promise<OfficeEnvelope<unknown>>;
+}

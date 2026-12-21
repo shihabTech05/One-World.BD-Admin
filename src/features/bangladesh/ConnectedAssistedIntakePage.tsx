@@ -28,6 +28,7 @@ import { useAuth } from '../authentication/AuthContext';
 import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { serializeAssistedIntakeSnapshot } from './assistedIntakeSerializer';
 import { validateConnectedIntake } from './connectedIntakeValidation';
+import { AgencyLicensePanel,type LicenseChoice } from './AgencyLicensePanel';
 
 type Field = Exclude<keyof ApplicationIntakeSnapshot, 'representativeActing' | 'contactRoute'>;
 type Kind = 'text' | 'date' | 'country' | 'division' | 'district' | 'nationalities' | 'passport' | 'currency' | 'multiline';
@@ -249,7 +250,9 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     setDirty(true);
   };
   const refs=context.data?.context.references ?? [];
-  const issues=validateConnectedIntake(snapshot,contact,view?.documents??[]);
+  const agencyDocument=view?.documents.find(d=>d.fieldId==='OW14-F02');
+  const licenseReady=!!view?.officeAgencyLicense&&(!agencyDocument||agencyDocument.fileId===view.officeAgencyLicense.documentId);
+  const issues=validateConnectedIntake(snapshot,contact,view?.documents??[],licenseReady);
   const issueText=(field:string) => {
     const issue=attempted ? issues.find(i=>i.field===field) : undefined;
     return issue ? issue.code==='REQUIRED' ? tr('Required','আবশ্যক') : tr('Invalid value','অবৈধ মান') : undefined;
@@ -375,13 +378,21 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     const refreshed=validView((await client.readIntake(current.caseId,lang)).data,current.caseId);
     setView(refreshed);setNotice(tr('Document attached.','নথি সংযুক্ত হয়েছে।'));
   }
+  async function linkLicense(choice:LicenseChoice) {
+    const current=await saveAll();
+    await client.linkAgencyLicense(current.caseId,{...choice,expectedVersion:current.revision,
+      requestKey:key('agency-license',[current.caseId,current.revision,choice])});
+    const refreshed=validView((await client.readIntake(current.caseId,lang)).data,current.caseId);
+    if(!refreshed.officeAgencyLicense||refreshed.revision<=current.revision)throw Error('INVALID_RESPONSE');
+    setView(refreshed);setNotice(tr('Agency license linked.','এজেন্সির লাইসেন্স যুক্ত হয়েছে।'));
+  }
   async function finalize() {
     const ctx=context.data?.context;
     setAttempted(true);
     if(issues.length) {setStep(issues[0].step);throw Error('VALIDATION_FAILED');}
     if(!ctx||!consent||!view||!contact||!snapshot.representativeActing) throw Error('VALIDATION_FAILED');
     const current=await saveAll();
-    if(slots.filter(x=>x[3]).some(([id])=>!current.documents.some(d=>d.fieldId===id && d.status==='VERIFIED')))
+    if(!current.officeAgencyLicense||slots.filter(x=>x[3]&&x[0]!=='OW14-F02').some(([id])=>!current.documents.some(d=>d.fieldId===id && d.status==='VERIFIED')))
       throw Error('VALIDATION_FAILED');
     const result=validView((await client.finalizeIntake(current.caseId,{
       expectedVersion:current.revision,consentVersion:ctx.consent.version,consentAccepted:true,
@@ -526,13 +537,15 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
               onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void run(()=>attach(id,f));}}/>
           </Box>;
         })}
+        {view&&<AgencyLicensePanel key={view.caseId+'-'+(view.officeAgencyLicense?.linkId??'new')+'-'+(agencyDocument?.fileId??'reuse')}
+          view={view} busy={busy} onLink={choice=>void run(()=>linkLicense(choice))}/>}
       </OwSurfaceCard>}
       {step===4 && <OwSurfaceCard title={labels[4]}>
         {rows.filter(([f,,, ,kind])=>!(f==='otherPassportType'&&snapshot.passportType!=='OTHER') &&
           !((kind==='division'||kind==='district')&&snapshot.addressCountry!=='BD')).map(([f,id,en,bn])=>
           <Typography key={id} variant="body2"><strong>{tr(en,bn)}</strong>{' — '+(snapshot[f]||'—')}</Typography>)}
         {slots.map(([id,en,bn])=><Typography key={id} variant="body2">
-          {tr(en,bn)+' — '+(view?.documents.find(d=>d.fieldId===id)?.filename??'—')}</Typography>)}
+          {tr(en,bn)+' — '+(id==='OW14-F02'&&view?.officeAgencyLicense?view.officeAgencyLicense.licenseNumber:(view?.documents.find(d=>d.fieldId===id)?.filename??'—'))}</Typography>)}
         {consentInfo && <Box sx={{mt:4}}>
           <Typography variant="subtitle1">{resolveLocalizedRecordLabel(locale,{en:consentInfo.titleEn,bn:consentInfo.titleBn})}</Typography>
           <Typography variant="body2">{resolveLocalizedRecordLabel(locale,{en:consentInfo.bodyEn,bn:consentInfo.bodyBn})}</Typography>

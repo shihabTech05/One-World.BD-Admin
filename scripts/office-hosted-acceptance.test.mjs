@@ -14,10 +14,11 @@ const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 function officeMock() {
   const ids=Array.from({length:9},randomUUID);
   const [companyId,profileId,caseId,applicationVersionId,orderId,attemptId,receiptId,officeId]=ids;
-  let rev=1, status='DRAFT', orderStatus='OPEN', orderRevision=1, attempt, loggedOut=false, cancelled=0;
+  let rev=1, status='DRAFT', orderStatus='OPEN', orderRevision=1, attempt, loggedOut=false, cancelled=0, agencyLicense;
   const docs=new Map(), stages=new Map(), grants=new Map(), profiles=new Map(), requests=[];
   let revoked=false, omissions=0, uploads=0;
-  const view=()=>({caseId,applicationVersionId,revision:rev,status,documents:[...docs.values()]});
+  const view=()=>({caseId,applicationVersionId,revision:rev,status,documents:[...docs.values()],
+    ...(agencyLicense?{officeAgencyLicense:agencyLicense}:{})});
   const order=()=>({orderId,revision:orderRevision,orderStatus,...(attempt?{attempt}:{}),
     ...(orderStatus==='PAID'?{receiptId}:{})});
   const json=async(options)=>options.body ? JSON.parse(options.body) : {};
@@ -33,11 +34,12 @@ function officeMock() {
       {set:'project_division',code:'PBD-D03'},{set:'project_district',code:'PBD-D03-01',parentCode:'PBD-D03'}]});
     if(path==='/office/profiles'){
       const b=await json(options);
-      if(!profiles.has(b.requestKey))profiles.set(b.requestKey,{companyId,profileId});
+      if(!profiles.has(b.requestKey))profiles.set(b.requestKey,profiles.size===0?{companyId,profileId}:
+        {companyId:randomUUID(),profileId:randomUUID()});
       return ok(profiles.get(b.requestKey));
     }
     if(/^\/office\/companies\/[^/]+\/profiles\/[^/]+\/files\//.test(path))return ok({fileId:randomUUID()});
-    if(path===`/office/companies/${companyId}/confirm`)return ok({companyId,profileId});
+    if(/^\/office\/companies\/[^/]+\/confirm$/.test(path))return ok({confirmed:true});
     if(path===`/office/companies/${companyId}/intake`)return ok(view());
     if(path===`/cases/${caseId}/draft`){rev++;return ok(view());}
     if(path===`/cases/${caseId}/preview`||path===`/cases/${caseId}`)return ok(view());
@@ -63,8 +65,13 @@ function officeMock() {
       return ok({parentVersion:rev});
     }
     if(path===`/cases/${caseId}/finalize`){
-      if(docs.size!==6){omissions++;return bad();}
+      if(docs.size!==6||!agencyLicense){omissions++;return bad();}
       status='SUBMITTED';rev++;return ok(view());
+    }
+    if(path===`/office/cases/${caseId}/agency-license`){
+      const b=await json(options), agency=[...profiles.values()].find(p=>p.companyId===b.agencyId&&p.profileId===b.profileId);
+      if(!agency||agency.companyId===companyId||!b.verified||docs.get('OW14-F02')?.fileId!==b.documentId)return bad();
+      agencyLicense={agencyId:b.agencyId};rev++;return ok(agencyLicense);
     }
     if(path==='/reference/payment_method')return ok({items:[{code:'BANK_BRANCH',enabled:true}]});
     if(path===`/payments/${caseId}/order`)return ok(order());

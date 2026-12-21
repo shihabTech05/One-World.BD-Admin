@@ -1,3 +1,4 @@
+import { OfficePolicyQueue } from '../office/OfficePolicyQueue';
 import React, { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -23,6 +24,14 @@ import { formatStatusLabel } from '../../utilities/formatters';
  * SC58 — Bangladesh Government Referral Queue (OW14 N08).
  */
 export const GovernmentReferralQueuePage: React.FC = () => {
+  const {session}=useAuth();
+  if(adminApi.isOfficeConnected()&&session?.activeRole==='BD_GOV_RECORDER')return <>
+    <OfficePolicyQueue kind="referral" role="BD_GOV_RECORDER"/><OfficePolicyQueue kind="government"/>
+    <LegacyQueue/>
+  </>;
+  return <LegacyQueue/>;
+};
+const LegacyQueue: React.FC = () => {
   const { t, locale } = useLocalization();
   const { session } = useAuth();
   const navigate = useNavigate();
