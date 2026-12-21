@@ -22,6 +22,7 @@ import {
   validateCorrectionPreviewPayload,
   validateDecisionContextPayload,
   validateDistributionLedgerPayload,
+  validateDeliveryRetryPayload,
   validateDocumentRemovePayload,
   validateEscalationListPayload,
   validateEscalationTaskPayload,
@@ -125,6 +126,7 @@ import type {
   ReferralRecord,
   ReleasedReportProjection,
   SerbiaCaseRecord,
+  ReportDistributionRecord,
   SerbiaDashboardMetrics,
   SerbiaDutyCode,
   SiteAccessResult,
@@ -3695,15 +3697,30 @@ export const adminApi = {
   async retryReportDistribution(params: {
     caseId: string;
     deliveryId: string;
+    expectedRevision?: number;
     actor: StaffSession;
-  }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
+  }): Promise<ApiEnvelope<ReportDistributionRecord>> {
     if (!isFixtureMode()) {
+      let revision = params.expectedRevision;
+      if (revision === undefined) {
+        const ledger = await adminApi.getCaseDistribution(params.caseId);
+        const delivery = ledger.data?.find((entry) => entry.deliveryId === params.deliveryId);
+        if (!delivery || delivery.status !== 'FAILED') {
+          throw new OwbdApiError({ operationId: 'A52', code: 'NOT_ELIGIBLE', message: 'Only a current failed delivery can be retried.' });
+        }
+        revision = delivery.revision;
+      }
+      if (!Number.isSafeInteger(revision) || (revision as number) < 1) {
+        throw new OwbdApiError({ operationId: 'A52', code: 'NOT_ELIGIBLE', message: 'A current delivery revision is required.' });
+      }
+      const requestKey = generateRequestKey('retry-dist');
       return executeConnectedRequest({
         operationId: 'A52',
         method: 'POST',
         path: `/distribution/${params.deliveryId}/retry`,
-        idempotencyKey: generateRequestKey('retry-dist'),
-        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
+        body: { expectedVersion: revision, requestKey },
+        idempotencyKey: requestKey,
+        responseValidator: validateDeliveryRetryPayload,
       });
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
@@ -3732,7 +3749,7 @@ export const adminApi = {
       purposeScope: 'DELIVERY_MONITORING',
     });
 
-    return createFixtureEnvelope('A52', cloneSerbiaCase(target));
+    return createFixtureEnvelope('A52', { ...delivery });
   },
 
   /** A53 — Dedicated Escalation & Aging Register */
@@ -5053,7 +5070,7 @@ export const adminApi = {
       return executeConnectedRequest({
         operationId: 'A51',
         method: 'GET',
-        path: `/cases/${caseId}/distribution`,
+        path: `/cases/${caseId}/distribution?locale=EN&limit=50`,
         responseValidator: validateDistributionLedgerPayload<SerbiaCaseRecord['distributions']>,
       });
     }

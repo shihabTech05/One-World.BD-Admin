@@ -428,7 +428,7 @@ test('V4.4 B03 Connected Contracts: all 26 Serbia operations validate canonical 
       {
         opId: 'A51',
         method: 'GET',
-        pathPattern: /\/cases\/case-rs-conn-1\/distribution$/,
+        pathPattern: /\/cases\/case-rs-conn-1\/distribution\?locale=EN&limit=50$/,
         validData: [
           {
             deliveryId: 'dlv-1',
@@ -447,12 +447,13 @@ test('V4.4 B03 Connected Contracts: all 26 Serbia operations validate canonical 
         method: 'POST',
         pathPattern: /\/distribution\/dlv-failed-1\/retry$/,
         expectIdempotency: true,
-        validData: validCase,
+        validData: { deliveryId: 'dlv-failed-1', recipient: 'BD_MINISTRY', status: 'QUEUED', revision: 2 },
         malformedData: { retried: true },
         invoke: () =>
           adminApi.retryReportDistribution({
             caseId: 'case-rs-conn-1',
             deliveryId: 'dlv-failed-1',
+            expectedRevision: 1,
             actor: multiLead,
           }),
       },
@@ -516,7 +517,11 @@ test('V4.4 B03 Connected Contracts: all 26 Serbia operations validate canonical 
       const lastCall = capturedCalls[0];
       assert.equal(lastCall.method, op.method, `${op.opId} HTTP method`);
       assert.match(lastCall.url, op.pathPattern, `${op.opId} canonical path`);
-      assert.equal(lastCall.headers['x-owbd-operation-id'], op.opId, `${op.opId} X-OWBD-Operation-Id`);
+      if (op.opId === 'A51' || op.opId === 'A52') {
+        assert.equal(lastCall.headers['x-owbd-operation-id'], undefined);
+      } else {
+        assert.equal(lastCall.headers['x-owbd-operation-id'], op.opId, `${op.opId} X-OWBD-Operation-Id`);
+      }
       if (op.expectRevision) {
         assert.equal(
           lastCall.headers['x-owbd-expected-revision'],
@@ -525,7 +530,13 @@ test('V4.4 B03 Connected Contracts: all 26 Serbia operations validate canonical 
         );
       }
       if (op.expectIdempotency) {
-        assert.ok(lastCall.headers['idempotency-key'], `${op.opId} Idempotency-Key`);
+        if (op.opId === 'A52') {
+          const body = JSON.parse(lastCall.body);
+          assert.equal(body.expectedVersion, 1);
+          assert.match(body.requestKey, /^[0-9a-f-]{36}$/);
+        } else {
+          assert.ok(lastCall.headers['idempotency-key'], `${op.opId} Idempotency-Key`);
+        }
       }
 
       // Negative path: malformed DTO fails closed with INVALID_RESPONSE_SCHEMA

@@ -340,16 +340,19 @@ async function performConnectedRequest<T>(options: ApiRequestOptions<T>): Promis
     (base.pathname === APPROVED_SUPABASE_FUNCTION_PATH || (!env.isProductionBuild && base.pathname === `${APPROVED_SUPABASE_FUNCTION_PATH}-candidate`)) &&
     ((['A76', 'A78'].includes(options.operationId) && options.method === 'GET' && options.path === '/session/access') ||
      (options.operationId === 'A77' && options.method === 'POST' && options.path === '/session/revoke-file-grants'));
-  if (wsHeader && !canonicalSessionWire) {
+  const canonicalDeliveryWire = base.protocol === 'https:' && base.hostname === APPROVED_SUPABASE_HOST &&
+    (base.pathname === APPROVED_SUPABASE_FUNCTION_PATH || (!env.isProductionBuild && base.pathname === `${APPROVED_SUPABASE_FUNCTION_PATH}-candidate`)) &&
+    ((options.operationId === 'A51' && options.method === 'GET') || (options.operationId === 'A52' && options.method === 'POST'));
+  if (wsHeader && !canonicalSessionWire && !canonicalDeliveryWire) {
     headers['X-OWBD-Context'] = wsHeader;
   }
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  if (canonicalSessionWire) {
+  if (canonicalSessionWire || canonicalDeliveryWire) {
     // A78 is bearer-only; A77 accepts an exact empty object.
-    requestBodyPayload = options.operationId === 'A77' ? {} : undefined;
+    requestBodyPayload = canonicalDeliveryWire ? options.body : options.operationId === 'A77' ? {} : undefined;
   } else if (env.corsSafeHeaders) {
     // D04: Strict CORS-allowlisted header mode (authorization, apikey, content-type, x-client-info, x-owbd-context)
     if (

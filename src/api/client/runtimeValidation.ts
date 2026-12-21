@@ -5,6 +5,7 @@ import type {
   ApiErrorDetail,
   OfficeCode,
   PaginatedResult,
+  ReportDistributionRecord,
   StaffRole,
   StaffSession,
 } from '../contracts/types';
@@ -1352,25 +1353,33 @@ export function validateReportPreviewContextPayload<T = Record<string, unknown>>
 export function validateDistributionLedgerPayload<T = unknown[]>(
   raw: unknown,
 ): PayloadValidationResult<T> {
-  const list = Array.isArray(raw)
-    ? raw
-    : isPlainRecord(raw) && Array.isArray(raw.items)
-      ? raw.items
-      : null;
-  if (!list) {
-    return { valid: false, reason: 'Distribution ledger payload must be an array or { items: [] }.' };
+  const list = Array.isArray(raw) ? raw : isPlainRecord(raw) && Array.isArray(raw.items) ? raw.items : null;
+  if (!list) return { valid: false, reason: 'Distribution ledger payload must be an array or { items: [] }.' };
+  const mapped: unknown[] = [];
+  for (const entry of list) {
+    if (!isPlainRecord(entry) || !isNonEmptyString(entry.deliveryId) || !isNonEmptyString(entry.status)) {
+      return { valid: false, reason: 'Distribution ledger contains invalid delivery entries.' };
+    }
+    const category = entry.recipientCategory ?? entry.recipient;
+    if (!isNonEmptyString(category)) return { valid: false, reason: 'Distribution recipient is missing.' };
+    const status = entry.status === 'AVAILABLE' || entry.status === 'SIMULATED' ? 'DELIVERED_SIMULATED'
+      : entry.status === 'SUPERSEDED' ? 'WITHDRAWN' : entry.status;
+    if (!['QUEUED', 'DELIVERED_SIMULATED', 'FAILED', 'WITHDRAWN'].includes(status)) {
+      return { valid: false, reason: 'Distribution status is invalid.' };
+    }
+    mapped.push({ ...entry, recipientCategory: category === 'BD_OFFICE' ? 'BANGLADESH_OFFICE' : category,
+      status, simulatedChannel: entry.simulatedChannel ?? entry.mode === 'SIMULATED_EXTERNAL' });
   }
-  const valid = list.every(
-    (entry) =>
-      isPlainRecord(entry) &&
-      isNonEmptyString(entry.deliveryId) &&
-      isNonEmptyString(entry.recipientCategory) &&
-      isNonEmptyString(entry.status),
-  );
-  if (!valid) {
-    return { valid: false, reason: 'Distribution ledger contains invalid delivery entries.' };
+  return { valid: true, data: mapped as T };
+}
+
+export function validateDeliveryRetryPayload(raw: unknown): PayloadValidationResult<ReportDistributionRecord> {
+  const result = validateDistributionLedgerPayload<ReportDistributionRecord[]>({ items: [raw] });
+  const delivery = result.data?.[0];
+  if (!result.valid || !delivery || delivery.status !== 'QUEUED' || !Number.isSafeInteger(delivery.revision)) {
+    return { valid: false, reason: 'Delivery retry was not confirmed.' };
   }
-  return { valid: true, data: list as T };
+  return { valid: true, data: delivery };
 }
 
 /**

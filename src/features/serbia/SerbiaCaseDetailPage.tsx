@@ -549,11 +549,12 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
   });
 
   const retryDeliveryMutation = useMutation({
-    mutationFn: (deliveryId: string) => {
+    mutationFn: (delivery: { deliveryId: string; revision?: number }) => {
       if (!record || !session) throw new Error('Missing record or session');
       return adminApi.retryReportDistribution({
         caseId: record.caseId,
-        deliveryId,
+        deliveryId: delivery.deliveryId,
+        expectedRevision: delivery.revision,
         actor: session,
       });
     },
@@ -1399,6 +1400,14 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                         {formatDateTime(dist.updatedAt, 'Europe/Belgrade')}
                         {dist.failureReason ? ` · ${dist.failureReason}` : ''}
                       </Typography>
+                      {dist.copyEvidence && (
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflowWrap: 'anywhere' }}>
+                          {dist.copyEvidence.acknowledgedAt
+                            ? `Acknowledged ${formatDateTime(dist.copyEvidence.acknowledgedAt, 'Europe/Belgrade')} · `
+                            : ''}Retain until {formatDateTime(dist.copyEvidence.retainUntil, 'Europe/Belgrade')}
+                          {dist.recipientCategory === 'ARCHIVE' ? ` · SHA-256 ${dist.copyEvidence.reportDigest}` : ''}
+                        </Typography>
+                      )}
                     </Box>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                       <OwStatusChip
@@ -1416,7 +1425,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                         <OwButton
                           intent="secondary"
                           loading={retryDeliveryMutation.isPending}
-                          onClick={() => retryDeliveryMutation.mutate(dist.deliveryId)}
+                          onClick={() => retryDeliveryMutation.mutate(dist)}
                         >
                           {t('rsRetryDelivery')}
                         </OwButton>

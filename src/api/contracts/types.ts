@@ -492,6 +492,14 @@ export interface ReportDistributionRecord {
   updatedAt: string;
   simulatedChannel: boolean;
   failureReason?: string;
+  revision?: number;
+  copyEvidence?: {
+    retainUntil: string;
+    reportDigest: string;
+    acknowledgedAt?: string;
+    ackDigest?: string;
+    recordedAttempts: number;
+  };
 }
 
 export interface EscalationTaskRecord {
