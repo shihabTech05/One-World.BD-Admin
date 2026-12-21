@@ -391,6 +391,7 @@ export const EN_TRANSLATIONS = {
   ow14GovOutcomeLabel: 'Simulated Ministry outcome',
   ow14GovApprove: 'Approve (simulated)',
   ow14GovReject: 'Reject (simulated)',
+  ow14GovSourceDateLabel: 'Source decision date',
   ow14GovProvenanceLabel: 'Provenance / letter reference',
   ow14GovEvidenceNoteLabel: 'Evidence summary note',
   ow14GovRecordAction: 'Record simulated decision',

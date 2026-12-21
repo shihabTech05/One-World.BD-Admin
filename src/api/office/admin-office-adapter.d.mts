@@ -11,6 +11,6 @@ export interface AdminOfficeAdapter{
  submitLegalAssessment(params:Context):Promise<OfficeEnvelope<OfficeCommandResult>>;
  submitTranslation(params:Context):Promise<OfficeEnvelope<OfficeCommandResult>>;
  submitCaseReferral(params:Context&{reason:string}):Promise<OfficeEnvelope<OfficeCommandResult>>;
- recordGovernmentDecision(params:Context&{outcome:'APPROVE'|'REJECT';provenance:string;evidenceNote:string;evidenceFileName?:string}):Promise<OfficeEnvelope<OfficeCommandResult>>;
+ recordGovernmentDecision(params:Context&{outcome:'APPROVE'|'REJECT';provenance:string;evidenceNote:string;evidenceFileName?:string;sourceDecisionDate:string}):Promise<OfficeEnvelope<OfficeCommandResult>>;
 }
 export function createAdminOfficeAdapter(client:OfficeApiClient):AdminOfficeAdapter;

@@ -393,6 +393,7 @@ export const SR_CYRL_RS_TRANSLATIONS: TranslationDictionary = {
   ow14GovOutcomeLabel: 'Симулирани исход министарства',
   ow14GovApprove: 'Одобри (симулирано)',
   ow14GovReject: 'Одбиј (симулирано)',
+  ow14GovSourceDateLabel: 'Датум изворне одлуке',
   ow14GovProvenanceLabel: 'Референца порекла / дописа',
   ow14GovEvidenceNoteLabel: 'Сажетак доказа',
   ow14GovRecordAction: 'Евидентирај симулирану одлуку',

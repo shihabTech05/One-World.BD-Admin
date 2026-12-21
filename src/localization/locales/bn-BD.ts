@@ -393,6 +393,7 @@ export const BN_BD_TRANSLATIONS: TranslationDictionary = {
   ow14GovOutcomeLabel: 'সিমুলেটেড মন্ত্রণালয়ের ফলাফল',
   ow14GovApprove: 'অনুমোদন (সিমুলেটেড)',
   ow14GovReject: 'প্রত্যাখ্যান (সিমুলেটেড)',
+  ow14GovSourceDateLabel: 'মূল সিদ্ধান্তের তারিখ',
   ow14GovProvenanceLabel: 'উৎস / চিঠির রেফারেন্স',
   ow14GovEvidenceNoteLabel: 'প্রমাণ সারসংক্ষেপ নোট',
   ow14GovRecordAction: 'সিমুলেটেড সিদ্ধান্ত সংরক্ষণ করুন',

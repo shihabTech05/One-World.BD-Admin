@@ -19,6 +19,7 @@ import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
+import { OwDateField } from '../../shared/forms/OwDateField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { useAuth } from '../authentication/AuthContext';
 import { formatDateTime12h, formatStatusLabel } from '../../utilities/formatters';
@@ -37,6 +38,7 @@ export const GovernmentDecisionPage: React.FC = () => {
   const [outcome, setOutcome] = useState<GovernmentDecisionOutcome>('GOV_APPROVED');
   const [provenanceReference, setProvenanceReference] = useState('');
   const [evidenceNote, setEvidenceNote] = useState('');
+  const [sourceDecisionDate, setSourceDecisionDate] = useState('');
   const [evidenceFileName, setEvidenceFileName] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -65,6 +67,7 @@ export const GovernmentDecisionPage: React.FC = () => {
         outcome,
         provenanceReference,
         evidenceNote,
+        sourceDecisionDate: sourceDecisionDate || undefined,
         evidenceFileName: evidenceFileName.trim() || undefined,
         actor: session!,
       }),
@@ -173,6 +176,15 @@ export const GovernmentDecisionPage: React.FC = () => {
                   onChange={(e) => setProvenanceReference(e.target.value)}
                   placeholder="e.g. MOE-SIM-2026-0441"
                 />
+                {adminApi.isOfficeConnected() && (
+                  <OwDateField
+                    id="sc59-gov-source-date"
+                    label={t('ow14GovSourceDateLabel')}
+                    required
+                    value={sourceDecisionDate}
+                    onChange={(e) => setSourceDecisionDate(e.target.value)}
+                  />
+                )}
                 <OwTextField
                   id="sc59-gov-note"
                   label={t('ow14GovEvidenceNoteLabel')}
@@ -195,6 +207,7 @@ export const GovernmentDecisionPage: React.FC = () => {
                     disabled={
                       provenanceReference.trim().length < 4 ||
                       evidenceNote.trim().length < 10 ||
+                      (adminApi.isOfficeConnected() && !sourceDecisionDate) ||
                       recordMutation.isPending || (adminApi.isOfficeConnected() && !office?.allowedActions.includes('N08'))
                     }
                     onClick={() => setConfirmOpen(true)}

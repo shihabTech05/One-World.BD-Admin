@@ -5802,6 +5802,7 @@ export const adminApi = {
     provenanceReference: string;
     evidenceNote: string;
     evidenceFileName?: string;
+    sourceDecisionDate?: string;
     view?: OfficeView;
     actor: StaffSession;
   }): Promise<ApiEnvelope<GovernmentDecisionRecord | OfficeCommandResult>> {
@@ -5809,7 +5810,8 @@ export const adminApi = {
       if (!['GOV_APPROVED', 'GOV_REJECTED'].includes(params.outcome)) throw new OwbdApiError({ operationId: 'N08', code: 'VALIDATION_FAILED', message: 'Choose a valid outcome.' });
       return submitOfficeReview({ ...params, sessionId: params.actor.sessionId, action: 'N08',
         outcome: params.outcome === 'GOV_APPROVED' ? 'APPROVE' : 'REJECT',
-        provenance: params.provenanceReference, evidenceNote: params.evidenceNote, evidenceFileName: params.evidenceFileName });
+        provenance: params.provenanceReference, evidenceNote: params.evidenceNote, evidenceFileName: params.evidenceFileName,
+        sourceDecisionDate: params.sourceDecisionDate });
     }
     if (params.actor.activeRole === 'SUPER_ADMIN' || !['BD_GOV_RECORDER', 'BD_LEAD'].includes(params.actor.activeRole)) {
       throw new OwbdApiError({

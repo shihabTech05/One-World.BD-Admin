@@ -72,26 +72,25 @@ export function submitOfficeDraft(p: Context, action: 'N03' | 'N07') {
 export function submitOfficeReview(p: Context & {
   action: 'A42' | 'N04' | 'N08'; decision?: 'ACCEPT' | 'REJECT' | 'PENDING';
   comment?: string; policy?: string; outcome?: 'APPROVE' | 'REJECT'; provenance?: string;
-  evidenceNote?: string; evidenceFileName?: string;
+  evidenceNote?: string; evidenceFileName?: string; sourceDecisionDate?: string;
 }): Promise<ApiEnvelope<OfficeCommandResult>> {
   return runOffice(p.action, async () => {
     const view = requireOfficeView(p.view, p.caseId, p.expectedRevision, p.action);
     const { client, adapter } = createConnectedOfficeWorkflow();
-    const fields = [p.decision, p.comment, p.policy, p.outcome, p.provenance, p.evidenceNote, p.evidenceFileName];
+    const fields = [p.decision, p.comment, p.policy, p.outcome, p.provenance, p.evidenceNote, p.evidenceFileName, p.sourceDecisionDate];
     const requestKey = officeCommandKey(p.sessionId, p.action, view, fields);
     let response;
     if (p.action === 'A42') {
       if (!p.decision) throw Error('VALIDATION_FAILED');
       response = await client.review(p.caseId, { expectedRevision: view.revision, action: p.decision, requestKey,
-        data: { inspectionId: view.inspectionId, ...(p.comment ? { comment: p.comment } : {}),
-          ...(p.policy ? { policy: p.policy } : {}) } });
+        previewDigest: view.previewDigest, ...(p.decision === 'REJECT' ? { reason: p.comment?.trim() ?? '' } : {}) });
     } else if (p.action === 'N04') {
       response = await adapter.submitCaseReferral({ caseId: p.caseId, view, requestKey, reason: p.comment ?? '' });
     } else {
-      if (!p.outcome || !p.provenance || !p.evidenceNote) throw Error('VALIDATION_FAILED');
+      if (!p.outcome || !p.provenance || !p.evidenceNote || !p.sourceDecisionDate) throw Error('VALIDATION_FAILED');
       response = await adapter.recordGovernmentDecision({ caseId: p.caseId, view, requestKey,
         outcome: p.outcome, provenance: p.provenance, evidenceNote: p.evidenceNote,
-        evidenceFileName: p.evidenceFileName });
+        evidenceFileName: p.evidenceFileName, sourceDecisionDate: p.sourceDecisionDate });
     }
     const result = response.data as OfficeCommandResult;
     if (result.caseId !== p.caseId || !Number.isSafeInteger(result.revision) || !result.eventId) throw Error('INVALID_OFFICE_RESPONSE');

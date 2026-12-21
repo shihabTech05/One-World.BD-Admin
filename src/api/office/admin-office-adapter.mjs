@@ -45,8 +45,8 @@ export function createAdminOfficeAdapter(client){
   submitLegalAssessment:({caseId,view,requestKey})=>client.submitLegal(caseId,preview(caseId,view,requestKey)),
   submitTranslation:({caseId,view,requestKey})=>client.submitTranslation(caseId,preview(caseId,view,requestKey)),
   submitCaseReferral:({caseId,view,requestKey,reason})=>client.refer(caseId,{...preview(caseId,view,requestKey),reason}),
-  recordGovernmentDecision:({caseId,view,requestKey,outcome,provenance,evidenceNote,evidenceFileName})=>
-   client.recordGovernmentDecision(caseId,{...preview(caseId,view,requestKey),outcome,provenance,evidenceNote,
+  recordGovernmentDecision:({caseId,view,requestKey,outcome,provenance,evidenceNote,evidenceFileName,sourceDecisionDate})=>
+   client.recordGovernmentDecision(caseId,{...preview(caseId,view,requestKey),outcome,provenance,evidenceNote,sourceDecisionDate,
     ...(evidenceFileName?{evidenceFileName}:{})}),
  };
 }

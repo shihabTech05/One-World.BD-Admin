@@ -64,7 +64,7 @@ export interface OfficeApiClient{
  confirmProfile(company:string,body:{profileId:string;registrationId:string;representativeId:string;consentVersion:string;requestKey:string}):Promise<OfficeEnvelope<OfficeProfileResult>>;
  createIntake(company:string,body:{profileId:string;authorityAccepted:true;requestKey:string}):Promise<OfficeEnvelope<OfficeIntakeResult>>;
  reviewView(caseId:string,role:OfficeRole):Promise<OfficeEnvelope<OfficeView>>;
- review(caseId:string,body:{expectedRevision:number;action:'ACCEPT'|'REJECT'|'PENDING';requestKey:string;data:{inspectionId:string;comment?:string;policy?:string}}):Promise<OfficeEnvelope<unknown>>;
+ review(caseId:string,body:{expectedRevision:number;action:'ACCEPT'|'REJECT'|'PENDING';requestKey:string;previewDigest:string;reason?:string}):Promise<OfficeEnvelope<unknown>>;
  assign(caseId:string,body:{versionId:string;inspectionId:string;expectedRevision:number;role:'RS_LEGAL'|'BD_TRANSLATOR'|'BD_GOV_RECORDER';officerId:string;reason:string;requestKey:string}):Promise<OfficeEnvelope<{assignmentId:string}>>;
  legalView(caseId:string,locale:OfficeLocale):Promise<OfficeEnvelope<OfficeView>>;
  saveLegal(caseId:string,body:VersionedCommand&{fields:LegalFields}):Promise<OfficeEnvelope<OfficeCommandResult>>;
@@ -73,7 +73,7 @@ export interface OfficeApiClient{
  translationView(caseId:string,locale:OfficeLocale):Promise<OfficeEnvelope<OfficeView>>;
  saveTranslation(caseId:string,body:VersionedCommand&{fields:{bangla:string;banglaText?:string}|{bangla?:string;banglaText:string}}):Promise<OfficeEnvelope<OfficeCommandResult>>;
  submitTranslation(caseId:string,body:PreviewCommand):Promise<OfficeEnvelope<OfficeCommandResult>>;
- recordGovernmentDecision(caseId:string,body:PreviewCommand&{outcome:'APPROVE'|'REJECT';provenance:string;evidenceNote:string;evidenceFileName?:string}):Promise<OfficeEnvelope<OfficeCommandResult>>;
+ recordGovernmentDecision(caseId:string,body:PreviewCommand&{outcome:'APPROVE'|'REJECT';provenance:string;evidenceNote:string;evidenceFileName?:string;sourceDecisionDate:string}):Promise<OfficeEnvelope<OfficeCommandResult>>;
  uploadRegistry(company:string,profile:string,slot:'REGISTRATION'|'REP_AUTH',key:string,file:Blob):Promise<OfficeEnvelope<OfficeFile>>;
  uploadReport(caseId:string,version:string,inspection:string,category:'LEGAL_EN'|'LEGAL_SR'|'TRANSLATION_BN',key:string,revision:number,referral:string|null,file:Blob):Promise<OfficeEnvelope<OfficeFile>>;
  download(fileId:string,role:OfficeRoleForDownload):Promise<Blob>;
