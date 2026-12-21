@@ -16,7 +16,7 @@ const sleepDefault = ms => new Promise(resolve => setTimeout(resolve,ms));
 
 export async function exerciseOfficeIntake({
   cfg, tokens, call, fetchImpl, makeSnapshot, makeForms, makePdf,
-  sleep = sleepDefault, newId = randomUUID,
+  sleep = sleepDefault, newId = randomUUID, marker = newId().replace(/-/g,'').slice(0,12).toUpperCase(),
 }) {
   const results = {};
   const check = async (id, fn) => {
@@ -33,7 +33,6 @@ export async function exerciseOfficeIntake({
   };
   const client = createOfficeApiClient({url:cfg.supabaseUrl,publicKey:cfg.anonKey,
     getAccessToken:async()=>tokens.bd,fetchImpl:transport});
-  const marker = newId().replace(/-/g,'').slice(0,12).toUpperCase();
   const file = (slot, suffix='') => new File([
     makePdf(['OWBD synthetic acceptance',marker,slot,suffix])
   ],`synthetic-${marker}-${slot}${suffix}.pdf`,{type:'application/pdf'});

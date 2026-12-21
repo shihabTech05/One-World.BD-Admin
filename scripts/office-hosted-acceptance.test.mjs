@@ -122,7 +122,7 @@ test('Empty assigned queues cannot certify detail reconciliation',async()=>{
     return {status:200,json:env({items:[],nextCursor:null})};
   };
   const r=await checkOfficeWorkspaces({call,tokens:{bd:'bd',rs:'rs',admin:'admin'},
-    scopes:{rs:{activeRoles:['RS_LEGAL']}}});
+    scopes:{rs:{activeRoles:['RS_LEGAL']}},search:'Synthetic company ABCDEF012345',caseId:randomUUID()});
   assert.equal(r.J05_WRONG_OFFICE_DENIAL.status,'PASS');
   assert.equal(r.J06_AUTHORITATIVE_QUEUES.status,'BLOCKED');
 });
@@ -146,4 +146,18 @@ test('Office intake exercises six omissions, private bytes, replacement, simulat
 test('Revocation cannot pass without a verified file fixture',async()=>{
   const r=await checkOfficeGrantRevocation({fixture:{fileId:randomUUID()}});
   assert.equal(r.status,'BLOCKED');
+});
+
+test('Queue reconciliation refuses to enumerate records without a unique synthetic marker',async()=>{
+  const routes=[];
+  const call=async(token,method,route)=>{
+    routes.push([token,route]);
+    if(route.includes('/office/intake-context'))return {status:200,json:env({consent:{version:'v'},references:[]})};
+    return {status:200,json:env({items:[],nextCursor:null})};
+  };
+  const r=await checkOfficeWorkspaces({call,tokens:{bd:'bd',rs:'rs',admin:'admin'},
+    scopes:{rs:{activeRoles:['RS_LEGAL']}},search:'',caseId:randomUUID()});
+  assert.equal(r.J06_AUTHORITATIVE_QUEUES.status,'FAIL');
+  assert.ok(routes.every(([token,route])=>!(token==='bd'&&route.startsWith('/office/intake-queue/BD_INTAKE'))&&
+    !(token==='rs'&&route.startsWith('/office/queue/'))));
 });

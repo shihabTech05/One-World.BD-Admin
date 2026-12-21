@@ -1310,12 +1310,14 @@ export async function runHostedAcceptanceHandoff(options = {}) {
     let officeIntakeState = null;
     if (authOk && officeMode) {
       const call = (token, method, route, body) => callApi(cfg.apiBaseUrl, cfg.anonKey, token, method, route, body, fetchImpl);
-      const checks = await checkOfficeWorkspaces({call,tokens,scopes:{bd:bdScope,rs:rsScope,admin:adminScope}});
-      for (const [id, result] of Object.entries(checks)) setJourney(results,journeyMetaById,id,result.status,result.detail,nowIso);
-      const intake = await exerciseOfficeIntake({cfg,tokens,call,fetchImpl,
+      const marker = randomUUID().replace(/-/g,'').slice(0,12).toUpperCase();
+      const intake = await exerciseOfficeIntake({cfg,tokens,call,fetchImpl,marker,
         makeSnapshot:makeSyntheticApplicationSnapshot,makeForms:canonicalAssistedDraftForms,makePdf:makeSyntheticPdf});
       officeIntakeState = intake.state;
       for (const [id, result] of Object.entries(intake.results)) setJourney(results,journeyMetaById,id,result.status,result.detail,nowIso);
+      const checks = await checkOfficeWorkspaces({call,tokens,scopes:{bd:bdScope,rs:rsScope,admin:adminScope},
+        search:'Synthetic company '+marker,caseId:officeIntakeState?.caseId});
+      for (const [id, result] of Object.entries(checks)) setJourney(results,journeyMetaById,id,result.status,result.detail,nowIso);
       blockJourneys(results,journeyMetaById,[
         'J10_EVIDENCE_REQUEST_RESOLUTION','J11_CROSS_OFFICE_TRANSFER','J12_SERBIA_INSPECTION_DECISION',
         'J13_REPORT_RELEASE_DISTRIBUTION','J14_CITIZEN_VISIBILITY_SYNC','J16_PERSISTENT_SQL_VERIFICATION',

@@ -37,13 +37,20 @@ const denied = r => (r.status === 403 && r.json?.error?.code === 'FORBIDDEN') ||
   (r.status === 404 && r.json?.error?.code === 'UNAVAILABLE');
 const ensure = (condition, message) => { if (!condition) throw Error(message); };
 
-export async function checkOfficeWorkspaces({ call, tokens, scopes }) {
+export async function checkOfficeWorkspaces({ call, tokens, scopes, search, caseId }) {
   const results = {};
   const check = async (id, fn) => {
     try { const detail = await fn(); if (detail !== null) results[id] = { status: 'PASS', detail }; }
     catch (e) { results[id] = { status: 'FAIL', detail: e instanceof Error ? e.message : 'Request failed.' }; }
   };
   const get = (who, route) => call(tokens[who], 'GET', route);
+  // Never enumerate or open unrelated applicants during production acceptance.
+  const queueRoute = (route, after) => {
+    ensure(typeof search === 'string' && /^Synthetic company [A-F0-9]{12}$/.test(search),
+      'A unique synthetic company marker is required.');
+    const q = new URLSearchParams({search, ...(after ? {after} : {})});
+    return route + '?' + q;
+  };
   const rsRole = scopes.rs.activeRoles.includes('RS_LEGAL') ? 'RS_LEGAL' : 'RS_DECIDER';
   const readPage = async (who, route) => {
     const r = await get(who, route);
@@ -54,11 +61,11 @@ export async function checkOfficeWorkspaces({ call, tokens, scopes }) {
     const context = await get('bd','/office/intake-context');
     ensure(canonical(context) && typeof context.json.data.consent?.version === 'string' &&
       Array.isArray(context.json.data.references), 'Bangladesh intake context was unavailable.');
-    const page = await readPage('bd','/office/intake-queue/BD_INTAKE');
+    const page = await readPage('bd',queueRoute('/office/intake-queue/BD_INTAKE'));
     return `Authorized Bangladesh intake context and queue returned ${page.items.length} rows.`;
   });
   await check('J03_RS_WORKSPACE_ACCESS', async () => {
-    const page = await readPage('rs',`/office/queue/${rsRole}`);
+    const page = await readPage('rs',queueRoute(`/office/queue/${rsRole}`));
     return `Authorized ${rsRole} queue returned ${page.items.length} rows.`;
   });
   await check('J04_SUPER_ADMIN_ACCESS', async () => {
@@ -88,7 +95,7 @@ export async function checkOfficeWorkspaces({ call, tokens, scopes }) {
       let after, pages = 0;
       const ids = new Set(), cursors = new Set(), rows = [];
       do {
-        const p = await readPage(who,base + (after ? '?after='+after : ''));
+        const p = await readPage(who,queueRoute(base,after));
         ensure(++pages <= 1000, 'Queue pagination exceeded the safety limit.');
         for (const row of p.items) {
           ensure(UUID.test(row?.caseId ?? '') && !ids.has(row.caseId) &&
@@ -105,7 +112,9 @@ export async function checkOfficeWorkspaces({ call, tokens, scopes }) {
       // An empty queue cannot establish detail/read-back consistency.
       if (!rows.length) { results['J06_AUTHORITATIVE_QUEUES'] = {
         status:'BLOCKED', detail:`${role} has no assigned case for detail reconciliation.` }; return null; }
-      const sample = rows[0];
+      const sample = rows.find(row => row.caseId === caseId);
+      if (!sample) { results['J06_AUTHORITATIVE_QUEUES'] = {
+        status:'BLOCKED', detail:`${role} has no assigned case from this synthetic run.` }; return null; }
       const detail = await get(who, who === 'bd' ?
         `/cases/${sample.caseId}?locale=EN` : `/office/cases/${sample.caseId}/review/${role}`);
       ensure(canonical(detail) && detail.json.data.caseId === sample.caseId,

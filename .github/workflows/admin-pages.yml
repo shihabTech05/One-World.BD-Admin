@@ -61,7 +61,7 @@ jobs:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: bun run lint
-      - run: node --import tsx --test src/tests/*.test.ts
+      - run: bun run test
       - run: bun run build && node scripts/pages.mjs
         env:
           NODE_ENV: production
