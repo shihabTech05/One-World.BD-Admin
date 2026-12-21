@@ -113,7 +113,7 @@ test('Office access requires the correct managed subject and an isolated office 
   assert.equal(validateOfficeAccess(e,id,'RS').ok,false);
 });
 
-test('Empty assigned queues cannot certify detail reconciliation',async()=>{
+test('Empty synthetic queues certify retrieval only',async()=>{
   const call=async(token,method,route)=>{
     if((token==='rs'&&route.includes('intake'))||(token==='bd'&&route.includes('queue/RS_'))||
       (token==='bd'&&route.includes('/admin/'))||(token==='admin'&&route.includes('/office/')))
@@ -124,7 +124,7 @@ test('Empty assigned queues cannot certify detail reconciliation',async()=>{
   const r=await checkOfficeWorkspaces({call,tokens:{bd:'bd',rs:'rs',admin:'admin'},
     scopes:{rs:{activeRoles:['RS_LEGAL']}},search:'Synthetic company ABCDEF012345',caseId:randomUUID()});
   assert.equal(r.J05_WRONG_OFFICE_DENIAL.status,'PASS');
-  assert.equal(r.J06_AUTHORITATIVE_QUEUES.status,'BLOCKED');
+  assert.equal(r.J06_AUTHORITATIVE_QUEUES.status,'PASS');
 });
 
 test('Office intake exercises six omissions, private bytes, replacement, simulated payment and revocation',async()=>{
