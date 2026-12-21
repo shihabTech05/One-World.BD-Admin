@@ -1,3 +1,4 @@
+import { OfficeAssignmentPanel } from '../office/OfficeAssignmentPanel';
 import React, { useMemo, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -157,6 +158,7 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     <OwDialog open={!!selected} onClose={()=>setSelected(null)} title={selected?.reference??t('viewDetails')} size="review" closeLabel={tr('Close','বন্ধ করুন')}>
       {detail.isLoading&&<Typography>{tr('Loading','লোড হচ্ছে')}</Typography>}
       {(detail.isError||downloadError)&&<Alert severity="error">{tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।')}</Alert>}
+      {role==='BD_LEAD'&&selected&&<OfficeAssignmentPanel key={selected.caseId} caseId={selected.caseId} country="BD"/>}
       {role==='BD_LEAD'&&hold.data?.canHold&&<Stack spacing={2} sx={{mb:2}}>
         <Typography variant="h6">{hold.data.active?t('officeReleaseExceptionalHold'):t('officeExceptionalHold')}</Typography>
         {hold.data.active&&<Typography>{hold.data.reason}</Typography>}
