@@ -89,6 +89,7 @@ function EvidenceItem({caseId,role,item,refresh}:{caseId:string;role:OfficeEvide
   <Typography>{item.instructions.en}</Typography><Typography>{item.instructions.bn}</Typography>
   {item.dueAt&&<Typography>{new Date(item.dueAt).toLocaleString()}</Typography>}
   {item.responses.map(r=><Stack key={r.responseId} spacing={1}>
+   {r.responseVersion!==undefined&&<Typography variant="caption">{tr('Response version','উত্তরের সংস্করণ','Верзија одговора')} {r.responseVersion}</Typography>}
    {r.text&&<Typography>{r.text}</Typography>}
    {r.document&&<OwButton intent="secondary" onClick={()=>void download(r.document!.fileId,r.document!.filename)}>{r.document.filename}</OwButton>}
   </Stack>)}

@@ -153,7 +153,8 @@ export interface OfficeApiClient{
 export type OfficeEvidenceRole='RS_LEAD'|'RS_INSPECTOR'|'RS_DECIDER';
 export type OfficeEvidenceRequest={requestId:string;caseId:string;revision:number;type:'INFORMATION'|'DOCUMENT';
  documentType?:string;instructions:{en:string;bn:string};dueAt?:string;status:string;issuedAt:string;
- responses:{responseId:string;text?:string;document?:{fileId:string;filename:string};status:string;submittedAt:string}[];
+ responses:{responseId:string;text?:string;document?:{fileId:string;filename:string};status:string;submittedAt:string;
+ responseVersion?:number;intakeVersionId?:string;supersedesResponseId?:string}[];
  allowedActions:string[]};
 export type OfficeEvidenceContext={caseId:string;reviewId:string;reviewRevision:number;canIssue:boolean;
  clientIssued:boolean;items:OfficeEvidenceRequest[];nextCursor:string|null};

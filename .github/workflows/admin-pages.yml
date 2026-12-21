@@ -54,6 +54,12 @@ jobs:
           OWBD_TEST_ADMIN_PASSWORD: ${{ secrets.OWBD_TEST_ADMIN_PASSWORD }}
           OWBD_TEST_RS_INTAKE_EMAIL: ${{ secrets.OWBD_TEST_RS_INTAKE_EMAIL }}
           OWBD_TEST_RS_INTAKE_PASSWORD: ${{ secrets.OWBD_TEST_RS_INTAKE_PASSWORD }}
+          OWBD_TEST_RS_LEAD_EMAIL: ${{ secrets.OWBD_TEST_RS_LEAD_EMAIL }}
+          OWBD_TEST_RS_LEAD_PASSWORD: ${{ secrets.OWBD_TEST_RS_LEAD_PASSWORD }}
+          OWBD_TEST_CLIENT_EMAIL: ${{ secrets.OWBD_TEST_CLIENT_EMAIL }}
+          OWBD_TEST_CLIENT_PASSWORD: ${{ secrets.OWBD_TEST_CLIENT_PASSWORD }}
+          OWBD_TEST_FOREIGN_CLIENT_EMAIL: ${{ secrets.OWBD_TEST_FOREIGN_CLIENT_EMAIL }}
+          OWBD_TEST_FOREIGN_CLIENT_PASSWORD: ${{ secrets.OWBD_TEST_FOREIGN_CLIENT_PASSWORD }}
         run: node scripts/office-candidate-preflight.mjs
   build:
     runs-on: ubuntu-latest

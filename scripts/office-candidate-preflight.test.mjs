@@ -28,7 +28,7 @@ test('Candidate preflight rejects a different deployed version before sign-in',a
 test('Non-synthetic managed identities cannot perform candidate writes',async()=>{
   const urls=[];
   const fetchImpl=async(url)=>{urls.push(url);
-    if(url.includes('/help?'))return Response.json({meta:{backendVersion:'owbd-api-office-candidate-v19'}});
+    if(url.includes('/help?'))return Response.json({meta:{backendVersion:'owbd-api-office-candidate-v18'}});
     if(url.includes('/auth/v1/token'))return Response.json({access_token:'token',user:{id:'subject',app_metadata:{}}});
     if(url.includes('/auth/v1/logout'))return Response.json({});
     throw Error('Unexpected request');
@@ -44,5 +44,13 @@ test('An incomplete Serbia intake credential pair is rejected before connecting'
   const result=await runOfficeCandidatePreflight({env:{...env,OWBD_TEST_RS_INTAKE_EMAIL:'intake'},fetchImpl});
   assert.equal(result.passed,false);
   assert.match(result.reason,/Both Serbia intake credentials/);
+  assert.equal(calls,0);
+});
+
+test('Partial evidence identities are rejected before connecting',async()=>{
+  let calls=0;
+  const result=await runOfficeCandidatePreflight({env:{...env,OWBD_TEST_RS_LEAD_EMAIL:'lead'},
+    fetchImpl:async()=>{calls++;throw Error('unexpected');}});
+  assert.equal(result.passed,false);assert.match(result.reason,/independent evidence-test credentials/);
   assert.equal(calls,0);
 });

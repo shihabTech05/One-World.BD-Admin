@@ -6,6 +6,7 @@ import { signInManagedAccount, callApi, makeSyntheticApplicationSnapshot,
 import { validateOfficeAccess, checkOfficeWorkspaces, checkOfficeGrantRevocation } from './office-hosted-workspaces.mjs';
 import { exerciseOfficeIntake } from './office-hosted-intake.mjs';
 import { exerciseOfficeTransfer } from './office-hosted-transfer.mjs';
+import { exerciseOfficeEvidence } from './office-hosted-evidence.mjs';
 
 const ORIGIN = 'https://kxnwyeqyutuedowmrjll.supabase.co';
 const BASE = ORIGIN+'/functions/v1/owbd-api-candidate';
@@ -22,6 +23,12 @@ export async function runOfficeCandidatePreflight({env=process.env,fetchImpl=glo
   const hasIntakeEmail=!!String(env.OWBD_TEST_RS_INTAKE_EMAIL??'').trim();
   const hasIntakePassword=!!String(env.OWBD_TEST_RS_INTAKE_PASSWORD??'').trim();
   if(hasIntakeEmail!==hasIntakePassword)return blocked('Both Serbia intake credentials are required.');
+  const evidenceRoles=['RS_LEAD','CLIENT','FOREIGN_CLIENT'];
+  const evidenceFields=evidenceRoles.flatMap(role=>['EMAIL','PASSWORD'].map(field=>
+    !!String(env['OWBD_TEST_'+role+'_'+field]??'').trim()));
+  if(evidenceFields.some(Boolean)&&!evidenceFields.every(Boolean))
+    return blocked('All independent evidence-test credentials are required together.');
+  const hasEvidenceAccounts=evidenceFields.every(Boolean);
   // The transport is pinned to this project, the candidate function and managed auth.
   const fetchSafe=(input,options={})=>{
     const u=new URL(input);
@@ -55,16 +62,43 @@ export async function runOfficeCandidatePreflight({env=process.env,fetchImpl=glo
       const scope=access.status===200?validateOfficeAccess(access.json,who.subjectId,'RS','RS_INTAKE'):{ok:false};
       if(!scope.ok||scope.officeId!==scopes.rs.officeId||Object.values(subjects).includes(who.subjectId))
         return blocked('An independent authorized Serbia intake scope was not verified.');
+      subjects.RS_INTAKE=who.subjectId;
+    }
+    if(hasEvidenceAccounts){
+      for(const role of evidenceRoles){
+        const who=await signInManagedAccount(ORIGIN,anonKey,env['OWBD_TEST_'+role+'_EMAIL'],
+          env['OWBD_TEST_'+role+'_PASSWORD'],fetchSafe);
+        const key={RS_LEAD:'rsLead',CLIENT:'client',FOREIGN_CLIENT:'foreignClient'}[role];
+        tokens[key]=who.accessToken;
+        if(!who.synthetic||Object.values(subjects).includes(who.subjectId))
+          return blocked('Evidence test identities must be distinct authorized synthetic accounts.');
+        subjects[role]=who.subjectId;
+        if(role==='RS_LEAD'){
+          const access=await callApi(BASE,anonKey,who.accessToken,'GET','/session/access',undefined,fetchSafe);
+          const scope=access.status===200?validateOfficeAccess(access.json,who.subjectId,'RS','RS_LEAD'):{ok:false};
+          if(!scope.ok||scope.officeId!==scopes.rs.officeId)
+            return blocked('An independent authorized Serbia lead scope was not verified.');
+        }
+      }
     }
     const cfg={supabaseUrl:ORIGIN,apiBaseUrl:BASE,anonKey,acceptanceScope:'candidate'};
     const call=(token,method,route,body)=>callApi(BASE,anonKey,token,method,route,body,fetchSafe);
     const marker=randomUUID().replace(/-/g,'').slice(0,12).toUpperCase();
     const intake=await exerciseOfficeIntake({cfg,tokens,call,fetchImpl:fetchSafe,marker,
-      makeSnapshot:makeSyntheticApplicationSnapshot,makeForms:canonicalAssistedDraftForms,makePdf:makeSyntheticPdf});
+      makeSnapshot:(...args)=>{
+        const snapshot=makeSyntheticApplicationSnapshot(...args);
+        if(hasEvidenceAccounts)snapshot.applicantEmail=env.OWBD_TEST_CLIENT_EMAIL;
+        return snapshot;
+      },makeForms:canonicalAssistedDraftForms,makePdf:makeSyntheticPdf});
     const workspaces=await checkOfficeWorkspaces({call,tokens,scopes,search:'Synthetic company '+marker,caseId:intake.state?.caseId});
     const transfer=await exerciseOfficeTransfer({call,token:tokens.rsIntake,state:intake.state,marker});
+    const evidence=transfer.status==='PASS'?
+      await exerciseOfficeEvidence({call,leadToken:tokens.rsLead,clientToken:tokens.client,
+        foreignToken:tokens.foreignClient,state:intake.state,marker}):
+      {status:'BLOCKED',detail:'The synthetic case transfer must pass first.'};
     const revocation=await checkOfficeGrantRevocation({cfg,tokens,call,fetchImpl:fetchSafe,fixture:intake.state?.lastDocument});
-    const results={...intake.results,...workspaces,J11_CROSS_OFFICE_TRANSFER:transfer,J15_LOGOUT_AND_GRANT_REVOCATION:revocation};
+    const results={...intake.results,...workspaces,J10_EVIDENCE_REQUEST_RESOLUTION:evidence,
+      J11_CROSS_OFFICE_TRANSFER:transfer,J15_LOGOUT_AND_GRANT_REVOCATION:revocation};
     return {passed:Object.values(results).every(x=>x.status==='PASS'),scope:'candidate',backendVersion:VERSION,
       results,productionEvidence:false};
   } catch(e) {
