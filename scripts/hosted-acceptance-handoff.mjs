@@ -24,6 +24,9 @@ import { deflateSync } from 'node:zlib';
 import { validateOfficeAccess, checkOfficeWorkspaces, checkOfficeGrantRevocation } from './office-hosted-workspaces.mjs';
 import { exerciseOfficeIntake } from './office-hosted-intake.mjs';
 import { exerciseOfficeTransfer } from './office-hosted-transfer.mjs';
+import { exerciseOfficeEvidence } from './office-hosted-evidence.mjs';
+import { exerciseOfficeDecision, checkOfficePersistence } from './office-hosted-decision.mjs';
+import { OFFICE_ACCEPTANCE_ROLES, openOfficeSessions } from './office-hosted-sessions.mjs';
 import {
   MANDATORY_HOSTED_JOURNEYS,
 } from './hosted-acceptance-registry.mjs';
@@ -159,7 +162,8 @@ export function validateHostedHandoffConfig(env = process.env) {
 
   const requiredCredentials = [...REQUIRED_SYNTHETIC_CREDENTIAL_VARS];
   if (String(env.OWBD_BACKEND_VERSION ?? '').trim() === 'owbd-api-office-v3') {
-    requiredCredentials.push('OWBD_TEST_RS_INTAKE_EMAIL', 'OWBD_TEST_RS_INTAKE_PASSWORD');
+    requiredCredentials.push('OWBD_TEST_RS_INTAKE_EMAIL', 'OWBD_TEST_RS_INTAKE_PASSWORD',
+      ...OFFICE_ACCEPTANCE_ROLES.flatMap(([name])=>['EMAIL','PASSWORD'].map(k=>'OWBD_TEST_'+name+'_'+k)));
   }
   for (const key of requiredCredentials) {
     if (!String(env[key] ?? '').trim()) {
@@ -440,7 +444,7 @@ function crc32(bytes) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-function makeSyntheticSitePng(kind) {
+export function makeSyntheticSitePng(kind) {
   const width = 320;
   const height = 200;
   const pixels = Buffer.alloc(width * height * 3);
@@ -1320,6 +1324,14 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       (!officeV3 || (rsIntakeSign?.synthetic && rsIntakeScope?.ok &&
         rsIntakeScope.officeId === rsScope.officeId &&
         ![bdSign.subjectId,rsSign.subjectId,adminSign.subjectId].includes(rsIntakeSign.subjectId)));
+    let dutySubjects={};
+    if(officeV3&&authOk){
+      const call=(token,method,route,body)=>callApi(cfg.apiBaseUrl,cfg.anonKey,token,method,route,body,fetchImpl);
+      const duty=await openOfficeSessions({env,origin:cfg.supabaseUrl,base:cfg.apiBaseUrl,anonKey:cfg.anonKey,
+       fetchImpl,signIn:signInManagedAccount,call,
+       existingSubjects:[bdSign.subjectId,rsSign.subjectId,adminSign.subjectId,rsIntakeSign.subjectId]});
+      Object.assign(tokens,duty.tokens);dutySubjects=duty.subjects;
+    }
     results.set('J01_MANAGED_STAFF_SIGN_IN', {
       id: 'J01_MANAGED_STAFF_SIGN_IN',
       name: journeyMetaById.get('J01_MANAGED_STAFF_SIGN_IN').name,
@@ -1336,7 +1348,9 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       const call = (token, method, route, body) => callApi(cfg.apiBaseUrl, cfg.anonKey, token, method, route, body, fetchImpl);
       const marker = randomUUID().replace(/-/g,'').slice(0,12).toUpperCase();
       const intake = await exerciseOfficeIntake({cfg,tokens,call,fetchImpl,marker,
-        makeSnapshot:makeSyntheticApplicationSnapshot,makeForms:canonicalAssistedDraftForms,makePdf:makeSyntheticPdf});
+        makeSnapshot:(...args)=>{const snapshot=makeSyntheticApplicationSnapshot(...args);
+          if(officeV3)snapshot.applicantEmail=env.OWBD_TEST_CLIENT_EMAIL;return snapshot;},
+        makeForms:canonicalAssistedDraftForms,makePdf:makeSyntheticPdf});
       officeIntakeState = intake.state;
       for (const [id, result] of Object.entries(intake.results)) setJourney(results,journeyMetaById,id,result.status,result.detail,nowIso);
       const checks = await checkOfficeWorkspaces({call,tokens,scopes:{bd:bdScope,rs:rsScope,admin:adminScope},
@@ -1345,11 +1359,25 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       if (officeV3) {
         const transfer = await exerciseOfficeTransfer({call,token:tokens.rsIntake,state:officeIntakeState,marker});
         setJourney(results,journeyMetaById,'J11_CROSS_OFFICE_TRANSFER',transfer.status,transfer.detail,nowIso);
-      }
-      blockJourneys(results,journeyMetaById,[
-        'J10_EVIDENCE_REQUEST_RESOLUTION',...(!officeV3?['J11_CROSS_OFFICE_TRANSFER']:[]),'J12_SERBIA_INSPECTION_DECISION',
+        const evidence=transfer.status==='PASS'?await exerciseOfficeEvidence({call,leadToken:tokens.rsLead,
+          clientToken:tokens.client,foreignToken:tokens.foreignClient,state:officeIntakeState,marker}):
+          {status:'BLOCKED',detail:'The synthetic transfer must pass first.'};
+        setJourney(results,journeyMetaById,'J10_EVIDENCE_REQUEST_RESOLUTION',evidence.status,evidence.detail,nowIso);
+        if(evidence.status==='PASS'){
+          const decision=await exerciseOfficeDecision({cfg,tokens,subjects:dutySubjects,state:officeIntakeState,
+            marker,fetchImpl,call,makePdf:makeSyntheticPdf,makePng:makeSyntheticSitePng});
+          for(const [id,r] of Object.entries(decision))setJourney(results,journeyMetaById,id,r.status,r.detail,nowIso);
+          const persistence=decision.J14_CITIZEN_VISIBILITY_SYNC?.status==='PASS'?
+            await checkOfficePersistence({call,adminToken:tokens.admin,state:officeIntakeState}):
+            {status:'BLOCKED',detail:'The synthetic release and withdrawal must pass first.'};
+          setJourney(results,journeyMetaById,'J16_PERSISTENT_SQL_VERIFICATION',persistence.status,persistence.detail,nowIso);
+        }else blockJourneys(results,journeyMetaById,['J12_SERBIA_INSPECTION_DECISION',
+          'J13_REPORT_RELEASE_DISTRIBUTION','J14_CITIZEN_VISIBILITY_SYNC','J16_PERSISTENT_SQL_VERIFICATION'],
+          'The synthetic evidence request must be resolved first.',nowIso);
+      }else blockJourneys(results,journeyMetaById,[
+        'J10_EVIDENCE_REQUEST_RESOLUTION','J11_CROSS_OFFICE_TRANSFER','J12_SERBIA_INSPECTION_DECISION',
         'J13_REPORT_RELEASE_DISTRIBUTION','J14_CITIZEN_VISIBILITY_SYNC','J16_PERSISTENT_SQL_VERIFICATION',
-      ],'These journeys require approved office policies, separately assigned synthetic roles, and an issued client.',nowIso);
+      ],'These journeys require approved office policies and separately assigned synthetic roles.',nowIso);
     } else if (authOk) {
       const [bdQueue, rsQueue, adminConfig, wrongBdToRs, wrongRsToBd, wrongBdToAdmin] =
         await Promise.all([
@@ -1447,7 +1475,7 @@ export async function runHostedAcceptanceHandoff(options = {}) {
         setJourney(results,journeyMetaById,'J15_LOGOUT_AND_GRANT_REVOCATION',result.status,result.detail,nowIso);
       }
       // Revoke the other managed sessions without disclosing their tokens.
-      await Promise.allSettled([tokens.bd,tokens.rs,tokens.admin,tokens.rsIntake].filter(Boolean).map(token =>
+      await Promise.allSettled([...new Set(Object.values(tokens).filter(Boolean))].map(token =>
         fetchImpl(cfg.supabaseUrl+'/auth/v1/logout?scope=local',{method:'POST',redirect:'error',
           headers:{apikey:cfg.anonKey,Authorization:'Bearer '+token}})));
     } else {

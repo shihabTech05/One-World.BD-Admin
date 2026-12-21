@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA256 = /^[0-9a-f]{64}$/;
 const roles = {
-  BD: ['BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD'],
+  BD: ['BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD', 'BD_TRANSLATOR', 'BD_GOV_RECORDER'],
   RS: ['RS_LEGAL', 'RS_DECIDER', 'RS_INTAKE', 'RS_LEAD', 'RS_INSPECTOR', 'RS_RELEASER'],
   ADMIN: ['SUPER_ADMIN'],
 };

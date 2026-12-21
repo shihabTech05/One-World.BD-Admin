@@ -63,6 +63,11 @@ test('Office v3 release requires a separately configured Serbia intake account',
   assert.equal(missing.ok,false);
   assert.ok(missing.errors.some(e=>e.includes('OWBD_TEST_RS_INTAKE_EMAIL')));
   assert.ok(missing.errors.some(e=>e.includes('OWBD_TEST_RS_INTAKE_PASSWORD')));
-  assert.equal(validateHostedHandoffConfig({...env,OWBD_TEST_RS_INTAKE_EMAIL:'intake',
-    OWBD_TEST_RS_INTAKE_PASSWORD:'test'}).ok,true);
+  const withIntake={...env,OWBD_TEST_RS_INTAKE_EMAIL:'intake',OWBD_TEST_RS_INTAKE_PASSWORD:'test'};
+  assert.equal(validateHostedHandoffConfig(withIntake).ok,false);
+  for(const role of ['RS_LEAD','RS_INSPECTOR','RS_LEGAL','RS_DECIDER','RS_RELEASER','CLIENT','FOREIGN_CLIENT']){
+    withIntake['OWBD_TEST_'+role+'_EMAIL']=role.toLowerCase();
+    withIntake['OWBD_TEST_'+role+'_PASSWORD']='test';
+  }
+  assert.equal(validateHostedHandoffConfig(withIntake).ok,true);
 });

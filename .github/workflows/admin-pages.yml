@@ -60,6 +60,14 @@ jobs:
           OWBD_TEST_CLIENT_PASSWORD: ${{ secrets.OWBD_TEST_CLIENT_PASSWORD }}
           OWBD_TEST_FOREIGN_CLIENT_EMAIL: ${{ secrets.OWBD_TEST_FOREIGN_CLIENT_EMAIL }}
           OWBD_TEST_FOREIGN_CLIENT_PASSWORD: ${{ secrets.OWBD_TEST_FOREIGN_CLIENT_PASSWORD }}
+          OWBD_TEST_RS_INSPECTOR_EMAIL: ${{ secrets.OWBD_TEST_RS_INSPECTOR_EMAIL }}
+          OWBD_TEST_RS_INSPECTOR_PASSWORD: ${{ secrets.OWBD_TEST_RS_INSPECTOR_PASSWORD }}
+          OWBD_TEST_RS_LEGAL_EMAIL: ${{ secrets.OWBD_TEST_RS_LEGAL_EMAIL }}
+          OWBD_TEST_RS_LEGAL_PASSWORD: ${{ secrets.OWBD_TEST_RS_LEGAL_PASSWORD }}
+          OWBD_TEST_RS_DECIDER_EMAIL: ${{ secrets.OWBD_TEST_RS_DECIDER_EMAIL }}
+          OWBD_TEST_RS_DECIDER_PASSWORD: ${{ secrets.OWBD_TEST_RS_DECIDER_PASSWORD }}
+          OWBD_TEST_RS_RELEASER_EMAIL: ${{ secrets.OWBD_TEST_RS_RELEASER_EMAIL }}
+          OWBD_TEST_RS_RELEASER_PASSWORD: ${{ secrets.OWBD_TEST_RS_RELEASER_PASSWORD }}
         run: node scripts/office-candidate-preflight.mjs
   build:
     runs-on: ubuntu-latest
@@ -231,6 +239,20 @@ jobs:
           OWBD_TEST_FILE_ID: ${{ vars.OWBD_TEST_FILE_ID }}
           OWBD_TEST_FILE_PURPOSE: ${{ vars.OWBD_TEST_FILE_PURPOSE || 'INTAKE' }}
           OWBD_HOSTED_ACCEPTANCE_OUTPUT_PATH: ${{ runner.temp }}/hosted-acceptance/hosted-acceptance-evidence.json
+          OWBD_TEST_RS_LEAD_EMAIL: ${{ secrets.OWBD_TEST_RS_LEAD_EMAIL }}
+          OWBD_TEST_RS_LEAD_PASSWORD: ${{ secrets.OWBD_TEST_RS_LEAD_PASSWORD }}
+          OWBD_TEST_RS_INSPECTOR_EMAIL: ${{ secrets.OWBD_TEST_RS_INSPECTOR_EMAIL }}
+          OWBD_TEST_RS_INSPECTOR_PASSWORD: ${{ secrets.OWBD_TEST_RS_INSPECTOR_PASSWORD }}
+          OWBD_TEST_RS_LEGAL_EMAIL: ${{ secrets.OWBD_TEST_RS_LEGAL_EMAIL }}
+          OWBD_TEST_RS_LEGAL_PASSWORD: ${{ secrets.OWBD_TEST_RS_LEGAL_PASSWORD }}
+          OWBD_TEST_RS_DECIDER_EMAIL: ${{ secrets.OWBD_TEST_RS_DECIDER_EMAIL }}
+          OWBD_TEST_RS_DECIDER_PASSWORD: ${{ secrets.OWBD_TEST_RS_DECIDER_PASSWORD }}
+          OWBD_TEST_RS_RELEASER_EMAIL: ${{ secrets.OWBD_TEST_RS_RELEASER_EMAIL }}
+          OWBD_TEST_RS_RELEASER_PASSWORD: ${{ secrets.OWBD_TEST_RS_RELEASER_PASSWORD }}
+          OWBD_TEST_CLIENT_EMAIL: ${{ secrets.OWBD_TEST_CLIENT_EMAIL }}
+          OWBD_TEST_CLIENT_PASSWORD: ${{ secrets.OWBD_TEST_CLIENT_PASSWORD }}
+          OWBD_TEST_FOREIGN_CLIENT_EMAIL: ${{ secrets.OWBD_TEST_FOREIGN_CLIENT_EMAIL }}
+          OWBD_TEST_FOREIGN_CLIENT_PASSWORD: ${{ secrets.OWBD_TEST_FOREIGN_CLIENT_PASSWORD }}
         run: node scripts/hosted-acceptance-handoff.mjs
       - uses: actions/upload-artifact@v4
         with:
