@@ -63,6 +63,9 @@ export interface OfficeApiClient{
  saveProfile(body:{fields:Record<string,string|null>;consentVersion:string;accepted:true;requestKey:string;companyId?:string;previousProfileId?:string}):Promise<OfficeEnvelope<OfficeProfileResult>>;
  confirmProfile(company:string,body:{profileId:string;registrationId:string;representativeId:string;consentVersion:string;requestKey:string}):Promise<OfficeEnvelope<OfficeProfileResult>>;
  createIntake(company:string,body:{profileId:string;authorityAccepted:true;requestKey:string}):Promise<OfficeEnvelope<OfficeIntakeResult>>;
+ holdView(caseId:string):Promise<OfficeEnvelope<{caseId:string;caseRevision:number;versionId:string;holdId?:string;reason?:string;placedAt?:string;active:boolean;canHold:boolean}>>;
+ holdCommand(caseId:string,release:boolean,body:{expectedRevision:number;requestKey:string;reason:string;holdId?:string}):Promise<OfficeEnvelope<unknown>>;
+ pendingNotices():Promise<OfficeEnvelope<{caseId:string;eventId:string;dueAt:string;dueAtBelgrade:string;createdAt:string}[]>>;
  reviewView(caseId:string,role:OfficeRole):Promise<OfficeEnvelope<OfficeView>>;
  review(caseId:string,body:{expectedRevision:number;action:'ACCEPT'|'REJECT'|'PENDING';requestKey:string;previewDigest:string;reason?:string}):Promise<OfficeEnvelope<unknown>>;
  assign(caseId:string,body:{versionId:string;inspectionId:string;expectedRevision:number;role:'RS_LEGAL'|'BD_TRANSLATOR'|'BD_GOV_RECORDER';officerId:string;reason:string;requestKey:string}):Promise<OfficeEnvelope<{assignmentId:string}>>;

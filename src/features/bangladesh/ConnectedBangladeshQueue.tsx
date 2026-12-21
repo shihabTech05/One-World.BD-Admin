@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { readBangladeshIntakeQueue } from '../../api/office/bangladesh-intake-queue';
 import { createScopedQueryKey } from '../../api/client/queryKeys';
@@ -41,6 +41,8 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
   const [companySearch,setCompanySearch] = useState('');
   const [selectedCompany,setSelectedCompany] = useState<OfficeCompany | null>(null);
   const [downloadError,setDownloadError] = useState(false);
+  const [holdReason,setHoldReason] = useState('');
+  const holdRequest = useRef<{signature:string;key:string}|null>(null);
   const client = useMemo(() => createConnectedOfficeWorkflow().client, []);
   const lang = ({en:'EN','bn-BD':'BN','sr-Cyrl-RS':'EN'} as const)[locale];
   const canCreate = canUseConnectedIntake(session);
@@ -57,6 +59,22 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
       if(data.caseId!==selected!.caseId||!data.fields||!Array.isArray(data.documents)) throw Error('INVALID_RESPONSE');
       return data;
     }),
+  });
+  const hold=useQuery({
+    queryKey:createScopedQueryKey(session,'bangladesh','office-hold',selected?.caseId),
+    enabled:!!session&&!!selected&&role==='BD_LEAD',
+    queryFn:async()=> (await client.holdView(selected!.caseId)).data,
+  });
+  const holdCommand=useMutation({
+    mutationFn:async()=>{
+      if(!selected||!hold.data||!hold.data.canHold||holdReason.trim().length<10)throw Error('VALIDATION_FAILED');
+      const release=hold.data.active, signature=JSON.stringify([selected.caseId,hold.data.caseRevision,release,holdReason.trim()]);
+      if(holdRequest.current?.signature!==signature)holdRequest.current={signature,key:crypto.randomUUID()};
+      return client.holdCommand(selected.caseId,release,{expectedRevision:hold.data.caseRevision,
+        requestKey:holdRequest.current!.key,reason:holdReason.trim(),...(release?{holdId:hold.data.holdId}:{})});
+    },
+    onSuccess:()=>{setHoldReason('');holdRequest.current=null;void hold.refetch();void queue.refetch();},
+    onError:()=>{void hold.refetch();},
   });
   const companies=useQuery({
     queryKey:createScopedQueryKey(session,'bangladesh','connected-company-directory',companySearch),
@@ -103,10 +121,10 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     {id:'status',label:t('bdColReviewStatus'),render:r=><OwStatusChip size="compact" label={formatStatusLabel(r.status,locale)}/>},
     {id:'action',label:t('bdColAction'),align:'right',render:r=><OwButton intent={r.status==='DRAFT'&&canCreate?'primary':'secondary'}
       onClick={e=>{e.stopPropagation();if(r.status==='DRAFT'&&canCreate)navigate('/bangladesh/assisted-intake/'+r.caseId);
-        else {setDownloadError(false);setSelected(r);}}}>{r.status==='DRAFT'&&canCreate?t('resumeDraft'):t('viewDetails')}</OwButton>},
+        else {open(r);}}}>{r.status==='DRAFT'&&canCreate?t('resumeDraft'):t('viewDetails')}</OwButton>},
   ];
   const rows=queue.data??[];
-  const open=(r:BangladeshIntakeRow)=>{setDownloadError(false);setSelected(r);};
+  const open=(r:BangladeshIntakeRow)=>{setDownloadError(false);setHoldReason('');holdRequest.current=null;holdCommand.reset();setSelected(r);};
   async function download(document:import('../../api/office/office-client.mjs').OfficeIntakeDocument) {
     setDownloadError(false);
     try {
@@ -139,6 +157,15 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     <OwDialog open={!!selected} onClose={()=>setSelected(null)} title={selected?.reference??t('viewDetails')} size="review" closeLabel={tr('Close','বন্ধ করুন')}>
       {detail.isLoading&&<Typography>{tr('Loading','লোড হচ্ছে')}</Typography>}
       {(detail.isError||downloadError)&&<Alert severity="error">{tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।')}</Alert>}
+      {role==='BD_LEAD'&&hold.data?.canHold&&<Stack spacing={2} sx={{mb:2}}>
+        <Typography variant="h6">{hold.data.active?t('officeReleaseExceptionalHold'):t('officeExceptionalHold')}</Typography>
+        {hold.data.active&&<Typography>{hold.data.reason}</Typography>}
+        <OwTextField id="office-hold-reason" label={t('officeHoldReason')} required multiline minRows={2}
+          value={holdReason} onChange={e=>setHoldReason(e.target.value)} />
+        {holdCommand.isError&&<Alert severity="error">{t('officeHoldError')}</Alert>}
+        <OwButton intent="secondary" disabled={holdReason.trim().length<10||holdReason.length>1000||holdCommand.isPending}
+          onClick={()=>holdCommand.mutate()}>{hold.data.active?t('officeReleaseHold'):t('officePlaceHold')}</OwButton>
+      </Stack>}
       {detail.data&&<Stack spacing={2}>
         <Typography variant="h6">{tr('Applicant details','আবেদনকারীর তথ্য')}</Typography>
         <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(2,1fr)'},gap:2}}>

@@ -94,6 +94,9 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
    if(typeof search!=='string'||search.length>128)invalid();
    const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/queue/'+role+'?'+q);
   },
+  holdView:caseId=>json('/office/cases/'+id(caseId)+'/hold'),
+  holdCommand:(caseId,release,body)=>json('/office/cases/'+id(caseId)+'/hold'+(release?'/release':''),body),
+  pendingNotices:()=>json('/office/pending-notices'),
   reviewView:(caseId,role)=>json('/office/cases/'+id(caseId)+'/review/'+choice(role,roles.slice(1))),
   review:(caseId,body)=>{choice(body?.action,['ACCEPT','REJECT','PENDING']);return json('/office/cases/'+id(caseId)+'/review',body);},
   legalView:(caseId,locale)=>json(casePath(caseId)+'/legal'+localeQuery(locale)),
