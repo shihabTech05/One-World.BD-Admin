@@ -193,7 +193,7 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
         title={`Inspection attempt #${attemptNumber || 1} — 30 pinned criteria`}
         subtitle="Exact 4 outcomes (Satisfactory, Unsatisfactory, Not applicable, Unable to verify). Final acceptance is server-derived."
         headerActions={
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '14px', alignItems: 'center' }}>
             <OwStatusChip
               label={
                 locked
@@ -244,7 +244,7 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
         )}
 
         {!locked && readiness.blockingAccessAreas.length > 0 && (
-          <Alert severity="warning" sx={{ mb: 3 }}>
+          <Alert severity="warning" sx={{ mb: '20px' }}>
             Site access must be recorded as GRANTED with actual Europe/Belgrade visit time for:{' '}
             {readiness.blockingAccessAreas.join(', ')}.
           </Alert>
@@ -274,10 +274,10 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
             backgroundColor: OW09_COLORS.surfaceSubtle,
           }}
         >
-          <Typography variant="subtitle1" sx={{ mb: 3 }}>
+          <Typography variant="subtitle1" sx={{ mb: '20px' }}>
             Inspection header & pinned site versions
           </Typography>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(4, 1fr)' }, gap: 3 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(4, 1fr)' }, gap: '20px' }}>
             <OwSelectField
               id="fm16-workplace-site"
               label="Workplace site version"
@@ -364,7 +364,7 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
             gap: '16px',
           }}
         >
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
             <Box>
               <Typography variant="subtitle1">
                 Site access & visit record — {activeArea}
@@ -452,7 +452,7 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
                   backgroundColor: OW09_COLORS.surfaceSubtle,
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 3,
+                  gap: '20px',
                 }}
               >
                 <Box
@@ -461,7 +461,7 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
                     flexWrap: 'wrap',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: 2,
+                    gap: '14px',
                   }}
                 >
                   <Typography variant="subtitle1">
@@ -491,7 +491,7 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
                   sx={{
                     display: 'grid',
                     gridTemplateColumns: { xs: '1fr', md: '260px 1fr' },
-                    gap: 3,
+                    gap: '20px',
                     alignItems: 'start',
                   }}
                 >
@@ -514,7 +514,7 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
                     ]}
                   />
 
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                     {criterion.outcome === 'SATISFACTORY' && (
                       <OwTextField
                         id={`obs-${criterion.criterionId}`}
@@ -658,7 +658,7 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
             onRemoved={() => onChangeEvidence({ ...evidence, reportFile: null })}
           />
 
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: '20px' }}>
             <OwDocumentUploader
               fieldId="F-0281"
               label="Optional attachment 1"
@@ -786,7 +786,7 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
           </OwButton>
         }
       >
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           {history.map((item) => (
             <Box
               key={item.attemptId}

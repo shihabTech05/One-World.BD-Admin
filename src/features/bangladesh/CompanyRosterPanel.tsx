@@ -76,7 +76,7 @@ export const CompanyRosterPanel: React.FC<CompanyRosterPanelProps> = ({
   return (
     <Box
       data-testid="company-roster-panel"
-      sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}
+      sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
     >
       <Divider />
       <Box
@@ -85,7 +85,7 @@ export const CompanyRosterPanel: React.FC<CompanyRosterPanelProps> = ({
           flexWrap: 'wrap',
           justifyContent: 'space-between',
           alignItems: 'center',
-          gap: 2,
+          gap: '14px',
         }}
       >
         <Box>
@@ -217,7 +217,7 @@ export const CompanyRosterPanel: React.FC<CompanyRosterPanelProps> = ({
                 flexWrap: 'wrap',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                gap: 2,
+                gap: '14px',
                 transition: 'background-color 120ms ease',
                 '&:hover': {
                   backgroundColor: OW09_COLORS.surfaceSubtle,
@@ -289,7 +289,7 @@ export const CompanyRosterPanel: React.FC<CompanyRosterPanelProps> = ({
             flexWrap: 'wrap',
             justifyContent: 'space-between',
             alignItems: 'center',
-            gap: 2,
+            gap: '14px',
             pt: 1,
           }}
         >

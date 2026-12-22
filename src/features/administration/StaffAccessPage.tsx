@@ -387,7 +387,7 @@ export const StaffAccessPage: React.FC = () => {
       />
 
       <Box>
-        <Typography variant="h2" sx={{ mb: 3 }}>
+        <Typography variant="h2" sx={{ mb: '20px' }}>
           Staff accounts and office roles (SC42 / FM26 / A58)
         </Typography>
         <OwDataTable
@@ -410,10 +410,10 @@ export const StaffAccessPage: React.FC = () => {
       </Box>
 
       <Box>
-        <Typography variant="h2" sx={{ mb: 2 }}>
+        <Typography variant="h2" sx={{ mb: '14px' }}>
           Authorized company representative recovery (OW13-A10)
         </Typography>
-        <Alert severity="info" sx={{ mb: 3 }}>
+        <Alert severity="info" sx={{ mb: '20px' }}>
           Preserves one active representative at launch and requires verified authority evidence and mandatory audit reason. Previously revoked citizen delegations are never silently restored.
         </Alert>
         {data?.data?.companyReps === null ? (
@@ -458,7 +458,7 @@ export const StaffAccessPage: React.FC = () => {
       >
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {createError && <Alert severity="error">{createError}</Alert>}
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: '20px' }}>
             <OwTextField
               id="fm26-emp-id"
               label="Employee ID (F-0537)"
@@ -483,7 +483,7 @@ export const StaffAccessPage: React.FC = () => {
             onChange={(e) => setNewEmail(e.target.value)}
             required
           />
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: '20px' }}>
             <OwSelectField
               id="fm26-office"
               label="Assigned office (F-0540)"
@@ -547,7 +547,7 @@ export const StaffAccessPage: React.FC = () => {
       >
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {manageError && <Alert severity="error">{manageError}</Alert>}
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: '20px' }}>
             <OwSelectField
               id="fm26-edit-office"
               label="Assigned office"

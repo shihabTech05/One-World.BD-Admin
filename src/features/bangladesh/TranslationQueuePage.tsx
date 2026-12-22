@@ -140,13 +140,15 @@ const LegacyQueue: React.FC = () => {
       />
 
       {queueQuery.isError && (
-        <Alert severity="warning" sx={{ mb: 4 }}>
+        <Alert severity="warning" sx={{ mb: '24px' }}>
           <Typography variant="subtitle2">{t('ow14BackendPendingTitle')}</Typography>
           <Typography variant="body2">{resolveLocalizedErrorMessage(queueQuery.error, t)}</Typography>
         </Alert>
       )}
 
       <OwDataTable
+        title={t('tableTranslationTitle')}
+        countLabel={`${filtered.length} ${t('casesCountLabel')}`}
         rows={paginated}
         columns={columns}
         getRowId={(row) => row.caseId}

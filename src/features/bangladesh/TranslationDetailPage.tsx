@@ -151,7 +151,7 @@ export const TranslationDetailPage: React.FC = () => {
                 <Typography variant="body2" sx={{ mb: 1.5 }}>
                   {tr.sourceLegalEnSummary}
                 </Typography>
-                <Typography variant="caption" sx={{ display: 'block', mb: 2, fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
+                <Typography variant="caption" sx={{ display: 'block', mb: '14px', fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                   {tr.sourceLegalEnFileName} · {tr.sourceLegalEnDigest}
                 </Typography>
                 {tr.officeView?.english && <OwButton intent="secondary" startIcon={<DownloadRoundedIcon />} onClick={() =>
@@ -168,7 +168,7 @@ export const TranslationDetailPage: React.FC = () => {
                 <Typography variant="body2" sx={{ mb: 1.5 }}>
                   {tr.sourceLegalSrSummary}
                 </Typography>
-                <Typography variant="caption" sx={{ display: 'block', mb: 2, fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
+                <Typography variant="caption" sx={{ display: 'block', mb: '14px', fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                   {tr.sourceLegalSrFileName} · {tr.sourceLegalSrDigest}
                 </Typography>
                 {tr.officeView?.serbian && <OwButton intent="secondary" startIcon={<DownloadRoundedIcon />} onClick={() =>
@@ -180,7 +180,7 @@ export const TranslationDetailPage: React.FC = () => {
           </Grid>
 
           <OwSurfaceCard>
-            <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+            <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', mb: '14px' }}>
               <Typography variant="h6">{t('ow14TranslationBnSection')}</Typography>
               <OwStatusChip
                 label={formatStatusLabel(tr.status, locale)}

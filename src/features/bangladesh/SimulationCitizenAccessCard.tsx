@@ -41,7 +41,7 @@ export const PerApplicantFeeBreakdownCard: React.FC<PerApplicantFeeBreakdownCard
         backgroundColor: OW09_COLORS.surfaceSubtle,
         display: 'flex',
         flexDirection: 'column',
-        gap: 2,
+        gap: '14px',
       }}
     >
       <Box
@@ -110,7 +110,7 @@ export const PerApplicantFeeBreakdownCard: React.FC<PerApplicantFeeBreakdownCard
         {breakdown.lineItems.map((item) => (
           <Box
             key={item.itemId}
-            sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 2 }}
+            sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '14px' }}
           >
             <Typography variant="body2" sx={{ color: OW09_COLORS.mainText }}>
               {resolveLocalizedRecordLabel(locale, { en: item.labelEn, bn: item.labelBn })}{' '}
@@ -131,7 +131,7 @@ export const PerApplicantFeeBreakdownCard: React.FC<PerApplicantFeeBreakdownCard
 
       <Divider sx={{ borderColor: OW09_COLORS.borderSubtle }} />
 
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 2 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '14px' }}>
         <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
           {t('feeTotalPerApplicantLabel')}
         </Typography>
@@ -191,7 +191,7 @@ export const SimulationCitizenAccessCard: React.FC<SimulationCitizenAccessCardPr
                 flexWrap: 'wrap',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                gap: 2.5,
+                gap: '16px',
               }}
             >
               <Box>
@@ -267,7 +267,7 @@ export const SimulationCitizenAccessCard: React.FC<SimulationCitizenAccessCardPr
               </Typography>
               <Box
                 sx={{
-                  p: 2.5,
+                  p: '18px',
                   borderRadius: `${OW09_RADIUS.control}px`,
                   backgroundColor: OW09_COLORS.surfaceSubtle,
                 }}

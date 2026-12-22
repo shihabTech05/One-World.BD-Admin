@@ -123,7 +123,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 2,
+          gap: '14px',
         }}
       >
         <Box sx={{ minWidth: 0 }}>
@@ -151,7 +151,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
       </Box>
 
       {/* Progress Indicator */}
-      <Box sx={{ px: 4.5, pt: 3.5, pb: 3 }}>
+      <Box sx={{ px: 4.5, pt: 3.5, pb: '20px' }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
           <Typography variant="subtitle2" sx={{ color: OW09_COLORS.mainText }}>
             {progressLabel}
@@ -178,7 +178,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
       {/* 2-Column Compact Studio Action Tiles */}
       <Box sx={{ px: 4.5, pb: 4 }}>
         {tilesSectionTitle && (
-          <Typography variant="caption" sx={{ display: 'block', fontWeight: 600, mb: 2 }}>
+          <Typography variant="caption" sx={{ display: 'block', fontWeight: 600, mb: '14px' }}>
             {tilesSectionTitle}
           </Typography>
         )}
@@ -186,7 +186,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
           sx={{
             display: 'grid',
             gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-            gap: 2,
+            gap: '14px',
           }}
         >
           {tiles.map((tile) => {
@@ -196,7 +196,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
                 key={tile.id}
                 onClick={tile.onClick}
                 sx={{
-                  p: 2.5,
+                  p: '18px',
                   borderRadius: `${OW09_RADIUS.studioTile}px`,
                   backgroundColor: palette.bg,
                   border: `1.5px solid ${tile.active ? OW09_COLORS.primary : 'transparent'}`,
@@ -204,7 +204,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
                   flexDirection: 'column',
                   alignItems: 'flex-start',
                   justifyContent: 'space-between',
-                  gap: 2,
+                  gap: '14px',
                   textAlign: 'left',
                   minHeight: 86,
                   transition: 'background-color 140ms ease, border-color 140ms ease',
@@ -270,7 +270,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
       <Divider sx={{ borderColor: OW09_COLORS.studioHairline }} />
 
       {/* Guided Start-to-Finish Checklist */}
-      <Box sx={{ px: 4.5, py: 3.5, display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <Box sx={{ px: 4.5, py: 3.5, display: 'flex', flexDirection: 'column', gap: '14px' }}>
         {checklistSectionTitle && (
           <Typography variant="caption" sx={{ display: 'block', fontWeight: 600 }}>
             {checklistSectionTitle}
@@ -292,7 +292,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
           );
 
           const rowInner = (
-            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, width: '100%', textAlign: 'left' }}>
+            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: '14px', width: '100%', textAlign: 'left' }}>
               <Box sx={{ mt: 0.25, flexShrink: 0 }}>{stateIcon}</Box>
               <Box sx={{ minWidth: 0, flex: 1 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
@@ -375,7 +375,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
             variant="caption"
             sx={{
               mt: 1,
-              pt: 2.5,
+              pt: '18px',
               borderTop: `1px solid ${OW09_COLORS.studioHairline}`,
               color: OW09_COLORS.secondaryText,
               lineHeight: 1.4,

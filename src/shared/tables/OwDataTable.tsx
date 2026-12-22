@@ -26,9 +26,13 @@ import {
   DEFAULT_SEARCH_DEBOUNCE_MS,
   createSearchDebounceController,
 } from './searchDebounce';
-import { OwTableFilterBar, type OwTableFilterDefinition } from './OwTableFilterBar';
+import {
+  OwTableFilterBar,
+  type OwTableFilterDefinition,
+  type OwTableTabDefinition,
+} from './OwTableFilterBar';
 
-export type { OwTableFilterDefinition };
+export type { OwTableFilterDefinition, OwTableTabDefinition };
 
 export interface OwTableColumn<T> {
   id: string;
@@ -41,6 +45,14 @@ export interface OwTableColumn<T> {
 }
 
 export interface OwDataTableProps<T> {
+  title?: string;
+  countLabel?: string;
+  headerActions?: React.ReactNode;
+  tabs?: OwTableTabDefinition[];
+  activeTab?: string;
+  onTabChange?: (value: string) => void;
+  collapsibleFilters?: boolean;
+  defaultFiltersOpen?: boolean;
   rows: T[];
   columns: OwTableColumn<T>[];
   getRowId: (row: T) => string;
@@ -55,7 +67,7 @@ export interface OwDataTableProps<T> {
   searchLabel?: string;
   searchPlaceholder?: string;
   searchAriaLabel?: string;
-  /** Declarative reusable filters rendered inline on desktop and behind a toggle on mobile. */
+  /** Declarative reusable filters rendered behind a clean collapsible Filter toggle panel. */
   filters?: OwTableFilterDefinition[];
   filtersToggleLabel?: string;
   filterSlot?: React.ReactNode;
@@ -85,9 +97,17 @@ export interface OwDataTableProps<T> {
 /**
  * Unified MUI Table Architecture (CMP-TBL-01).
  * Uses desktop data grid on md+ and automatically converts rows into clean, scannable
- * cards on mobile viewports (< md), paired with the reusable OwTableFilterBar.
+ * cards on mobile viewports (< md), paired with the unified OwTableFilterBar.
  */
 export function OwDataTable<T>({
+  title,
+  countLabel,
+  headerActions,
+  tabs,
+  activeTab,
+  onTabChange,
+  collapsibleFilters = true,
+  defaultFiltersOpen = false,
   rows,
   columns,
   getRowId,
@@ -190,7 +210,11 @@ export function OwDataTable<T>({
   };
 
   const showToolbar = Boolean(
-    onSearchChange ||
+    title ||
+      countLabel ||
+      headerActions ||
+      (tabs && tabs.length > 0) ||
+      onSearchChange ||
       (filters && filters.length > 0) ||
       filterSlot ||
       (selectedIds.length > 0 && bulkActionsSlot),
@@ -206,7 +230,18 @@ export function OwDataTable<T>({
     <>
       <FormLabel
         htmlFor={testId ? `${testId}-search` : undefined}
-        sx={{ display: 'block', mb: OW09_SPACE.labelGap }}
+        sx={{
+          position: 'absolute',
+          width: '1px',
+          height: '1px',
+          p: 0,
+          m: '-1px',
+          overflow: 'hidden',
+          clip: 'rect(0 0 0 0)',
+          clipPath: 'inset(50%)',
+          border: 0,
+          whiteSpace: 'nowrap',
+        }}
       >
         {searchLabel}
       </FormLabel>
@@ -214,6 +249,7 @@ export function OwDataTable<T>({
         id={testId ? `${testId}-search` : undefined}
         variant="outlined"
         hiddenLabel
+        size="small"
         fullWidth
         value={localSearch}
         onChange={(e) => handleSearchInputChange(e.target.value)}
@@ -234,12 +270,19 @@ export function OwDataTable<T>({
                   edge="end"
                   aria-label={resetFiltersLabel}
                   onClick={handleSearchClear}
-                  sx={{ minWidth: 32, minHeight: 32, color: OW09_COLORS.secondaryText }}
+                  sx={{ minWidth: 28, minHeight: 28, color: OW09_COLORS.secondaryText }}
                 >
                   <CloseRoundedIcon fontSize="small" />
                 </IconButton>
               </InputAdornment>
             ) : undefined,
+          },
+        }}
+        sx={{
+          '& .MuiOutlinedInput-root': {
+            minHeight: 40,
+            fontSize: '0.875rem',
+            backgroundColor: OW09_COLORS.surface,
           },
         }}
       />
@@ -259,6 +302,14 @@ export function OwDataTable<T>({
     >
       {showToolbar && (
         <OwTableFilterBar
+          title={title}
+          countLabel={countLabel}
+          headerActions={headerActions}
+          tabs={tabs}
+          activeTab={activeTab}
+          onTabChange={onTabChange}
+          collapsibleFilters={collapsibleFilters}
+          defaultFiltersOpen={defaultFiltersOpen}
           searchInputNode={searchInputNode}
           filters={filters}
           filterSlot={filterSlot}
@@ -351,7 +402,7 @@ export function OwDataTable<T>({
                         data-testid={testId ? `${testId}-card-${rowId}` : undefined}
                         onClick={onRowClick ? () => onRowClick(row) : undefined}
                         sx={{
-                          p: '18px 16px',
+                          p: '20px 18px',
                           borderBottom:
                             idx < rows.length - 1 ? `1px solid ${OW09_COLORS.borderSubtle}` : 'none',
                           backgroundColor: isSelected
@@ -360,7 +411,7 @@ export function OwDataTable<T>({
                           cursor: onRowClick ? 'pointer' : 'default',
                           display: 'flex',
                           flexDirection: 'column',
-                          gap: OW09_SPACE.inlineGap,
+                          gap: '14px',
                           transition: 'background-color 120ms ease',
                           '&:active': onRowClick
                             ? { backgroundColor: '#F4F9F8' }

@@ -264,7 +264,7 @@ export const CorrectionsPage: React.FC = () => {
           data-testid="correction-preview-card"
         >
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '14px' }}>
               <Typography variant="subtitle2">{preview.fieldLabel}</Typography>
               <OwStatusChip
                 label={formatStatusLabel(preview.impactClass, locale)}
@@ -336,7 +336,7 @@ export const CorrectionsPage: React.FC = () => {
               placeholder="Document the verified justification for modifying a locked record"
             />
 
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 2 }}>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '14px' }}>
               <OwButton intent="secondary" onClick={() => setPreview(null)}>
                 {t('cancel')}
               </OwButton>
@@ -353,7 +353,7 @@ export const CorrectionsPage: React.FC = () => {
       )}
 
       <Box>
-        <Typography variant="h2" sx={{ mb: 3 }}>
+        <Typography variant="h2" sx={{ mb: '20px' }}>
           Committed correction revision history (FM22)
         </Typography>
         <OwDataTable

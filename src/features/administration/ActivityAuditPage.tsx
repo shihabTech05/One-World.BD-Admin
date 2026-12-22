@@ -148,7 +148,7 @@ export const ActivityAuditPage: React.FC = () => {
       />
 
       {connectedApi && (
-        <Alert severity="info" sx={{ mb: 3 }}>
+        <Alert severity="info" sx={{ mb: '20px' }}>
           This view is opened for the fixed purpose “Admin activity review.” Event purpose is not exposed by the authorized audit projection.
         </Alert>
       )}
@@ -276,8 +276,8 @@ export const ActivityAuditPage: React.FC = () => {
         }
       >
         {selectedEvent && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '14px' }}>
               <OwStatusChip label={formatStatusLabel(selectedEvent.category, locale)} tone="neutral" />
               {!connectedApi && selectedEvent.purposeScope && (
                 <OwStatusChip label={formatStatusLabel(selectedEvent.purposeScope, locale)} tone="neutral" />
@@ -299,7 +299,7 @@ export const ActivityAuditPage: React.FC = () => {
               <Typography variant="body1">{selectedEvent.summary ?? selectedEvent.action}</Typography>
             </Box>
             <Divider />
-            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 3 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
               <Box>
                 <Typography variant="subtitle2" sx={{ color: OW09_COLORS.secondaryText }}>
                   Actor
@@ -317,7 +317,7 @@ export const ActivityAuditPage: React.FC = () => {
               </Box>
             </Box>
             {selectedEvent.purposeScope === 'LOCKED_CORRECTION' && (
-              <Box sx={{ pt: 2 }}>
+              <Box sx={{ pt: '16px' }}>
                 <OwButton
                   intent="secondary"
                   onClick={() => {

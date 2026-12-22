@@ -24,6 +24,7 @@ import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { OwDialog } from '../../shared/overlays/OwDialog';
 import { OwTextField } from '../../shared/forms/OwTextField';
+import { OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { intakeText } from '../../localization/connectedIntake';
 import { formatStatusLabel } from '../../utilities/formatters';
@@ -36,10 +37,11 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole }) {
   const { session } = useAuth();
-  const { t, locale, formatDate } = useLocalization();
+  const { t, locale, formatDate, formatNumber } = useLocalization();
   const tr = (en: string, bn: string) => intakeText(locale,en,bn);
   const navigate = useNavigate();
   const [search,setSearch] = useState('');
+  const [statusTab,setStatusTab] = useState('ALL');
   const [page,setPage] = useState(0);
   const [size,setSize] = useState(20);
   const [selected,setSelected] = useState<{caseId:string;reference:string} | null>(null);
@@ -119,17 +121,25 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     setRegistry(false);navigate('/bangladesh/assisted-intake',{state:{selectedCompany:company}});
   };
   const columns:OwTableColumn<BangladeshIntakeRow>[]=[
-    {id:'reference',label:t('bdColReference'),render:r=><Typography variant="subtitle2">{r.reference}</Typography>},
-    {id:'applicant',label:t('bdColApplicant'),render:r=>r.applicantName||'—'},
-    {id:'company',label:t('bdColSource'),hideOnMobile:true,render:r=>r.companyName||'—'},
-    {id:'date',label:t('bdColSubmitted'),hideOnMobile:true,render:r=>formatDate(r.recordedAt,'Asia/Dhaka')},
+    {id:'reference',label:t('bdColReference'),render:r=><Typography variant="subtitle2" className="tabular-nums">{r.reference}</Typography>},
+    {id:'applicant',label:t('bdColApplicant'),render:r=><Box><Typography variant="body2" sx={{fontWeight:600}}>{r.applicantName||'—'}</Typography>{r.companyName&&<Typography variant="caption" color="text.secondary">{r.companyName}</Typography>}</Box>},
+    {id:'date',label:t('bdColSubmitted'),hideOnMobile:true,render:r=><Typography variant="body2" className="tabular-nums">{formatDate(r.recordedAt,'Asia/Dhaka')}</Typography>},
     {id:'paid',label:t('bdColPaidStatus'),render:r=><OwStatusChip size="compact" tone={r.paid?'success':'warning'} label={r.paid?tr('Paid','পরিশোধিত'):tr('Unpaid','অপরিশোধিত')}/>},
     {id:'status',label:t('bdColReviewStatus'),render:r=><OwStatusChip size="compact" label={formatStatusLabel(r.status,locale)}/>},
-    {id:'action',label:t('bdColAction'),align:'right',render:r=><OwButton intent={r.status==='DRAFT'&&canCreate?'primary':'secondary'}
+    {id:'action',label:t('bdColAction'),align:'right',render:r=><OwButton size="small" intent={r.status==='DRAFT'&&canCreate?'primary':'secondary'}
       onClick={e=>{e.stopPropagation();if(r.status==='DRAFT'&&canCreate)navigate('/bangladesh/assisted-intake/'+r.caseId);
         else {open(r);}}}>{r.status==='DRAFT'&&canCreate?t('resumeDraft'):t('viewDetails')}</OwButton>},
   ];
   const rows=queue.data??[];
+  const uniqueStatuses = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of rows) counts.set(r.status, (counts.get(r.status) ?? 0) + 1);
+    return Array.from(counts.entries());
+  }, [rows]);
+  const visibleRows = useMemo(
+    () => (statusTab === 'ALL' ? rows : rows.filter((r) => r.status === statusTab)),
+    [rows, statusTab],
+  );
   const open=(r:BangladeshIntakeRow)=>{setDownloadError(false);setHoldReason('');holdRequest.current=null;holdCommand.reset();setSelected(r);};
   async function download(document:import('../../api/office/office-client.mjs').OfficeIntakeDocument) {
     setDownloadError(false);
@@ -147,13 +157,26 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
         <OwButton intent="secondary" startIcon={<BusinessRoundedIcon/>} onClick={()=>{setSelectedCompany(null);setRegistry(true);}}>{t('ow14OpenCompanyRegistry')}</OwButton>
         <OwButton intent="primary" startIcon={<AddRoundedIcon/>} onClick={()=>navigate('/bangladesh/assisted-intake')}>{t('bdStartAssistedIntake')}</OwButton>
       </Stack>}/>
-    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(3,1fr)'},gap:3.5,mb:4}}>
-      <OwMetricCard label={tr('Applications','আবেদন')} value={queue.isLoading?'—':rows.length} icon={<InboxRoundedIcon/>} tone="primary"/>
-      <OwMetricCard label={tr('Draft / unpaid','খসড়া / অপরিশোধিত')} value={queue.isLoading?'—':rows.filter(r=>r.status==='DRAFT'||!r.paid).length} icon={<DraftsRoundedIcon/>} tone="warning"/>
-      <OwMetricCard label={tr('Paid applications','পরিশোধিত আবেদন')} value={queue.isLoading?'—':rows.filter(r=>r.paid).length} icon={<VerifiedRoundedIcon/>} tone="success"/>
+    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(3,1fr)'},gap:OW09_SPACE.gridGap,mb:OW09_SPACE.sectionGap}}>
+      <OwMetricCard label={tr('Applications','আবেদন')} value={queue.isLoading?'—':formatNumber(rows.length)} icon={<InboxRoundedIcon/>} tone="primary"/>
+      <OwMetricCard label={tr('Draft / unpaid','খসড়া / অপরিশোধিত')} value={queue.isLoading?'—':formatNumber(rows.filter(r=>r.status==='DRAFT'||!r.paid).length)} icon={<DraftsRoundedIcon/>} tone="warning"/>
+      <OwMetricCard label={tr('Paid applications','পরিশোধিত আবেদন')} value={queue.isLoading?'—':formatNumber(rows.filter(r=>r.paid).length)} icon={<VerifiedRoundedIcon/>} tone="success"/>
     </Box>
-    <OwDataTable rows={rows.slice(page*size,(page+1)*size)} columns={columns} getRowId={r=>r.caseId}
-      totalCount={rows.length} page={page} rowsPerPage={size} onPageChange={setPage}
+    <OwDataTable
+      title={t('tableApplicationsTitle')}
+      countLabel={`${formatNumber(visibleRows.length)} ${t('applicationsCountLabel')}`}
+      tabs={[
+        { value: 'ALL', label: t('tabAll'), count: rows.length },
+        ...uniqueStatuses.map(([status, count]) => ({
+          value: status,
+          label: formatStatusLabel(status, locale),
+          count,
+        })),
+      ]}
+      activeTab={statusTab}
+      onTabChange={(val) => { setStatusTab(val); setPage(0); }}
+      rows={visibleRows.slice(page*size,(page+1)*size)} columns={columns} getRowId={r=>r.caseId}
+      totalCount={visibleRows.length} page={page} rowsPerPage={size} onPageChange={setPage}
       onRowsPerPageChange={n=>{setSize(n);setPage(0);}} searchValue={search}
       onSearchChange={q=>{setSearch(q);setPage(0);}} searchLabel={t('searchLabel')}
       searchPlaceholder={t('searchPlaceholder')} onRowClick={open} loading={queue.isLoading}

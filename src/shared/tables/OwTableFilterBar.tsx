@@ -27,7 +27,20 @@ export interface OwTableFilterDefinition {
   defaultValue?: string;
 }
 
+export interface OwTableTabDefinition {
+  value: string;
+  label: string;
+  count?: number;
+  'data-testid'?: string;
+}
+
 export interface OwTableFilterBarProps {
+  title?: string;
+  countLabel?: string;
+  headerActions?: React.ReactNode;
+  tabs?: OwTableTabDefinition[];
+  activeTab?: string;
+  onTabChange?: (value: string) => void;
   searchId?: string;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
@@ -46,15 +59,23 @@ export interface OwTableFilterBarProps {
   filtersToggleLabel?: string;
   clearSearchAriaLabel?: string;
   onClearSearch?: () => void;
+  /** Collapse filter dropdowns behind a Filter toggle button on both desktop and mobile. */
+  collapsibleFilters?: boolean;
+  defaultFiltersOpen?: boolean;
   /** Remove bottom border when rendered inside a drawer or panel. */
   variant?: 'toolbar' | 'inline';
 }
 
 /**
- * Reusable Table Search & Filter Bar.
- * Inline desktop toolbar with automatic collapsible filter drawer on mobile viewports (< md).
+ * Reusable Table Header, Underline Status Tabs, Compact Search, and Collapsible Filter Panel.
  */
 export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
+  title,
+  countLabel,
+  headerActions,
+  tabs,
+  activeTab,
+  onTabChange,
   searchId,
   searchValue = '',
   onSearchChange,
@@ -72,18 +93,23 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
   filtersToggleLabel,
   clearSearchAriaLabel = 'Clear search',
   onClearSearch,
+  collapsibleFilters = true,
+  defaultFiltersOpen = false,
   variant = 'toolbar',
 }) => {
-  const { t } = useLocalization();
-  const effectiveFiltersToggleLabel = filtersToggleLabel ?? t('filtersLabel');
+  const { t, formatNumber } = useLocalization();
+  const effectiveFiltersToggleLabel = filtersToggleLabel ?? t('filterButtonLabel');
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
-  const [mobileFiltersOpen, setMobileFiltersOpen] = React.useState(false);
+  const [filtersOpen, setFiltersOpen] = React.useState(defaultFiltersOpen);
 
   const hasSearch = Boolean(searchInputNode || onSearchChange);
   const activeFilterCount = filters.filter((f) => f.value !== (f.defaultValue ?? 'ALL')).length;
   const hasAnyFilterControls = filters.length > 0 || Boolean(filterSlot);
+  const hasTabs = Boolean(tabs && tabs.length > 0);
+  const hasHeaderBar = Boolean(title || countLabel || hasSearch || hasAnyFilterControls || headerActions);
   const showClearAction = Boolean(onResetFilters && (hasActiveFilters || activeFilterCount > 0));
+  const useCollapsible = collapsibleFilters || isMobile;
 
   const handleClearSearch = () => {
     if (onClearSearch) {
@@ -93,15 +119,148 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
     }
   };
 
-  const renderFilterControls = () => (
-    <>
+  const compactSearchControl = hasSearch ? (
+    <Box
+      sx={{
+        flex: { xs: '1 1 0%', sm: '0 0 324px' },
+        minWidth: { xs: 0, sm: 260 },
+        maxWidth: { xs: '100%', sm: 340 },
+      }}
+    >
+      {searchInputNode ?? (
+        <>
+          <FormLabel
+            htmlFor={searchId}
+            sx={{
+              position: 'absolute',
+              width: '1px',
+              height: '1px',
+              p: 0,
+              m: '-1px',
+              overflow: 'hidden',
+              clip: 'rect(0 0 0 0)',
+              clipPath: 'inset(50%)',
+              border: 0,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {searchLabel}
+          </FormLabel>
+          <TextField
+            id={searchId}
+            variant="outlined"
+            hiddenLabel
+            size="small"
+            fullWidth
+            value={searchValue}
+            onChange={(e) => onSearchChange?.(e.target.value)}
+            placeholder={searchPlaceholder}
+            slotProps={{
+              htmlInput: { 'aria-label': searchAriaLabel },
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchRoundedIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />
+                  </InputAdornment>
+                ),
+                endAdornment: searchValue ? (
+                  <InputAdornment position="end">
+                    <IconButton
+                      type="button"
+                      size="small"
+                      edge="end"
+                      aria-label={clearSearchAriaLabel}
+                      onClick={handleClearSearch}
+                      sx={{ minWidth: 28, minHeight: 28, color: OW09_COLORS.secondaryText }}
+                    >
+                      <CloseRoundedIcon fontSize="small" />
+                    </IconButton>
+                  </InputAdornment>
+                ) : undefined,
+              },
+            }}
+            sx={{
+              '& .MuiOutlinedInput-root': {
+                minHeight: 40,
+                fontSize: '0.875rem',
+                backgroundColor: OW09_COLORS.surface,
+              },
+            }}
+          />
+        </>
+      )}
+    </Box>
+  ) : null;
+
+  const filterToggleButton =
+    useCollapsible && hasAnyFilterControls ? (
+      <OwButton
+        data-testid="table-filter-toggle-btn"
+        size="medium"
+        intent="secondary"
+        startIcon={<FilterListRoundedIcon fontSize="small" />}
+        onClick={() => setFiltersOpen((prev) => !prev)}
+        aria-expanded={filtersOpen}
+        sx={{
+          whiteSpace: 'nowrap',
+          flexShrink: 0,
+          minHeight: 40,
+          px: '14px',
+          borderColor:
+            filtersOpen || activeFilterCount > 0 ? OW09_COLORS.primary : OW09_COLORS.border,
+          backgroundColor:
+            filtersOpen || activeFilterCount > 0 ? OW09_COLORS.primarySoft : OW09_COLORS.surface,
+          color:
+            filtersOpen || activeFilterCount > 0 ? OW09_COLORS.primary : OW09_COLORS.mainText,
+          fontWeight: filtersOpen || activeFilterCount > 0 ? 600 : 500,
+          '&:hover': {
+            borderColor: OW09_COLORS.primary,
+            backgroundColor: OW09_COLORS.primarySoft,
+          },
+        }}
+      >
+        <span>{effectiveFiltersToggleLabel}</span>
+        {activeFilterCount > 0 && (
+          <Box
+            component="span"
+            className="tabular-nums"
+            sx={{
+              ml: '6px',
+              px: '6px',
+              py: '1px',
+              minWidth: 20,
+              borderRadius: '999px',
+              backgroundColor: OW09_COLORS.primary,
+              color: '#FFFFFF',
+              fontSize: '0.75rem',
+              lineHeight: '1.1rem',
+              fontWeight: 600,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {formatNumber(activeFilterCount)}
+          </Box>
+        )}
+      </OwButton>
+    ) : null;
+
+  const renderExpandedFilterGrid = () => (
+    <Box
+      sx={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'flex-end',
+        gap: OW09_SPACE.controlGap,
+      }}
+    >
       {filters.map((filter) => (
         <Box
           key={filter.id}
           sx={{
-            width: { xs: '100%', md: 'auto' },
-            minWidth: { xs: 0, md: filter.minWidth ?? 160 },
-            flex: { xs: '1 1 100%', md: '0 0 auto' },
+            flex: { xs: '1 1 100%', sm: '1 1 220px', lg: '0 1 268px' },
+            minWidth: 0,
           }}
         >
           <OwSelectField
@@ -110,177 +269,270 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
             value={filter.value}
             options={filter.options}
             onChange={filter.onChange}
-            fullWidth={isMobile}
-            minWidth={isMobile ? undefined : filter.minWidth ?? 160}
+            fullWidth
           />
         </Box>
       ))}
       {filterSlot}
       {showClearAction && (
-        <OwButton
-          size="small"
-          intent="text"
-          onClick={onResetFilters}
+        <Box
           sx={{
-            whiteSpace: 'nowrap',
-            alignSelf: { xs: 'flex-start', md: 'flex-end' },
-            minHeight: 40,
+            ml: { xs: 0, sm: 'auto' },
+            display: 'flex',
+            justifyContent: 'flex-end',
+            width: { xs: '100%', sm: 'auto' },
           }}
         >
-          {resetFiltersLabel}
-        </OwButton>
+          <OwButton
+            size="small"
+            intent="secondary"
+            onClick={onResetFilters}
+            sx={{ whiteSpace: 'nowrap', minHeight: 40, px: '16px' }}
+          >
+            {resetFiltersLabel}
+          </OwButton>
+        </Box>
       )}
-    </>
+    </Box>
   );
 
   return (
     <Box
       sx={{
-        px: variant === 'toolbar' ? OW09_SPACE.toolbarPadX : 0,
-        py: variant === 'toolbar' ? OW09_SPACE.toolbarPadY : 0,
-        borderBottom: variant === 'toolbar' ? `1px solid ${OW09_COLORS.studioHairline}` : 'none',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: OW09_SPACE.controlGap,
+        borderBottom: variant === 'toolbar' && !hasTabs ? `1px solid ${OW09_COLORS.studioHairline}` : 'none',
       }}
     >
-      <Box
-        sx={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'flex-end',
-          justifyContent: 'space-between',
-          gap: OW09_SPACE.controlGap,
-        }}
-      >
+      {/* Row 1 — Unified Table Card Header: Title + count pill | Compact search + Filter toggle */}
+      {hasHeaderBar && (
         <Box
           sx={{
+            px: variant === 'toolbar' ? OW09_SPACE.toolbarPadX : 0,
+            py: variant === 'toolbar' ? OW09_SPACE.toolbarPadY : 0,
             display: 'flex',
             flexWrap: 'wrap',
-            alignItems: 'flex-end',
-            columnGap: OW09_SPACE.controlGap,
-            rowGap: '14px',
-            flex: 1,
-            minWidth: 0,
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: OW09_SPACE.controlGap,
+            borderBottom:
+              variant === 'toolbar' && (hasTabs || (!useCollapsible && hasAnyFilterControls))
+                ? `1px solid ${OW09_COLORS.studioHairline}`
+                : 'none',
           }}
         >
-          {hasSearch && (
+          {/* Left cluster: Table Title + soft count badge */}
+          {(title || countLabel) && (
             <Box
               sx={{
                 display: 'flex',
-                alignItems: 'flex-end',
-                gap: OW09_SPACE.inlineGap,
-                width: { xs: '100%', md: 'auto' },
-                flex: { xs: '1 1 100%', md: '1 1 260px' },
-                maxWidth: { md: 360 },
-                minWidth: { xs: 0, md: 220 },
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '10px',
+                minWidth: 0,
               }}
             >
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                {searchInputNode ?? (
-                  <>
-                    <FormLabel htmlFor={searchId} sx={{ display: 'block', mb: OW09_SPACE.labelGap }}>
-                      {searchLabel}
-                    </FormLabel>
-                    <TextField
-                      id={searchId}
-                      variant="outlined"
-                      hiddenLabel
-                      fullWidth
-                      value={searchValue}
-                      onChange={(e) => onSearchChange?.(e.target.value)}
-                      placeholder={searchPlaceholder}
-                      slotProps={{
-                        htmlInput: { 'aria-label': searchAriaLabel },
-                        input: {
-                          startAdornment: (
-                            <InputAdornment position="start">
-                              <SearchRoundedIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />
-                            </InputAdornment>
-                          ),
-                          endAdornment: searchValue ? (
-                            <InputAdornment position="end">
-                              <IconButton
-                                type="button"
-                                size="small"
-                                edge="end"
-                                aria-label={clearSearchAriaLabel}
-                                onClick={handleClearSearch}
-                                sx={{ minWidth: 32, minHeight: 32, color: OW09_COLORS.secondaryText }}
-                              >
-                                <CloseRoundedIcon fontSize="small" />
-                              </IconButton>
-                            </InputAdornment>
-                          ) : undefined,
-                        },
-                      }}
-                    />
-                  </>
-                )}
-              </Box>
-
-              {isMobile && hasAnyFilterControls && (
-                <OwButton
-                  size="medium"
-                  intent={mobileFiltersOpen || activeFilterCount > 0 ? 'primary' : 'secondary'}
-                  startIcon={<FilterListRoundedIcon fontSize="small" />}
-                  onClick={() => setMobileFiltersOpen((prev) => !prev)}
-                  aria-expanded={mobileFiltersOpen}
-                  sx={{ whiteSpace: 'nowrap', flexShrink: 0, minHeight: 40 }}
+              {title && (
+                <Typography
+                  variant="h3"
+                  component="h2"
+                  sx={{ fontWeight: 600, color: OW09_COLORS.mainText, letterSpacing: '-0.01em' }}
                 >
-                  {activeFilterCount > 0
-                    ? `${effectiveFiltersToggleLabel} (${activeFilterCount})`
-                    : effectiveFiltersToggleLabel}
-                </OwButton>
+                  {title}
+                </Typography>
+              )}
+              {countLabel && (
+                <Box
+                  component="span"
+                  className="tabular-nums"
+                  sx={{
+                    px: '10px',
+                    py: '3px',
+                    borderRadius: '999px',
+                    backgroundColor: OW09_COLORS.primarySoft,
+                    color: OW09_COLORS.primary,
+                    fontSize: '0.78125rem',
+                    fontWeight: 600,
+                    lineHeight: 1.35,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {countLabel}
+                </Box>
               )}
             </Box>
           )}
 
-          {!isMobile && hasAnyFilterControls && renderFilterControls()}
-
-          {isMobile && !hasSearch && hasAnyFilterControls && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.controlGap, width: '100%' }}>
-              {renderFilterControls()}
+          {/* Right cluster: Compact search + Filter toggle + optional real header actions */}
+          {(compactSearchControl || filterToggleButton || headerActions) && (
+            <Box
+              sx={{
+                display: 'flex',
+                flexWrap: { xs: 'nowrap', md: 'wrap' },
+                alignItems: 'center',
+                gap: OW09_SPACE.inlineGap,
+                minWidth: 0,
+                width: { xs: '100%', md: 'auto' },
+                flex: title || countLabel ? { xs: '1 1 100%', md: '0 1 auto' } : { xs: '1 1 100%', md: '1 1 auto' },
+                justifyContent: { xs: 'stretch', md: 'flex-end' },
+              }}
+            >
+              {compactSearchControl}
+              {filterToggleButton}
+              {headerActions}
             </Box>
           )}
         </Box>
+      )}
 
-        {selectedCount > 0 && bulkActionsSlot && (
+      {/* Non-collapsible fallback mode (when caller explicitly opts out on desktop) */}
+      {!useCollapsible && hasAnyFilterControls && (
+        <Box
+          sx={{
+            px: variant === 'toolbar' ? OW09_SPACE.toolbarPadX : 0,
+            py: '16px',
+            backgroundColor: OW09_COLORS.surfaceSubtle,
+            borderBottom: hasTabs ? `1px solid ${OW09_COLORS.studioHairline}` : 'none',
+          }}
+        >
+          {renderExpandedFilterGrid()}
+        </Box>
+      )}
+
+      {/* Row 2 — Inline Underline Status Tabs inside the table card */}
+      {hasTabs && (
+        <Box
+          role="tablist"
+          aria-label={title ?? t('bdColReviewStatus')}
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: { xs: '4px', md: '8px' },
+            px: variant === 'toolbar' ? { xs: '12px', md: '20px' } : 0,
+            overflowX: 'auto',
+            scrollbarWidth: 'none',
+            '&::-webkit-scrollbar': { display: 'none' },
+            borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
+            backgroundColor: OW09_COLORS.surface,
+          }}
+        >
+          {tabs!.map((tab) => {
+            const isActive = activeTab === tab.value;
+            return (
+              <Box
+                key={tab.value}
+                component="button"
+                type="button"
+                role="tab"
+                data-testid={tab['data-testid']}
+                aria-selected={isActive}
+                onClick={() => onTabChange?.(tab.value)}
+                sx={{
+                  position: 'relative',
+                  appearance: 'none',
+                  border: 'none',
+                  background: 'transparent',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  px: '12px',
+                  py: '13px',
+                  minHeight: 46,
+                  fontFamily: 'inherit',
+                  fontSize: '0.84375rem',
+                  fontWeight: isActive ? 600 : 500,
+                  color: isActive ? OW09_COLORS.primary : OW09_COLORS.secondaryText,
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                  transition: 'color 140ms ease',
+                  '&:hover': {
+                    color: isActive ? OW09_COLORS.primary : OW09_COLORS.mainText,
+                  },
+                  '&:focus-visible': {
+                    outline: `2px solid ${OW09_COLORS.focus}`,
+                    outlineOffset: '-2px',
+                    borderRadius: '8px 8px 0 0',
+                  },
+                  '&::after': isActive
+                    ? {
+                        content: '""',
+                        position: 'absolute',
+                        left: 10,
+                        right: 10,
+                        bottom: 0,
+                        height: '2.5px',
+                        borderRadius: '2px 2px 0 0',
+                        backgroundColor: OW09_COLORS.primary,
+                      }
+                    : undefined,
+                }}
+              >
+                <span>{tab.label}</span>
+                {typeof tab.count === 'number' && (
+                  <Box
+                    component="span"
+                    className="tabular-nums"
+                    sx={{
+                      px: '7px',
+                      py: '2px',
+                      minWidth: 22,
+                      borderRadius: '6px',
+                      fontSize: '0.75rem',
+                      lineHeight: '1.1rem',
+                      fontWeight: 600,
+                      backgroundColor: isActive
+                        ? OW09_COLORS.primarySoft
+                        : OW09_COLORS.studioBadgeMuted,
+                      color: isActive ? OW09_COLORS.primary : OW09_COLORS.secondaryText,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {formatNumber(tab.count)}
+                  </Box>
+                )}
+              </Box>
+            );
+          })}
+        </Box>
+      )}
+
+      {/* Row 3 — Collapsible Filter Drawer (Desktop & Mobile) */}
+      {useCollapsible && hasAnyFilterControls && (
+        <Collapse in={filtersOpen} unmountOnExit>
           <Box
+            data-testid="table-filter-panel"
             sx={{
-              display: 'flex',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: OW09_SPACE.inlineGap,
-              px: '16px',
-              py: '8px',
-              borderRadius: `${OW09_RADIUS.control}px`,
-              backgroundColor: OW09_COLORS.primarySoft,
-              width: { xs: '100%', sm: 'auto' },
+              px: variant === 'toolbar' ? OW09_SPACE.toolbarPadX : 0,
+              py: '18px',
+              backgroundColor: OW09_COLORS.surfaceSubtle,
+              borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
             }}
           >
-            <Typography variant="subtitle2" className="tabular-nums" sx={{ color: OW09_COLORS.primary }}>
-              {selectedCount} selected
-            </Typography>
-            {bulkActionsSlot}
-          </Box>
-        )}
-      </Box>
-
-      {isMobile && hasSearch && hasAnyFilterControls && (
-        <Collapse in={mobileFiltersOpen} unmountOnExit>
-          <Box
-            sx={{
-              pt: '16px',
-              borderTop: `1px solid ${OW09_COLORS.borderSubtle}`,
-              display: 'grid',
-              gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
-              gap: OW09_SPACE.controlGap,
-            }}
-          >
-            {renderFilterControls()}
+            {renderExpandedFilterGrid()}
           </Box>
         </Collapse>
+      )}
+
+      {/* Bulk actions bar (only when rows selected) */}
+      {selectedCount > 0 && bulkActionsSlot && (
+        <Box
+          sx={{
+            px: variant === 'toolbar' ? OW09_SPACE.toolbarPadX : 0,
+            py: '10px',
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: OW09_SPACE.inlineGap,
+            backgroundColor: OW09_COLORS.primarySoft,
+            borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
+          }}
+        >
+          <Typography variant="subtitle2" className="tabular-nums" sx={{ color: OW09_COLORS.primary }}>
+            {selectedCount} selected
+          </Typography>
+          {bulkActionsSlot}
+        </Box>
       )}
     </Box>
   );

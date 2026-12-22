@@ -354,11 +354,10 @@ export const SuperAdminDashboardPage: React.FC = () => {
       </Box>
 
       <Box>
-        <Typography variant="h2" sx={{ mb: '14px' }}>
-          Priority aging and escalation watch (A53 / A54)
-        </Typography>
         <OwDataTable
           data-testid="super-admin-escalations-table"
+          title={t('tableEscalationsTitle')}
+          countLabel={`${formatNumber(escalations.length)} ${t('casesCountLabel')}`}
           rows={escalations}
           columns={escalationColumns}
           getRowId={(r) => r.taskId}
@@ -373,12 +372,6 @@ export const SuperAdminDashboardPage: React.FC = () => {
       </Box>
 
       <Box>
-        <Box sx={{ mb: '14px' }}>
-          <Typography variant="h2">Failed report distribution oversight (ADM-86)</Typography>
-          <Typography variant="body2" sx={{ mt: 0.5 }}>
-            Operational visibility into failed report deliveries across recipient categories.
-          </Typography>
-        </Box>
         {failedDeliveries == null ? (
           <Alert severity="info">
             Failed delivery records are not exposed by the current authorized Admin API register. The dashboard does not treat missing data as zero.
@@ -389,6 +382,8 @@ export const SuperAdminDashboardPage: React.FC = () => {
           </Alert>
         ) : (
           <OwDataTable
+            title={t('tableFailedDeliveriesTitle')}
+            countLabel={`${formatNumber(failedDeliveries.length)} ${t('casesCountLabel')}`}
             rows={failedDeliveries}
             columns={deliveryColumns}
             getRowId={(r) => r.deliveryId}

@@ -2,13 +2,17 @@ import React, { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
+import Collapse from '@mui/material/Collapse';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded';
 import DraftsRoundedIcon from '@mui/icons-material/DraftsRounded';
 import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded';
+import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
+import KeyboardArrowUpRoundedIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { ConnectedBangladeshQueue } from './ConnectedBangladeshQueue';
@@ -80,6 +84,7 @@ const BangladeshDashboardLegacy: React.FC = () => {
   const [companyFilter, setCompanyFilter] = useState('ALL');
   const [metricFilter, setMetricFilter] =
     useState<BangladeshQueueQuery['metricFilter']>('ALL');
+  const [summaryVisible, setSummaryVisible] = useState(true);
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(20);
 
@@ -256,17 +261,17 @@ const BangladeshDashboardLegacy: React.FC = () => {
       {
         id: 'reference',
         label: t('bdColReference'),
-        minWidth: 108,
+        minWidth: 148,
         render: (row) => (
-          <Box sx={{ maxWidth: 142 }}>
+          <Box>
             <Typography
               variant="subtitle2"
               className="tabular-nums"
-              sx={{ whiteSpace: 'nowrap', fontSize: '0.84375rem', fontWeight: 600 }}
+              sx={{ whiteSpace: 'nowrap', fontSize: '0.875rem', fontWeight: 600, color: OW09_COLORS.mainText }}
             >
               {row.reference}
             </Typography>
-            <Typography variant="caption" className="tabular-nums" sx={{ whiteSpace: 'nowrap' }}>
+            <Typography variant="caption" className="tabular-nums" sx={{ whiteSpace: 'nowrap', color: OW09_COLORS.secondaryText }}>
               v{row.applicationVersion} · Rev {row.revision}
             </Typography>
           </Box>
@@ -275,75 +280,14 @@ const BangladeshDashboardLegacy: React.FC = () => {
       {
         id: 'applicant',
         label: t('bdColApplicant'),
-        minWidth: 120,
+        minWidth: 196,
         render: (row) => (
-          <Box sx={{ maxWidth: 128 }}>
-            <Typography variant="body2" noWrap sx={{ fontWeight: 600, color: OW09_COLORS.mainText }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600, color: OW09_COLORS.mainText, lineHeight: 1.35 }}>
               {row.applicantName}
             </Typography>
-            <Typography variant="caption" noWrap sx={{ display: 'block', color: OW09_COLORS.secondaryText }}>
+            <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText, lineHeight: 1.35 }}>
               {row.employerDeclaredName}
-            </Typography>
-          </Box>
-        ),
-      },
-      {
-        id: 'submittedAt',
-        label: t('bdColSubmitted'),
-        minWidth: 82,
-        hideOnMobile: true,
-        render: (row) => (
-          <Typography variant="caption" className="tabular-nums" sx={{ whiteSpace: 'nowrap', color: OW09_COLORS.mainText }}>
-            {formatDate(row.submittedAt, 'Asia/Dhaka')}
-          </Typography>
-        ),
-      },
-      {
-        id: 'paidStatus',
-        label: t('bdColPaidStatus'),
-        minWidth: 74,
-        render: (row) => (
-          <OwStatusChip
-            label={formatPaidLabel(row.paidStatus)}
-            tone={getPaidTone(row.paidStatus)}
-            size="compact"
-          />
-        ),
-      },
-      {
-        id: 'reviewStatus',
-        label: t('bdColReviewStatus'),
-        minWidth: 120,
-        render: (row) => (
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: { xs: 'flex-end', md: 'flex-start' },
-              gap: '4px',
-              maxWidth: 144,
-            }}
-          >
-            <OwStatusChip
-              label={formatStatusLabel(row.reviewStatus, locale)}
-              tone={getReviewTone(row.reviewStatus)}
-              size="compact"
-            />
-            <Typography variant="caption" noWrap sx={{ maxWidth: '100%', color: OW09_COLORS.secondaryText }}>
-              {row.routing === 'DIRECT_DEFAULT' ? t('routingDirect') : t('routingOptionalReview')}
-            </Typography>
-          </Box>
-        ),
-      },
-      {
-        id: 'source',
-        label: t('bdColSource'),
-        minWidth: 108,
-        hideOnMobile: true,
-        render: (row) => (
-          <Box sx={{ maxWidth: 112 }}>
-            <Typography variant="caption" noWrap sx={{ display: 'block', color: OW09_COLORS.mainText }}>
-              {formatSourceLabel(row.source)}
             </Typography>
             {row.submittingCompanyId && row.submittingCompanyName && (
               <ButtonBase
@@ -355,16 +299,14 @@ const BangladeshDashboardLegacy: React.FC = () => {
                   });
                 }}
                 sx={{
-                  maxWidth: '100%',
-                  display: 'block',
+                  alignSelf: { xs: 'flex-end', md: 'flex-start' },
                   textAlign: { xs: 'right', md: 'left' },
                   color: OW09_COLORS.primary,
                   fontWeight: 500,
                   fontSize: '0.78125rem',
+                  lineHeight: 1.3,
                   textDecoration: 'underline',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
+                  textUnderlineOffset: '2px',
                   mt: '2px',
                 }}
               >
@@ -375,31 +317,64 @@ const BangladeshDashboardLegacy: React.FC = () => {
         ),
       },
       {
-        id: 'assignee',
-        label: t('bdColAssignee'),
-        minWidth: 78,
+        id: 'submittedAt',
+        label: t('bdColSubmitted'),
+        minWidth: 112,
         hideOnMobile: true,
         render: (row) => (
-          <Typography
-            variant="caption"
-            sx={{ display: 'block', maxWidth: 92, lineHeight: 1.3, color: OW09_COLORS.mainText }}
-          >
-            {row.assigneeName ?? t('unassigned')}
+          <Typography variant="body2" className="tabular-nums" sx={{ whiteSpace: 'nowrap', color: OW09_COLORS.mainText }}>
+            {formatDate(row.submittedAt, 'Asia/Dhaka')}
           </Typography>
+        ),
+      },
+      {
+        id: 'paidStatus',
+        label: t('bdColPaidStatus'),
+        minWidth: 96,
+        render: (row) => (
+          <OwStatusChip
+            label={formatPaidLabel(row.paidStatus)}
+            tone={getPaidTone(row.paidStatus)}
+            size="compact"
+          />
+        ),
+      },
+      {
+        id: 'reviewStatus',
+        label: t('bdColReviewStatus'),
+        minWidth: 158,
+        render: (row) => (
+          <Box
+            sx={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: { xs: 'flex-end', md: 'flex-start' },
+              gap: '4px',
+            }}
+          >
+            <OwStatusChip
+              label={formatStatusLabel(row.reviewStatus, locale)}
+              tone={getReviewTone(row.reviewStatus)}
+              size="compact"
+            />
+            <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText, whiteSpace: 'nowrap' }}>
+              {formatSourceLabel(row.source)}
+            </Typography>
+          </Box>
         ),
       },
       {
         id: 'action',
         label: t('bdColAction'),
         align: 'right',
-        minWidth: 96,
+        minWidth: 132,
         render: (row) => (
-          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
             {row.reviewStatus === 'DRAFT' && !row.locked && canCreateAssisted ? (
               <OwButton
                 intent="primary"
                 size="small"
-                sx={{ px: '12px', whiteSpace: 'nowrap' }}
+                sx={{ px: '14px', whiteSpace: 'nowrap' }}
                 onClick={(e) => {
                   e.stopPropagation();
                   navigate(`/bangladesh/assisted-intake/${row.caseId}`);
@@ -411,7 +386,8 @@ const BangladeshDashboardLegacy: React.FC = () => {
               <OwButton
                 intent="secondary"
                 size="small"
-                sx={{ px: '12px', whiteSpace: 'nowrap' }}
+                startIcon={<VisibilityOutlinedIcon sx={{ fontSize: '16px !important' }} />}
+                sx={{ px: '14px', whiteSpace: 'nowrap' }}
                 onClick={(e) => {
                   e.stopPropagation();
                   navigate(`/bangladesh/cases/${row.caseId}`);
@@ -442,6 +418,49 @@ const BangladeshDashboardLegacy: React.FC = () => {
     setPage(0);
   };
 
+  const statusTabs = useMemo(
+    () => [
+      {
+        value: 'ALL',
+        label: t('tabAll'),
+        count: statusFilter === 'ALL' && !isLoading ? totalCount : undefined,
+        'data-testid': 'bd-tab-all',
+      },
+      { value: 'DRAFT', label: formatStatusLabel('DRAFT', locale), 'data-testid': 'bd-tab-draft' },
+      {
+        value: 'AWAITING_PAYMENT',
+        label: formatStatusLabel('AWAITING_PAYMENT', locale),
+        'data-testid': 'bd-tab-awaiting-payment',
+      },
+      {
+        value: 'IN_REVIEW',
+        label: formatStatusLabel('IN_REVIEW', locale),
+        'data-testid': 'bd-tab-in-review',
+      },
+      {
+        value: 'EVIDENCE_REQUESTED',
+        label: formatStatusLabel('EVIDENCE_REQUESTED', locale),
+        'data-testid': 'bd-tab-evidence',
+      },
+      {
+        value: 'READY_FOR_TRANSFER',
+        label: formatStatusLabel('READY_FOR_TRANSFER', locale),
+        'data-testid': 'bd-tab-ready',
+      },
+      {
+        value: 'TRANSFERRED',
+        label: formatStatusLabel('TRANSFERRED', locale),
+        'data-testid': 'bd-tab-transferred',
+      },
+      {
+        value: 'CANCELLED_DRAFT',
+        label: formatStatusLabel('CANCELLED_DRAFT', locale),
+        'data-testid': 'bd-tab-cancelled',
+      },
+    ],
+    [isLoading, locale, statusFilter, t, totalCount],
+  );
+
   return (
     <Box>
       <OwPageHeader
@@ -452,7 +471,7 @@ const BangladeshDashboardLegacy: React.FC = () => {
           { label: t('navBdDashboard') },
         ]}
         actions={
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: OW09_SPACE.inlineGap }}>
             <OwButton
               data-testid="bd-open-company-registry"
               intent="secondary"
@@ -475,67 +494,91 @@ const BangladeshDashboardLegacy: React.FC = () => {
                 {t('bdStartAssistedIntake')}
               </OwButton>
             )}
+            <OwButton
+              data-testid="bd-toggle-summary-btn"
+              intent="text"
+              startIcon={
+                summaryVisible ? (
+                  <KeyboardArrowUpRoundedIcon fontSize="small" />
+                ) : (
+                  <KeyboardArrowDownRoundedIcon fontSize="small" />
+                )
+              }
+              onClick={() => setSummaryVisible((prev) => !prev)}
+              sx={{ color: OW09_COLORS.secondaryText, fontWeight: 500 }}
+            >
+              {summaryVisible ? t('hideSummary') : t('showSummary')}
+            </OwButton>
           </Box>
         }
       />
 
-
-      {/* Unified Dashboard Metric Strip — 3 approved Bangladesh metrics */}
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
-          gap: OW09_SPACE.gridGap,
-          mb: OW09_SPACE.sectionGap,
-        }}
-      >
-        <OwMetricCard
-          label={t('bdMetricDraftUnpaid')}
-          value={metrics ? formatNumber(metrics.draftUnpaid) : '—'}
-          helperText={t('guideMetricHelperFilter')}
-          icon={<DraftsRoundedIcon />}
-          tone="warning"
-          loading={isLoading}
-          active={metricFilter === 'DRAFT_UNPAID'}
-          onClick={() => {
-            setMetricFilter((prev) => (prev === 'DRAFT_UNPAID' ? 'ALL' : 'DRAFT_UNPAID'));
-            setPage(0);
+      {/* Compact Horizontal KPI Summary Strip — collapsible */}
+      <Collapse in={summaryVisible}>
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
+            gap: OW09_SPACE.gridGap,
+            mb: OW09_SPACE.sectionGap,
           }}
-          data-testid="bd-metric-draft-unpaid"
-        />
-        <OwMetricCard
-          label={t('bdMetricPaidReview')}
-          value={metrics ? formatNumber(metrics.paidReview) : '—'}
-          helperText={t('guideMetricHelperFilter')}
-          icon={<FactCheckRoundedIcon />}
-          tone="primary"
-          loading={isLoading}
-          active={metricFilter === 'PAID_REVIEW'}
-          onClick={() => {
-            setMetricFilter((prev) => (prev === 'PAID_REVIEW' ? 'ALL' : 'PAID_REVIEW'));
-            setPage(0);
-          }}
-          data-testid="bd-metric-paid-review"
-        />
-        <OwMetricCard
-          label={t('bdMetricReadyTransferred')}
-          value={metrics ? formatNumber(metrics.readyTransferred) : '—'}
-          helperText={t('guideMetricHelperFilter')}
-          icon={<SendRoundedIcon />}
-          tone="success"
-          loading={isLoading}
-          active={metricFilter === 'READY_TRANSFERRED'}
-          onClick={() => {
-            setMetricFilter((prev) => (prev === 'READY_TRANSFERRED' ? 'ALL' : 'READY_TRANSFERRED'));
-            setPage(0);
-          }}
-          data-testid="bd-metric-ready-transferred"
-        />
-      </Box>
-
+        >
+          <OwMetricCard
+            label={t('bdMetricDraftUnpaid')}
+            value={metrics ? formatNumber(metrics.draftUnpaid) : '—'}
+            icon={<DraftsRoundedIcon />}
+            tone="warning"
+            loading={isLoading}
+            active={metricFilter === 'DRAFT_UNPAID'}
+            onClick={() => {
+              setMetricFilter((prev) => (prev === 'DRAFT_UNPAID' ? 'ALL' : 'DRAFT_UNPAID'));
+              setPage(0);
+            }}
+            data-testid="bd-metric-draft-unpaid"
+          />
+          <OwMetricCard
+            label={t('bdMetricPaidReview')}
+            value={metrics ? formatNumber(metrics.paidReview) : '—'}
+            icon={<FactCheckRoundedIcon />}
+            tone="primary"
+            loading={isLoading}
+            active={metricFilter === 'PAID_REVIEW'}
+            onClick={() => {
+              setMetricFilter((prev) => (prev === 'PAID_REVIEW' ? 'ALL' : 'PAID_REVIEW'));
+              setPage(0);
+            }}
+            data-testid="bd-metric-paid-review"
+          />
+          <OwMetricCard
+            label={t('bdMetricReadyTransferred')}
+            value={metrics ? formatNumber(metrics.readyTransferred) : '—'}
+            icon={<SendRoundedIcon />}
+            tone="success"
+            loading={isLoading}
+            active={metricFilter === 'READY_TRANSFERRED'}
+            onClick={() => {
+              setMetricFilter((prev) => (prev === 'READY_TRANSFERRED' ? 'ALL' : 'READY_TRANSFERRED'));
+              setPage(0);
+            }}
+            data-testid="bd-metric-ready-transferred"
+          />
+        </Box>
+      </Collapse>
 
       <OwDataTable
         data-testid="bangladesh-applications-table"
+        title={t('tableApplicationsTitle')}
+        countLabel={
+          locale === 'en' && totalCount === 1
+            ? '1 application'
+            : `${formatNumber(totalCount)} ${t('applicationsCountLabel')}`
+        }
+        tabs={statusTabs}
+        activeTab={statusFilter}
+        onTabChange={(val) => {
+          setStatusFilter(val);
+          setPage(0);
+        }}
         rows={rows}
         columns={columns}
         getRowId={(row) => row.caseId}
@@ -574,7 +617,6 @@ const BangladeshDashboardLegacy: React.FC = () => {
               setSourceFilter(val);
               setPage(0);
             },
-            minWidth: 138,
             options: [
               { value: 'ALL', label: t('bdFilterAllSources') },
               { value: 'SELF_SERVICE', label: t('sourceSelfService') },
@@ -590,33 +632,12 @@ const BangladeshDashboardLegacy: React.FC = () => {
               setCompanyFilter(val);
               setPage(0);
             },
-            minWidth: 175,
             options: [
               { value: 'ALL', label: t('bdFilterAllCompanies') },
               ...companies.map((c) => ({
                 value: c.id,
                 label: `${c.name} (${formatNumber(c.count)})`,
               })),
-            ],
-          },
-          {
-            id: 'bd-filter-status',
-            label: t('bdColReviewStatus'),
-            value: statusFilter,
-            onChange: (val) => {
-              setStatusFilter(val);
-              setPage(0);
-            },
-            minWidth: 145,
-            options: [
-              { value: 'ALL', label: t('bdFilterAllStatuses') },
-              { value: 'DRAFT', label: formatStatusLabel('DRAFT', locale) },
-              { value: 'AWAITING_PAYMENT', label: formatStatusLabel('AWAITING_PAYMENT', locale) },
-              { value: 'IN_REVIEW', label: formatStatusLabel('IN_REVIEW', locale) },
-              { value: 'EVIDENCE_REQUESTED', label: formatStatusLabel('EVIDENCE_REQUESTED', locale) },
-              { value: 'READY_FOR_TRANSFER', label: formatStatusLabel('READY_FOR_TRANSFER', locale) },
-              { value: 'TRANSFERRED', label: formatStatusLabel('TRANSFERRED', locale) },
-              { value: 'CANCELLED_DRAFT', label: formatStatusLabel('CANCELLED_DRAFT', locale) },
             ],
           },
         ]}

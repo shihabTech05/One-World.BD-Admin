@@ -723,7 +723,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
           { label: record.reference },
         ]}
         actions={
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '14px' }}>
             {record.reviewStatus === 'DRAFT' && !record.locked && (
               <OwButton
                 intent="primary"
@@ -898,7 +898,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
             {record.documents.length === 0 ? (
               <Typography variant="body2">No supporting documents attached yet.</Typography>
             ) : (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 {record.documents.map((doc) => (
                   <Box
                     key={doc.linkId}
@@ -911,7 +911,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                       flexWrap: 'wrap',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      gap: 2,
+                      gap: '14px',
                     }}
                   >
                     <Box>
@@ -983,7 +983,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
             title="Document, identity & employer review"
             subtitle="Confirm each uploaded document, passport identity, and employer offer before transfer."
             headerActions={
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '14px' }}>
                 {canIssueRequest && (
                   <OwButton intent="secondary" onClick={() => setRequestOpen(true)}>
                     {t('bdIssueRequestAction')}
@@ -1014,7 +1014,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
               {/* FM09 Document-level review */}
               {docReviews.length > 0 && (
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                   <Typography variant="subtitle1">Document-level verification</Typography>
                   {docReviews.map((docRev, index) => (
                     <Box
@@ -1026,7 +1026,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                         backgroundColor: OW09_COLORS.surfaceSubtle,
                         display: 'grid',
                         gridTemplateColumns: { xs: '1fr', md: '1fr 200px 1.4fr' },
-                        gap: 3,
+                        gap: '20px',
                         alignItems: 'center',
                       }}
                     >
@@ -1066,9 +1066,9 @@ export const BangladeshCaseDetailPage: React.FC = () => {
               <Divider />
 
               {/* FM10 Identity Check */}
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                 <Typography variant="subtitle1">Identity verification check</Typography>
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 3 }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: '20px' }}>
                   <OwTextField
                     id="fm10-kind"
                     label="Check type"
@@ -1108,9 +1108,9 @@ export const BangladeshCaseDetailPage: React.FC = () => {
               <Divider />
 
               {/* FM11 Employer Check */}
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                 <Typography variant="subtitle1">Employer registry & offer check</Typography>
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 3 }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: '20px' }}>
                   <OwTextField
                     id="fm11-registry"
                     label="Registry name"
@@ -1194,7 +1194,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
             {record.evidenceRequests.length === 0 ? (
               <Typography variant="body2">No evidence requests issued for this case.</Typography>
             ) : (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                 {record.evidenceRequests.map((req) => (
                   <Box
                     key={req.requestId}
@@ -1210,14 +1210,14 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                         display: 'flex',
                         flexWrap: 'wrap',
                         justifyContent: 'space-between',
-                        gap: 2,
+                        gap: '14px',
                         mb: 1,
                       }}
                     >
                       <Typography variant="subtitle1">
                         {req.requestId} · {req.category}
                       </Typography>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                         <OwStatusChip
                           label={formatStatusLabel(req.status, locale)}
                           tone={req.status === 'RESOLVED' ? 'success' : 'warning'}
@@ -1291,7 +1291,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
           {record.paymentHistory.length === 0 ? (
             <Typography variant="body2">No payment orders have been created yet.</Typography>
           ) : (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               {record.paymentHistory.map((pay) => (
                 <Box
                   key={pay.paymentOrderId}
@@ -1303,7 +1303,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                     flexWrap: 'wrap',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: 3,
+                    gap: '20px',
                   }}
                 >
                   <Box>
@@ -1315,7 +1315,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                       {pay.feePolicyVersion} · {formatDateTime(pay.recordedAt, 'Asia/Dhaka')}
                     </Typography>
                   </Box>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                     <OwStatusChip
                       label={formatStatusLabel(pay.status, locale)}
                       tone={pay.status === 'PAID' ? 'success' : 'warning'}
@@ -1354,7 +1354,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
               </Alert>
             ) : (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 3 }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: '20px' }}>
                   <Box>
                     <Typography variant="subtitle2">Application lock state</Typography>
                     <Box sx={{ mt: 1 }}>
@@ -1466,7 +1466,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                 <Typography variant="body1" sx={{ mt: 1 }}>
                   {record.releasedReport.explanationEn}
                 </Typography>
-                <Typography variant="subtitle2" sx={{ mt: 3 }}>
+                <Typography variant="subtitle2" sx={{ mt: '20px' }}>
                   Publishable explanation (Bengali)
                 </Typography>
                 <Typography variant="body1" sx={{ mt: 1 }}>

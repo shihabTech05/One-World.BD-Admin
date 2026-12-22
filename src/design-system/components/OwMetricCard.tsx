@@ -74,10 +74,12 @@ export const OwMetricCard: React.FC<OwMetricCardProps> = ({
     width: '100%',
     textAlign: 'left' as const,
     display: 'flex',
-    flexDirection: 'column' as const,
-    alignItems: 'stretch',
+    flexDirection: 'row' as const,
+    alignItems: 'center',
     justifyContent: 'space-between',
-    p: OW09_SPACE.cardPad,
+    gap: OW09_SPACE.controlGap,
+    px: { xs: '20px', md: '24px' },
+    py: { xs: '18px', md: '20px' },
     borderRadius: `${OW09_RADIUS.card}px`,
     backgroundColor: active ? palette.activeBg : OW09_COLORS.surface,
     border: `1.5px solid ${active ? OW09_COLORS.primary : OW09_COLORS.studioHairline}`,
@@ -103,66 +105,67 @@ export const OwMetricCard: React.FC<OwMetricCardProps> = ({
       <Box
         sx={{
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: OW09_SPACE.inlineGap,
-          mb: '14px',
+          flexDirection: 'column',
+          alignItems: 'flex-start',
+          minWidth: 0,
+          gap: '4px',
         }}
       >
+        {loading ? (
+          <Skeleton variant="text" width={58} height={36} />
+        ) : (
+          <Typography
+            component="span"
+            className="tabular-nums"
+            sx={{
+              fontSize: '1.75rem',
+              lineHeight: '2.125rem',
+              fontWeight: 700,
+              letterSpacing: '-0.025em',
+              color: active ? palette.valueColor : OW09_COLORS.mainText,
+            }}
+          >
+            {value}
+          </Typography>
+        )}
+
         <Typography
-          variant="subtitle2"
+          variant="body2"
           component="span"
-          sx={{ color: OW09_COLORS.secondaryText, fontWeight: 600 }}
+          sx={{ color: OW09_COLORS.secondaryText, fontWeight: 500, lineHeight: 1.3 }}
         >
           {label}
         </Typography>
-        {icon && (
-          <Box
-            aria-hidden="true"
-            sx={{
-              width: 34,
-              height: 34,
-              borderRadius: '10px',
-              flexShrink: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: palette.iconBg,
-              color: palette.iconColor,
-              '& svg': { fontSize: 19 },
-            }}
+
+        {helperText && (
+          <Typography
+            variant="caption"
+            component="span"
+            sx={{ mt: '2px', color: OW09_COLORS.secondaryText, lineHeight: 1.3, opacity: 0.85 }}
           >
-            {icon}
-          </Box>
+            {helperText}
+          </Typography>
         )}
       </Box>
 
-      {loading ? (
-        <Skeleton variant="text" width={68} height={38} />
-      ) : (
-        <Typography
-          component="span"
-          className="tabular-nums"
+      {icon && (
+        <Box
+          aria-hidden="true"
           sx={{
-            fontSize: '1.875rem',
-            lineHeight: '2.25rem',
-            fontWeight: 600,
-            letterSpacing: '-0.02em',
-            color: palette.valueColor,
+            width: 44,
+            height: 44,
+            borderRadius: '12px',
+            flexShrink: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: palette.iconBg,
+            color: palette.iconColor,
+            '& svg': { fontSize: 22 },
           }}
         >
-          {value}
-        </Typography>
-      )}
-
-      {helperText && (
-        <Typography
-          variant="caption"
-          component="span"
-          sx={{ mt: '8px', color: OW09_COLORS.secondaryText, lineHeight: 1.4 }}
-        >
-          {helperText}
-        </Typography>
+          {icon}
+        </Box>
       )}
     </>
   );

@@ -497,9 +497,9 @@ export const AdminShell: React.FC = () => {
         {!collapsed && session && session.authorizedWorkspaces.length > 1 && (
           <Box
             sx={{
-              px: 2,
-              pb: 2,
-              mb: 1.5,
+              px: '16px',
+              pb: '16px',
+              mb: '12px',
               borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
             }}
           >
@@ -509,7 +509,7 @@ export const AdminShell: React.FC = () => {
               variant="caption"
               sx={{
                 display: 'block',
-                mb: 0.75,
+                mb: '8px',
                 color: OW09_COLORS.secondaryText,
                 fontWeight: 600,
               }}
@@ -545,13 +545,13 @@ export const AdminShell: React.FC = () => {
         {!collapsed && session && session.authorizedWorkspaces.length === 1 && (
           <Box
             sx={{
-              px: 2.5,
-              pb: 2,
-              mb: 1.5,
+              px: '18px',
+              pb: '16px',
+              mb: '12px',
               borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
               display: 'flex',
               alignItems: 'center',
-              gap: 1.25,
+              gap: '10px',
             }}
           >
             <AccountBalanceRoundedIcon sx={{ fontSize: 17, color: OW09_COLORS.primary }} />
@@ -700,7 +700,7 @@ export const AdminShell: React.FC = () => {
               aria-haspopup="menu"
               aria-expanded={Boolean(accountAnchor)}
               onClick={(e: React.MouseEvent<HTMLElement>) => setAccountAnchor(e.currentTarget)}
-              sx={{ ...utilityRowButtonSx, py: 1 }}
+              sx={{ ...utilityRowButtonSx, py: '10px' }}
             >
               <Avatar
                 sx={{
@@ -789,13 +789,13 @@ export const AdminShell: React.FC = () => {
           variant="permanent"
           data-testid="desktop-admin-sidebar"
           sx={{
-            width: drawerWidth + 16,
+            width: drawerWidth + 20,
             flexShrink: 0,
             transition: 'width 180ms ease',
             '& .MuiDrawer-paper': {
               width: drawerWidth,
-              m: '16px 0 16px 16px',
-              height: 'calc(100vh - 32px)',
+              m: '20px 0 20px 20px',
+              height: 'calc(100vh - 40px)',
               boxSizing: 'border-box',
               backgroundColor: 'transparent',
               border: 'none',

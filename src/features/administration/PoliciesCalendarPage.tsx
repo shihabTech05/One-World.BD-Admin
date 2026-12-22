@@ -832,7 +832,7 @@ export const PoliciesCalendarPage: React.FC = () => {
               title={`Published holidays & closures — ${primaryCalendar.version} (${primaryCalendar.timezone})`}
               subtitle="Authoritative Serbia public holidays and office closures driving 30/35/45-day SLA calculations."
             >
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 {primaryCalendar.holidays.map((h) => (
                   <Box
                     key={h.holidayId}
@@ -841,8 +841,8 @@ export const PoliciesCalendarPage: React.FC = () => {
                       flexWrap: 'wrap',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      gap: 2,
-                      py: 2,
+                      gap: '14px',
+                      py: '16px',
                       borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
                     }}
                   >
@@ -867,7 +867,7 @@ export const PoliciesCalendarPage: React.FC = () => {
 
       {tab === 2 && (
         canonicalRegisters ? (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
             <Alert severity="info">The A67 response contains reference value rows, not a version-level dataset summary. Records are shown as returned and are read-only until the API provides a corresponding action.</Alert>
             <OwDataTable
               rows={canonicalRegisters.reference ?? []}
@@ -898,7 +898,7 @@ export const PoliciesCalendarPage: React.FC = () => {
 
       {tab === 3 && (
         canonicalRegisters ? (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
             <Alert severity="info">The current A67 content projection is displayed with its canonical field IDs. No edit or publish action is shown because the response grants none.</Alert>
             <OwDataTable
               rows={canonicalRegisters.content ?? []}
@@ -935,11 +935,11 @@ export const PoliciesCalendarPage: React.FC = () => {
             subtitle={t('ow14ExcludedFm24Notice')}
           >
             {(pendingOptionsQuery.data?.data ?? []).length === 0 ? (
-              <Alert severity="info" sx={{ mb: 3 }}>
+              <Alert severity="info" sx={{ mb: '20px' }}>
                 {t('ow14PendingPoliciesEmpty')}
               </Alert>
             ) : (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mb: 3 }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px', mb: '20px' }}>
                 {(pendingOptionsQuery.data?.data ?? []).map((opt) => (
                   <Box
                     key={opt.optionId}
@@ -947,7 +947,7 @@ export const PoliciesCalendarPage: React.FC = () => {
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      p: 2,
+                      p: '16px',
                       border: `1px solid ${OW09_COLORS.borderSubtle}`,
                       borderRadius: 1,
                     }}
@@ -974,7 +974,7 @@ export const PoliciesCalendarPage: React.FC = () => {
                 ))}
               </Box>
             )}
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '2fr 1fr auto' }, gap: 2, alignItems: 'end' }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '2fr 1fr auto' }, gap: '14px', alignItems: 'end' }}>
               <OwTextField
                 id="ow14-pending-label"
                 label="Pending policy label"
@@ -1054,7 +1054,7 @@ export const PoliciesCalendarPage: React.FC = () => {
               { value: 'FM31', label: 'FM31 — Route & Support Channel Settings' },
             ]}
           />
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: '20px' }}>
             <OwTextField
               id="stage-pol-name-en"
               label="Policy title (English)"
@@ -1069,7 +1069,7 @@ export const PoliciesCalendarPage: React.FC = () => {
               onChange={(e) => setPolNameBn(e.target.value)}
             />
           </Box>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: '20px' }}>
             <OwTextField
               id="stage-pol-version"
               label="Version identifier"
@@ -1086,7 +1086,7 @@ export const PoliciesCalendarPage: React.FC = () => {
               required
             />
           </Box>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: '20px' }}>
             <OwTextField
               id="stage-pol-param-a"
               label={
@@ -1190,7 +1190,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       >
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {holError && <Alert severity="error">{holError}</Alert>}
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: '20px' }}>
             <OwDateField
               id="fm25-hol-date"
               label="Closure date (F-0533)"
@@ -1265,7 +1265,7 @@ export const PoliciesCalendarPage: React.FC = () => {
         }
       >
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: '20px' }}>
             <OwTextField
               id="fm28-code"
               label="Dataset code"
@@ -1295,7 +1295,7 @@ export const PoliciesCalendarPage: React.FC = () => {
             value={refNameBn}
             onChange={(e) => setRefNameBn(e.target.value)}
           />
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: '20px' }}>
             <OwTextField
               id="fm28-entries"
               label="Entry count"
@@ -1357,7 +1357,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       >
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {cmsError && <Alert severity="error">{cmsError}</Alert>}
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr 1fr' }, gap: 3 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr 1fr' }, gap: '20px' }}>
             <OwTextField
               id="fm29-slug"
               label="URL slug"
@@ -1386,7 +1386,7 @@ export const PoliciesCalendarPage: React.FC = () => {
             />
           </Box>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 4 }}>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               <OwTextField
                 id="fm29-title-en"
                 label="English title"
@@ -1404,7 +1404,7 @@ export const PoliciesCalendarPage: React.FC = () => {
                 required
               />
             </Box>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               <OwTextField
                 id="fm29-title-bn"
                 label="বাংলা শিরোনাম"

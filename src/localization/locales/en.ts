@@ -632,6 +632,17 @@ export const EN_TRANSLATIONS = {
   intakeChangeCompanyMode: 'Change company',
   intakeModeIndividualMeta: 'Individual walk-in',
   intakeModeCompanyMeta: 'Company submission',
+  hideSummary: 'Hide summary',
+  showSummary: 'Show summary',
+  filterButtonLabel: 'Filter',
+  tabAll: 'All',
+  applicationsCountLabel: 'applications',
+  casesCountLabel: 'cases',
+  tableApplicationsTitle: 'Applications',
+  tableSerbiaCasesTitle: 'Verification cases',
+  tableEscalationsTitle: 'Priority escalations',
+  tableFailedDeliveriesTitle: 'Failed deliveries',
+  tableTranslationTitle: 'Translation assignments',
 } as const;
 
 export type TranslationKey = keyof typeof EN_TRANSLATIONS;

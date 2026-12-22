@@ -1063,7 +1063,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
           { label: record.clientReference },
         ]}
         actions={
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '14px', alignItems: 'center' }}>
             <OwStatusChip
               label={getAgingLabel(record.agingBand, record.ageDays, locale)}
               tone={getAgingTone(record.agingBand)}
@@ -1247,8 +1247,8 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        gap: 2,
-                        mb: 2,
+                        gap: '14px',
+                        mb: '14px',
                       }}
                     >
                       <Typography variant="subtitle1">
@@ -1267,7 +1267,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                     <Typography variant="body2" sx={{ mt: 0.75 }}>
                       Provenance: {site.provenance}
                     </Typography>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 2 }}>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: '14px' }}>
                       <Typography variant="body2">Access status: {site.accessStatus}</Typography>
                       {canReviseSite && (
                         <OwButton
@@ -1312,7 +1312,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
           {record.evidenceRequests.length === 0 ? (
             <Typography variant="body2">No evidence requests issued for this Serbia case.</Typography>
           ) : (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               {record.evidenceRequests.map((req) => (
                 <Box
                   key={req.requestId}
@@ -1323,11 +1323,11 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                     backgroundColor: OW09_COLORS.surfaceSubtle,
                   }}
                 >
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, mb: 1 }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '14px', mb: 1 }}>
                     <Typography variant="subtitle1">
                       {req.requestId} · {req.category}
                     </Typography>
-                    <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+                    <Box sx={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
                       <OwStatusChip
                         label={formatStatusLabel(req.status, locale)}
                         tone={req.status === 'RESOLVED' ? 'success' : 'warning'}
@@ -1398,7 +1398,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
             onLockInspection={() => lockInspectionMutation.mutate()}
             onRequestReinspection={() => setReinspectOpen(true)}
           />
-          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2, flexWrap: 'wrap' }}>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: '14px', flexWrap: 'wrap' }}>
             {record.legalAssessment && canEditLegal && (
               <OwButton
                 intent="secondary"
@@ -1429,7 +1429,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
             subtitle="Accept moves to Bangla translation; Reject requires a trimmed non-blank comment; Pending uses only active published policy durations."
           >
             {record.pendingDueAt && (
-              <Alert severity="warning" sx={{ mb: 3 }}>
+              <Alert severity="warning" sx={{ mb: '20px' }}>
                 Pending hold deadline: {formatDateTime(record.pendingDueAt, 'Europe/Belgrade')}
               </Alert>
             )}
@@ -1501,7 +1501,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                 {t('ow14ReferralAlreadySent')} — {record.referralRecord.reason}
               </Alert>
             ) : (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                 <OwTextField
                   id="ow14-referral-reason"
                   label={t('ow14ReferralReasonLabel')}
@@ -1622,7 +1622,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                 flexWrap: 'wrap',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: 3,
+                gap: '20px',
               }}
             >
               <Box>
@@ -1633,7 +1633,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                   Content hash: {record.reportContentHash ?? 'Not rendered yet'}
                 </Typography>
               </Box>
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '14px' }}>
                 {canRenderReport && record.decisionOutcome && !record.reportRendered && !record.reportReleased && (
                   <OwButton
                     intent="secondary"
@@ -1671,7 +1671,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
             subtitle={t('ow14FiveDistributionsNotice')}
           >
             {activeDistributions.some((d) => d.recipientCategory === 'EMBASSY_ROME' || d.recipientCategory === 'BANGLADESH_OFFICE' || d.recipientCategory === 'SERBIA_OFFICE') && (
-              <Alert severity="info" sx={{ mb: 3 }}>
+              <Alert severity="info" sx={{ mb: '20px' }}>
                 {t('ow14LegacyDistributionNotice')}
               </Alert>
             )}
@@ -1680,7 +1680,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                 Distribution ledger will populate once the verification report is released.
               </Typography>
             ) : (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 {activeDistributions.map((dist) => (
                   <Box
                     key={dist.deliveryId}
@@ -1692,7 +1692,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                       flexWrap: 'wrap',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      gap: 2,
+                      gap: '14px',
                     }}
                   >
                     <Box>
@@ -1714,7 +1714,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                         </Typography>
                       )}
                     </Box>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                       <OwStatusChip
                         label={formatStatusLabel(dist.status, locale)}
                         tone={
@@ -1765,7 +1765,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
         sx={{
           '& .MuiDrawer-paper': {
             width: { xs: '92vw', sm: 370 },
-            p: 3,
+            p: '20px',
             backgroundColor: OW09_COLORS.studioCanvas,
           },
         }}
@@ -2009,7 +2009,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
             placeholder="e.g. Industrijska zona bb, Hall 4"
             required
           />
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: '20px' }}>
             <OwTextField
               id="a35-site-municipality"
               label="Municipality"
