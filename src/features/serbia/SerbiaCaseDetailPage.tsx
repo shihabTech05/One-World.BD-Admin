@@ -1,9 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Drawer from '@mui/material/Drawer';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
+import AssignmentRoundedIcon from '@mui/icons-material/AssignmentRounded';
+import BusinessCenterRoundedIcon from '@mui/icons-material/BusinessCenterRounded';
+import DescriptionRoundedIcon from '@mui/icons-material/DescriptionRounded';
+import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded';
+import GavelRoundedIcon from '@mui/icons-material/GavelRounded';
+import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded';
+import VerifiedUserRoundedIcon from '@mui/icons-material/VerifiedUserRounded';
+import ViewSidebarRoundedIcon from '@mui/icons-material/ViewSidebarRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
@@ -22,10 +31,12 @@ import type {
 } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwEmptyState } from '../../design-system/components/OwEmptyState';
+import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
+import { OwStudioGuidePanel } from '../../design-system/components/OwStudioGuidePanel';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
-import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { OwCaseSummaryHeader } from '../../shared/case-components/OwCaseSummaryHeader';
 import {
   OwDocumentPreview,
@@ -137,6 +148,8 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
   const [resolveReason, setResolveReason] = useState('');
 
   const [previewDoc, setPreviewDoc] = useState<DocumentPreviewMetadata | null>(null);
+  const [guideOpen, setGuideOpen] = useState(true);
+  const [mobileGuideOpen, setMobileGuideOpen] = useState(false);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: createScopedQueryKey(session, 'serbia', 'case', caseId),
@@ -782,6 +795,261 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
   const activeSites = sitesQueryData?.data ?? record.sites;
   const activeDistributions = distributionQueryData?.data ?? record.distributions;
 
+  const employerLinked = Boolean(record.verifiedEmployerId);
+  const hasSites = activeSites.length > 0;
+  const f0279Attached = Boolean(record.inspectionEvidence.reportFile);
+  const inspectionDone = record.inspectionLocked && f0279Attached;
+  const legalDone = record.legalAssessment?.status === 'SUBMITTED';
+  const decisionDone = Boolean(record.decisionOutcome || record.finalCheckerAction);
+  const releasedDone = record.reportReleased && !record.reportWithdrawn;
+
+  const rsStepsDone = [
+    record.transferReceived,
+    employerLinked && hasSites,
+    inspectionDone,
+    legalDone,
+    decisionDone,
+    releasedDone,
+  ].filter(Boolean).length;
+
+  const rsNextStep = (() => {
+    if (record.status === 'PENDING_RECEIPT') {
+      return {
+        tone: 'warning' as const,
+        title: 'Acknowledge transfer arrival from Bangladesh',
+        description:
+          'Confirm receipt of this transferred case so Serbia duties, site records, and inspection checks unlock.',
+        actionLabel: canReceiveTransfer ? t('rsReceiveTransfer') : undefined,
+        onAction: canReceiveTransfer ? () => receiveMutation.mutate() : undefined,
+      };
+    }
+    if (!employerLinked || !hasSites) {
+      return {
+        tone: 'primary' as const,
+        title: !employerLinked
+          ? 'Link verified Serbian employer identity'
+          : 'Register workplace and accommodation sites',
+        description:
+          'Verify the Serbian employer (APR) and add versioned workplace/accommodation sites before inspection.',
+        actionLabel: activeTab === 0 ? undefined : t('rsTabCaseSites'),
+        onAction: activeTab === 0 ? undefined : () => setActiveTab(0),
+      };
+    }
+    if (!inspectionDone) {
+      return {
+        tone: 'primary' as const,
+        title: f0279Attached
+          ? 'Complete 30 criteria and lock inspection'
+          : 'Complete 30-point inspection and upload F-0279',
+        description:
+          'Evaluate Employer, Workplace, and Accommodation criteria, attach the individual F-0279 PDF, and lock the inspection.',
+        actionLabel: activeTab === 2 ? undefined : t('rsTabInspection'),
+        onAction: activeTab === 2 ? undefined : () => setActiveTab(2),
+      };
+    }
+    if (!legalDone && canEditLegal) {
+      return {
+        tone: 'primary' as const,
+        title: 'Submit English & Serbian legal reports',
+        description:
+          'Inspection is locked with F-0279 attached. Open the Legal workspace to submit the EN and SR legal assessments.',
+        actionLabel: t('ow14LegalDetailTitle'),
+        onAction: () => navigate(`/serbia/cases/${record.caseId}/legal`),
+      };
+    }
+    if (!decisionDone) {
+      return {
+        tone: 'primary' as const,
+        title: 'Record case decision & explanation',
+        description:
+          'Inspection findings are locked. Record the formal decision and publishable English/Bangla explanations.',
+        actionLabel: activeTab === 3 ? undefined : t('rsTabDecision'),
+        onAction: activeTab === 3 ? undefined : () => setActiveTab(3),
+      };
+    }
+    if (!releasedDone) {
+      return {
+        tone: 'success' as const,
+        title: 'Render and release final report',
+        description:
+          'Decision is saved. Generate the canonical bilingual report, preview it, and release it to authorized destinations.',
+        actionLabel: activeTab === 4 ? undefined : t('rsTabReport'),
+        onAction: activeTab === 4 ? undefined : () => setActiveTab(4),
+      };
+    }
+    return {
+      tone: 'success' as const,
+      title: 'Verification report released and distributed',
+      description:
+        'Check delivery confirmations across the 5 authorized destinations or retry any failed delivery.',
+      actionLabel: activeTab === 4 ? undefined : t('rsTabReport'),
+      onAction: activeTab === 4 ? undefined : () => setActiveTab(4),
+    };
+  })();
+
+  const buildSerbiaGuidePanel = (mobile = false) => (
+    <OwStudioGuidePanel
+      data-testid={mobile ? undefined : 'rs-case-guide-panel'}
+      title={t('guideTitle')}
+      subtitle={record.clientReference}
+      completedCount={rsStepsDone}
+      totalCount={6}
+      progressLabel={t('guideProgress')}
+      tilesSectionTitle={t('guideQuickJump')}
+      collapseLabel={t('guideCloseButton')}
+      onToggleCollapse={mobile ? undefined : () => setGuideOpen(false)}
+      onCloseMobile={mobile ? () => setMobileGuideOpen(false) : undefined}
+      tiles={[
+        {
+          id: 'rs-tile-sites',
+          label: t('rsTabCaseSites'),
+          statusText: `${activeSites.length}`,
+          tone: employerLinked && hasSites ? 'success' : 'primary',
+          icon: <BusinessCenterRoundedIcon />,
+          active: activeTab === 0,
+          onClick: () => {
+            setActiveTab(0);
+            setMobileGuideOpen(false);
+          },
+        },
+        {
+          id: 'rs-tile-evidence',
+          label: t('rsTabEvidence'),
+          statusText: `${record.evidenceRequests.length}`,
+          tone: 'neutral',
+          icon: <DescriptionRoundedIcon />,
+          active: activeTab === 1,
+          onClick: () => {
+            setActiveTab(1);
+            setMobileGuideOpen(false);
+          },
+        },
+        {
+          id: 'rs-tile-inspect',
+          label: t('rsTabInspection'),
+          statusText: inspectionDone ? t('guideStepDone') : t('guideStepCurrent'),
+          tone: inspectionDone ? 'success' : 'primary',
+          icon: <FactCheckRoundedIcon />,
+          active: activeTab === 2,
+          onClick: () => {
+            setActiveTab(2);
+            setMobileGuideOpen(false);
+          },
+        },
+        {
+          id: 'rs-tile-legal',
+          label: t('ow14LegalDetailTitle'),
+          statusText: legalDone ? t('guideStepDone') : t('guideStepWaiting'),
+          tone: legalDone ? 'success' : 'neutral',
+          icon: <GavelRoundedIcon />,
+          active: false,
+          onClick: () => {
+            setMobileGuideOpen(false);
+            navigate(`/serbia/cases/${record.caseId}/legal`);
+          },
+        },
+        {
+          id: 'rs-tile-decision',
+          label: t('rsTabDecision'),
+          statusText: decisionDone ? t('guideStepDone') : t('guideStepWaiting'),
+          tone: decisionDone ? 'success' : 'neutral',
+          icon: <VerifiedUserRoundedIcon />,
+          active: activeTab === 3,
+          onClick: () => {
+            setActiveTab(3);
+            setMobileGuideOpen(false);
+          },
+        },
+        {
+          id: 'rs-tile-report',
+          label: t('rsTabReport'),
+          statusText: releasedDone ? t('guideStepDone') : t('guideStepWaiting'),
+          tone: releasedDone ? 'success' : 'neutral',
+          icon: <TaskAltRoundedIcon />,
+          active: activeTab === 4,
+          onClick: () => {
+            setActiveTab(4);
+            setMobileGuideOpen(false);
+          },
+        },
+      ]}
+      checklistSectionTitle={t('guideChecklistTitle')}
+      checklist={[
+        {
+          id: 'rs-c-1',
+          title: t('wfRsStage1'),
+          helper: record.transferReceived
+            ? 'Received from Bangladesh Office.'
+            : 'Click Receive transfer to begin processing.',
+          state: record.transferReceived ? 'done' : 'current',
+          badgeLabel: record.transferReceived ? t('guideStepDone') : t('guideStepCurrent'),
+          onClick: () => {
+            setActiveTab(0);
+            setMobileGuideOpen(false);
+          },
+        },
+        {
+          id: 'rs-c-2',
+          title: t('wfRsStage2'),
+          helper:
+            employerLinked && hasSites
+              ? `${activeSites.length} site version(s) registered.`
+              : 'Ensure APR employer linkage and register workplace/accommodation sites.',
+          state:
+            employerLinked && hasSites
+              ? 'done'
+              : record.transferReceived
+                ? 'current'
+                : 'pending',
+          badgeLabel:
+            employerLinked && hasSites ? t('guideStepDone') : t('guideStepWaiting'),
+          onClick: () => {
+            setActiveTab(0);
+            setMobileGuideOpen(false);
+          },
+        },
+        {
+          id: 'rs-c-3',
+          title: t('wfRsStage3'),
+          helper: inspectionDone
+            ? '30 criteria locked with F-0279 attached.'
+            : 'Complete Employer, Workplace, and Accommodation checks and upload F-0279.',
+          state: inspectionDone
+            ? 'done'
+            : record.transferReceived
+              ? 'current'
+              : 'pending',
+          badgeLabel: inspectionDone ? t('guideStepDone') : t('guideStepCurrent'),
+          onClick: () => {
+            setActiveTab(2);
+            setMobileGuideOpen(false);
+          },
+        },
+        {
+          id: 'rs-c-4',
+          title: t('wfRsStage4'),
+          helper: releasedDone
+            ? 'Decision committed and canonical report released.'
+            : decisionDone
+              ? 'Decision saved — proceed to render & release report.'
+              : !inspectionDone
+                ? 'Waiting for inspection lock before final decision.'
+                : 'Submit Final Checker / Case Decision, then release report.',
+          state: releasedDone
+            ? 'done'
+            : inspectionDone
+              ? 'current'
+              : 'pending',
+          badgeLabel: releasedDone ? t('guideStepDone') : t('guideStepWaiting'),
+          onClick: () => {
+            setActiveTab(decisionDone ? 4 : 3);
+            setMobileGuideOpen(false);
+          },
+        },
+      ]}
+    />
+  );
+
   return (
     <Box>
       <OwPageHeader
@@ -819,10 +1087,28 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
               </OwButton>
             )}
             {record.transferReceived && canAssignDuty && (
-              <OwButton intent="secondary" onClick={() => setAssignOpen(true)}>
+              <OwButton
+                intent="secondary"
+                startIcon={<AssignmentRoundedIcon />}
+                onClick={() => setAssignOpen(true)}
+              >
                 Assign duty
               </OwButton>
             )}
+            <OwButton
+              intent="secondary"
+              startIcon={<ViewSidebarRoundedIcon />}
+              sx={{ display: { xs: 'inline-flex', xl: guideOpen ? 'none' : 'inline-flex' } }}
+              onClick={() => {
+                if (window.innerWidth >= 1536) {
+                  setGuideOpen(true);
+                } else {
+                  setMobileGuideOpen(true);
+                }
+              }}
+            >
+              {t('guideOpenButton')}
+            </OwButton>
           </Box>
         }
       />
@@ -848,21 +1134,40 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
         }}
       />
 
-      <Box sx={{ borderBottom: `1px solid ${OW09_COLORS.border}`, mb: 5 }}>
-        <Tabs
-          value={activeTab}
-          onChange={(_e, val) => setActiveTab(val)}
-          variant="scrollable"
-          scrollButtons="auto"
-          aria-label="Serbia case sections"
-        >
-          <Tab label={t('rsTabCaseSites')} />
-          <Tab label={t('rsTabEvidence')} />
-          <Tab label={t('rsTabInspection')} />
-          <Tab label={t('rsTabDecision')} />
-          <Tab label={t('rsTabReport')} />
-        </Tabs>
-      </Box>
+      <OwNextActionBanner
+        data-testid="rs-next-action-banner"
+        eyebrow={t('guideNextActionEyebrow')}
+        tone={rsNextStep.tone}
+        title={rsNextStep.title}
+        description={rsNextStep.description}
+        actionLabel={rsNextStep.actionLabel}
+        onAction={rsNextStep.onAction}
+      />
+
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', xl: guideOpen ? 'minmax(0, 1fr) 310px' : '1fr' },
+          gap: 4,
+          alignItems: 'start',
+        }}
+      >
+        <Box sx={{ minWidth: 0 }}>
+          <Box sx={{ borderBottom: `1px solid ${OW09_COLORS.studioHairline}`, mb: 4 }}>
+            <Tabs
+              value={activeTab}
+              onChange={(_e, val) => setActiveTab(val)}
+              variant="scrollable"
+              scrollButtons="auto"
+              aria-label="Serbia case sections"
+            >
+              <Tab label={t('rsTabCaseSites')} />
+              <Tab label={t('rsTabEvidence')} />
+              <Tab label={t('rsTabInspection')} />
+              <Tab label={t('rsTabDecision')} />
+              <Tab label={t('rsTabReport')} />
+            </Tabs>
+          </Box>
 
       {/* Tab 0: Case Overview, Duty Assignments & Versioned Sites */}
       {activeTab === 0 && (
@@ -1438,6 +1743,35 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
           </OwSurfaceCard>
         </Box>
       )}
+        </Box>
+
+        {guideOpen && (
+          <Box
+            sx={{
+              display: { xs: 'none', xl: 'block' },
+              position: 'sticky',
+              top: OW09_LAYOUT.headerDesktopHeight + 20,
+            }}
+          >
+            {buildSerbiaGuidePanel(false)}
+          </Box>
+        )}
+      </Box>
+
+      <Drawer
+        anchor="right"
+        open={mobileGuideOpen}
+        onClose={() => setMobileGuideOpen(false)}
+        sx={{
+          '& .MuiDrawer-paper': {
+            width: { xs: '92vw', sm: 370 },
+            p: 3,
+            backgroundColor: OW09_COLORS.studioCanvas,
+          },
+        }}
+      >
+        {buildSerbiaGuidePanel(true)}
+      </Drawer>
 
       {/* Duty Assignment Dialog (A33) */}
       <OwDialog

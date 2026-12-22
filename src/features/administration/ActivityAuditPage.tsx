@@ -9,7 +9,9 @@ import { adminApi } from '../../api/endpoints/adminApi';
 import { createScopedQueryKey } from '../../api/client/queryKeys';
 import type { AuditActivityRecord } from '../../api/contracts/types';
 import { getAppEnvironment } from '../../app/configuration/env';
+import ManageSearchRoundedIcon from '@mui/icons-material/ManageSearchRounded';
 import { OwButton } from '../../design-system/components/OwButton';
+import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OW09_COLORS } from '../../design-system/tokens/ow09Tokens';
@@ -136,6 +138,14 @@ export const ActivityAuditPage: React.FC = () => {
           { label: t('workspaceAdministration'), to: '/administration' },
           { label: t('navAdminAudit') },
         ]}
+      />
+
+      <OwNextActionBanner
+        eyebrow={t('navSectionWorkspace')}
+        title={t('wfAuditBannerTitle')}
+        description={t('wfAuditBannerDesc')}
+        tone="neutral"
+        icon={<ManageSearchRoundedIcon sx={{ fontSize: 22 }} />}
       />
 
       {connectedApi && (

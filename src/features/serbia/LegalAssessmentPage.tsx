@@ -10,7 +10,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
 import { downloadOfficeFile, officeLocaleFor } from '../../api/office/officeWorkflows';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
+import BalanceRoundedIcon from '@mui/icons-material/BalanceRounded';
+import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
+import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
+import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import { OwButton } from '../../design-system/components/OwButton';
+import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
@@ -151,21 +156,31 @@ export const LegalAssessmentPage: React.FC = () => {
 
       {legal && (
         <Stack spacing={4}>
+          <OwNextActionBanner
+            eyebrow={t('guideNextActionEyebrow')}
+            title={isSubmitted ? t('wfLegalDoneTitle') : t('wfLegalBannerTitle')}
+            description={isSubmitted ? t('wfLegalDoneDesc') : t('wfLegalBannerDesc')}
+            tone={isSubmitted ? 'success' : 'primary'}
+            icon={<BalanceRoundedIcon sx={{ fontSize: 22 }} />}
+          />
+
           <OwSurfaceCard>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <Box>
                 <Typography variant="h6">{t('ow14LegalPinnedReport')}</Typography>
-                <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, mt: 0.5 }}>
+                <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, mt: 0.5, mb: 1.5 }}>
                   {legal.pinnedPhysicalReportFileName} · Source v{legal.sourceVersion}
                 </Typography>
                   {legal.officeView?.physicalFile && (
-                    <OwButton intent="secondary" onClick={() => {
-                      const file = legal.officeView!.physicalFile!;
-                      void downloadOfficeFile(file.fileId, file.fileName, 'RS_LEGAL')
-                        .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'));
-                    }}>{t('officeDownloadPdf')}</OwButton>
+                    <Box sx={{ mb: 1.5 }}>
+                      <OwButton intent="secondary" startIcon={<DownloadRoundedIcon />} onClick={() => {
+                        const file = legal.officeView!.physicalFile!;
+                        void downloadOfficeFile(file.fileId, file.fileName, 'RS_LEGAL')
+                          .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'));
+                      }}>{t('officeDownloadPdf')}</OwButton>
+                    </Box>
                   )}
-                <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
+                <Typography variant="caption" sx={{ display: 'block', fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                   {legal.pinnedPhysicalReportDigest}
                 </Typography>
               </Box>
@@ -213,7 +228,7 @@ export const LegalAssessmentPage: React.FC = () => {
                       ? `${legal.enFile.fileName} (${legal.enFile.sha256})`
                       : 'No EN legal artifact attached yet.'}
                   </Typography>
-                  {legal.officeView && legal.enFile && <OwButton intent="secondary" onClick={() => {
+                  {legal.officeView && legal.enFile && <OwButton intent="secondary" startIcon={<DownloadRoundedIcon />} onClick={() => {
                     const file = legal.enFile!;
                     void downloadOfficeFile(file.fileId, file.fileName, 'RS_LEGAL')
                       .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'));
@@ -257,7 +272,7 @@ export const LegalAssessmentPage: React.FC = () => {
                       ? `${legal.srFile.fileName} (${legal.srFile.sha256})`
                       : 'No SR legal artifact attached yet.'}
                   </Typography>
-                  {legal.officeView && legal.srFile && <OwButton intent="secondary" onClick={() => {
+                  {legal.officeView && legal.srFile && <OwButton intent="secondary" startIcon={<DownloadRoundedIcon />} onClick={() => {
                     const file = legal.srFile!;
                     void downloadOfficeFile(file.fileId, file.fileName, 'RS_LEGAL')
                       .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'));
@@ -284,6 +299,7 @@ export const LegalAssessmentPage: React.FC = () => {
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'flex-end' }}>
               <OwButton
                 intent="secondary"
+                startIcon={<SaveRoundedIcon />}
                 loading={saveDraftMutation.isPending}
                 onClick={() => saveDraftMutation.mutate()}
               >
@@ -291,6 +307,7 @@ export const LegalAssessmentPage: React.FC = () => {
               </OwButton>
               <OwButton
                 intent="primary"
+                startIcon={<SendRoundedIcon />}
                 disabled={!canSubmitAtomically || submitMutation.isPending}
                 loading={submitMutation.isPending}
                 onClick={() => setConfirmSubmitOpen(true)}

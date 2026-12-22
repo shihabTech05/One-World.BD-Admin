@@ -265,7 +265,6 @@ test('V4.7 hosted handoff: runner executes every journey directly, ignores stale
       (r: { id: string }) => r.id === 'J15_LOGOUT_AND_GRANT_REVOCATION',
     );
     assert.equal(j15GrantLeak?.status, 'FAIL');
-
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

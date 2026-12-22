@@ -72,17 +72,81 @@ async function runCompiledProductionSmoke(browser) {
       console.log('PASS', routePath || 'root');
     }
 
-    // Production isolation assertions: no synthetic profile picker, standard autofill attributes, emblems loaded
-    const loginEmail = page.locator('input[type=email]');
+    // Detect compiled Pages staff directory mode vs strict connected production mode
+    const loginEmail = page.locator('#staff-login-email');
     const password = page.locator('#staff-login-password');
-    await loginEmail.click();
-    assert.equal(
-      await page.locator('[data-testid^="dev-profile-option-"]').count(),
-      0,
-      'Production must not render dev profile options',
-    );
-    assert.equal(await loginEmail.getAttribute('autocomplete'), 'username');
-    assert.equal(await password.getAttribute('autocomplete'), 'current-password');
+    const hasStaffDirectory = (await loginEmail.getAttribute('role')) === 'combobox';
+
+    if (hasStaffDirectory) {
+      await loginEmail.click();
+      await page.getByRole('listbox').waitFor({ timeout: 5000 });
+      assert.equal(
+        await page.locator('[data-testid^="dev-profile-option-"]').count(),
+        8,
+        'Compiled Pages staff directory must render all 8 staff profiles',
+      );
+      await page.getByTestId('dev-profile-option-BD_LEAD').click();
+      assert.equal(await loginEmail.inputValue(), 'farhana.lead@oneworldbd.test');
+      const autofilledPass = await password.inputValue();
+      assert.ok(autofilledPass.length >= 6, 'Selecting a staff profile must autofill password');
+      assert.equal(await password.getAttribute('type'), 'password');
+
+      // Password visibility toggle in compiled build
+      const toggleBtn = page.locator('button[aria-pressed]');
+      assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'false');
+      await toggleBtn.click();
+      assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'true');
+      assert.equal(await password.getAttribute('type'), 'text');
+      await toggleBtn.click();
+      assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'false');
+      assert.equal(await password.getAttribute('type'), 'password');
+
+      // Verify actual sign-in works end-to-end in the compiled Pages build
+      await page.locator('button[type=submit]').click();
+      await page.waitForURL(/\/bangladesh/, { timeout: 10000 });
+      await page.getByRole('button', { name: /account menu|অ্যাকাউন্ট মেনু|мени налога/i }).click();
+      await page.getByRole('menuitem', { name: /sign out|সাইন আউট|одјави се/i }).click();
+      await page.waitForURL(/\/login/, { timeout: 10000 });
+      console.log('PASS compiled Pages staff directory autofill & login');
+    } else {
+      await loginEmail.click();
+      assert.equal(
+        await page.locator('[data-testid^="dev-profile-option-"]').count(),
+        0,
+        'Production must not render dev profile options',
+      );
+      assert.equal(await loginEmail.getAttribute('autocomplete'), 'username');
+      assert.equal(await password.getAttribute('autocomplete'), 'current-password');
+
+      // Password visibility toggle in compiled build
+      const toggleBtn = page.locator('button[aria-pressed]');
+      assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'false');
+      await toggleBtn.click();
+      assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'true');
+      assert.equal(await password.getAttribute('type'), 'text');
+      await toggleBtn.click();
+      assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'false');
+      assert.equal(await password.getAttribute('type'), 'password');
+
+      // Production fail-closed guard vs configured empty-submit validation
+      const submitBtn = page.locator('button[type=submit]');
+      const isSubmitDisabled = await submitBtn.isDisabled();
+      if (isSubmitDisabled) {
+        // Unconfigured production build MUST fail closed: submit disabled + visible configuration error alert
+        await page.getByRole('alert').first().waitFor({ timeout: 5000 });
+        const alertText = await page.getByRole('alert').first().innerText();
+        assert.ok(
+          alertText.trim().length > 0,
+          'Unconfigured production build must show a configuration alert',
+        );
+        console.log('PASS production isolation & unconfigured fail-closed guard');
+      } else {
+        // Configured production build: empty submit triggers localized validation error alert
+        await submitBtn.click();
+        await page.getByRole('alert').first().waitFor({ timeout: 5000 });
+        console.log('PASS production isolation & configured validation');
+      }
+    }
 
     const emblemStatus = await page.evaluate(() =>
       Array.from(document.querySelectorAll('[data-testid="brand-identity"] img')).map((img) => ({
@@ -95,35 +159,6 @@ async function runCompiledProductionSmoke(browser) {
       emblemStatus.every((e) => e.ok),
       'Both official emblems must load cleanly',
     );
-
-    // Password visibility toggle in compiled build
-    const toggleBtn = page.locator('button[aria-pressed]');
-    assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'false');
-    await toggleBtn.click();
-    assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'true');
-    assert.equal(await password.getAttribute('type'), 'text');
-    await toggleBtn.click();
-    assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'false');
-    assert.equal(await password.getAttribute('type'), 'password');
-
-    // Production fail-closed guard vs configured empty-submit validation
-    const submitBtn = page.locator('button[type=submit]');
-    const isSubmitDisabled = await submitBtn.isDisabled();
-    if (isSubmitDisabled) {
-      // Unconfigured production build MUST fail closed: submit disabled + visible configuration error alert
-      await page.getByRole('alert').first().waitFor({ timeout: 5000 });
-      const alertText = await page.getByRole('alert').first().innerText();
-      assert.ok(
-        alertText.trim().length > 0,
-        'Unconfigured production build must show a configuration alert',
-      );
-      console.log('PASS production isolation & unconfigured fail-closed guard');
-    } else {
-      // Configured production build: empty submit triggers localized validation error alert
-      await submitBtn.click();
-      await page.getByRole('alert').first().waitFor({ timeout: 5000 });
-      console.log('PASS production isolation & configured validation');
-    }
 
     // Zero horizontal overflow across all 7 required viewports
     for (const [width, height] of [

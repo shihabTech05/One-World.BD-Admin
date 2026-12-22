@@ -52,8 +52,7 @@ export function SerbiaPreparationPanel({caseId}:{caseId:string}){
       address:address.trim(),provenance:source.trim()}))}>{tr('Add site','স্থান যোগ করুন','Додај локацију')}</OwButton>
    </>}
   </>}
- </Stack>;
-}
+ </Stack>;}
 
 export function ReferralPolicyPanel({caseId,role}:{caseId:string;role:PolicyRole}){
  const tr=usePolicyWords();const client=usePolicyClient();
@@ -87,8 +86,7 @@ export function ReferralPolicyPanel({caseId,role}:{caseId:string;role:PolicyRole
     </Stack>}
    </>}
   </>}
- </Stack>;
-}
+ </Stack>;}
 
 export function GovernmentPolicyPanel({caseId}:{caseId:string}){
  const tr=usePolicyWords();const client=usePolicyClient();
@@ -131,8 +129,7 @@ export function GovernmentPolicyPanel({caseId}:{caseId:string}){
    {d.allowedActions.includes('APPROVE')&&<OwButton disabled={command.busy||!confirm} onClick={()=>submit('APPROVE')}>
     {tr('Approve linked correction','সংযুক্ত সংশোধন অনুমোদন','Одобри повезану исправку')}</OwButton>}
   </>}
- </Stack>;
-}
+ </Stack>;}
 
 export function ReleasePolicyPanel({row,refresh}:{row:PolicyQueueRow;refresh:()=>void}){
  const tr=usePolicyWords();const client=usePolicyClient();
@@ -177,5 +174,4 @@ export function ReleasePolicyPanel({row,refresh}:{row:PolicyQueueRow;refresh:()=
     </>}
    </>}
   </>}
- </Stack>;
-}
+ </Stack>;}

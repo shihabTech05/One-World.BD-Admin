@@ -1,13 +1,11 @@
 // Q16 creates the transfer on simulated settlement. The assigned Serbia intake
 // officer acknowledges that exact transfer without a Bangladesh review stage.
 import { randomUUID } from 'node:crypto';
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const canonical = r => r?.status === 200 && r.json?.meta?.contractVersion === '1.1' &&
   typeof r.json.meta.requestId === 'string' && Number.isFinite(Date.parse(r.json.meta.serverTime)) &&
   r.json.data && !r.json.error;
 const ensure = (condition, message) => { if (!condition) throw Error(message); };
-
 export async function exerciseOfficeTransfer({call, token, state, marker, newId=randomUUID}) {
   if (!token || !UUID.test(state?.caseId ?? '') || !UUID.test(state?.versionId ?? '') ||
       !UUID.test(state?.receiptId ?? '') || !/^[A-F0-9]{12}$/.test(marker ?? '')) {

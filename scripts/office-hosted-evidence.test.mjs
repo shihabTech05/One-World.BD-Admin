@@ -1,13 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {exerciseOfficeEvidence} from './office-hosted-evidence.mjs';
-
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const state={caseId:id(1),versionId:id(2),receiptId:id(3)};
 const envelope=data=>({status:200,json:{meta:{contractVersion:'1.1',requestId:id(90),
   serverTime:'2026-12-21T12:00:00Z'},data:JSON.parse(JSON.stringify(data))}});
 const forbidden=()=>({status:403,json:{error:{code:'FORBIDDEN'}}});
-
 function scenario({issued=true,leak=false,brokenVersion=false}={}){
   let item,reviewRevision=1,seq=100,posts=new Map();
   const calls=[];

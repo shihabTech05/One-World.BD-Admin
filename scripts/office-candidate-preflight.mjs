@@ -9,12 +9,10 @@ import { exerciseOfficeTransfer } from './office-hosted-transfer.mjs';
 import { exerciseOfficeEvidence } from './office-hosted-evidence.mjs';
 import { exerciseOfficeDecision, checkOfficePersistence } from './office-hosted-decision.mjs';
 import { openOfficeSessions, missingOfficeCredentials } from './office-hosted-sessions.mjs';
-
 const ORIGIN = 'https://kxnwyeqyutuedowmrjll.supabase.co';
 const BASE = ORIGIN+'/functions/v1/owbd-api-candidate';
 const VERSION = 'owbd-api-office-candidate-v20';
 const roles = ['BD','RS','ADMIN'];
-
 export async function runOfficeCandidatePreflight({env=process.env,fetchImpl=globalThis.fetch}={}) {
   const blocked = reason => ({passed:false,scope:'candidate',reason});
   if(env.OWBD_RUN_CANDIDATE_SYNTHETIC !== 'YES')return blocked('Explicit synthetic preflight opt-in is required.');
@@ -100,7 +98,6 @@ export async function runOfficeCandidatePreflight({env=process.env,fetchImpl=glo
       method:'POST',headers:{apikey:anonKey,Authorization:'Bearer '+token}})));
   }
 }
-
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url) {
   const result=await runOfficeCandidatePreflight();
   console.log(JSON.stringify(result,null,2));

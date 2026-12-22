@@ -60,5 +60,4 @@ export function OfficePolicyQueue({kind,role}:{kind:PolicyQueueKind;role?:Policy
    {row&&kind==='release'&&<ReleasePolicyPanel key={row.caseId} row={row} refresh={()=>void query.refetch()}/>}
    {query.isError&&<Alert severity="warning">{tr('Refresh the case before continuing.','এগোনোর আগে আবেদনটি রিফ্রেশ করুন।','Освежите предмет пре наставка.')}</Alert>}
   </OwDialog>
- </Stack></OwSurfaceCard>;
-}
+ </Stack></OwSurfaceCard>;}

@@ -6,7 +6,13 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
-import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
+import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded';
+import DomainVerificationRoundedIcon from '@mui/icons-material/DomainVerificationRounded';
+import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded';
+import GavelRoundedIcon from '@mui/icons-material/GavelRounded';
+import MarkEmailReadRoundedIcon from '@mui/icons-material/MarkEmailReadRounded';
+import NotificationImportantRoundedIcon from '@mui/icons-material/NotificationImportantRounded';
+import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi, type SerbiaQueueQuery } from '../../api/endpoints/adminApi';
@@ -18,7 +24,8 @@ import { OwButton } from '../../design-system/components/OwButton';
 import { OwMetricCard } from '../../design-system/components/OwMetricCard';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
-import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OwWorkflowJourneyBar } from '../../design-system/components/OwWorkflowJourneyBar';
+import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
@@ -233,17 +240,17 @@ const SerbiaDashboardLegacy: React.FC = () => {
       {
         id: 'clientRef',
         label: t('rsColClientRef'),
-        minWidth: 122,
+        minWidth: 106,
         render: (row) => (
           <Box>
             <Typography
               variant="subtitle1"
               className="tabular-nums"
-              sx={{ whiteSpace: 'nowrap', fontSize: '0.9375rem' }}
+              sx={{ whiteSpace: 'nowrap', fontSize: '0.875rem' }}
             >
               {row.clientReference}
             </Typography>
-            <Typography variant="body2" className="tabular-nums" sx={{ whiteSpace: 'nowrap' }}>
+            <Typography variant="body2" className="tabular-nums" sx={{ whiteSpace: 'nowrap', fontSize: '0.78rem' }}>
               Rev {row.revision} · {formatDate(row.receivedAt, 'Europe/Belgrade')}
             </Typography>
           </Box>
@@ -252,13 +259,17 @@ const SerbiaDashboardLegacy: React.FC = () => {
       {
         id: 'applicant',
         label: t('rsColApplicant'),
-        minWidth: 96,
-        render: (row) => <Typography variant="body1">{row.applicantName}</Typography>,
+        minWidth: 84,
+        render: (row) => (
+          <Typography variant="body2" sx={{ fontWeight: 500, color: OW09_COLORS.mainText }}>
+            {row.applicantName}
+          </Typography>
+        ),
       },
       {
         id: 'agingBand',
         label: t('rsColAgeBand'),
-        minWidth: 112,
+        minWidth: 88,
         render: (row) => (
           <OwStatusChip
             label={getAgingLabel(row.agingBand, row.ageDays, locale)}
@@ -270,17 +281,19 @@ const SerbiaDashboardLegacy: React.FC = () => {
       {
         id: 'employerGroup',
         label: t('rsColEmployerGroup'),
-        minWidth: 140,
+        minWidth: 118,
         render: (row) =>
           row.verifiedEmployerName ? (
-            <Box>
-              <Typography variant="body1">{row.verifiedEmployerName}</Typography>
-              <Typography variant="body2" className="tabular-nums">
+            <Box sx={{ maxWidth: 168 }}>
+              <Typography variant="body2" sx={{ fontWeight: 500, color: OW09_COLORS.mainText }}>
+                {row.verifiedEmployerName}
+              </Typography>
+              <Typography variant="body2" className="tabular-nums" sx={{ fontSize: '0.78rem' }}>
                 {row.verifiedEmployerRegistryCode}
               </Typography>
             </Box>
           ) : (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
               <OwStatusChip label={t('rsUnlinkedEmployerChip')} tone="warning" size="compact" />
               {row.transferReceived &&
                 canPerformAction({
@@ -291,7 +304,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
                 }) && (
                   <OwButton
                     intent="text"
-                    sx={{ px: 1.5, minHeight: 32 }}
+                    sx={{ px: 1, minHeight: 28, fontSize: '0.8125rem' }}
                     onClick={(e) => {
                       e.stopPropagation();
                       setLinkCase(row);
@@ -308,11 +321,13 @@ const SerbiaDashboardLegacy: React.FC = () => {
       {
         id: 'source',
         label: t('rsColSource'),
-        minWidth: 116,
+        minWidth: 98,
         hideOnMobile: true,
         render: (row) => (
-          <Box>
-            <Typography variant="body2">{formatStatusLabel(row.source, locale)}</Typography>
+          <Box sx={{ maxWidth: 142 }}>
+            <Typography variant="body2" sx={{ fontSize: '0.8125rem' }}>
+              {formatStatusLabel(row.source, locale)}
+            </Typography>
             {row.submittingCompanyId && row.submittingCompanyName && (
               <ButtonBase
                 onClick={(e) => {
@@ -326,7 +341,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
                   textAlign: 'left',
                   color: OW09_COLORS.primary,
                   fontWeight: 500,
-                  fontSize: '0.875rem',
+                  fontSize: '0.8125rem',
                   textDecoration: 'underline',
                   mt: 0.25,
                 }}
@@ -340,7 +355,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
       {
         id: 'status',
         label: t('rsColStatus'),
-        minWidth: 112,
+        minWidth: 94,
         render: (row) => (
           <OwStatusChip
             label={formatStatusLabel(row.status, locale)}
@@ -359,7 +374,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
         id: 'action',
         label: t('bdColAction'),
         align: 'right',
-        minWidth: 112,
+        minWidth: 96,
         render: (row) =>
           row.status === 'PENDING_RECEIPT' &&
           canPerformAction({
@@ -371,7 +386,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
             <OwButton
               data-testid={`rs-receive-${row.caseId}`}
               intent="primary"
-              sx={{ px: 2, whiteSpace: 'nowrap' }}
+              sx={{ px: 1.75, whiteSpace: 'nowrap', fontSize: '0.8125rem' }}
               loading={receiveMutation.isPending}
               onClick={(e) => {
                 e.stopPropagation();
@@ -383,7 +398,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
           ) : (
             <OwButton
               intent="secondary"
-              sx={{ px: 2, whiteSpace: 'nowrap' }}
+              sx={{ px: 1.75, whiteSpace: 'nowrap', fontSize: '0.8125rem' }}
               onClick={(e) => {
                 e.stopPropagation();
                 navigate(`/serbia/cases/${row.caseId}`);
@@ -424,26 +439,86 @@ const SerbiaDashboardLegacy: React.FC = () => {
             action: 'RS_LEGAL_EDIT',
             requiredOffice: 'RS',
           }) ? (
-            <OwButton intent="secondary" onClick={() => navigate('/serbia/legal')}>
+            <OwButton intent="secondary" startIcon={<GavelRoundedIcon />} onClick={() => navigate('/serbia/legal')}>
               {t('navRsLegalQueue')}
             </OwButton>
           ) : undefined
         }
       />
 
+      <OwWorkflowJourneyBar
+        data-testid="rs-workflow-journey"
+        title={t('wfRsJourneyTitle')}
+        steps={[
+          {
+            id: 'rs-step-receive',
+            label: t('wfRsStage1'),
+            caption: t('wfRsStage1Sub'),
+            status: statusFilter === 'PENDING_RECEIPT' ? 'active' : 'pending',
+            icon: <MarkEmailReadRoundedIcon sx={{ fontSize: 16 }} />,
+            onSelect: () => {
+              setEmployerFilter('ALL');
+              setStatusFilter((prev) => (prev === 'PENDING_RECEIPT' ? 'ALL' : 'PENDING_RECEIPT'));
+              setPage(0);
+            },
+          },
+          {
+            id: 'rs-step-employer',
+            label: t('wfRsStage2'),
+            caption: t('wfRsStage2Sub'),
+            status: employerFilter === 'UNLINKED' ? 'attention' : 'pending',
+            icon: <DomainVerificationRoundedIcon sx={{ fontSize: 16 }} />,
+            onSelect: () => {
+              setStatusFilter('ALL');
+              setEmployerFilter((prev) => (prev === 'UNLINKED' ? 'ALL' : 'UNLINKED'));
+              setPage(0);
+            },
+          },
+          {
+            id: 'rs-step-inspection',
+            label: t('wfRsStage3'),
+            caption: t('wfRsStage3Sub'),
+            status: statusFilter === 'INSPECTION_IN_PROGRESS' ? 'active' : 'pending',
+            icon: <FactCheckRoundedIcon sx={{ fontSize: 16 }} />,
+            onSelect: () => {
+              setEmployerFilter('ALL');
+              setStatusFilter((prev) =>
+                prev === 'INSPECTION_IN_PROGRESS' ? 'ALL' : 'INSPECTION_IN_PROGRESS',
+              );
+              setPage(0);
+            },
+          },
+          {
+            id: 'rs-step-decision',
+            label: t('wfRsStage4'),
+            caption: t('wfRsStage4Sub'),
+            status: statusFilter === 'REPORT_RELEASED' ? 'active' : 'completed',
+            icon: <TaskAltRoundedIcon sx={{ fontSize: 16 }} />,
+            onSelect: () => {
+              setEmployerFilter('ALL');
+              setStatusFilter((prev) => (prev === 'REPORT_RELEASED' ? 'ALL' : 'REPORT_RELEASED'));
+              setPage(0);
+            },
+          },
+        ]}
+      />
+
       <Box
         sx={{
           display: 'grid',
           gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' },
-          gap: 4,
-          mb: 6,
+          gap: 3.5,
+          mb: 4,
         }}
       >
         <OwMetricCard
           label={t('rsMetricPending')}
           value={metrics ? formatNumber(metrics.pending) : '—'}
+          helperText={t('guideMetricHelperFilter')}
+          icon={<MarkEmailReadRoundedIcon />}
           tone="warning"
           loading={isLoading}
+          active={statusFilter === 'PENDING_RECEIPT'}
           onClick={() => {
             setEmployerFilter('ALL');
             setStatusFilter((prev) => (prev === 'PENDING_RECEIPT' ? 'ALL' : 'PENDING_RECEIPT'));
@@ -452,8 +527,11 @@ const SerbiaDashboardLegacy: React.FC = () => {
         <OwMetricCard
           label={t('rsMetricProcessing')}
           value={metrics ? formatNumber(metrics.processing) : '—'}
+          helperText={t('guideMetricHelperFilter')}
+          icon={<FactCheckRoundedIcon />}
           tone="primary"
           loading={isLoading}
+          active={statusFilter === 'INSPECTION_IN_PROGRESS'}
           onClick={() => {
             setStatusFilter((prev) =>
               prev === 'INSPECTION_IN_PROGRESS' ? 'ALL' : 'INSPECTION_IN_PROGRESS',
@@ -463,6 +541,8 @@ const SerbiaDashboardLegacy: React.FC = () => {
         <OwMetricCard
           label={t('rsMetricEscalations')}
           value={metrics ? formatNumber(metrics.escalations) : '—'}
+          helperText={t('guideMetricHelperFilter')}
+          icon={<NotificationImportantRoundedIcon />}
           tone="danger"
           loading={isLoading}
           active={agingFilter === 'ESCALATED_31_PLUS'}
@@ -473,6 +553,8 @@ const SerbiaDashboardLegacy: React.FC = () => {
         <OwMetricCard
           label={t('rsMetricUnlinked')}
           value={metrics ? formatNumber(metrics.unlinkedEmployers) : '—'}
+          helperText={t('guideMetricHelperFilter')}
+          icon={<DomainVerificationRoundedIcon />}
           tone="default"
           loading={isLoading}
           active={employerFilter === 'UNLINKED'}
@@ -486,26 +568,42 @@ const SerbiaDashboardLegacy: React.FC = () => {
       {companies.length > 0 && (
         <Box
           sx={{
-            mb: 5,
-            p: 4,
+            mb: 4,
+            px: 4,
+            py: 3,
             backgroundColor: OW09_COLORS.surface,
-            border: `1px solid ${OW09_COLORS.border}`,
+            border: `1px solid ${OW09_COLORS.studioHairline}`,
             borderRadius: `${OW09_RADIUS.card}px`,
+            boxShadow: OW09_LAYOUT.cardShadow,
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
-            gap: 2.5,
+            gap: 2,
           }}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mr: 2 }}>
-            <BusinessOutlinedIcon sx={{ color: OW09_COLORS.primary }} />
-            <Typography variant="subtitle2">
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mr: 1.5 }}>
+            <Box
+              sx={{
+                width: 30,
+                height: 30,
+                borderRadius: '9px',
+                backgroundColor: OW09_COLORS.studioGuideBg,
+                color: OW09_COLORS.primary,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <BusinessRoundedIcon sx={{ fontSize: 18 }} />
+            </Box>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
               {t('labelSubmittingCompany')} {t('rsSeparateFromEmployersHint')}:
             </Typography>
           </Box>
           {companies.map((c) => (
             <OwButton
               key={c.id}
+              size="small"
               intent={companyFilter === c.id ? 'primary' : 'secondary'}
               onClick={() => setDrilldownCompany({ id: c.id, name: c.name })}
             >
@@ -547,7 +645,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
         onResetFilters={resetFilters}
         onRowClick={(row) => navigate(`/serbia/cases/${row.caseId}`)}
         filterSlot={
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2.5 }}>
             <OwSelectField
               id="rs-filter-aging"
               label={t('rsColAgeBand')}
@@ -557,7 +655,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
                 setPage(0);
               }}
               fullWidth={false}
-              minWidth={190}
+              minWidth={160}
               options={[
                 { value: 'ALL', label: t('rsFilterAllAgeBands') },
                 { value: 'YELLOW_1_9', label: t('rsAgeBandYellow') },
@@ -575,7 +673,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
                 setPage(0);
               }}
               fullWidth={false}
-              minWidth={190}
+              minWidth={165}
               options={[
                 { value: 'ALL', label: t('rsFilterAllCases') },
                 { value: 'LINKED', label: t('rsFilterEmployerLinked') },
@@ -591,7 +689,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
                 setPage(0);
               }}
               fullWidth={false}
-              minWidth={220}
+              minWidth={195}
               options={[
                 { value: 'ALL', label: t('bdFilterAllCompanies') },
                 ...companies.map((c) => ({ value: c.id, label: c.name })),

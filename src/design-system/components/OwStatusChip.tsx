@@ -1,6 +1,6 @@
 import React from 'react';
 import Box from '@mui/material/Box';
-import { OW09_COLORS, OW09_RADIUS } from '../tokens/ow09Tokens';
+import { OW09_COLORS } from '../tokens/ow09Tokens';
 
 export type OwStatusTone = 'neutral' | 'success' | 'warning' | 'danger' | 'orange';
 
@@ -11,37 +11,42 @@ export interface OwStatusChipProps {
   'data-testid'?: string;
 }
 
-const TONE_STYLES: Record<OwStatusTone, { bg: string; color: string; border: string }> = {
+const TONE_STYLES: Record<OwStatusTone, { bg: string; color: string; border: string; dot: string }> = {
   neutral: {
     bg: OW09_COLORS.statusNeutralBg,
     color: OW09_COLORS.mainText,
-    border: '#D5DEE5',
+    border: '#D5E0DE',
+    dot: '#6A7E7E',
   },
   success: {
     bg: OW09_COLORS.statusSuccessBg,
     color: OW09_COLORS.success,
-    border: '#C6E4CE',
+    border: '#C5E2D1',
+    dot: OW09_COLORS.success,
   },
   warning: {
     bg: OW09_COLORS.statusWarningBg,
     color: OW09_COLORS.warning,
-    border: '#F0D594',
+    border: '#EED8A8',
+    dot: OW09_COLORS.warning,
   },
   orange: {
     bg: OW09_COLORS.agingOrangeBg,
     color: OW09_COLORS.agingOrangeText,
-    border: '#F2C194',
+    border: '#ECC8A6',
+    dot: OW09_COLORS.agingOrangeText,
   },
   danger: {
     bg: OW09_COLORS.statusDangerBg,
     color: OW09_COLORS.danger,
-    border: '#F3C5C1',
+    border: '#EBC8C8',
+    dot: OW09_COLORS.danger,
   },
 };
 
 /**
  * Shared Status Indicator (CMP-FBK-01).
- * Uses approved OW09 semantic backgrounds and explicit text labels (never color-only).
+ * Tonal semantic chip with subtle status dot and legible contrast.
  */
 export const OwStatusChip: React.FC<OwStatusChipProps> = ({
   label,
@@ -58,19 +63,31 @@ export const OwStatusChip: React.FC<OwStatusChipProps> = ({
       sx={{
         display: 'inline-flex',
         alignItems: 'center',
-        px: size === 'compact' ? 2 : 2.5,
-        py: size === 'compact' ? 0.5 : 1,
-        borderRadius: `${OW09_RADIUS.control}px`,
+        gap: 1.25,
+        px: size === 'compact' ? 2.25 : 2.75,
+        py: size === 'compact' ? 0.5 : 0.875,
+        borderRadius: '8px',
         backgroundColor: style.bg,
         color: style.color,
         border: `1px solid ${style.border}`,
-        fontSize: '0.875rem',
-        lineHeight: '1.25rem',
-        fontWeight: 500,
+        fontSize: '0.8125rem',
+        lineHeight: '1.2rem',
+        fontWeight: 600,
         whiteSpace: 'nowrap',
         verticalAlign: 'middle',
       }}
     >
+      <Box
+        component="span"
+        aria-hidden="true"
+        sx={{
+          width: 6,
+          height: 6,
+          borderRadius: '50%',
+          backgroundColor: style.dot,
+          flexShrink: 0,
+        }}
+      />
       {label}
     </Box>
   );

@@ -4,6 +4,7 @@ import {createOfficeApiClient} from '../api/office/office-client.mjs';
 
 const id=(n:number)=>'550e8400-e29b-41d4-a716-'+String(n).padStart(12,'0');
 const meta={contractVersion:'1.1',requestId:id(9),serverTime:'2026-12-21T00:00:00Z'};
+
 test('office evidence requests use the selected case, role and pagination cursor',async()=>{
  const calls:{url:string;init?:RequestInit}[]=[];
  const client=createOfficeApiClient({url:'https://example.invalid',publicKey:'public',getAccessToken:async()=> 'managed',
@@ -14,6 +15,7 @@ test('office evidence requests use the selected case, role and pagination cursor
  assert.throws(()=>client.evidenceContext(id(1),'BD_INTAKE' as never));
  assert.throws(()=>client.evidenceContext('bad','RS_LEAD'));
 });
+
 test('issue and resolution carry exact revisions, request keys and structured fields',async()=>{
  const bodies:unknown[]=[];
  const client=createOfficeApiClient({url:'https://example.invalid',publicKey:'public',getAccessToken:async()=> 'managed',
@@ -25,6 +27,7 @@ test('issue and resolution carry exact revisions, request keys and structured fi
  await client.evidenceCommand(id(1),'RS_DECIDER',resolve);
  assert.deepEqual(bodies,[issue,resolve]);
 });
+
 test('response files require a managed session and scoped file identifier',async()=>{
  let calls=0;
  const client=createOfficeApiClient({url:'https://example.invalid',publicKey:'public',getAccessToken:async()=>null,

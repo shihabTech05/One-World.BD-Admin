@@ -1,7 +1,6 @@
 // Q12: exercise only the paid synthetic case created by this preflight.
 // The client and foreign client must have independently verified managed sessions.
 import { randomUUID } from 'node:crypto';
-
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const canonical=r=>r?.status===200&&r.json?.meta?.contractVersion==='1.1'&&
   typeof r.json.meta.requestId==='string'&&Number.isFinite(Date.parse(r.json.meta.serverTime))&&
@@ -9,7 +8,6 @@ const canonical=r=>r?.status===200&&r.json?.meta?.contractVersion==='1.1'&&
 const denied=r=>[403,404].includes(r?.status)&&!!r.json?.error&&!r.json?.data;
 const revision=n=>Number.isSafeInteger(n)&&n>0;
 const ensure=(ok,message)=>{if(!ok)throw Error(message);};
-
 export async function exerciseOfficeEvidence({call,leadToken,clientToken,foreignToken,state,marker,newId=randomUUID}){
   if(!leadToken||!clientToken||!foreignToken||new Set([leadToken,clientToken,foreignToken]).size!==3||
     !UUID.test(state?.caseId??'')||!UUID.test(state?.versionId??'')||!UUID.test(state?.receiptId??'')||

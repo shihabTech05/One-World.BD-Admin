@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {physicalReadiness} from '../src/api/office/physical-readiness.mjs';
-
 function fixture(){
  const areas=['EMPLOYER','WORKPLACE','ACCOMMODATION'];
  const criterionLabels=Array.from({length:30},(_,n)=>({id:'C'+n,area:areas[Math.floor(n/10)]}));

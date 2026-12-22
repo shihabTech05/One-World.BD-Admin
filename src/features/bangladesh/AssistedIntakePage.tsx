@@ -15,7 +15,13 @@ import type {
   BangladeshApplicationRecord,
   UploadedFileSlotRecord,
 } from '../../api/contracts/types';
+import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
+import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
+import AssignmentRoundedIcon from '@mui/icons-material/AssignmentRounded';
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
+import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import { OwButton } from '../../design-system/components/OwButton';
+import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
@@ -432,6 +438,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
             {!isLocked && (
               <OwButton
                 intent="secondary"
+                startIcon={<SaveRoundedIcon />}
                 loading={saveDraftMutation.isPending}
                 onClick={() => saveDraftMutation.mutate()}
               >
@@ -445,6 +452,14 @@ const LegacyAssistedIntakePage: React.FC = () => {
             )}
           </Box>
         }
+      />
+
+      <OwNextActionBanner
+        eyebrow={`${t('guideProgress')}: ${activeStep + 1} / ${stepLabels.length}`}
+        title={t('wfIntakeBannerTitle')}
+        description={t('wfIntakeBannerDesc')}
+        tone={draftRecord?.paidStatus === 'PAID' ? 'success' : 'primary'}
+        icon={<AssignmentRoundedIcon sx={{ fontSize: 22 }} />}
       />
 
       {routeCaseId && loadedDraftError && (
@@ -1213,6 +1228,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
         <Box sx={{ mt: 5, display: 'flex', justifyContent: 'space-between', gap: 2 }}>
           <OwButton
             intent="secondary"
+            startIcon={<ArrowBackRoundedIcon />}
             disabled={activeStep === 0}
             onClick={() => setActiveStep((prev) => Math.max(0, prev - 1))}
           >
@@ -1220,12 +1236,17 @@ const LegacyAssistedIntakePage: React.FC = () => {
           </OwButton>
           <Box sx={{ display: 'flex', gap: 2 }}>
             {activeStep < 4 ? (
-              <OwButton intent="primary" onClick={handleNextStep}>
+              <OwButton
+                intent="primary"
+                endIcon={<ArrowForwardRoundedIcon />}
+                onClick={handleNextStep}
+              >
                 {t('bdAssistedContinue')}
               </OwButton>
             ) : (
               <OwButton
                 intent="primary"
+                startIcon={<CheckCircleRoundedIcon />}
                 loading={finalizeMutation.isPending}
                 onClick={handleFinalize}
               >

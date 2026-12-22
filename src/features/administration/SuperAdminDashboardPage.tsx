@@ -4,6 +4,15 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
+import BadgeRoundedIcon from '@mui/icons-material/BadgeRounded';
+import EditNoteRoundedIcon from '@mui/icons-material/EditNoteRounded';
+import FolderSharedRoundedIcon from '@mui/icons-material/FolderSharedRounded';
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
+import NotificationImportantRoundedIcon from '@mui/icons-material/NotificationImportantRounded';
+import PendingActionsRoundedIcon from '@mui/icons-material/PendingActionsRounded';
+import PolicyRoundedIcon from '@mui/icons-material/PolicyRounded';
+import RuleFolderRoundedIcon from '@mui/icons-material/RuleFolderRounded';
+import SyncProblemRoundedIcon from '@mui/icons-material/SyncProblemRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
@@ -14,6 +23,7 @@ import { OwMetricCard } from '../../design-system/components/OwMetricCard';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
+import { OwWorkflowJourneyBar } from '../../design-system/components/OwWorkflowJourneyBar';
 import { OwAuditTimeline } from '../../shared/case-components/OwAuditTimeline';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
@@ -252,34 +262,74 @@ export const SuperAdminDashboardPage: React.FC = () => {
       />
 
       {adminApi.isOfficeConnected()&&session?.activeRole==='SUPER_ADMIN'&&<OfficeEscalationsPanel mode="ADMIN"/>}
+
+      <OwWorkflowJourneyBar
+        data-testid="admin-governance-studio"
+        title={t('wfAdminStudioTitle')}
+        steps={[
+          {
+            id: 'gov-staff',
+            label: t('wfAdminStep1'),
+            status: 'active',
+            icon: <BadgeRoundedIcon sx={{ fontSize: 16 }} />,
+            onSelect: () => navigate('/administration/staff'),
+          },
+          {
+            id: 'gov-corrections',
+            label: t('wfAdminStep2'),
+            status: 'pending',
+            icon: <EditNoteRoundedIcon sx={{ fontSize: 16 }} />,
+            onSelect: () => navigate('/administration/corrections'),
+          },
+          {
+            id: 'gov-policies',
+            label: t('wfAdminStep3'),
+            status: 'pending',
+            icon: <RuleFolderRoundedIcon sx={{ fontSize: 16 }} />,
+            onSelect: () => navigate('/administration/policies'),
+          },
+          {
+            id: 'gov-audit',
+            label: t('wfAdminStep4'),
+            status: 'completed',
+            icon: <HistoryRoundedIcon sx={{ fontSize: 16 }} />,
+            onSelect: () => navigate('/administration/audit'),
+          },
+        ]}
+      />
+
       <Box
         sx={{
           display: 'grid',
           gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' },
-          gap: 4,
+          gap: 3.5,
         }}
       >
         <OwMetricCard
           label={t('adminMetricCases')}
           value={metricValue(metrics?.activeCases)}
+          icon={<FolderSharedRoundedIcon />}
           tone="primary"
           loading={isLoading}
         />
         <OwMetricCard
           label={t('adminMetricTasks')}
           value={metricValue(metrics?.pendingTasks)}
+          icon={<PendingActionsRoundedIcon />}
           tone="default"
           loading={isLoading}
         />
         <OwMetricCard
           label={t('adminMetricEscalations')}
           value={metricValue(metrics?.escalations)}
+          icon={<NotificationImportantRoundedIcon />}
           tone="danger"
           loading={isLoading}
         />
         <OwMetricCard
           label={t('adminMetricFailedDeliveries')}
           value={metricValue(metrics?.failedDeliveries)}
+          icon={<SyncProblemRoundedIcon />}
           tone="warning"
           loading={isLoading}
           onClick={() => navigate('/administration/audit')}
@@ -287,6 +337,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
         <OwMetricCard
           label={t('adminMetricPolicies')}
           value={metricValue(metrics?.activePolicyVersions)}
+          icon={<PolicyRoundedIcon />}
           tone="success"
           loading={isLoading}
           onClick={() => navigate('/administration/policies')}
@@ -294,6 +345,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
         <OwMetricCard
           label="Retention policies staged"
           value={metricValue(metrics?.retentionPendingReview)}
+          icon={<RuleFolderRoundedIcon />}
           tone="default"
           loading={isLoading}
           onClick={() => navigate('/administration/policies')}
@@ -319,10 +371,13 @@ export const SuperAdminDashboardPage: React.FC = () => {
         />
       </Box>
 
-      <OwSurfaceCard
-        title="Failed report distribution oversight (ADM-86)"
-        subtitle="Non-destructive operational visibility into failed report deliveries across all six recipient categories."
-      >
+      <Box>
+        <Box sx={{ mb: 3 }}>
+          <Typography variant="h2">Failed report distribution oversight (ADM-86)</Typography>
+          <Typography variant="body2" sx={{ mt: 0.5 }}>
+            Operational visibility into failed report deliveries across recipient categories.
+          </Typography>
+        </Box>
         {failedDeliveries == null ? (
           <Alert severity="info">
             Failed delivery records are not exposed by the current authorized Admin API register. The dashboard does not treat missing data as zero.
@@ -342,9 +397,10 @@ export const SuperAdminDashboardPage: React.FC = () => {
             onPageChange={() => undefined}
           />
         )}
-      </OwSurfaceCard>
+      </Box>
 
       <OwSurfaceCard
+        icon={<HistoryRoundedIcon />}
         title="Recent redacted audit activity (A60)"
         subtitle="Read-only operational timeline across workspaces."
       >

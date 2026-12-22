@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {exerciseOfficeDecision,checkOfficePersistence} from './office-hosted-decision.mjs';
 import {makeSyntheticPdf,makeSyntheticSitePng} from './hosted-acceptance-handoff.mjs';
-
 const origin='https://kxnwyeqyutuedowmrjll.supabase.co';
 const base=origin+'/functions/v1/owbd-api-candidate';
 const env=data=>({meta:{contractVersion:'1.1',requestId:randomUUID(),serverTime:new Date().toISOString()},data});

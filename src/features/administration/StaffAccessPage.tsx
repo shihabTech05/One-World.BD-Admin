@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import PersonAddOutlinedIcon from '@mui/icons-material/PersonAddOutlined';
+import GroupRoundedIcon from '@mui/icons-material/GroupRounded';
+import PersonAddRoundedIcon from '@mui/icons-material/PersonAddRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/endpoints/adminApi';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
@@ -14,6 +15,7 @@ import type {
   StaffRole,
 } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
+import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
 import { useNotification } from '../../shared/feedback/NotificationContext';
@@ -365,7 +367,7 @@ export const StaffAccessPage: React.FC = () => {
         actions={
           <OwButton
             intent="primary"
-            startIcon={<PersonAddOutlinedIcon />}
+            startIcon={<PersonAddRoundedIcon />}
             onClick={() => {
               setCreateOpen(true);
               setCreateError(null);
@@ -374,6 +376,14 @@ export const StaffAccessPage: React.FC = () => {
             Add staff assignment (FM26)
           </OwButton>
         }
+      />
+
+      <OwNextActionBanner
+        eyebrow={t('navSectionWorkspace')}
+        title={t('wfStaffBannerTitle')}
+        description={t('wfStaffBannerDesc')}
+        tone="primary"
+        icon={<GroupRoundedIcon sx={{ fontSize: 22 }} />}
       />
 
       <Box>

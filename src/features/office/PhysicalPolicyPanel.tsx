@@ -21,8 +21,8 @@ function optionLabel(v:string,tr:ReturnType<typeof usePolicyWords>){
   UNSATISFACTORY:['Unsatisfactory','অসন্তোষজনক','Незадовољавајуће'],
   NOT_APPLICABLE:['Not applicable','প্রযোজ্য নয়','Није применљиво'],
   UNABLE_TO_VERIFY:['Unable to verify','যাচাই করা যায়নি','Није могуће проверити']};
- const n=names[v];return n?tr(...n):v;
-}
+ const n=names[v];return n?tr(...n):v;}
+
 export function belgradeLocalToIso(value:string):string|null{
  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))return null;
  const [y,m,d,h,min]=value.split(/[-T:]/).map(Number);
@@ -31,8 +31,8 @@ export function belgradeLocalToIso(value:string):string|null{
  const match=(t:number)=>{const p=Object.fromEntries(fmt.formatToParts(new Date(t)).map(x=>[x.type,x.value]));
   return Number(p.year)===y&&Number(p.month)===m&&Number(p.day)===d&&Number(p.hour)===h&&Number(p.minute)===min;};
  const candidates=[target-3600000,target-7200000].filter(match);
- return candidates.length===1&&candidates[0]<=Date.now()?new Date(candidates[0]).toISOString():null;
-}
+ return candidates.length===1&&candidates[0]<=Date.now()?new Date(candidates[0]).toISOString():null;}
+
 export function PhysicalPolicyPanel({caseId}:{caseId:string}){
  const tr=usePolicyWords();const client=usePolicyClient();
  const query=usePolicyQuery('physical',caseId,()=>client.physical(caseId));
@@ -47,8 +47,8 @@ export function PhysicalPolicyPanel({caseId}:{caseId:string}){
   {ctx&&<OfficeEvidenceRequests caseId={caseId} role="RS_INSPECTOR"/>}
   {ctx?.inspection&&<PhysicalEditor key={ctx.inspection.inspectionId} caseId={caseId} context={ctx}
    inspection={ctx.inspection} refresh={()=>void query.refetch()}/>}
- </Stack>;
-}
+ </Stack>;}
+
 function PhysicalEditor({caseId,context,inspection,refresh}:{caseId:string;context:PhysicalContext;inspection:InspectionView;refresh:()=>void}){
  const tr=usePolicyWords();const client=usePolicyClient();const command=usePolicyCommand(refresh);
  const editable=inspection.allowedActions.includes('A37')&&inspection.status!=='LOCKED';
@@ -160,5 +160,4 @@ function PhysicalEditor({caseId,context,inspection,refresh}:{caseId:string;conte
     key=>client.lockInspection(inspection.inspectionId,{expectedVersion:inspection.revision,requestKey:key}))}>
     {tr('Complete and lock inspection','পরিদর্শন সম্পন্ন ও লক করুন','Заврши и закључај преглед')}</OwButton>
   </>}
- </Stack>;
-}
+ </Stack>;}

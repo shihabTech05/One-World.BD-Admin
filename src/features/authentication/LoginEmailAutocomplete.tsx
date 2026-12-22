@@ -132,7 +132,7 @@ export const LoginEmailAutocomplete: React.FC<LoginEmailAutocompleteProps> = ({
               mt: 1,
               borderRadius: `${OW09_RADIUS.card}px`,
               border: `1px solid ${OW09_COLORS.border}`,
-              boxShadow: '0 8px 24px rgba(13, 63, 119, 0.12)',
+              boxShadow: '0 8px 24px rgba(30, 46, 46, 0.11)',
             },
           },
         }}

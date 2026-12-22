@@ -8,7 +8,6 @@
  * Every release certification MUST account for all 16 unique mandatory journey IDs
  * with explicit PASS status and actual execution evidence.
  */
-
 export const MANDATORY_HOSTED_JOURNEYS = Object.freeze([
   Object.freeze({
     id: 'J01_MANAGED_STAFF_SIGN_IN',

@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import Alert from '@mui/material/Alert';
 import AppBar from '@mui/material/AppBar';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
@@ -19,22 +18,24 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
-import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined';
-import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
-import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
-import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
-import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
-import EditNoteOutlinedIcon from '@mui/icons-material/EditNoteOutlined';
-import GavelOutlinedIcon from '@mui/icons-material/GavelOutlined';
-import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
-import LogoutIcon from '@mui/icons-material/Logout';
-import MenuIcon from '@mui/icons-material/Menu';
-import NoteAddOutlinedIcon from '@mui/icons-material/NoteAddOutlined';
-import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
-import TranslateOutlinedIcon from '@mui/icons-material/TranslateOutlined';
-import ViewQuiltOutlinedIcon from '@mui/icons-material/ViewQuiltOutlined';
+import AccountBalanceRoundedIcon from '@mui/icons-material/AccountBalanceRounded';
+import BadgeRoundedIcon from '@mui/icons-material/BadgeRounded';
+import BalanceRoundedIcon from '@mui/icons-material/BalanceRounded';
+import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded';
+import EditNoteRoundedIcon from '@mui/icons-material/EditNoteRounded';
+import GavelRoundedIcon from '@mui/icons-material/GavelRounded';
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
+import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
+import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
+import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
+import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
+import PostAddRoundedIcon from '@mui/icons-material/PostAddRounded';
+import RuleFolderRoundedIcon from '@mui/icons-material/RuleFolderRounded';
+import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
+import SpaceDashboardRoundedIcon from '@mui/icons-material/SpaceDashboardRounded';
+import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
+import ViewSidebarRoundedIcon from '@mui/icons-material/ViewSidebarRounded';
+import WidgetsRoundedIcon from '@mui/icons-material/WidgetsRounded';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { BrandIdentity } from '../../design-system/components/BrandIdentity';
@@ -56,10 +57,9 @@ interface NavEntry {
 }
 
 /**
- * Unified Responsive Admin Shell (FINAL R3 Section 7).
- * - 64px desktop header, 56px mobile header
- * - 248px desktop sidebar, collapsible to 64px when toggled
- * - 1440px max-width main content container with 24px desktop / 16px mobile gutter
+ * Unified Responsive Studio Admin Shell.
+ * - Cool-slate canvas (#EDF2F7) framing a floating rounded navigation panel
+ * - Clean top header bar with workspace pill, language switch, and account menu
  * - Role-authorized workspace navigation (never displays unauthorized destinations)
  */
 export const AdminShell: React.FC = () => {
@@ -91,7 +91,7 @@ export const AdminShell: React.FC = () => {
           id: 'bd-queue',
           label: t('navBdDashboard'),
           to: '/bangladesh',
-          icon: <AssignmentOutlinedIcon />,
+          icon: <InboxRoundedIcon />,
           exact: true,
         },
       ];
@@ -106,7 +106,7 @@ export const AdminShell: React.FC = () => {
           id: 'bd-assisted',
           label: t('navBdAssistedIntake'),
           to: '/bangladesh/assisted-intake',
-          icon: <NoteAddOutlinedIcon />,
+          icon: <PostAddRoundedIcon />,
         });
       }
       if (
@@ -120,7 +120,7 @@ export const AdminShell: React.FC = () => {
           id: 'bd-translation',
           label: t('navBdTranslationQueue'),
           to: '/bangladesh/translation',
-          icon: <TranslateOutlinedIcon />,
+          icon: <TranslateRoundedIcon />,
         });
       }
       if (
@@ -134,7 +134,7 @@ export const AdminShell: React.FC = () => {
           id: 'bd-referrals',
           label: t('navBdReferralsQueue'),
           to: '/bangladesh/referrals',
-          icon: <GavelOutlinedIcon />,
+          icon: <BalanceRoundedIcon />,
         });
       }
       return items;
@@ -146,20 +146,20 @@ export const AdminShell: React.FC = () => {
           id: 'rs-cases',
           label: t('navRsDashboard'),
           to: '/serbia',
-          icon: <AssignmentOutlinedIcon />,
+          icon: <InboxRoundedIcon />,
           exact: true,
         },
         {
           id: 'rs-employers',
           label: t('navRsEmployers'),
           to: '/serbia/employers',
-          icon: <BusinessOutlinedIcon />,
+          icon: <BusinessRoundedIcon />,
         },
         {
           id: 'rs-escalations',
           label: t('navRsEscalations'),
           to: '/serbia/escalations',
-          icon: <ScheduleOutlinedIcon />,
+          icon: <ScheduleRoundedIcon />,
         },
       ];
       if (
@@ -173,7 +173,7 @@ export const AdminShell: React.FC = () => {
           id: 'rs-legal',
           label: t('navRsLegalQueue'),
           to: '/serbia/legal',
-          icon: <GavelOutlinedIcon />,
+          icon: <GavelRoundedIcon />,
         });
       }
       return items;
@@ -185,38 +185,38 @@ export const AdminShell: React.FC = () => {
         id: 'admin-overview',
         label: t('navAdminOverview'),
         to: '/administration',
-        icon: <DashboardOutlinedIcon />,
+        icon: <SpaceDashboardRoundedIcon />,
         exact: true,
       },
       {
         id: 'admin-staff',
         label: t('navAdminStaff'),
         to: '/administration/staff',
-        icon: <AssignmentIndOutlinedIcon />,
+        icon: <BadgeRoundedIcon />,
       },
       {
         id: 'admin-corrections',
         label: t('navAdminCorrections'),
         to: '/administration/corrections',
-        icon: <EditNoteOutlinedIcon />,
+        icon: <EditNoteRoundedIcon />,
       },
       {
         id: 'admin-policies',
         label: t('navAdminPolicies'),
         to: '/administration/policies',
-        icon: <GavelOutlinedIcon />,
+        icon: <RuleFolderRoundedIcon />,
       },
       {
         id: 'admin-audit',
         label: t('navAdminAudit'),
         to: '/administration/audit',
-        icon: <HistoryOutlinedIcon />,
+        icon: <HistoryRoundedIcon />,
       },
       {
         id: 'admin-catalogue',
         label: t('navAdminCatalogue'),
         to: '/administration/catalogue',
-        icon: <ViewQuiltOutlinedIcon />,
+        icon: <WidgetsRoundedIcon />,
       },
     ];
   }, [currentWorkspace, session, t]);
@@ -258,27 +258,67 @@ export const AdminShell: React.FC = () => {
         backgroundColor: OW09_COLORS.surface,
       }}
     >
+      {/* Top Sidebar Header with Integrated Panel Toggle */}
       <Box
         sx={{
-          height: { xs: OW09_LAYOUT.headerMobileHeight, lg: OW09_LAYOUT.headerDesktopHeight },
-          px: collapsed ? 1.5 : 3,
+          minHeight: OW09_LAYOUT.headerDesktopHeight,
+          px: collapsed ? 1.5 : 3.5,
+          py: 2,
           display: 'flex',
+          flexDirection: collapsed ? 'column' : 'row',
           alignItems: 'center',
-          justifyContent: collapsed ? 'center' : 'flex-start',
-          borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+          justifyContent: collapsed ? 'center' : 'space-between',
+          gap: collapsed ? 1.5 : 1,
+          borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
           overflow: 'hidden',
         }}
       >
         <BrandIdentity variant={collapsed ? 'compact' : 'sidebar'} />
+        {isDesktop && (
+          <Tooltip title={collapsed ? t('expandSidebar') : t('collapseSidebar')} placement="right">
+            <IconButton
+              size="small"
+              onClick={() => setSidebarCollapsed((prev) => !prev)}
+              aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')}
+              data-testid="sidebar-collapse-toggle"
+              sx={{
+                color: OW09_COLORS.secondaryText,
+                borderRadius: '10px',
+                '&:hover': {
+                  backgroundColor: OW09_COLORS.studioTintedSurface,
+                  color: OW09_COLORS.primary,
+                },
+              }}
+            >
+              <ViewSidebarRoundedIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
       </Box>
 
+      {/* Workspace Switcher Card */}
       {!collapsed && session && session.authorizedWorkspaces.length > 1 && (
-        <Box sx={{ px: 4, py: 3, borderBottom: `1px solid ${OW09_COLORS.borderSubtle}` }}>
+        <Box
+          sx={{
+            mx: 3,
+            mt: 3,
+            p: 2.5,
+            borderRadius: `${OW09_RADIUS.studioTile}px`,
+            backgroundColor: OW09_COLORS.studioTintedSurface,
+            border: `1px solid ${OW09_COLORS.studioHairline}`,
+          }}
+        >
           <Typography
             component="label"
             htmlFor="workspace-switch-select"
-            variant="subtitle2"
-            sx={{ display: 'block', mb: 1.5, color: OW09_COLORS.secondaryText }}
+            variant="caption"
+            sx={{
+              display: 'block',
+              mb: 1.5,
+              color: OW09_COLORS.secondaryText,
+              fontWeight: 600,
+              letterSpacing: '0.02em',
+            }}
           >
             {t('workspaceSelector')}
           </Typography>
@@ -290,6 +330,10 @@ export const AdminShell: React.FC = () => {
             disabled={workspaceTransitioning}
             onChange={(e) => {
               void handleWorkspaceChange(e);
+            }}
+            sx={{
+              backgroundColor: OW09_COLORS.surface,
+              borderRadius: '10px',
             }}
             inputProps={{ 'aria-label': t('workspaceSelector') }}
           >
@@ -303,18 +347,45 @@ export const AdminShell: React.FC = () => {
       )}
 
       {!collapsed && session && session.authorizedWorkspaces.length === 1 && (
-        <Box sx={{ px: 4, py: 3, borderBottom: `1px solid ${OW09_COLORS.borderSubtle}` }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            <AccountBalanceOutlinedIcon fontSize="small" sx={{ color: OW09_COLORS.primary }} />
-            <Typography variant="subtitle2" sx={{ color: OW09_COLORS.mainText }}>
-              {getWorkspaceLabel(currentWorkspace)}
-            </Typography>
-          </Box>
+        <Box
+          sx={{
+            mx: 3,
+            mt: 3,
+            px: 3,
+            py: 2.25,
+            borderRadius: `${OW09_RADIUS.studioTile}px`,
+            backgroundColor: OW09_COLORS.studioTintedSurface,
+            border: `1px solid ${OW09_COLORS.studioHairline}`,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 2,
+          }}
+        >
+          <AccountBalanceRoundedIcon sx={{ fontSize: 18, color: OW09_COLORS.primary }} />
+          <Typography variant="subtitle2" sx={{ color: OW09_COLORS.mainText, fontWeight: 600 }}>
+            {getWorkspaceLabel(currentWorkspace)}
+          </Typography>
         </Box>
       )}
 
-      <Box component="nav" aria-label={getWorkspaceLabel(currentWorkspace)} sx={{ flex: 1, py: 3 }}>
-        <List disablePadding sx={{ px: collapsed ? 1.5 : 3, display: 'flex', flexDirection: 'column', gap: 1 }}>
+      {/* Navigation Links */}
+      <Box component="nav" aria-label={getWorkspaceLabel(currentWorkspace)} sx={{ flex: 1, py: 3.5 }}>
+        {!collapsed && (
+          <Typography
+            variant="caption"
+            sx={{
+              display: 'block',
+              px: 4,
+              mb: 1.5,
+              color: OW09_COLORS.secondaryText,
+              fontWeight: 600,
+              letterSpacing: '0.03em',
+            }}
+          >
+            {t('navSectionWorkspace')}
+          </Typography>
+        )}
+        <List disablePadding sx={{ px: collapsed ? 1.5 : 2.5, display: 'flex', flexDirection: 'column', gap: 1 }}>
           {navItems.map((item) => {
             const active = isNavItemActive(item);
             const button = (
@@ -324,29 +395,31 @@ export const AdminShell: React.FC = () => {
                 selected={active}
                 onClick={() => setMobileDrawerOpen(false)}
                 sx={{
-                  minHeight: OW09_LAYOUT.controlMinHeight,
-                  borderRadius: `${OW09_RADIUS.control}px`,
-                  px: collapsed ? 2 : 3,
+                  minHeight: 44,
+                  borderRadius: '12px',
+                  px: collapsed ? 1.5 : 2.75,
                   justifyContent: collapsed ? 'center' : 'flex-start',
                   color: active ? OW09_COLORS.primary : OW09_COLORS.mainText,
-                  backgroundColor: active ? OW09_COLORS.primarySoft : 'transparent',
+                  backgroundColor: active ? OW09_COLORS.studioGuideBg : 'transparent',
+                  transition: 'background-color 140ms ease, color 140ms ease',
                   '&:hover': {
-                    backgroundColor: active ? OW09_COLORS.primarySoft : OW09_COLORS.surfaceSubtle,
+                    backgroundColor: active ? OW09_COLORS.studioTileHover : OW09_COLORS.studioTintedSurface,
                   },
                   '&.Mui-selected': {
-                    backgroundColor: OW09_COLORS.primarySoft,
+                    backgroundColor: OW09_COLORS.studioGuideBg,
                     color: OW09_COLORS.primary,
                     '&:hover': {
-                      backgroundColor: OW09_COLORS.primarySoft,
+                      backgroundColor: OW09_COLORS.studioTileHover,
                     },
                   },
                 }}
               >
                 <ListItemIcon
                   sx={{
-                    minWidth: collapsed ? 0 : 36,
+                    minWidth: collapsed ? 0 : 34,
                     color: active ? OW09_COLORS.primary : OW09_COLORS.secondaryText,
                     justifyContent: 'center',
+                    '& svg': { fontSize: 20 },
                   }}
                 >
                   {item.icon}
@@ -358,7 +431,7 @@ export const AdminShell: React.FC = () => {
                       primary: {
                         noWrap: true,
                         sx: {
-                          fontSize: '0.9375rem',
+                          fontSize: '0.9rem',
                           fontWeight: active ? 600 : 500,
                         },
                       },
@@ -382,27 +455,6 @@ export const AdminShell: React.FC = () => {
           })}
         </List>
       </Box>
-
-      {isDesktop && (
-        <Box
-          sx={{
-            p: 2,
-            borderTop: `1px solid ${OW09_COLORS.borderSubtle}`,
-            display: 'flex',
-            justifyContent: collapsed ? 'center' : 'flex-end',
-          }}
-        >
-          <Tooltip title={collapsed ? t('expandSidebar') : t('collapseSidebar')}>
-            <IconButton
-              onClick={() => setSidebarCollapsed((prev) => !prev)}
-              aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')}
-              data-testid="sidebar-collapse-toggle"
-            >
-              {collapsed ? <ChevronRightIcon /> : <ChevronLeftIcon />}
-            </IconButton>
-          </Tooltip>
-        </Box>
-      )}
     </Box>
   );
 
@@ -414,19 +466,23 @@ export const AdminShell: React.FC = () => {
     .toUpperCase();
 
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh', backgroundColor: OW09_COLORS.pageBackground }}>
+    <Box sx={{ display: 'flex', minHeight: '100vh', backgroundColor: OW09_COLORS.studioCanvas }}>
       {isDesktop ? (
         <Drawer
           variant="permanent"
           data-testid="desktop-admin-sidebar"
           sx={{
-            width: drawerWidth,
+            width: drawerWidth + 12,
             flexShrink: 0,
             transition: 'width 180ms ease',
             '& .MuiDrawer-paper': {
               width: drawerWidth,
+              m: '12px 0 12px 12px',
+              height: 'calc(100vh - 24px)',
               boxSizing: 'border-box',
-              borderRight: `1px solid ${OW09_COLORS.border}`,
+              borderRadius: `${OW09_RADIUS.studioPanel}px`,
+              border: `1px solid ${OW09_COLORS.studioHairline}`,
+              boxShadow: OW09_LAYOUT.cardShadow,
               transition: 'width 180ms ease',
               overflowX: 'hidden',
             },
@@ -444,6 +500,8 @@ export const AdminShell: React.FC = () => {
             '& .MuiDrawer-paper': {
               width: OW09_LAYOUT.sidebarDesktopWidth,
               boxSizing: 'border-box',
+              borderTopRightRadius: `${OW09_RADIUS.studioPanel}px`,
+              borderBottomRightRadius: `${OW09_RADIUS.studioPanel}px`,
             },
           }}
         >
@@ -456,9 +514,10 @@ export const AdminShell: React.FC = () => {
           position="sticky"
           elevation={0}
           sx={{
-            backgroundColor: OW09_COLORS.surface,
+            backgroundColor: 'rgba(237, 242, 247, 0.88)',
+            backdropFilter: 'blur(10px)',
             color: OW09_COLORS.mainText,
-            borderBottom: `1px solid ${OW09_COLORS.border}`,
+            borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
           }}
         >
           <Toolbar
@@ -474,7 +533,7 @@ export const AdminShell: React.FC = () => {
               gap: { xs: 1.5, lg: 3 },
             }}
           >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1.5, sm: 2 }, minWidth: 0 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1.5, sm: 2.5 }, minWidth: 0 }}>
               {!isDesktop && (
                 <>
                   <IconButton
@@ -483,22 +542,45 @@ export const AdminShell: React.FC = () => {
                     onClick={() => setMobileDrawerOpen(true)}
                     sx={{ color: OW09_COLORS.mainText }}
                   >
-                    <MenuIcon />
+                    <MenuRoundedIcon />
                   </IconButton>
                   <BrandIdentity variant="compact" data-testid="mobile-header-brand-identity" />
                 </>
               )}
-              <Typography
-                variant="subtitle1"
-                noWrap
-                sx={{ fontWeight: 600, color: OW09_COLORS.mainText }}
+              <Box
+                sx={{
+                  px: 2.5,
+                  py: 1,
+                  borderRadius: '10px',
+                  backgroundColor: OW09_COLORS.surface,
+                  border: `1px solid ${OW09_COLORS.studioHairline}`,
+                  display: { xs: 'none', sm: 'flex' },
+                  alignItems: 'center',
+                  gap: 1.5,
+                  minWidth: 0,
+                }}
               >
-                {getWorkspaceLabel(currentWorkspace)}
-              </Typography>
+                <AccountBalanceRoundedIcon sx={{ fontSize: 16, color: OW09_COLORS.primary, flexShrink: 0 }} />
+                <Typography
+                  variant="subtitle2"
+                  noWrap
+                  sx={{ fontWeight: 600, color: OW09_COLORS.mainText }}
+                >
+                  {getWorkspaceLabel(currentWorkspace)}
+                </Typography>
+              </Box>
             </Box>
 
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
-              <LanguageSelector compact={!isDesktop} />
+              <Box
+                sx={{
+                  backgroundColor: OW09_COLORS.surface,
+                  borderRadius: '10px',
+                  border: `1px solid ${OW09_COLORS.studioHairline}`,
+                }}
+              >
+                <LanguageSelector compact={!isDesktop} />
+              </Box>
 
               {session && (
                 <>
@@ -507,14 +589,24 @@ export const AdminShell: React.FC = () => {
                     aria-label={t('accountMenu')}
                     aria-haspopup="menu"
                     aria-expanded={Boolean(accountAnchor)}
-                    sx={{ p: 1, gap: 2, borderRadius: `${OW09_RADIUS.control}px` }}
+                    sx={{
+                      py: 0.75,
+                      px: 1.25,
+                      gap: 1.75,
+                      borderRadius: '12px',
+                      backgroundColor: OW09_COLORS.surface,
+                      border: `1px solid ${OW09_COLORS.studioHairline}`,
+                      '&:hover': {
+                        backgroundColor: OW09_COLORS.studioTintedSurface,
+                      },
+                    }}
                   >
                     <Avatar
                       sx={{
-                        width: 34,
-                        height: 34,
+                        width: 32,
+                        height: 32,
                         backgroundColor: OW09_COLORS.primary,
-                        fontSize: '0.875rem',
+                        fontSize: '0.8125rem',
                         fontWeight: 600,
                       }}
                     >
@@ -525,16 +617,18 @@ export const AdminShell: React.FC = () => {
                         display: { xs: 'none', sm: 'flex' },
                         flexDirection: 'column',
                         alignItems: 'flex-start',
-                        pr: 1,
                       }}
                     >
-                      <Typography variant="subtitle2" sx={{ lineHeight: 1.2 }}>
+                      <Typography variant="subtitle2" sx={{ lineHeight: 1.2, fontSize: '0.85rem' }}>
                         {session.fullName}
                       </Typography>
-                      <Typography variant="body2" sx={{ fontSize: '0.875rem', lineHeight: 1.2 }}>
+                      <Typography variant="caption" sx={{ fontSize: '0.74rem', lineHeight: 1.2 }}>
                         {formatStatusLabel(session.activeRole, locale)}
                       </Typography>
                     </Box>
+                    <KeyboardArrowDownRoundedIcon
+                      sx={{ fontSize: 18, color: OW09_COLORS.secondaryText, display: { xs: 'none', sm: 'block' } }}
+                    />
                   </IconButton>
                   <Menu
                     anchorEl={accountAnchor}
@@ -546,7 +640,7 @@ export const AdminShell: React.FC = () => {
                     <Box sx={{ px: 4, py: 2.5 }}>
                       <Typography variant="subtitle2">{session.fullName}</Typography>
                       <Typography variant="body2">{session.email}</Typography>
-                      <Typography variant="body2" sx={{ color: OW09_COLORS.primary, mt: 0.5 }}>
+                      <Typography variant="body2" sx={{ color: OW09_COLORS.primary, mt: 0.5, fontWeight: 500 }}>
                         {formatStatusLabel(session.activeRole, locale)} ·{' '}
                         {formatStatusLabel(session.office, locale)}
                       </Typography>
@@ -559,7 +653,7 @@ export const AdminShell: React.FC = () => {
                         navigate('/login', { replace: true });
                       }}
                     >
-                      <LogoutIcon fontSize="small" sx={{ mr: 2 }} />
+                      <LogoutRoundedIcon fontSize="small" sx={{ mr: 2 }} />
                       {t('signOut')}
                     </MenuItem>
                   </Menu>
@@ -577,15 +671,10 @@ export const AdminShell: React.FC = () => {
             maxWidth: `${OW09_LAYOUT.contentMaxWidth}px`,
             mx: 'auto',
             px: { xs: `${OW09_LAYOUT.gutterMobile}px`, lg: `${OW09_LAYOUT.gutterDesktop}px` },
-            py: { xs: 4, lg: 6 },
+            py: { xs: 4, lg: 5 },
             pb: 'calc(24px + env(safe-area-inset-bottom))',
           }}
         >
-          {env.dataMode === 'fixtures' && (
-            <Alert severity="info" sx={{ mb: 5 }}>
-              {t('fixtureBanner')}
-            </Alert>
-          )}
           {env.dataMode !== 'fixtures' && <OfficeClockNotices />}
           <Outlet />
         </Box>
@@ -593,3 +682,4 @@ export const AdminShell: React.FC = () => {
     </Box>
   );
 };
+

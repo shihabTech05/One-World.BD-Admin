@@ -4,7 +4,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createOfficeApiClient } from '../src/api/office/office-client.mjs';
 import { createAdminOfficeAdapter } from '../src/api/office/admin-office-adapter.mjs';
 import { physicalReadiness } from '../src/api/office/physical-readiness.mjs';
-
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const REQUIRED=['rsLead','rsInspector','rsLegal','rsDecider','rsReleaser','client','foreignClient'];
 const ensure=(ok,why)=>{if(!ok)throw Error(why);};
@@ -12,7 +11,6 @@ const canonical=e=>e?.meta?.contractVersion==='1.1'&&UUID.test(e.meta.requestId?
  Number.isFinite(Date.parse(e.meta.serverTime))&&e.data&&!e.error;
 const data=e=>{ensure(canonical(e),'Invalid office response.');return e.data;};
 const digest=async blob=>createHash('sha256').update(Buffer.from(await blob.arrayBuffer())).digest('hex');
-
 export async function exerciseOfficeDecision({cfg,tokens,subjects,state,marker,fetchImpl,call,
  makePdf,makePng,newId=randomUUID}) {
  const results={};
@@ -224,7 +222,6 @@ export async function exerciseOfficeDecision({cfg,tokens,subjects,state,marker,f
  }catch(e){results[ids[2]]={status:'FAIL',detail:e instanceof Error?e.message:'Visibility failed.'};}
  return results;
 }
-
 export async function checkOfficePersistence({call,adminToken,state}){
  if(!adminToken||!UUID.test(state?.caseId??'')||!UUID.test(state?.versionId??''))
   return {status:'BLOCKED',detail:'A scoped synthetic case and managed Super Admin are required.'};

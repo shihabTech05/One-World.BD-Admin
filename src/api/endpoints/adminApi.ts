@@ -250,7 +250,7 @@ export interface BangladeshIntakeReferenceData {
 
 function isFixtureMode(): boolean {
   const env = getAppEnvironment();
-  return !env.isProductionBuild && env.dataMode === 'fixtures';
+  return env.dataMode === 'fixtures' && (!env.isProductionBuild || Boolean(env.enableStaffDirectory));
 }
 
 function stripActorPayload<T extends { actor?: unknown }>(params: T): Omit<T, 'actor'> {
@@ -647,7 +647,12 @@ export const adminApi = {
       (p) => p.email.toLowerCase() === email.trim().toLowerCase(),
     );
     let passwordMatches = Boolean(matched);
-    if (matched && (typeof import.meta.env !== 'object' || !import.meta.env.PROD)) {
+    if (
+      matched &&
+      (typeof import.meta.env !== 'object' ||
+        !import.meta.env.PROD ||
+        Boolean(getAppEnvironment().enableStaffDirectory))
+    ) {
       const { DEV_STAFF_SYNTHETIC_PASSWORDS } = await import(
         '../../features/authentication/devLoginProfiles'
       );

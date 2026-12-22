@@ -8,7 +8,7 @@ import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
-import CloseIcon from '@mui/icons-material/Close';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 
 export type OwDialogSize = 'small' | 'standard' | 'review';
@@ -126,7 +126,7 @@ export const OwDialog: React.FC<OwDialogProps> = ({
             color: OW09_COLORS.secondaryText,
           }}
         >
-          <CloseIcon />
+          <CloseRoundedIcon />
         </IconButton>
       </DialogTitle>
 

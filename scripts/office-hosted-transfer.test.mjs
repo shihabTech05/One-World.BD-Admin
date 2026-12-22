@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exerciseOfficeTransfer } from './office-hosted-transfer.mjs';
-
 const caseId='11111111-1111-4111-8111-111111111111';
 const versionId='22222222-2222-4222-8222-222222222222';
 const receiptId='33333333-3333-4333-8333-333333333333';
@@ -11,7 +10,6 @@ const state={caseId,versionId,receiptId};
 const marker='ABCDEF123456';
 const envelope=data=>({status:200,json:{meta:{contractVersion:'1.1',requestId:requestKey,
   serverTime:'2026-12-21T00:00:00Z'},data}});
-
 test('Transfer acknowledges only the exact paid case and verifies idempotent readback',async()=>{
   const calls=[];let received=false;
   const call=async(token,method,route,body)=>{
@@ -30,7 +28,6 @@ test('Transfer acknowledges only the exact paid case and verifies idempotent rea
   assert.equal(r.status,'PASS');
   assert.deepEqual(calls.map(c=>c.method),['GET','POST','POST','GET']);
 });
-
 test('Transfer refuses missing authorization and unrelated queue rows before writing',async()=>{
   let calls=0;
   const call=async(_token,method)=>{calls++;assert.equal(method,'GET');
@@ -40,14 +37,12 @@ test('Transfer refuses missing authorization and unrelated queue rows before wri
   assert.equal((await exerciseOfficeTransfer({call,token:'synthetic',state,marker})).status,'FAIL');
   assert.equal(calls,1);
 });
-
 test('A mismatched transfer version cannot certify the journey',async()=>{
   const call=async(_token,method)=>method==='GET'?envelope({items:[{caseId,transferId,revision:1}]}):
     envelope({transferId,applicationVersionId:caseId,status:'RECEIVED',revision:2,
       receivedAt:'2026-12-21T00:00:00Z'});
   assert.equal((await exerciseOfficeTransfer({call,token:'synthetic',state,marker,newId:()=>requestKey})).status,'FAIL');
 });
-
 test('Office v3 release requires a separately configured Serbia intake account',async()=>{
   const {validateHostedHandoffConfig}=await import('./hosted-acceptance-handoff.mjs');
   const env={

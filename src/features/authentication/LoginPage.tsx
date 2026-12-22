@@ -70,7 +70,8 @@ export const LoginPage: React.FC = () => {
   const location = useLocation();
   const env = getAppEnvironment();
 
-  const showDevFixtures = !env.isProductionBuild && env.dataMode === 'fixtures';
+  const showDevFixtures =
+    !env.isProductionBuild && env.dataMode === 'fixtures';
 
   const [devProfiles, setDevProfiles] = useState<DevLoginProfileOption[]>([]);
   const [draft, setDraft] = useState<LoginCredentialsDraftState>(INITIAL_DRAFT_STATE);
@@ -230,7 +231,7 @@ export const LoginPage: React.FC = () => {
           backgroundColor: OW09_COLORS.surface,
           border: `1px solid ${OW09_COLORS.border}`,
           borderRadius: `${OW09_RADIUS.card}px`,
-          boxShadow: '0 12px 32px rgba(13, 63, 119, 0.08)',
+          boxShadow: '0 14px 36px rgba(30, 46, 46, 0.08)',
           overflow: 'hidden',
           display: 'grid',
           gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '48fr 52fr' },
@@ -242,7 +243,7 @@ export const LoginPage: React.FC = () => {
           sx={{
             position: 'relative',
             overflow: 'hidden',
-            backgroundColor: OW09_COLORS.primary,
+            background: 'linear-gradient(155deg, #2D6A6A 0%, #245759 55%, #1E4A4D 100%)',
             color: '#FFFFFF',
             px: { xs: 3, sm: 4, md: 6, lg: 7 },
             py: { xs: 2.5, sm: 3.5, md: 6, lg: 7 },

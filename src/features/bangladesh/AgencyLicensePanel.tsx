@@ -18,6 +18,7 @@ import {useAuth} from '../authentication/AuthContext';
 
 export type LicenseChoice={agencyId:string;profileId:string;verified:true;licenseId?:string;documentId?:string;
  number?:string;issuer?:string;validFrom?:string;validUntil?:string};
+
 export function AgencyLicensePanel({view,busy,onLink}:{view:OfficeIntakeResult;busy:boolean;onLink:(choice:LicenseChoice)=>void}){
  const {session}=useAuth();const {locale,t}=useLocalization();
  const tr=(en:string,bn:string)=>locale==='bn-BD'?bn:en;
@@ -71,5 +72,4 @@ export function AgencyLicensePanel({view,busy,onLink}:{view:OfficeIntakeResult;b
    </>}
    {view.officeAgencyLicense&&<OwButton intent="secondary" disabled={busy} onClick={()=>setEditing(false)}>{t('close')}</OwButton>}
   </>}
- </Stack>;
-}
+ </Stack>;}

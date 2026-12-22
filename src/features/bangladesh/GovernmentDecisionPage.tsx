@@ -9,7 +9,10 @@ import { adminApi } from '../../api/endpoints/adminApi';
 import { downloadOfficeFile } from '../../api/office/officeWorkflows';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type { GovernmentDecisionOutcome } from '../../api/contracts/types';
+import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
+import GavelRoundedIcon from '@mui/icons-material/GavelRounded';
 import { OwButton } from '../../design-system/components/OwButton';
+import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
@@ -56,8 +59,7 @@ export const GovernmentDecisionPage: React.FC = () => {
   });
   const office = officeQuery.data?.data;
   const summary = office?.caseSummary;
-
-
+  
   const recordMutation = useMutation({
     mutationFn: () =>
       adminApi.recordGovernmentDecision({
@@ -98,10 +100,6 @@ export const GovernmentDecisionPage: React.FC = () => {
         }
       />
 
-      <Alert severity="info" sx={{ mb: 4 }}>
-        {t('ow14GovSimulatedNotice')}
-      </Alert>
-
       {(caseQuery.isError || officeQuery.isError) && (
         <Alert severity="warning" sx={{ mb: 4 }}>
           <Typography variant="subtitle2">{t('ow14BackendPendingTitle')}</Typography>
@@ -111,6 +109,14 @@ export const GovernmentDecisionPage: React.FC = () => {
 
       {(caseRec || office) && (
         <Stack spacing={4}>
+          <OwNextActionBanner
+            eyebrow={t('guideNextActionEyebrow')}
+            title={locked ? t('wfGovDoneTitle') : t('wfGovBannerTitle')}
+            description={locked ? t('wfGovDoneDesc') : t('wfGovBannerDesc')}
+            tone={locked ? 'success' : 'primary'}
+            icon={<GavelRoundedIcon sx={{ fontSize: 22 }} />}
+          />
+
           <OwSurfaceCard>
             <Typography variant="h6" sx={{ mb: 1.5 }}>
               {t('ow14ReferralTitle')}
@@ -126,11 +132,11 @@ export const GovernmentDecisionPage: React.FC = () => {
                 </Typography>
               </Box>
             )}
-            {office?.banglaFile && <OwButton intent="secondary" onClick={() => {
+            {office?.banglaFile && <Box sx={{ mt: 2 }}><OwButton intent="secondary" startIcon={<DownloadRoundedIcon />} onClick={() => {
               const file = office.banglaFile!;
               void downloadOfficeFile(file.fileId, file.fileName, 'BD_GOV_RECORDER')
                 .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'));
-            }}>{t('officeDownloadPdf')}</OwButton>}
+            }}>{t('officeDownloadPdf')}</OwButton></Box>}
           </OwSurfaceCard>
 
           {locked && caseRec?.governmentDecision ? (
@@ -204,6 +210,7 @@ export const GovernmentDecisionPage: React.FC = () => {
                 <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
                   <OwButton
                     intent="primary"
+                    startIcon={<GavelRoundedIcon />}
                     disabled={
                       provenanceReference.trim().length < 4 ||
                       evidenceNote.trim().length < 10 ||
@@ -224,7 +231,7 @@ export const GovernmentDecisionPage: React.FC = () => {
       <OwConfirmDialog
         open={confirmOpen}
         title={t('ow14GovRecordAction')}
-        description={t('ow14GovSimulatedNotice')}
+        description={t('ow14GovDetailSubtitle')}
         confirmLabel={t('ow14GovRecordAction')}
         cancelLabel={t('cancel')}
         loading={recordMutation.isPending}

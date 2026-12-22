@@ -63,8 +63,8 @@ export function OfficeEvidenceRequests({caseId,role}:{caseId:string;role:OfficeE
     <OwButton intent="secondary" disabled={!ctx.nextCursor} onClick={()=>{const n=ctx.nextCursor;if(n)setPages(p=>[...p,n]);}}>{tr('Next','পরবর্তী','Следеће')}</OwButton>
    </Stack>}
   </Stack>
- </OwSurfaceCard>;
-}
+ </OwSurfaceCard>;}
+
 function EvidenceItem({caseId,role,item,refresh}:{caseId:string;role:OfficeEvidenceRole;item:OfficeEvidenceRequest;refresh:()=>void}){
  const tr=usePolicyWords(),client=usePolicyClient(),command=usePolicyCommand(refresh);
  const [reason,setReason]=useState(''),[action,setAction]=useState<'ACCEPT'|'REJECT'|'CANCEL'|'SUPERSEDE'>('ACCEPT');
@@ -104,5 +104,4 @@ function EvidenceItem({caseId,role,item,refresh}:{caseId:string;role:OfficeEvide
       ...(reason.trim()?{reason:reason.trim()}:{})}))}>{tr('Save resolution','নিষ্পত্তি সংরক্ষণ','Сачувај решење')}</OwButton>
    {command.notice}
   </Stack>}
- </Stack>;
-}
+ </Stack>;}
