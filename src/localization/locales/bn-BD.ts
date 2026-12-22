@@ -600,7 +600,6 @@ export const BN_BD_TRANSLATIONS: TranslationDictionary = {
     'সম্মতি নিশ্চিত করে পেমেন্টে যাওয়ার আগে নিচের সিমুলেটেড ফি তালিকা দেখে নিন।',
   batchSwitchHeading: 'এই কোম্পানির আবেদনকারীগণ',
   batchApplicantLabel: 'আবেদনকারী {num}',
-  batchApplicantShortWord: 'আবেদনকারী',
   batchAddApplicant: 'আবেদনকারী যোগ করুন',
   batchAddShort: 'যোগ করুন',
   batchRosterTitle: 'কোম্পানির আবেদনকারীগণ',
@@ -629,4 +628,10 @@ export const BN_BD_TRANSLATIONS: TranslationDictionary = {
   batchRemoveApplicant: 'সরান',
   batchIndependentNote:
     'প্রতিটি আবেদনকারীর জন্য পৃথক কেস আইডি, পেমেন্ট রসিদ এবং যাচাই প্রক্রিয়া তৈরি হবে।',
+  intakeReturnToQueue: 'তালিকায় ফিরুন',
+  intakeStepOfTotal: 'ধাপ {current} / {total}',
+  intakeNextStepNamed: 'পরবর্তী: {step}',
+  intakeChangeCompanyMode: 'কোম্পানি পরিবর্তন',
+  intakeModeIndividualMeta: 'ব্যক্তিগত আবেদন',
+  intakeModeCompanyMeta: 'কোম্পানি আবেদন',
 };

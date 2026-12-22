@@ -325,13 +325,20 @@ test('removeApplicantSlot enforces single-slot and locked/paid guards and preser
   assert.equal(removeInactive.nextActiveSlotId, 'slot-1');
 });
 
-test('CompanyApplicantBar pins Add applicant first and removes Batch fee summary sidebar', () => {
+test('CompanyApplicantBar pins Add applicant first, removes summary sidebar, and stays off Step 0', () => {
   const panelSrc = readRepoFile('src/features/bangladesh/CompanyBatchPanel.tsx');
   const intakeSrc = readRepoFile('src/features/bangladesh/AssistedIntakePage.tsx');
 
   // No Batch fee summary sidebar anywhere
   assert.doesNotMatch(panelSrc, /CompanyBatchSummaryPanel|batchSummaryTitle|batchTotalLabel/);
   assert.doesNotMatch(intakeSrc, /CompanyBatchSummaryPanel/);
+
+  // Full-screen studio workspace with separated Apply as (Step 0) and Applicant management (Steps 1–4)
+  assert.match(intakeSrc, /data-testid="assisted-intake-fullscreen"/);
+  assert.match(
+    intakeSrc,
+    /showCompanyBatchWorkspace && activeStep >= 1 && activeStep <= 4 && \(\s*<Box[\s\S]*?<CompanyApplicantBar/,
+  );
 
   // "+ Add applicant" must appear BEFORE the tablist / pager in JSX order
   const addIdx = panelSrc.indexOf('data-testid="company-add-applicant-tab"');
@@ -349,11 +356,10 @@ test('OwDocumentUploader hides redundant ready chip on empty optional slots', ()
   assert.doesNotMatch(chipBlockMatch[0], /t\('docUploadReady'\)/);
 });
 
-test('Company batch localization keys exist in EN, BN, and SR locales', () => {
+test('Company batch and studio localization keys exist in EN, BN, and SR locales', () => {
   const requiredKeys = [
     'batchSwitchHeading',
     'batchApplicantLabel',
-    'batchApplicantShortWord',
     'batchAddApplicant',
     'batchAddShort',
     'batchRosterTitle',
@@ -381,6 +387,12 @@ test('Company batch localization keys exist in EN, BN, and SR locales', () => {
     'batchNeedsDocs',
     'batchRemoveApplicant',
     'batchIndependentNote',
+    'intakeReturnToQueue',
+    'intakeStepOfTotal',
+    'intakeNextStepNamed',
+    'intakeChangeCompanyMode',
+    'intakeModeIndividualMeta',
+    'intakeModeCompanyMeta',
   ];
 
   for (const localeFile of [

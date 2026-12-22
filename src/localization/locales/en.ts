@@ -598,7 +598,6 @@ export const EN_TRANSLATIONS = {
     'Review the simulated fee schedule below before confirming consent and moving to payment.',
   batchSwitchHeading: 'Applicants in this company batch',
   batchApplicantLabel: 'Applicant {num}',
-  batchApplicantShortWord: 'Applicant',
   batchAddApplicant: 'Add applicant',
   batchAddShort: 'Add',
   batchRosterTitle: 'Company applicants',
@@ -627,6 +626,12 @@ export const EN_TRANSLATIONS = {
   batchRemoveApplicant: 'Remove',
   batchIndependentNote:
     'Each applicant receives an independent case ID, payment receipt, and verification track.',
+  intakeReturnToQueue: 'Return to queue',
+  intakeStepOfTotal: 'Step {current} of {total}',
+  intakeNextStepNamed: 'Next: {step}',
+  intakeChangeCompanyMode: 'Change company',
+  intakeModeIndividualMeta: 'Individual walk-in',
+  intakeModeCompanyMeta: 'Company submission',
 } as const;
 
 export type TranslationKey = keyof typeof EN_TRANSLATIONS;

@@ -600,7 +600,6 @@ export const SR_CYRL_RS_TRANSLATIONS: TranslationDictionary = {
     'Прегледајте симулирани ценовник испод пре потврде сагласности и преласка на плаћање.',
   batchSwitchHeading: 'Подносиоци у овој групи компаније',
   batchApplicantLabel: 'Подносилац {num}',
-  batchApplicantShortWord: 'Подносилац',
   batchAddApplicant: 'Додај подносиоца',
   batchAddShort: 'Додај',
   batchRosterTitle: 'Подносиоци компаније',
@@ -629,4 +628,10 @@ export const SR_CYRL_RS_TRANSLATIONS: TranslationDictionary = {
   batchRemoveApplicant: 'Уклони',
   batchIndependentNote:
     'Сваки подносилац добија независан број предмета, признаницу и ток верификације.',
+  intakeReturnToQueue: 'Назад на листу',
+  intakeStepOfTotal: 'Корак {current} од {total}',
+  intakeNextStepNamed: 'Следеће: {step}',
+  intakeChangeCompanyMode: 'Промени компанију',
+  intakeModeIndividualMeta: 'Појединачни захтев',
+  intakeModeCompanyMeta: 'Подношење компаније',
 };

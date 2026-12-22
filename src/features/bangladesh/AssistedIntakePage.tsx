@@ -2,10 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
+import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
-import Step from '@mui/material/Step';
-import StepLabel from '@mui/material/StepLabel';
-import Stepper from '@mui/material/Stepper';
 import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -20,10 +18,10 @@ import type {
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import PersonAddAlt1RoundedIcon from '@mui/icons-material/PersonAddAlt1Rounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import { OwButton } from '../../design-system/components/OwButton';
-import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
@@ -168,6 +166,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
   const [paymentMethod, setPaymentMethod] = useState('bKash (Simulated)');
   const [receiptPreview, setReceiptPreview] = useState<DocumentPreviewMetadata | null>(null);
   const paymentAttemptKeyRef = useRef<{ caseId: string; attemptSeed: number; key: string } | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const slotCounterRef = useRef(1);
   const initialSlotIdRef = useRef('slot-1');
   const [activeSlotId, setActiveSlotId] = useState<string>(initialSlotIdRef.current);
@@ -196,8 +195,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
   }, [submissionMode, selectedCompanyRecord, recruitingAgencyName]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (scrollContainerRef.current && typeof scrollContainerRef.current.scrollTo === 'function') {
+      scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, [activeStep]);
 
@@ -684,137 +683,420 @@ const LegacyAssistedIntakePage: React.FC = () => {
     submissionMode === 'COMPANY_REPRESENTATIVE' &&
     (Boolean(selectedCompanyId) || liveCompanySlots.length > 1 || Boolean(draftRecord?.submittingCompanyId));
 
+  const activeCompanyName =
+    selectedCompanyRecord?.legalName ?? draftRecord?.submittingCompanyName ?? null;
+  const activeCompanyLicense =
+    selectedCompanyRecord?.recruitingLicenseNumber ?? draftRecord?.recruitingAgencyLicenseNumber ?? null;
+
+  const studioTitle =
+    showCompanyBatchWorkspace && activeStep >= 1 && activeCompanyName
+      ? activeCompanyName
+      : draftRecord?.reference
+        ? `${t('navBdAssistedIntake')} · ${draftRecord.reference}`
+        : t('navBdAssistedIntake');
+
+  const studioMetaParts: string[] = [];
+  if (showCompanyBatchWorkspace && activeStep >= 1) {
+    if (activeCompanyLicense) studioMetaParts.push(activeCompanyLicense);
+    studioMetaParts.push(t('intakeModeCompanyMeta'));
+    if (draftRecord?.reference) studioMetaParts.push(draftRecord.reference);
+  } else if (submissionMode === 'COMPANY_REPRESENTATIVE' && activeStep === 0) {
+    studioMetaParts.push(t('intakeModeCompanyMeta'));
+  } else {
+    studioMetaParts.push(t('intakeModeIndividualMeta'));
+  }
+  const studioSubtitle = studioMetaParts.join(' · ');
+
+  const progressPct = ((activeStep + 1) / Math.max(1, stepLabels.length)) * 100;
+
   return (
-    <Box>
-      <OwPageHeader
-        title={
-          draftRecord
-            ? `${t('navBdAssistedIntake')} — ${draftRecord.reference}`
-            : t('navBdAssistedIntake')
-        }
-        subtitle={t('bdPageSubtitle')}
-        backLabel={t('back')}
-        onBack={() => navigate('/bangladesh')}
-        breadcrumbs={[
-          { label: t('workspaceBangladesh'), to: '/bangladesh' },
-          { label: t('navBdAssistedIntake') },
-        ]}
-        actions={
-          <Box sx={{ display: 'flex', gap: 2 }}>
-            {!isLocked && (
-              <OwButton
-                intent="secondary"
-                startIcon={<SaveRoundedIcon />}
-                loading={saveDraftMutation.isPending}
-                onClick={() => saveDraftMutation.mutate()}
+    <Box
+      data-testid="assisted-intake-fullscreen"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('navBdAssistedIntake')}
+      sx={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 1200,
+        display: 'flex',
+        flexDirection: 'column',
+        backgroundColor: '#F4F7F7',
+        overflow: 'hidden',
+      }}
+    >
+      {/* Slim Full-Screen Studio Top Bar */}
+      <Box
+        component="header"
+        sx={{
+          flexShrink: 0,
+          backgroundColor: OW09_COLORS.surface,
+          borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+          position: 'relative',
+        }}
+      >
+        <Box
+          sx={{
+            minHeight: 64,
+            px: { xs: 1.5, sm: 3 },
+            py: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: { xs: 1, sm: 2 },
+          }}
+        >
+          {/* Left: Return link + divider + title & unboxed metadata */}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 2 }, minWidth: 0 }}>
+            <IconButton
+              aria-label={t('intakeReturnToQueue')}
+              onClick={() => navigate('/bangladesh')}
+              size="small"
+              sx={{
+                display: { xs: 'inline-flex', sm: 'none' },
+                width: 36,
+                height: 36,
+                border: `1px solid ${OW09_COLORS.border}`,
+                borderRadius: `${OW09_RADIUS.control}px`,
+                color: OW09_COLORS.mainText,
+                flexShrink: 0,
+              }}
+            >
+              <ArrowBackRoundedIcon fontSize="small" />
+            </IconButton>
+
+            <OwButton
+              intent="secondary"
+              size="small"
+              startIcon={<ArrowBackRoundedIcon />}
+              data-testid="intake-return-to-queue"
+              onClick={() => navigate('/bangladesh')}
+              sx={{
+                display: { xs: 'none', sm: 'inline-flex' },
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+                minHeight: 36,
+                px: 1.75,
+              }}
+            >
+              {t('intakeReturnToQueue')}
+            </OwButton>
+
+            <Divider
+              orientation="vertical"
+              flexItem
+              sx={{
+                borderColor: OW09_COLORS.borderSubtle,
+                my: 0.75,
+                display: { xs: 'none', sm: 'block' },
+              }}
+            />
+
+            <Box sx={{ minWidth: 0 }}>
+              <Typography
+                variant="subtitle1"
+                sx={{
+                  fontWeight: 700,
+                  color: OW09_COLORS.mainText,
+                  lineHeight: 1.2,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
               >
-                {t('bdAssistedSaveDraft')}
+                {studioTitle}
+              </Typography>
+              <Typography
+                variant="caption"
+                className="tabular-nums"
+                sx={{
+                  color: OW09_COLORS.secondaryText,
+                  display: { xs: 'none', sm: 'block' },
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  mt: 0.15,
+                }}
+              >
+                {studioSubtitle}
+              </Typography>
+            </Box>
+          </Box>
+
+          {/* Right: quiet secondary actions + close */}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.75, sm: 1.25 }, flexShrink: 0 }}>
+            {showCompanyBatchWorkspace && activeStep >= 1 && activeStep <= 4 && !isLocked && (
+              <OwButton
+                intent="text"
+                size="small"
+                onClick={() => setActiveStep(0)}
+                sx={{
+                  whiteSpace: 'nowrap',
+                  display: { xs: 'none', md: 'inline-flex' },
+                  minHeight: 36,
+                }}
+              >
+                {t('intakeChangeCompanyMode')}
               </OwButton>
             )}
+            {!isLocked && (
+              <>
+                <IconButton
+                  aria-label={t('bdAssistedSaveDraft')}
+                  disabled={saveDraftMutation.isPending}
+                  onClick={() => saveDraftMutation.mutate()}
+                  size="small"
+                  sx={{
+                    display: { xs: 'inline-flex', sm: 'none' },
+                    width: 36,
+                    height: 36,
+                    border: `1px solid ${OW09_COLORS.border}`,
+                    borderRadius: `${OW09_RADIUS.control}px`,
+                    color: OW09_COLORS.mainText,
+                    flexShrink: 0,
+                  }}
+                >
+                  <SaveRoundedIcon fontSize="small" />
+                </IconButton>
+                <OwButton
+                  intent="secondary"
+                  size="small"
+                  startIcon={<SaveRoundedIcon />}
+                  loading={saveDraftMutation.isPending}
+                  onClick={() => saveDraftMutation.mutate()}
+                  sx={{
+                    display: { xs: 'none', sm: 'inline-flex' },
+                    whiteSpace: 'nowrap',
+                    minHeight: 36,
+                    px: 1.75,
+                  }}
+                >
+                  {t('bdAssistedSaveDraft')}
+                </OwButton>
+              </>
+            )}
             {draftCaseId && !isLocked && (
-              <OwButton intent="text" onClick={() => setCancelDraftOpen(true)}>
+              <OwButton
+                intent="text"
+                size="small"
+                onClick={() => setCancelDraftOpen(true)}
+                sx={{
+                  whiteSpace: 'nowrap',
+                  display: { xs: 'none', lg: 'inline-flex' },
+                  minHeight: 36,
+                }}
+              >
                 {t('bdAssistedCancelDraft')}
               </OwButton>
             )}
-          </Box>
-        }
-      />
-
-      {routeCaseId && loadedDraftError && (
-        <Alert
-          severity="error"
-          sx={{ mb: 4 }}
-          action={
-            <OwButton intent="text" onClick={() => refetchLoadedDraft()}>
-              {t('retry')}
-            </OwButton>
-          }
-        >
-          {resolveLocalizedErrorMessage(loadedDraftError, t, 'errorGenericRequestFailed')}
-        </Alert>
-      )}
-      {routeCaseId && loadedDraftLoading && !draftRecord && (
-        <Alert severity="info" sx={{ mb: 4 }}>
-          {t('loadingOptions')}
-        </Alert>
-      )}
-
-      <Box sx={{ mb: 4 }}>
-        <OwSurfaceCard>
-          <Box sx={{ display: { xs: 'flex', sm: 'none' }, flexDirection: 'column', gap: 1.25 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 2 }}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700, color: OW09_COLORS.mainText }}>
-                {stepLabels[activeStep] ?? ''}
-              </Typography>
-              <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText, fontWeight: 600, flexShrink: 0 }}>
-                {activeStep + 1} / {stepLabels.length}
-              </Typography>
-            </Box>
-            <Box
-              role="progressbar"
-              aria-valuemin={1}
-              aria-valuemax={stepLabels.length}
-              aria-valuenow={activeStep + 1}
+            <IconButton
+              aria-label={t('close')}
+              data-testid="intake-close-studio"
+              onClick={() => navigate('/bangladesh')}
+              size="small"
               sx={{
-                width: '100%',
-                height: 6,
-                borderRadius: 999,
-                backgroundColor: OW09_COLORS.borderSubtle,
-                overflow: 'hidden',
-              }}
-            >
-              <Box
-                sx={{
-                  width: `${((activeStep + 1) / Math.max(1, stepLabels.length)) * 100}%`,
-                  height: '100%',
-                  borderRadius: 999,
-                  backgroundColor: OW09_COLORS.primary,
-                  transition: 'width 200ms ease',
-                }}
-              />
-            </Box>
-          </Box>
-          <Box sx={{ display: { xs: 'none', sm: 'block' }, overflowX: 'auto' }}>
-            <Stepper
-              activeStep={activeStep}
-              alternativeLabel
-              sx={{
-                minWidth: { sm: 540, md: '100%' },
-                '& .MuiStepLabel-label': {
-                  fontSize: '0.8125rem',
-                  whiteSpace: 'nowrap',
+                width: 36,
+                height: 36,
+                borderRadius: `${OW09_RADIUS.control}px`,
+                color: OW09_COLORS.secondaryText,
+                '&:hover': {
+                  color: OW09_COLORS.mainText,
+                  backgroundColor: OW09_COLORS.surfaceSubtle,
                 },
               }}
             >
-              {stepLabels.map((label, idx) => (
-                <Step
-                  key={label}
-                  completed={idx < activeStep || (idx === 5 && draftRecord?.paidStatus === 'PAID')}
-                >
-                  <StepLabel>{label}</StepLabel>
-                </Step>
-              ))}
-            </Stepper>
+              <CloseRoundedIcon fontSize="small" />
+            </IconButton>
           </Box>
-        </OwSurfaceCard>
-      </Box>
+        </Box>
 
-      {/* Single full-width company applicant bar (pinned Add applicant + inline tabs or pager + searchable roster drawer) */}
-      {showCompanyBatchWorkspace && (
-        <Box sx={{ mb: 4 }}>
-          <CompanyApplicantBar
-            companyName={selectedCompanyRecord?.legalName ?? draftRecord?.submittingCompanyName}
-            companyLicense={selectedCompanyRecord?.recruitingLicenseNumber ?? draftRecord?.recruitingAgencyLicenseNumber}
-            slots={liveCompanySlots}
-            activeSlotId={activeSlotId}
-            onSelectSlot={handleSelectCompanySlot}
-            onAddSlot={handleAddNextApplicantForCompany}
-            onRemoveSlot={handleRemoveCompanySlot}
-            showChangeCompany={activeStep >= 1 && activeStep <= 4 && !isLocked}
-            onChangeCompany={() => setActiveStep(0)}
+        {/* Thin 3px progress strip */}
+        <Box
+          role="progressbar"
+          aria-valuemin={1}
+          aria-valuemax={stepLabels.length}
+          aria-valuenow={activeStep + 1}
+          aria-label={t('intakeStepOfTotal', {
+            current: formatNumber(activeStep + 1),
+            total: formatNumber(stepLabels.length),
+          })}
+          sx={{
+            width: '100%',
+            height: 3,
+            backgroundColor: OW09_COLORS.borderSubtle,
+          }}
+        >
+          <Box
+            sx={{
+              width: `${progressPct}%`,
+              height: '100%',
+              backgroundColor: OW09_COLORS.primary,
+              transition: 'width 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
           />
         </Box>
-      )}
+      </Box>
+
+      {/* Clean Horizontal Step Navigation Strip */}
+      <Box
+        component="nav"
+        aria-label={t('navBdAssistedIntake')}
+        sx={{
+          flexShrink: 0,
+          backgroundColor: OW09_COLORS.surface,
+          borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+        }}
+      >
+        <Box
+          sx={{
+            maxWidth: 1120,
+            mx: 'auto',
+            px: { xs: 1.5, sm: 4 },
+            display: 'flex',
+            alignItems: 'center',
+            gap: { xs: 0.5, sm: 1 },
+            overflowX: 'auto',
+            scrollbarWidth: 'none',
+            '&::-webkit-scrollbar': { display: 'none' },
+            py: 1,
+          }}
+        >
+          {stepLabels.map((label, idx) => {
+            const isActive = idx === activeStep;
+            const isCompleted = idx < activeStep || (idx === 5 && draftRecord?.paidStatus === 'PAID');
+            const isClickable = isLocked
+              ? idx === 5
+              : idx < activeStep || idx === activeStep + 1;
+
+            return (
+              <Box
+                key={label}
+                component="button"
+                type="button"
+                aria-current={isActive ? 'step' : undefined}
+                disabled={!isClickable && !isActive}
+                onClick={() => {
+                  if (isActive) return;
+                  if (idx < activeStep && !isLocked) {
+                    setActiveStep(idx);
+                  } else if (idx === activeStep + 1 && activeStep < 4 && !isLocked) {
+                    handleNextStep();
+                  } else if (idx === 5 && isLocked) {
+                    setActiveStep(5);
+                  }
+                }}
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 0.75,
+                  px: { xs: 1.25, sm: 1.75 },
+                  py: 0.9,
+                  borderRadius: `${OW09_RADIUS.control}px`,
+                  border: 'none',
+                  backgroundColor: isActive ? '#EDF6F5' : 'transparent',
+                  color: isActive
+                    ? OW09_COLORS.primary
+                    : isCompleted
+                      ? OW09_COLORS.mainText
+                      : OW09_COLORS.secondaryText,
+                  fontFamily: 'inherit',
+                  fontSize: '0.84375rem',
+                  fontWeight: isActive ? 700 : isCompleted ? 600 : 500,
+                  lineHeight: 1.2,
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                  cursor: isClickable ? 'pointer' : 'default',
+                  opacity: !isActive && !isCompleted && !isClickable ? 0.7 : 1,
+                  transition: 'background-color 140ms ease, color 140ms ease',
+                  '&:hover': isClickable && !isActive
+                    ? { backgroundColor: OW09_COLORS.surfaceSubtle, color: OW09_COLORS.mainText }
+                    : undefined,
+                  '&:focus-visible': {
+                    outline: `2px solid ${OW09_COLORS.primary}`,
+                    outlineOffset: -2,
+                  },
+                }}
+              >
+                {isCompleted && !isActive ? (
+                  <CheckCircleRoundedIcon sx={{ fontSize: 15, color: OW09_COLORS.primary }} />
+                ) : (
+                  <Box
+                    component="span"
+                    className="tabular-nums"
+                    sx={{
+                      width: 18,
+                      height: 18,
+                      borderRadius: '50%',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '0.6875rem',
+                      fontWeight: 700,
+                      backgroundColor: isActive ? OW09_COLORS.primary : OW09_COLORS.surfaceSubtle,
+                      color: isActive ? '#FFFFFF' : OW09_COLORS.secondaryText,
+                    }}
+                  >
+                    {formatNumber(idx + 1)}
+                  </Box>
+                )}
+                <span>{label}</span>
+              </Box>
+            );
+          })}
+        </Box>
+      </Box>
+
+      {/* Scrollable Centered Studio Workspace */}
+      <Box
+        ref={scrollContainerRef}
+        sx={{
+          flex: 1,
+          overflowY: 'auto',
+          WebkitOverflowScrolling: 'touch',
+        }}
+      >
+        <Box
+          sx={{
+            maxWidth: 1120,
+            mx: 'auto',
+            width: '100%',
+            px: { xs: 2, sm: 4 },
+            py: { xs: 2.5, sm: 3.5 },
+            pb: { xs: 4, sm: 6 },
+          }}
+        >
+          {routeCaseId && loadedDraftError && (
+            <Alert
+              severity="error"
+              sx={{ mb: 3 }}
+              action={
+                <OwButton intent="text" onClick={() => refetchLoadedDraft()}>
+                  {t('retry')}
+                </OwButton>
+              }
+            >
+              {resolveLocalizedErrorMessage(loadedDraftError, t, 'errorGenericRequestFailed')}
+            </Alert>
+          )}
+          {routeCaseId && loadedDraftLoading && !draftRecord && (
+            <Alert severity="info" sx={{ mb: 3 }}>
+              {t('loadingOptions')}
+            </Alert>
+          )}
+
+          {/* Applicant management strictly begins AFTER Step 0 (Apply as) */}
+          {showCompanyBatchWorkspace && activeStep >= 1 && activeStep <= 4 && (
+            <Box sx={{ mb: 3 }}>
+              <CompanyApplicantBar
+                companyName={activeCompanyName}
+                slots={liveCompanySlots}
+                activeSlotId={activeSlotId}
+                onSelectSlot={handleSelectCompanySlot}
+                onAddSlot={handleAddNextApplicantForCompany}
+                onRemoveSlot={handleRemoveCompanySlot}
+              />
+            </Box>
+          )}
 
           {/* Step 0: Apply as (1. Individual / 2. Company) — payment deferred to Review & fee */}
       {activeStep === 0 && (
@@ -1780,36 +2062,92 @@ const LegacyAssistedIntakePage: React.FC = () => {
         </Box>
       )}
 
-      {/* Navigation Footer for Steps 0–4 */}
+        </Box>
+      </Box>
+
+      {/* Sticky Bottom Navigation Bar for Steps 0–4 */}
       {activeStep < 5 && (
-        <Box sx={{ mt: 5, display: 'flex', justifyContent: 'space-between', gap: 2 }}>
-          <OwButton
-            intent="secondary"
-            startIcon={<ArrowBackRoundedIcon />}
-            disabled={activeStep === 0}
-            onClick={() => setActiveStep((prev) => Math.max(0, prev - 1))}
+        <Box
+          component="footer"
+          sx={{
+            flexShrink: 0,
+            backgroundColor: OW09_COLORS.surface,
+            borderTop: `1px solid ${OW09_COLORS.borderSubtle}`,
+          }}
+        >
+          <Box
+            sx={{
+              maxWidth: 1120,
+              mx: 'auto',
+              width: '100%',
+              px: { xs: 2, sm: 4 },
+              py: 1.75,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 2,
+            }}
           >
-            {t('back')}
-          </OwButton>
-          <Box sx={{ display: 'flex', gap: 2 }}>
-            {activeStep < 4 ? (
+            <Typography
+              variant="body2"
+              className="tabular-nums"
+              sx={{
+                display: { xs: 'none', sm: 'block' },
+                color: OW09_COLORS.secondaryText,
+                fontWeight: 500,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {t('intakeStepOfTotal', {
+                current: formatNumber(activeStep + 1),
+                total: formatNumber(stepLabels.length),
+              })}
+              {` · ${stepLabels[activeStep] ?? ''}`}
+            </Typography>
+
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: { xs: 'space-between', sm: 'flex-end' },
+                gap: 1.25,
+                width: { xs: '100%', sm: 'auto' },
+                flexShrink: 0,
+              }}
+            >
               <OwButton
-                intent="primary"
-                endIcon={<ArrowForwardRoundedIcon />}
-                onClick={handleNextStep}
+                intent="secondary"
+                startIcon={<ArrowBackRoundedIcon />}
+                disabled={activeStep === 0}
+                onClick={() => setActiveStep((prev) => Math.max(0, prev - 1))}
+                sx={{ whiteSpace: 'nowrap', minHeight: 40 }}
               >
-                {t('bdAssistedContinue')}
+                {t('back')}
               </OwButton>
-            ) : (
-              <OwButton
-                intent="primary"
-                startIcon={<CheckCircleRoundedIcon />}
-                loading={finalizeMutation.isPending}
-                onClick={handleFinalize}
-              >
-                {t('bdAssistedFinalizeLock')}
-              </OwButton>
-            )}
+              {activeStep < 4 ? (
+                <OwButton
+                  intent="primary"
+                  endIcon={<ArrowForwardRoundedIcon />}
+                  data-testid="intake-next-step-btn"
+                  onClick={handleNextStep}
+                  sx={{ whiteSpace: 'nowrap', minHeight: 40 }}
+                >
+                  {t('intakeNextStepNamed', { step: stepLabels[activeStep + 1] ?? '' })}
+                </OwButton>
+              ) : (
+                <OwButton
+                  intent="primary"
+                  startIcon={<CheckCircleRoundedIcon />}
+                  loading={finalizeMutation.isPending}
+                  onClick={handleFinalize}
+                  sx={{ whiteSpace: 'nowrap', minHeight: 40 }}
+                >
+                  {t('bdAssistedFinalizeLock')}
+                </OwButton>
+              )}
+            </Box>
           </Box>
         </Box>
       )}

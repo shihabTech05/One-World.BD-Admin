@@ -7,7 +7,6 @@ import InputAdornment from '@mui/material/InputAdornment';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
-import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
@@ -43,14 +42,11 @@ function statusTextColor(kind: ApplicantSlotSummary['statusKind']): string {
 
 export interface CompanyApplicantBarProps {
   companyName?: string | null;
-  companyLicense?: string | null;
   slots: readonly CompanyApplicantSlot[];
   activeSlotId: string;
   onSelectSlot: (slotId: string) => void;
   onAddSlot: () => void;
   onRemoveSlot: (slotId: string) => void;
-  onChangeCompany?: () => void;
-  showChangeCompany?: boolean;
   disabled?: boolean;
 }
 
@@ -63,14 +59,11 @@ export interface CompanyApplicantBarProps {
  */
 export const CompanyApplicantBar: React.FC<CompanyApplicantBarProps> = ({
   companyName,
-  companyLicense,
   slots,
   activeSlotId,
   onSelectSlot,
   onAddSlot,
   onRemoveSlot,
-  onChangeCompany,
-  showChangeCompany = false,
   disabled = false,
 }) => {
   const { t, formatNumber } = useLocalization();
@@ -101,69 +94,12 @@ export const CompanyApplicantBar: React.FC<CompanyApplicantBarProps> = ({
         sx={{
           backgroundColor: OW09_COLORS.surface,
           border: `1px solid ${OW09_COLORS.border}`,
-          borderRadius: `${OW09_RADIUS.control}px`,
-          px: { xs: 2, sm: 2.5 },
-          py: 2,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 1.5,
+          borderRadius: `${OW09_RADIUS.card}px`,
+          px: { xs: 1.5, sm: 2 },
+          py: 1.25,
         }}
       >
-        {/* Top quiet context line */}
-        {(companyName || showChangeCompany) && (
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 1.5,
-            }}
-          >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-              <ApartmentRoundedIcon
-                sx={{ fontSize: 17, color: OW09_COLORS.primary, flexShrink: 0 }}
-              />
-              <Typography
-                variant="body2"
-                sx={{
-                  fontWeight: 600,
-                  color: OW09_COLORS.mainText,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {companyName}
-              </Typography>
-              {companyLicense && (
-                <Typography
-                  variant="caption"
-                  className="tabular-nums"
-                  sx={{
-                    color: OW09_COLORS.secondaryText,
-                    whiteSpace: 'nowrap',
-                    display: { xs: 'none', sm: 'inline' },
-                  }}
-                >
-                  · {companyLicense}
-                </Typography>
-              )}
-            </Box>
-
-            {showChangeCompany && onChangeCompany && (
-              <OwButton
-                intent="text"
-                size="small"
-                onClick={onChangeCompany}
-                sx={{ whiteSpace: 'nowrap', flexShrink: 0, px: 1, minHeight: 32 }}
-              >
-                {t('companyContextChangeAction')}
-              </OwButton>
-            )}
-          </Box>
-        )}
-
-        {/* Primary action row: "+ Add applicant" is ALWAYS pinned FIRST */}
+        {/* Single-row toolbar: "+ Add applicant" is ALWAYS pinned FIRST */}
         <Box
           data-testid="company-applicant-switcher"
           sx={{
@@ -175,7 +111,7 @@ export const CompanyApplicantBar: React.FC<CompanyApplicantBarProps> = ({
           }}
         >
           <OwButton
-            intent="primary"
+            intent="secondary"
             size="small"
             startIcon={<AddRoundedIcon />}
             disabled={disabled}
@@ -184,9 +120,19 @@ export const CompanyApplicantBar: React.FC<CompanyApplicantBarProps> = ({
             sx={{
               flexShrink: 0,
               whiteSpace: 'nowrap',
-              minHeight: 40,
-              px: { xs: 1.5, sm: 2.25 },
+              minHeight: 38,
+              px: { xs: 1.5, sm: 2 },
               maxWidth: '100%',
+              backgroundColor: '#EDF6F5',
+              color: OW09_COLORS.primary,
+              borderColor: OW09_COLORS.primary,
+              fontWeight: 700,
+              '&:hover': disabled
+                ? undefined
+                : {
+                    backgroundColor: '#DDF0ED',
+                    borderColor: OW09_COLORS.primary,
+                  },
             }}
           >
             {t('batchAddApplicant')}
@@ -216,13 +162,15 @@ export const CompanyApplicantBar: React.FC<CompanyApplicantBarProps> = ({
                 overflowX: 'auto',
                 scrollbarWidth: 'thin',
                 order: { xs: 3, sm: 2 },
-                pt: { xs: 0.5, sm: 0 },
+                p: 0.5,
+                mx: -0.5,
               }}
             >
               {summaries.map((summary, idx) => {
                 const isActive = summary.slotId === activeSlotId;
-                const shortLabel = summary.hasTypedName
-                  ? summary.displayName.split(/\s+/)[0]
+                const firstName = summary.displayName.split(/\s+/)[0];
+                const tabLabel = summary.hasTypedName
+                  ? `${formatNumber(idx + 1)}. ${firstName}`
                   : t('batchApplicantLabel', { num: formatNumber(idx + 1) });
 
                 return (
@@ -238,9 +186,8 @@ export const CompanyApplicantBar: React.FC<CompanyApplicantBarProps> = ({
                     sx={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 0.75,
                       px: { xs: 1.5, sm: 1.75 },
-                      minHeight: 38,
+                      minHeight: 36,
                       borderRadius: `${OW09_RADIUS.control}px`,
                       border: `1px solid ${isActive ? OW09_COLORS.primary : OW09_COLORS.border}`,
                       backgroundColor: isActive ? '#EDF6F5' : OW09_COLORS.surface,
@@ -257,28 +204,15 @@ export const CompanyApplicantBar: React.FC<CompanyApplicantBarProps> = ({
                         ? undefined
                         : {
                             backgroundColor: isActive ? '#E2F1EF' : OW09_COLORS.surfaceSubtle,
-                            borderColor: OW09_COLORS.primary,
+                            borderColor: isActive ? OW09_COLORS.primary : '#9FB3B0',
                           },
                       '&:focus-visible': {
                         outline: `2px solid ${OW09_COLORS.primary}`,
-                        outlineOffset: 2,
+                        outlineOffset: -2,
                       },
                     }}
                   >
-                    <Typography
-                      component="span"
-                      className="tabular-nums"
-                      sx={{
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        color: isActive ? OW09_COLORS.primary : OW09_COLORS.secondaryText,
-                      }}
-                    >
-                      {formatNumber(idx + 1)}
-                    </Typography>
-                    <span>
-                      {summary.hasTypedName ? shortLabel : t('batchApplicantShortWord')}
-                    </span>
+                    {tabLabel}
                   </Box>
                 );
               })}
@@ -390,7 +324,7 @@ export const CompanyApplicantBar: React.FC<CompanyApplicantBarProps> = ({
             sx={{
               flexShrink: 0,
               whiteSpace: 'nowrap',
-              minHeight: 40,
+              minHeight: 38,
               px: { xs: 1.25, sm: 2 },
               ml: { xs: 'auto', sm: 0 },
               order: { xs: 2, sm: 3 },
