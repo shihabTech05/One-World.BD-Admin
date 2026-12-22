@@ -13,6 +13,7 @@ import { useLocalization } from '../../localization/LocalizationContext';
 
 export interface LanguageSelectorProps {
   compact?: boolean;
+  variant?: 'default' | 'sidebar-row' | 'icon';
   'data-testid'?: string;
 }
 
@@ -23,6 +24,7 @@ export interface LanguageSelectorProps {
  */
 export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
   compact = false,
+  variant = 'default',
   'data-testid': testId = 'language-selector',
 }) => {
   const { locale, setLocale, t } = useLocalization();
@@ -37,8 +39,98 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
     setAnchorEl(null);
   };
 
-  return (
-    <Box sx={{ display: 'inline-flex', alignItems: 'center' }}>
+  const trigger =
+    variant === 'sidebar-row' ? (
+      <Box
+        component="button"
+        type="button"
+        onClick={(e: React.MouseEvent<HTMLElement>) => setAnchorEl(e.currentTarget)}
+        aria-label={t('languageLabel')}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-testid={testId}
+        sx={{
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 1.5,
+          px: 2,
+          py: 1.25,
+          borderRadius: '10px',
+          border: `1px solid ${OW09_COLORS.studioHairline}`,
+          backgroundColor: OW09_COLORS.surface,
+          color: OW09_COLORS.mainText,
+          fontFamily: 'inherit',
+          fontSize: '0.875rem',
+          fontWeight: 500,
+          cursor: 'pointer',
+          transition: 'background-color 140ms ease, border-color 140ms ease',
+          '&:hover': {
+            backgroundColor: OW09_COLORS.studioTintedSurface,
+            borderColor: '#C5DDD9',
+          },
+          '&:focus-visible': {
+            outline: `2px solid ${OW09_COLORS.primary}`,
+            outlineOffset: -2,
+          },
+        }}
+      >
+        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
+          <LanguageIcon sx={{ fontSize: 18, color: OW09_COLORS.secondaryText, flexShrink: 0 }} />
+          <span>{t('languageLabel')}</span>
+        </Box>
+        <Box
+          component="span"
+          sx={{
+            px: 1.1,
+            py: 0.25,
+            borderRadius: '6px',
+            backgroundColor: OW09_COLORS.studioTintedSurface,
+            border: `1px solid ${OW09_COLORS.studioHairline}`,
+            fontSize: '0.75rem',
+            fontWeight: 600,
+            color: OW09_COLORS.mainText,
+            lineHeight: 1.35,
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
+          }}
+        >
+          {activeEntry.shortLabel}
+        </Box>
+      </Box>
+    ) : variant === 'icon' ? (
+      <Box
+        component="button"
+        type="button"
+        onClick={(e: React.MouseEvent<HTMLElement>) => setAnchorEl(e.currentTarget)}
+        aria-label={t('languageLabel')}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-testid={testId}
+        sx={{
+          width: 40,
+          height: 40,
+          borderRadius: '10px',
+          border: `1px solid ${OW09_COLORS.studioHairline}`,
+          backgroundColor: OW09_COLORS.surface,
+          color: OW09_COLORS.primary,
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: 'pointer',
+          '&:hover': {
+            backgroundColor: OW09_COLORS.studioTintedSurface,
+          },
+          '&:focus-visible': {
+            outline: `2px solid ${OW09_COLORS.primary}`,
+            outlineOffset: -2,
+          },
+        }}
+      >
+        <LanguageIcon fontSize="small" />
+      </Box>
+    ) : (
       <OwButton
         intent="secondary"
         onClick={(e) => setAnchorEl(e.currentTarget)}
@@ -55,12 +147,31 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
       >
         {compact ? activeEntry.shortLabel : activeEntry.displayName}
       </OwButton>
+    );
+
+  return (
+    <Box
+      sx={{
+        display: variant === 'sidebar-row' ? 'flex' : 'inline-flex',
+        alignItems: 'center',
+        width: variant === 'sidebar-row' ? '100%' : 'auto',
+      }}
+    >
+      {trigger}
       <Menu
         anchorEl={anchorEl}
         open={open}
         onClose={() => setAnchorEl(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        anchorOrigin={
+          variant === 'default'
+            ? { vertical: 'bottom', horizontal: 'right' }
+            : { vertical: 'top', horizontal: 'right' }
+        }
+        transformOrigin={
+          variant === 'default'
+            ? { vertical: 'top', horizontal: 'right' }
+            : { vertical: 'bottom', horizontal: 'left' }
+        }
         slotProps={{
           list: {
             'aria-label': t('languageLabel'),

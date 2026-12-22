@@ -141,13 +141,16 @@ const LegacyAssistedIntakePage: React.FC = () => {
     searchParams.get('companyId') ??
     (location.state as { selectedCompanyId?: string } | null)?.selectedCompanyId ??
     '';
+  const requestedMode = searchParams.get('mode');
+  const initialSubmissionMode: SubmissionMode =
+    preselectedCompanyId || requestedMode === 'company'
+      ? 'COMPANY_REPRESENTATIVE'
+      : 'INDIVIDUAL_WALK_IN';
 
   const [activeStep, setActiveStep] = useState(0);
   const [draftCaseId, setDraftCaseId] = useState<string | undefined>(routeCaseId);
   const [draftRecord, setDraftRecord] = useState<BangladeshApplicationRecord | null>(null);
-  const [submissionMode, setSubmissionMode] = useState<SubmissionMode>(
-    preselectedCompanyId ? 'COMPANY_REPRESENTATIVE' : 'INDIVIDUAL_WALK_IN',
-  );
+  const [submissionMode, setSubmissionMode] = useState<SubmissionMode>(initialSubmissionMode);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>(preselectedCompanyId);
   const [recruitingAgencyName, setRecruitingAgencyName] = useState<string>('');
   const [recruitingAgencyLicenseNumber, setRecruitingAgencyLicenseNumber] = useState<string>('');

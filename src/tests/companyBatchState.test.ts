@@ -406,3 +406,24 @@ test('Company batch and studio localization keys exist in EN, BN, and SR locales
     }
   }
 });
+
+test('Bangladesh queue removes redundant process banner/company strip and AdminShell promotes Assisted intake CTA', () => {
+  const bdDashSrc = readRepoFile('src/features/bangladesh/BangladeshDashboardPage.tsx');
+  const shellSrc = readRepoFile('src/app/layouts/AdminShell.tsx');
+  const intakeSrc = readRepoFile('src/features/bangladesh/AssistedIntakePage.tsx');
+
+  // Workflow journey banner and duplicate separate company card removed from queue
+  assert.doesNotMatch(bdDashSrc, /OwWorkflowJourneyBar/);
+  assert.doesNotMatch(bdDashSrc, /Submitting Company quick-access strip/);
+  // Company filter remains inside OwDataTable filters with counts
+  assert.match(bdDashSrc, /id:\s*'bd-filter-company'/);
+
+  // Assisted intake moved out of plain nav list into floating action dropdown menu
+  assert.doesNotMatch(shellSrc, /id:\s*'bd-assisted'/);
+  assert.match(shellSrc, /data-testid="sidebar-assisted-intake-btn"/);
+  assert.match(shellSrc, /data-testid="sidebar-intake-individual"/);
+  assert.match(shellSrc, /data-testid="sidebar-intake-company"/);
+
+  // AssistedIntakePage respects ?mode=company / ?mode=individual launch param
+  assert.match(intakeSrc, /searchParams\.get\('mode'\)/);
+});

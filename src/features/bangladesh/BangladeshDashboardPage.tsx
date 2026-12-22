@@ -9,7 +9,6 @@ import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded';
 import DraftsRoundedIcon from '@mui/icons-material/DraftsRounded';
 import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
-import VerifiedRoundedIcon from '@mui/icons-material/VerifiedRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { ConnectedBangladeshQueue } from './ConnectedBangladeshQueue';
@@ -23,7 +22,6 @@ import { OwButton } from '../../design-system/components/OwButton';
 import { OwMetricCard } from '../../design-system/components/OwMetricCard';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
-import { OwWorkflowJourneyBar } from '../../design-system/components/OwWorkflowJourneyBar';
 import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
@@ -451,6 +449,7 @@ const BangladeshDashboardLegacy: React.FC = () => {
                 intent="primary"
                 startIcon={<AddRoundedIcon />}
                 onClick={() => navigate('/bangladesh/assisted-intake')}
+                sx={{ display: { xs: 'inline-flex', lg: 'none' } }}
               >
                 {t('bdStartAssistedIntake')}
               </OwButton>
@@ -459,67 +458,6 @@ const BangladeshDashboardLegacy: React.FC = () => {
         }
       />
 
-      <OwWorkflowJourneyBar
-        data-testid="bd-workflow-journey"
-        title={t('wfBdJourneyTitle')}
-        steps={[
-          {
-            id: 'bd-step-intake',
-            label: t('wfBdStage1'),
-            caption: t('wfBdStage1Sub'),
-            status: metricFilter === 'DRAFT_UNPAID' ? 'active' : 'pending',
-            icon: <DraftsRoundedIcon sx={{ fontSize: 16 }} />,
-            onSelect: () => {
-              setStatusFilter('ALL');
-              setMetricFilter((prev) => (prev === 'DRAFT_UNPAID' ? 'ALL' : 'DRAFT_UNPAID'));
-              setPage(0);
-            },
-          },
-          {
-            id: 'bd-step-review',
-            label: t('wfBdStage2'),
-            caption: t('wfBdStage2Sub'),
-            status:
-              metricFilter === 'PAID_REVIEW' || statusFilter === 'IN_REVIEW'
-                ? 'active'
-                : 'pending',
-            icon: <FactCheckRoundedIcon sx={{ fontSize: 16 }} />,
-            onSelect: () => {
-              setStatusFilter('ALL');
-              setMetricFilter((prev) => (prev === 'PAID_REVIEW' ? 'ALL' : 'PAID_REVIEW'));
-              setPage(0);
-            },
-          },
-          {
-            id: 'bd-step-evidence',
-            label: t('wfBdStage3'),
-            caption: t('wfBdStage3Sub'),
-            status: statusFilter === 'EVIDENCE_REQUESTED' ? 'attention' : 'pending',
-            icon: <VerifiedRoundedIcon sx={{ fontSize: 16 }} />,
-            onSelect: () => {
-              setMetricFilter('ALL');
-              setStatusFilter((prev) =>
-                prev === 'EVIDENCE_REQUESTED' ? 'ALL' : 'EVIDENCE_REQUESTED',
-              );
-              setPage(0);
-            },
-          },
-          {
-            id: 'bd-step-transfer',
-            label: t('wfBdStage4'),
-            caption: t('wfBdStage4Sub'),
-            status: metricFilter === 'READY_TRANSFERRED' ? 'active' : 'completed',
-            icon: <SendRoundedIcon sx={{ fontSize: 16 }} />,
-            onSelect: () => {
-              setStatusFilter('ALL');
-              setMetricFilter((prev) =>
-                prev === 'READY_TRANSFERRED' ? 'ALL' : 'READY_TRANSFERRED',
-              );
-              setPage(0);
-            },
-          },
-        ]}
-      />
 
       {/* Unified Dashboard Metric Strip — 3 approved Bangladesh metrics */}
       <Box
@@ -574,57 +512,6 @@ const BangladeshDashboardLegacy: React.FC = () => {
         />
       </Box>
 
-      {/* Submitting Company quick-access strip (OW13-S10 / ADM-12) */}
-      {companies.length > 0 && (
-        <Box
-          sx={{
-            mb: 4,
-            px: 4,
-            py: 3,
-            backgroundColor: OW09_COLORS.surface,
-            border: `1px solid ${OW09_COLORS.studioHairline}`,
-            borderRadius: `${OW09_RADIUS.card}px`,
-            boxShadow: OW09_LAYOUT.cardShadow,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 2,
-          }}
-        >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-            <Box
-              sx={{
-                width: 28,
-                height: 28,
-                borderRadius: '8px',
-                backgroundColor: OW09_COLORS.studioGuideBg,
-                color: OW09_COLORS.primary,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <BusinessRoundedIcon sx={{ fontSize: 16 }} />
-            </Box>
-            <Typography variant="subtitle2" sx={{ color: OW09_COLORS.mainText, fontWeight: 700 }}>
-              {t('labelSubmittingCompany')}
-            </Typography>
-          </Box>
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
-            {companies.map((c) => (
-              <OwButton
-                key={c.id}
-                size="small"
-                intent={companyFilter === c.id ? 'primary' : 'secondary'}
-                onClick={() => setDrilldownCompany({ id: c.id, name: c.name })}
-                sx={{ whiteSpace: 'nowrap' }}
-              >
-                {c.name} ({formatNumber(c.count)})
-              </OwButton>
-            ))}
-          </Box>
-        </Box>
-      )}
 
       <OwDataTable
         data-testid="bangladesh-applications-table"
@@ -685,7 +572,10 @@ const BangladeshDashboardLegacy: React.FC = () => {
             minWidth: 195,
             options: [
               { value: 'ALL', label: t('bdFilterAllCompanies') },
-              ...companies.map((c) => ({ value: c.id, label: c.name })),
+              ...companies.map((c) => ({
+                value: c.id,
+                label: `${c.name} (${formatNumber(c.count)})`,
+              })),
             ],
           },
           {
