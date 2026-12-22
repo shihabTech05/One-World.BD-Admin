@@ -5,6 +5,45 @@ import path from 'path';
 import { prepareEntryHtml } from './scripts/entry-html.ts';
 import {defineConfig} from 'vite';
 
+function collectSrcPrebundleDeps(): string[] {
+  const srcRoot = path.resolve(__dirname, 'src');
+  const found = new Set<string>([
+    'react',
+    'react/jsx-runtime',
+    'react/jsx-dev-runtime',
+    'react-dom',
+    'react-dom/client',
+    'react-router-dom',
+    '@tanstack/react-query',
+    'i18next',
+    'react-i18next',
+    '@emotion/react',
+    '@emotion/styled',
+    '@mui/material',
+    '@mui/material/styles',
+    '@mui/icons-material',
+  ]);
+  const walk = (dir: string): void => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name === 'tests' || entry.name === '__tests__') continue;
+        walk(fullPath);
+      } else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.(ts|tsx)$/.test(entry.name)) {
+        const content = fs.readFileSync(fullPath, 'utf8');
+        for (const match of content.matchAll(/from\s+['"]([^.'"][^'"]*)['"]/g)) {
+          const spec = match[1];
+          if (spec.startsWith('node:') || spec.startsWith('@types/')) continue;
+          found.add(spec);
+        }
+      }
+    }
+  };
+  walk(srcRoot);
+  return [...found].sort();
+}
+
 export default defineConfig(() => {
   const usePagesBase =
     process.env.OWBD_PAGES_BASE === 'false'
@@ -50,29 +89,26 @@ export default defineConfig(() => {
       },
     ],
     resolve: {
-      dedupe: ['react', 'react-dom', '@emotion/react', '@emotion/styled'],
+      dedupe: [
+        'react',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'react-dom',
+        'react-dom/client',
+        'react-router-dom',
+        '@tanstack/react-query',
+        '@emotion/react',
+        '@emotion/styled',
+      ],
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
     },
     optimizeDeps: {
-      // The source HTML intentionally has no module entry; scan actual source before serving lazy routes.
-      entries: ['src/main.tsx', 'src/features/**/*.tsx'],
-      include: [
-        'react',
-        'react-dom',
-        '@emotion/react',
-        '@emotion/styled',
-        '@mui/material',
-        '@mui/icons-material',
-        '@mui/material/RadioGroup',
-        '@mui/material/Radio',
-        '@mui/material/Autocomplete',
-        '@mui/material/Select',
-        '@mui/material/TextField',
-        '@mui/material/Grid',
-        '@mui/material/Stack',
-      ],
+      // The source HTML intentionally has no module entry; scan all runtime source before serving lazy routes.
+      entries: ['src/main.tsx', 'src/app/**/*.tsx', 'src/design-system/**/*.tsx', 'src/features/**/*.tsx', 'src/shared/**/*.tsx'],
+      holdUntilCrawlEnd: true,
+      include: collectSrcPrebundleDeps(),
     },
     server: {
       host: '0.0.0.0',

@@ -100,10 +100,6 @@ export const GovernmentDecisionPage: React.FC = () => {
         }
       />
 
-      <Alert severity="info" sx={{ mb: 4 }}>
-        {t('ow14GovSimulatedNotice')}
-      </Alert>
-
       {(caseQuery.isError || officeQuery.isError) && (
         <Alert severity="warning" sx={{ mb: 4 }}>
           <Typography variant="subtitle2">{t('ow14BackendPendingTitle')}</Typography>
@@ -235,7 +231,7 @@ export const GovernmentDecisionPage: React.FC = () => {
       <OwConfirmDialog
         open={confirmOpen}
         title={t('ow14GovRecordAction')}
-        description={t('ow14GovSimulatedNotice')}
+        description={t('ow14GovDetailSubtitle')}
         confirmLabel={t('ow14GovRecordAction')}
         cancelLabel={t('cancel')}
         loading={recordMutation.isPending}

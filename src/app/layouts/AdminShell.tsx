@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import Alert from '@mui/material/Alert';
 import AppBar from '@mui/material/AppBar';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
@@ -676,11 +675,6 @@ export const AdminShell: React.FC = () => {
             pb: 'calc(24px + env(safe-area-inset-bottom))',
           }}
         >
-          {env.dataMode === 'fixtures' && (
-            <Alert severity="info" sx={{ mb: 4 }}>
-              {t('fixtureBanner')}
-            </Alert>
-          )}
           {env.dataMode !== 'fixtures' && <OfficeClockNotices />}
           <Outlet />
         </Box>

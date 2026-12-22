@@ -129,10 +129,6 @@ const LegacyQueue: React.FC = () => {
         }
       />
 
-      <Alert severity="info" sx={{ mb: 4 }}>
-        {t('ow14GovSimulatedNotice')}
-      </Alert>
-
       {queueQuery.isError && (
         <Alert severity="warning" sx={{ mb: 4 }}>
           <Typography variant="subtitle2">{t('ow14BackendPendingTitle')}</Typography>
