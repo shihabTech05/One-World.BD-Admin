@@ -10,8 +10,8 @@ import {
 } from '../tokens/ow09Tokens';
 
 /**
- * Centralized One World.BD Material UI theme (FINAL R3 OW09 — Studio Refresh).
- * Unified Serbian-blue palette (#0D3F77) paired with a calm, spacious studio surface aesthetic.
+ * Centralized One World.BD Material UI theme (FINAL R3 OW09 — Soothing Studio Palette).
+ * Deep calm eucalyptus-teal (#2D6A6A) paired with a restful soft-mist studio surface aesthetic.
  */
 export function createOwbdTheme(locale: AppLocale | string): Theme {
   const fontFamily = OW09_FONTS[normalizeLocale(locale)];
@@ -187,12 +187,12 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
               color: '#FFFFFF',
               '&:hover': {
                 backgroundColor: OW09_COLORS.primaryHover,
-                boxShadow: '0 2px 8px rgba(13, 63, 119, 0.22)',
+                boxShadow: '0 2px 8px rgba(45, 106, 106, 0.22)',
               },
             },
             '&.Mui-disabled': {
-              backgroundColor: '#E5EBF2',
-              color: '#7A8996',
+              backgroundColor: '#E5EEEC',
+              color: '#788C8C',
               border: `1px solid ${OW09_COLORS.studioHairline}`,
             },
           },
@@ -247,10 +247,10 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
               borderColor: OW09_COLORS.border,
             },
             '&:hover .MuiOutlinedInput-notchedOutline': {
-              borderColor: '#9BB0C4',
+              borderColor: '#98B4B1',
             },
             '&.Mui-focused': {
-              boxShadow: '0 0 0 3px rgba(13, 63, 119, 0.10)',
+              boxShadow: '0 0 0 3px rgba(45, 106, 106, 0.12)',
             },
             '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
               borderColor: OW09_COLORS.focus,
@@ -317,7 +317,7 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
             boxShadow: OW09_LAYOUT.floatingElevation,
           },
           elevation8: {
-            boxShadow: '0 12px 36px rgba(15, 23, 42, 0.10)',
+            boxShadow: '0 12px 36px rgba(30, 46, 46, 0.10)',
           },
         },
       },
@@ -325,7 +325,7 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
         styleOverrides: {
           paper: {
             borderRadius: OW09_RADIUS.dialog,
-            boxShadow: '0 16px 48px rgba(15, 23, 42, 0.14)',
+            boxShadow: '0 16px 48px rgba(30, 46, 46, 0.14)',
             border: `1px solid ${OW09_COLORS.studioHairline}`,
           },
         },
@@ -358,7 +358,7 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
         styleOverrides: {
           root: {
             color: OW09_COLORS.primary,
-            textDecorationColor: 'rgba(13, 63, 119, 0.35)',
+            textDecorationColor: 'rgba(45, 106, 106, 0.35)',
             '&:hover': {
               color: OW09_COLORS.primaryHover,
               textDecorationColor: OW09_COLORS.primaryHover,
@@ -450,7 +450,7 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
           paper: {
             borderRadius: 14,
             border: `1px solid ${OW09_COLORS.studioHairline}`,
-            boxShadow: '0 10px 30px rgba(15, 23, 42, 0.10)',
+            boxShadow: '0 10px 30px rgba(30, 46, 46, 0.10)',
             marginTop: 6,
           },
         },
@@ -515,15 +515,15 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
             },
             '&.MuiAlert-standardWarning': {
               backgroundColor: OW09_COLORS.statusWarningBg,
-              border: '1px solid #F2D696',
+              border: '1px solid #EED8A8',
             },
             '&.MuiAlert-standardSuccess': {
               backgroundColor: OW09_COLORS.statusSuccessBg,
-              border: '1px solid #BFE3CA',
+              border: '1px solid #C5E2D1',
             },
             '&.MuiAlert-standardError': {
               backgroundColor: OW09_COLORS.statusDangerBg,
-              border: '1px solid #F2C3BF',
+              border: '1px solid #EBC8C8',
             },
           },
         },
@@ -531,7 +531,7 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
       MuiTooltip: {
         styleOverrides: {
           tooltip: {
-            backgroundColor: '#1E293B',
+            backgroundColor: '#233838',
             borderRadius: 8,
             fontSize: '0.8125rem',
             padding: '6px 10px',

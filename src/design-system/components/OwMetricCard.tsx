@@ -29,27 +29,27 @@ const TONE_PALETTE: Record<
   },
   primary: {
     valueColor: OW09_COLORS.primary,
-    iconBg: '#E6EFFA',
+    iconBg: '#E4F0EF',
     iconColor: OW09_COLORS.primary,
-    activeBg: '#F0F6FD',
+    activeBg: '#EFF6F5',
   },
   warning: {
     valueColor: OW09_COLORS.warning,
-    iconBg: '#FFF4DA',
+    iconBg: '#FBF1DC',
     iconColor: OW09_COLORS.warning,
-    activeBg: '#FFFBF0',
+    activeBg: '#FEF9EE',
   },
   danger: {
     valueColor: OW09_COLORS.danger,
-    iconBg: '#FDECEB',
+    iconBg: '#FAE8E8',
     iconColor: OW09_COLORS.danger,
-    activeBg: '#FFF5F5',
+    activeBg: '#FDF4F4',
   },
   success: {
     valueColor: OW09_COLORS.success,
-    iconBg: '#E6F5EC',
+    iconBg: '#E4F3EA',
     iconColor: OW09_COLORS.success,
-    activeBg: '#F2FAF5',
+    activeBg: '#F1F9F4',
   },
 };
 
@@ -81,14 +81,14 @@ export const OwMetricCard: React.FC<OwMetricCardProps> = ({
     borderRadius: `${OW09_RADIUS.card}px`,
     backgroundColor: active ? palette.activeBg : OW09_COLORS.surface,
     border: `1.5px solid ${active ? OW09_COLORS.primary : OW09_COLORS.studioHairline}`,
-    boxShadow: active ? '0 4px 16px rgba(13, 63, 119, 0.08)' : OW09_LAYOUT.cardShadow,
+    boxShadow: active ? '0 4px 16px rgba(45, 106, 106, 0.10)' : OW09_LAYOUT.cardShadow,
     transition: 'border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease',
     ...(onClick
       ? {
           cursor: 'pointer',
           '&:hover': {
             borderColor: OW09_COLORS.primary,
-            boxShadow: '0 6px 20px rgba(13, 63, 119, 0.08)',
+            boxShadow: '0 6px 20px rgba(45, 106, 106, 0.10)',
           },
           '&:focus-visible': {
             outline: `2px solid ${OW09_COLORS.focus}`,

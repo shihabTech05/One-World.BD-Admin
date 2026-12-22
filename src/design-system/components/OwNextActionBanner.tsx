@@ -45,25 +45,25 @@ export const OwNextActionBanner: React.FC<OwNextActionBannerProps> = ({
     primary: {
       bg: OW09_COLORS.studioGuideBg,
       border: OW09_COLORS.studioGuideBorder,
-      badgeBg: '#DCE8F7',
+      badgeBg: '#DBEBE9',
       accent: OW09_COLORS.primary,
     },
     warning: {
-      bg: '#FFF8E7',
-      border: '#F0D391',
-      badgeBg: '#FFE8B8',
+      bg: '#FDF7E9',
+      border: '#EBD39D',
+      badgeBg: '#F9EBC8',
       accent: OW09_COLORS.warning,
     },
     success: {
-      bg: '#EFF8F2',
-      border: '#BCE0C8',
-      badgeBg: '#D8F0E0',
+      bg: '#EFF8F3',
+      border: '#C5E2D1',
+      badgeBg: '#DBEFE3',
       accent: OW09_COLORS.success,
     },
     neutral: {
       bg: OW09_COLORS.studioTintedSurface,
       border: OW09_COLORS.studioHairline,
-      badgeBg: '#E6ECF4',
+      badgeBg: '#E6EEEC',
       accent: OW09_COLORS.secondaryText,
     },
   }[tone];

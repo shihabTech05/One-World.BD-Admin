@@ -1,41 +1,41 @@
 /**
- * FINAL R3 OW09 (Revision V1.3) — Authoritative One World.BD Design System Tokens
+ * FINAL R3 OW09 (Revision V1.4) — Authoritative One World.BD Design System Tokens
  * Shared across Citizen and Admin platforms (Bangladesh Office, Serbia Office, Super Admin).
- * Primary palette: Serbian flag-inspired institutional blue (#0D3F77) framed inside a calm studio workspace.
+ * Primary palette: Soothing deep eucalyptus-teal (#2D6A6A) framed inside a calm soft-mist studio workspace.
  */
 
 export const OW09_COLORS = {
-  primary: '#0D3F77',
-  primaryHover: '#092D56',
-  primarySelected: '#E7EEF6',
-  primarySoft: '#E7EEF6',
-  pageBackground: '#F5F7FA',
+  primary: '#2D6A6A',
+  primaryHover: '#225353',
+  primarySelected: '#E7F1F0',
+  primarySoft: '#E7F1F0',
+  pageBackground: '#F4F7F6',
   surface: '#FFFFFF',
-  surfaceSubtle: '#F8FAFC',
-  // Notebook-inspired studio workspace tokens
-  studioCanvas: '#EDF2F7',
-  studioTintedSurface: '#F4F7FC',
-  studioTileHover: '#E9F0F8',
-  studioHairline: '#E3E9F0',
-  studioGuideBg: '#F1F6FD',
-  studioGuideBorder: '#C7DAEE',
-  studioBadgeMuted: '#EEF2F7',
-  mainText: '#172B36',
-  secondaryText: '#52616B',
-  border: '#DCE2E9',
-  borderSubtle: '#E7ECF2',
-  focus: '#0D3F77',
-  danger: '#A12620',
-  success: '#176747',
-  warning: '#805600',
-  info: '#0D3F77',
-  statusNeutralBg: '#EEF2F6',
-  statusSuccessBg: '#E7F4EA',
-  statusWarningBg: '#FFF2D2',
-  statusDangerBg: '#FDE9E7',
+  surfaceSubtle: '#F7FAF9',
+  // Notebook-inspired soothing studio workspace tokens
+  studioCanvas: '#EEF3F2',
+  studioTintedSurface: '#F3F7F6',
+  studioTileHover: '#E9F1F0',
+  studioHairline: '#E1EAE8',
+  studioGuideBg: '#ECF4F3',
+  studioGuideBorder: '#C2DAD7',
+  studioBadgeMuted: '#EAF0EF',
+  mainText: '#1E2E2E',
+  secondaryText: '#556868',
+  border: '#D4E0DE',
+  borderSubtle: '#E5EDEB',
+  focus: '#2D6A6A',
+  danger: '#A83B3B',
+  success: '#266D50',
+  warning: '#8A5B14',
+  info: '#2D6A6A',
+  statusNeutralBg: '#EEF3F2',
+  statusSuccessBg: '#E9F5EE',
+  statusWarningBg: '#FCF4E3',
+  statusDangerBg: '#FCEEEE',
   // Aging policy explicit accents (SC41)
-  agingOrangeText: '#9A4A00',
-  agingOrangeBg: '#FFE8D1',
+  agingOrangeText: '#944E17',
+  agingOrangeBg: '#FCEEE0',
 } as const;
 
 export const OW09_SPACING = {
@@ -64,8 +64,8 @@ export const OW09_LAYOUT = {
   dialogSmallMaxWidth: 460,
   dialogStandardMaxWidth: 660,
   dialogReviewMaxWidth: 960,
-  floatingElevation: '0 6px 24px rgba(15, 23, 42, 0.06)',
-  cardShadow: '0 1px 3px rgba(15, 23, 42, 0.03), 0 6px 18px rgba(15, 23, 42, 0.025)',
+  floatingElevation: '0 6px 24px rgba(30, 46, 46, 0.06)',
+  cardShadow: '0 1px 3px rgba(30, 46, 46, 0.03), 0 6px 18px rgba(30, 46, 46, 0.025)',
 } as const;
 
 export type AppLocale = 'en' | 'bn-BD' | 'sr-Cyrl-RS';

@@ -405,7 +405,7 @@ export function OwDataTable<T>({
                           cursor: onRowClick ? 'pointer' : 'default',
                           transition: 'background-color 120ms ease',
                           '&:hover': {
-                            backgroundColor: '#F6F9FD',
+                            backgroundColor: '#F4F9F8',
                           },
                           '&.Mui-selected': {
                             backgroundColor: OW09_COLORS.primarySoft,

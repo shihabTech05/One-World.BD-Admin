@@ -15,31 +15,31 @@ const TONE_STYLES: Record<OwStatusTone, { bg: string; color: string; border: str
   neutral: {
     bg: OW09_COLORS.statusNeutralBg,
     color: OW09_COLORS.mainText,
-    border: '#D7E0E9',
-    dot: '#64748B',
+    border: '#D5E0DE',
+    dot: '#6A7E7E',
   },
   success: {
     bg: OW09_COLORS.statusSuccessBg,
     color: OW09_COLORS.success,
-    border: '#C3E3CD',
+    border: '#C5E2D1',
     dot: OW09_COLORS.success,
   },
   warning: {
     bg: OW09_COLORS.statusWarningBg,
     color: OW09_COLORS.warning,
-    border: '#F0D594',
+    border: '#EED8A8',
     dot: OW09_COLORS.warning,
   },
   orange: {
     bg: OW09_COLORS.agingOrangeBg,
     color: OW09_COLORS.agingOrangeText,
-    border: '#F2C194',
+    border: '#ECC8A6',
     dot: OW09_COLORS.agingOrangeText,
   },
   danger: {
     bg: OW09_COLORS.statusDangerBg,
     color: OW09_COLORS.danger,
-    border: '#F3C5C1',
+    border: '#EBC8C8',
     dot: OW09_COLORS.danger,
   },
 };

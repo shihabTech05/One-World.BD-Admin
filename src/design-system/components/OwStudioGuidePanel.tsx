@@ -53,27 +53,27 @@ export interface OwStudioGuidePanelProps {
 
 const TILE_PALETTES = {
   primary: {
-    bg: '#F0F5FC',
-    hoverBg: '#E4EEF9',
-    iconBg: '#DCE8F7',
+    bg: '#EEF6F5',
+    hoverBg: '#E3EFED',
+    iconBg: '#DAEBE9',
     iconColor: OW09_COLORS.primary,
   },
   success: {
-    bg: '#EEF7F1',
-    hoverBg: '#E1F2E7',
-    iconBg: '#D4ECDD',
+    bg: '#EEF7F2',
+    hoverBg: '#E3F2E9',
+    iconBg: '#D7ECDF',
     iconColor: OW09_COLORS.success,
   },
   warning: {
-    bg: '#FFF8E8',
-    hoverBg: '#FFF1D1',
-    iconBg: '#FDE8B5',
+    bg: '#FDF7EA',
+    hoverBg: '#F9EED6',
+    iconBg: '#F7E4BA',
     iconColor: OW09_COLORS.warning,
   },
   neutral: {
     bg: OW09_COLORS.studioTintedSurface,
     hoverBg: OW09_COLORS.studioTileHover,
-    iconBg: '#E6ECF4',
+    iconBg: '#E6EEEC',
     iconColor: OW09_COLORS.secondaryText,
   },
 } as const;
@@ -288,7 +288,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
           ) : isBlocked ? (
             <LockClockRoundedIcon sx={{ fontSize: 18, color: OW09_COLORS.warning }} />
           ) : (
-            <RadioButtonUncheckedRoundedIcon sx={{ fontSize: 18, color: '#94A3B8' }} />
+            <RadioButtonUncheckedRoundedIcon sx={{ fontSize: 18, color: '#94A8A6' }} />
           );
 
           const rowInner = (

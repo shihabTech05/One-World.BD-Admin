@@ -33,18 +33,18 @@ function collectSourceFiles(dir: string, acc: string[] = []): string[] {
   return acc;
 }
 
-test('Task 01: approved Serbian blue brand tokens applied and zero obsolete green primary hex references remain', () => {
-  assert.equal(OW09_COLORS.primary, '#0D3F77');
-  assert.equal(OW09_COLORS.primaryHover, '#092D56');
-  assert.equal(OW09_COLORS.primarySoft, '#E7EEF6');
+test('Task 01: approved soothing eucalyptus-mist palette tokens applied and zero obsolete hex references remain', () => {
+  assert.equal(OW09_COLORS.primary, '#2D6A6A');
+  assert.equal(OW09_COLORS.primaryHover, '#225353');
+  assert.equal(OW09_COLORS.primarySoft, '#E7F1F0');
   assert.equal(OW09_COLORS.surface, '#FFFFFF');
-  assert.equal(OW09_COLORS.pageBackground, '#F5F7FA');
-  assert.equal(OW09_COLORS.border, '#DCE2E9');
+  assert.equal(OW09_COLORS.pageBackground, '#F4F7F6');
+  assert.equal(OW09_COLORS.border, '#D4E0DE');
 
-  // Preserve semantic colors
-  assert.equal(OW09_COLORS.success, '#176747');
-  assert.equal(OW09_COLORS.warning, '#805600');
-  assert.equal(OW09_COLORS.danger, '#A12620');
+  // Preserve harmonized semantic colors
+  assert.equal(OW09_COLORS.success, '#266D50');
+  assert.equal(OW09_COLORS.warning, '#8A5B14');
+  assert.equal(OW09_COLORS.danger, '#A83B3B');
 
   const filesToScan = [
     ...collectSourceFiles('src'),

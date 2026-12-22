@@ -77,17 +77,17 @@ export const OwWorkflowJourneyBar: React.FC<OwWorkflowJourneyBarProps> = ({
           const bgColor = isActive
             ? OW09_COLORS.studioGuideBg
             : isCompleted
-              ? '#F2F9F5'
+              ? '#F1F8F4'
               : isAttention
-                ? '#FFF7E6'
+                ? '#FDF7E9'
                 : OW09_COLORS.studioTintedSurface;
 
           const borderColor = isActive
             ? OW09_COLORS.primary
             : isCompleted
-              ? '#BFE3CA'
+              ? '#C5E2D1'
               : isAttention
-                ? '#F0CF86'
+                ? '#EBD39D'
                 : OW09_COLORS.studioHairline;
 
           const accentColor = isActive

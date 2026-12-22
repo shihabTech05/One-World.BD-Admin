@@ -54,7 +54,7 @@ export const OwEmptyState: React.FC<OwEmptyStateProps> = ({
           borderRadius: '16px',
           backgroundColor:
             variant === 'error' ? OW09_COLORS.statusDangerBg : OW09_COLORS.studioTintedSurface,
-          border: `1px solid ${variant === 'error' ? '#F3C5C1' : OW09_COLORS.studioHairline}`,
+          border: `1px solid ${variant === 'error' ? '#EBC8C8' : OW09_COLORS.studioHairline}`,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
