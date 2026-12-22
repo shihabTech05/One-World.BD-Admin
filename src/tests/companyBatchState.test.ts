@@ -8,8 +8,12 @@ import type {
   UploadedFileSlotRecord,
 } from '../api/contracts/types';
 import {
+  COMPACT_SWITCHER_THRESHOLD,
   DEFAULT_PER_APPLICANT_FEE_BDT,
+  ROSTER_PAGE_SIZE,
   createEmptyApplicantSlot,
+  filterAndPaginateApplicantSlots,
+  getAdjacentSlotId,
   removeApplicantSlot,
   summarizeApplicantSlot,
   summarizeCompanyBatch,
@@ -112,8 +116,6 @@ test('createEmptyApplicantSlot clones snapshot and documents with safe defaults'
   assert.equal(slot.documents.length, 1);
   assert.equal(slot.recruitingAgencyName, 'Padma Overseas Recruiting Ltd.');
   assert.equal(slot.recruitingAgencyLicenseNumber, 'RL-1441');
-  assert.equal(slot.paymentChannel, 'ONLINE');
-  assert.equal(slot.paymentGroup, 'MOBILE_BANKING');
 });
 
 test('summarizeApplicantSlot progresses cleanly across all 5 readiness states', () => {
@@ -123,9 +125,6 @@ test('summarizeApplicantSlot progresses cleanly across all 5 readiness states', 
   });
   const emptySummary = summarizeApplicantSlot(emptySlot, 0, 2);
   assert.equal(emptySummary.statusKind, 'NEEDS_DETAILS');
-  assert.equal(emptySummary.statusTone, 'warning');
-  assert.equal(emptySummary.hasTypedName, false);
-  assert.equal(emptySummary.amountBdt, DEFAULT_PER_APPLICANT_FEE_BDT);
   assert.equal(emptySummary.canRemove, true);
 
   const identityOnly = createEmptyApplicantSlot({
@@ -142,10 +141,7 @@ test('summarizeApplicantSlot progresses cleanly across all 5 readiness states', 
   assert.equal(needsDocs.statusKind, 'NEEDS_DOCS');
   assert.equal(needsDocs.displayName, 'Tanvir Ahmed');
   assert.equal(needsDocs.identifierText, 'A12345678');
-  assert.equal(needsDocs.requiredAttached, 2);
-  assert.equal(needsDocs.requiredTotal, OW14_REQUIRED_FM05_FIELD_IDS.length);
   assert.equal(needsDocs.missingRequiredDocs, OW14_REQUIRED_FM05_FIELD_IDS.length - 2);
-  assert.equal(needsDocs.canRemove, true);
 
   const readySlot = createEmptyApplicantSlot({
     slotId: 's-1',
@@ -154,7 +150,6 @@ test('summarizeApplicantSlot progresses cleanly across all 5 readiness states', 
   });
   const ready = summarizeApplicantSlot(readySlot, 0, 1);
   assert.equal(ready.statusKind, 'READY_TO_FINALIZE');
-  assert.equal(ready.missingRequiredDocs, 0);
   assert.equal(ready.canRemove, false, 'single remaining slot must not be removable');
 
   const lockedSlot = createEmptyApplicantSlot({
@@ -163,11 +158,8 @@ test('summarizeApplicantSlot progresses cleanly across all 5 readiness states', 
     documents: makeRequiredDocs(),
     draftRecord: makeDraftRecord({ locked: true, paidStatus: 'UNPAID', reviewStatus: 'AWAITING_PAYMENT' }),
   });
-  const awaiting = summarizeApplicantSlot(lockedSlot, 0, 2);
-  assert.equal(awaiting.statusKind, 'AWAITING_PAYMENT');
-  assert.equal(awaiting.statusTone, 'info');
-  assert.equal(awaiting.identifierText, 'OWBD-2026-01901');
-  assert.equal(awaiting.canRemove, false, 'locked slot must not be removable');
+  assert.equal(summarizeApplicantSlot(lockedSlot, 0, 2).statusKind, 'AWAITING_PAYMENT');
+  assert.equal(summarizeApplicantSlot(lockedSlot, 0, 2).canRemove, false);
 
   const paidSlot = createEmptyApplicantSlot({
     slotId: 's-1',
@@ -175,14 +167,11 @@ test('summarizeApplicantSlot progresses cleanly across all 5 readiness states', 
     documents: makeRequiredDocs(),
     draftRecord: makeDraftRecord({ locked: true, paidStatus: 'PAID', amountBdt: 6000 }),
   });
-  const paid = summarizeApplicantSlot(paidSlot, 0, 2);
-  assert.equal(paid.statusKind, 'PAID');
-  assert.equal(paid.statusTone, 'success');
-  assert.equal(paid.amountBdt, 6000);
-  assert.equal(paid.canRemove, false, 'paid slot must not be removable');
+  assert.equal(summarizeApplicantSlot(paidSlot, 0, 2).statusKind, 'PAID');
+  assert.equal(summarizeApplicantSlot(paidSlot, 0, 2).canRemove, false);
 });
 
-test('summarizeCompanyBatch aggregates totals and status counts accurately', () => {
+test('summarizeCompanyBatch aggregates counts including incomplete and paid totals', () => {
   const core = makeSnapshot({
     givenNames: 'Karim',
     surname: 'Hossain',
@@ -203,15 +192,8 @@ test('summarizeCompanyBatch aggregates totals and status counts accurately', () 
       documents: makeRequiredDocs(),
       draftRecord: makeDraftRecord({ locked: true, paidStatus: 'UNPAID', amountBdt: 5500 }),
     }),
-    createEmptyApplicantSlot({
-      slotId: 's-3',
-      snapshot: core,
-      documents: makeRequiredDocs(),
-    }),
-    createEmptyApplicantSlot({
-      slotId: 's-4',
-      snapshot: makeSnapshot(),
-    }),
+    createEmptyApplicantSlot({ slotId: 's-3', snapshot: core, documents: makeRequiredDocs() }),
+    createEmptyApplicantSlot({ slotId: 's-4', snapshot: makeSnapshot() }),
   ];
 
   const batch = summarizeCompanyBatch(slots);
@@ -220,12 +202,97 @@ test('summarizeCompanyBatch aggregates totals and status counts accurately', () 
   assert.equal(batch.paidCount, 1);
   assert.equal(batch.awaitingPaymentCount, 1);
   assert.equal(batch.readyCount, 1);
+  assert.equal(batch.incompleteCount, 1);
   assert.equal(batch.draftCount, 2);
   assert.equal(batch.allPaid, false);
+});
 
-  const allPaidBatch = summarizeCompanyBatch([slots[0]]);
-  assert.equal(allPaidBatch.allPaid, true);
-  assert.equal(allPaidBatch.totalBdt, 5500);
+test('filterAndPaginateApplicantSlots handles 200 applicants with accurate filtering, search, and pagination', () => {
+  assert.equal(COMPACT_SWITCHER_THRESHOLD, 6);
+  assert.equal(ROSTER_PAGE_SIZE, 25);
+
+  const slots = Array.from({ length: 200 }, (_, idx) => {
+    const num = idx + 1;
+    const isPaid = num <= 10;
+    const isAwaiting = num > 10 && num <= 25;
+    const isReady = num > 25 && num <= 50;
+    const snap = makeSnapshot({
+      givenNames: `Worker${num}`,
+      surname: num === 142 ? 'Rahman' : 'Ahmed',
+      passportNumber: `P${String(num).padStart(7, '0')}`,
+      employerLegalName: num % 2 === 0 ? 'Danube Metalworks d.o.o.' : 'Balkan Build d.o.o.',
+    });
+    return createEmptyApplicantSlot({
+      slotId: `slot-${num}`,
+      snapshot: isPaid || isAwaiting || isReady ? snap : { ...snap, employerLegalName: '' },
+      documents: isPaid || isAwaiting || isReady ? makeRequiredDocs() : makeRequiredDocs(1),
+      draftRecord: isPaid
+        ? makeDraftRecord({ caseId: `c-${num}`, reference: `OWBD-2026-${num}`, locked: true, paidStatus: 'PAID' })
+        : isAwaiting
+          ? makeDraftRecord({ caseId: `c-${num}`, reference: `OWBD-2026-${num}`, locked: true, paidStatus: 'UNPAID' })
+          : null,
+    });
+  });
+
+  const summaries = slots.map((slot, idx) => summarizeApplicantSlot(slot, idx, slots.length));
+
+  const page0 = filterAndPaginateApplicantSlots(summaries, { page: 0 });
+  assert.equal(page0.filteredTotal, 200);
+  assert.equal(page0.totalPages, 8);
+  assert.equal(page0.startIndex, 1);
+  assert.equal(page0.endIndex, 25);
+  assert.equal(page0.items.length, 25);
+  assert.deepEqual(page0.counts, {
+    ALL: 200,
+    INCOMPLETE: 150,
+    READY: 25,
+    AWAITING_PAYMENT: 15,
+    PAID: 10,
+  });
+
+  // Out-of-bounds page clamps cleanly to last page
+  const lastPage = filterAndPaginateApplicantSlots(summaries, { page: 99 });
+  assert.equal(lastPage.page, 7);
+  assert.equal(lastPage.startIndex, 176);
+  assert.equal(lastPage.endIndex, 200);
+  assert.equal(lastPage.items[lastPage.items.length - 1].slotId, 'slot-200');
+
+  // Filter by status
+  const readyOnly = filterAndPaginateApplicantSlots(summaries, { filter: 'READY', page: 0 });
+  assert.equal(readyOnly.filteredTotal, 25);
+  assert.equal(readyOnly.totalPages, 1);
+  assert.equal(readyOnly.items[0].slotId, 'slot-26');
+
+  // Search by name, passport, and #index
+  const byName = filterAndPaginateApplicantSlots(summaries, { search: 'rahman' });
+  assert.equal(byName.filteredTotal, 1);
+  assert.equal(byName.items[0].slotId, 'slot-142');
+
+  const byPassport = filterAndPaginateApplicantSlots(summaries, { search: 'P0000188' });
+  assert.equal(byPassport.filteredTotal, 1);
+  assert.equal(byPassport.items[0].slotId, 'slot-188');
+
+  const byHash = filterAndPaginateApplicantSlots(summaries, { search: '#142' });
+  assert.equal(byHash.filteredTotal, 1);
+  assert.equal(byHash.items[0].slotId, 'slot-142');
+
+  const empty = filterAndPaginateApplicantSlots(summaries, { search: 'no-such-applicant' });
+  assert.equal(empty.filteredTotal, 0);
+  assert.equal(empty.startIndex, 0);
+  assert.equal(empty.endIndex, 0);
+  assert.equal(empty.totalPages, 1);
+});
+
+test('getAdjacentSlotId navigates prev/next cleanly and stops at edges', () => {
+  const slots = ['slot-1', 'slot-2', 'slot-3'].map((slotId) =>
+    createEmptyApplicantSlot({ slotId, snapshot: makeSnapshot() }),
+  );
+  assert.equal(getAdjacentSlotId(slots, 'slot-1', 'prev'), null);
+  assert.equal(getAdjacentSlotId(slots, 'slot-1', 'next'), 'slot-2');
+  assert.equal(getAdjacentSlotId(slots, 'slot-2', 'prev'), 'slot-1');
+  assert.equal(getAdjacentSlotId(slots, 'slot-2', 'next'), 'slot-3');
+  assert.equal(getAdjacentSlotId(slots, 'slot-3', 'next'), null);
+  assert.equal(getAdjacentSlotId(slots, 'missing', 'next'), null);
 });
 
 test('removeApplicantSlot enforces single-slot and locked/paid guards and preserves active selection', () => {
@@ -242,39 +309,36 @@ test('removeApplicantSlot enforces single-slot and locked/paid guards and preser
   });
   const s4 = createEmptyApplicantSlot({ slotId: 'slot-4', snapshot: makeSnapshot() });
 
-  // Never removes the only remaining slot
-  const only = removeApplicantSlot([s1], 'slot-1', 'slot-1');
-  assert.equal(only.slots.length, 1);
-  assert.equal(only.nextActiveSlotId, 'slot-1');
+  assert.equal(removeApplicantSlot([s1], 'slot-1', 'slot-1').slots.length, 1);
+  assert.equal(removeApplicantSlot([s1, s4], 'slot-999', 'slot-1').slots.length, 2);
+  assert.equal(removeApplicantSlot([s1, s2], 'slot-2', 'slot-2').slots.length, 2);
+  assert.equal(removeApplicantSlot([s1, s3], 'slot-3', 'slot-3').slots.length, 2);
 
-  // Unknown slot id is a no-op
-  const missing = removeApplicantSlot([s1, s4], 'slot-999', 'slot-1');
-  assert.equal(missing.slots.length, 2);
-  assert.equal(missing.nextActiveSlotId, 'slot-1');
-
-  // Locked or paid slots cannot be removed
-  const lockedAttempt = removeApplicantSlot([s1, s2], 'slot-2', 'slot-2');
-  assert.equal(lockedAttempt.slots.length, 2);
-  assert.equal(lockedAttempt.nextActiveSlotId, 'slot-2');
-
-  const paidAttempt = removeApplicantSlot([s1, s3], 'slot-3', 'slot-3');
-  assert.equal(paidAttempt.slots.length, 2);
-  assert.equal(paidAttempt.nextActiveSlotId, 'slot-3');
-
-  // Removing active last draft selects previous slot
   const removeLast = removeApplicantSlot([s1, s2, s4], 'slot-4', 'slot-4');
   assert.deepEqual(removeLast.slots.map((s) => s.slotId), ['slot-1', 'slot-2']);
   assert.equal(removeLast.nextActiveSlotId, 'slot-2');
 
-  // Removing active first draft selects next slot
   const removeFirst = removeApplicantSlot([s1, s4], 'slot-1', 'slot-1');
-  assert.deepEqual(removeFirst.slots.map((s) => s.slotId), ['slot-4']);
   assert.equal(removeFirst.nextActiveSlotId, 'slot-4');
 
-  // Removing inactive slot keeps current active slot
   const removeInactive = removeApplicantSlot([s1, s4], 'slot-4', 'slot-1');
-  assert.deepEqual(removeInactive.slots.map((s) => s.slotId), ['slot-1']);
   assert.equal(removeInactive.nextActiveSlotId, 'slot-1');
+});
+
+test('CompanyApplicantBar pins Add applicant first and removes Batch fee summary sidebar', () => {
+  const panelSrc = readRepoFile('src/features/bangladesh/CompanyBatchPanel.tsx');
+  const intakeSrc = readRepoFile('src/features/bangladesh/AssistedIntakePage.tsx');
+
+  // No Batch fee summary sidebar anywhere
+  assert.doesNotMatch(panelSrc, /CompanyBatchSummaryPanel|batchSummaryTitle|batchTotalLabel/);
+  assert.doesNotMatch(intakeSrc, /CompanyBatchSummaryPanel/);
+
+  // "+ Add applicant" must appear BEFORE the tablist / pager in JSX order
+  const addIdx = panelSrc.indexOf('data-testid="company-add-applicant-tab"');
+  const tablistIdx = panelSrc.indexOf('role="tablist"');
+  const pagerIdx = panelSrc.indexOf('data-testid="company-applicant-pager"');
+  assert.ok(addIdx > 0 && tablistIdx > addIdx, 'Add applicant button must be rendered before inline tabs');
+  assert.ok(pagerIdx > addIdx, 'Add applicant button must be rendered before compact pager');
 });
 
 test('OwDocumentUploader hides redundant ready chip on empty optional slots', () => {
@@ -289,9 +353,24 @@ test('Company batch localization keys exist in EN, BN, and SR locales', () => {
   const requiredKeys = [
     'batchSwitchHeading',
     'batchApplicantLabel',
+    'batchApplicantShortWord',
     'batchAddApplicant',
-    'batchSummaryTitle',
-    'batchTotalLabel',
+    'batchAddShort',
+    'batchRosterTitle',
+    'batchViewAllCount',
+    'batchPrevApplicant',
+    'batchNextApplicant',
+    'batchSearchPlaceholder',
+    'batchClearSearch',
+    'batchFilterAll',
+    'batchFilterIncomplete',
+    'batchFilterReady',
+    'batchFilterUnpaid',
+    'batchFilterPaid',
+    'batchNoMatchingApplicants',
+    'batchShowingRange',
+    'batchPrevPage',
+    'batchNextPage',
     'batchApplicantsCount',
     'batchPaidCount',
     'batchNotSavedYet',

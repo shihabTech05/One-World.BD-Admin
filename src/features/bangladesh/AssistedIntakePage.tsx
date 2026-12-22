@@ -17,7 +17,6 @@ import type {
   SubmissionMode,
   UploadedFileSlotRecord,
 } from '../../api/contracts/types';
-import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
@@ -64,10 +63,7 @@ import {
   removeApplicantSlot,
   type CompanyApplicantSlot,
 } from './companyBatchState';
-import {
-  ApplicantSwitcherBar,
-  CompanyBatchSummaryPanel,
-} from './CompanyBatchPanel';
+import { CompanyApplicantBar } from './CompanyBatchPanel';
 
 const DEFAULT_SNAPSHOT: ApplicationIntakeSnapshot = {
   destinationCountry: 'Serbia',
@@ -163,7 +159,6 @@ const LegacyAssistedIntakePage: React.FC = () => {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [cancelDraftOpen, setCancelDraftOpen] = useState(false);
   const [showIndividualAgency, setShowIndividualAgency] = useState(false);
-  const [sessionAddedCount, setSessionAddedCount] = useState(0);
 
   // FM07 Simulated Payment controls & idempotency guard
   const [paymentChannel, setPaymentChannel] = useState<'ONLINE' | 'BRANCH'>('ONLINE');
@@ -580,7 +575,6 @@ const LegacyAssistedIntakePage: React.FC = () => {
       activeStep: 1,
     });
     setCompanySlots([...updatedList, newSlot]);
-    setSessionAddedCount((count) => count + 1);
     setSubmissionMode('COMPANY_REPRESENTATIVE');
     setSelectedCompanyId(cid);
     applySlotToEditor(newSlot);
@@ -805,79 +799,22 @@ const LegacyAssistedIntakePage: React.FC = () => {
         </OwSurfaceCard>
       </Box>
 
-      <Box
-        sx={
-          showCompanyBatchWorkspace
-            ? {
-                display: 'grid',
-                gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 320px' },
-                gap: 4,
-                alignItems: 'start',
-              }
-            : undefined
-        }
-      >
-        <Box sx={{ minWidth: 0 }}>
-          {/* Horizontal applicant switcher for multi-applicant Company submissions */}
-          {showCompanyBatchWorkspace && (
-            <Box sx={{ mb: 3 }}>
-              <ApplicantSwitcherBar
-                slots={liveCompanySlots}
-                activeSlotId={activeSlotId}
-                onSelectSlot={handleSelectCompanySlot}
-                onAddSlot={handleAddNextApplicantForCompany}
-              />
-            </Box>
-          )}
-
-          {/* Quiet Company Context Bar while entering applicants one by one */}
-          {activeStep >= 1 &&
-            activeStep <= 4 &&
-            submissionMode === 'COMPANY_REPRESENTATIVE' &&
-            selectedCompanyRecord && (
-              <Box
-                data-testid="company-intake-context-bar"
-                sx={{
-                  mb: 3.5,
-                  px: { xs: 2.25, sm: 3 },
-                  py: 1.75,
-                  borderRadius: `${OW09_RADIUS.control}px`,
-                  backgroundColor: OW09_COLORS.studioGuideBg,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 1.5,
-                }}
-              >
-                <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25, minWidth: 0, flex: 1 }}>
-                  <ApartmentRoundedIcon sx={{ fontSize: 18, color: OW09_COLORS.primary, mt: 0.25, flexShrink: 0 }} />
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 600, color: OW09_COLORS.mainText, lineHeight: 1.35 }}>
-                      {t('companyContextAddingLabel', { company: selectedCompanyRecord.legalName })}
-                    </Typography>
-                    <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText, display: 'block', mt: 0.25 }}>
-                      {selectedCompanyRecord.recruitingLicenseNumber} ·{' '}
-                      {t('companyContextLinkedCount', {
-                        count: formatNumber(selectedCompanyRecord.linkedApplicationCount),
-                      })}
-                      {sessionAddedCount > 0
-                        ? ` · ${t('companyContextSessionAdded', { count: formatNumber(sessionAddedCount) })}`
-                        : ''}
-                    </Typography>
-                  </Box>
-                </Box>
-                {!isLocked && (
-                  <OwButton
-                    intent="text"
-                    size="small"
-                    onClick={() => setActiveStep(0)}
-                    sx={{ whiteSpace: 'nowrap', flexShrink: 0, px: 1 }}
-                  >
-                    {t('companyContextChangeAction')}
-                  </OwButton>
-                )}
-              </Box>
-            )}
+      {/* Single full-width company applicant bar (pinned Add applicant + inline tabs or pager + searchable roster drawer) */}
+      {showCompanyBatchWorkspace && (
+        <Box sx={{ mb: 4 }}>
+          <CompanyApplicantBar
+            companyName={selectedCompanyRecord?.legalName ?? draftRecord?.submittingCompanyName}
+            companyLicense={selectedCompanyRecord?.recruitingLicenseNumber ?? draftRecord?.recruitingAgencyLicenseNumber}
+            slots={liveCompanySlots}
+            activeSlotId={activeSlotId}
+            onSelectSlot={handleSelectCompanySlot}
+            onAddSlot={handleAddNextApplicantForCompany}
+            onRemoveSlot={handleRemoveCompanySlot}
+            showChangeCompany={activeStep >= 1 && activeStep <= 4 && !isLocked}
+            onChangeCompany={() => setActiveStep(0)}
+          />
+        </Box>
+      )}
 
           {/* Step 0: Apply as (1. Individual / 2. Company) — payment deferred to Review & fee */}
       {activeStep === 0 && (
@@ -1051,15 +988,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
                 />
               </Box>
             )}
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: showCompanyBatchWorkspace
-                  ? { xs: '1fr', sm: 'repeat(2, 1fr)' }
-                  : { xs: '1fr', md: 'repeat(3, 1fr)' },
-                gap: 4,
-              }}
-            >
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
               <OwTextField
                 id="fm03-given-names"
                 label="Given names (as on passport)"
@@ -1128,15 +1057,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
           </OwSurfaceCard>
 
           <OwSurfaceCard title="Passport details">
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: showCompanyBatchWorkspace
-                  ? { xs: '1fr', sm: 'repeat(2, 1fr)' }
-                  : { xs: '1fr', md: 'repeat(3, 1fr)' },
-                gap: 4,
-              }}
-            >
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
               <OwSelectField
                 id="fm03-passport-type"
                 label="Passport type"
@@ -1208,15 +1129,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
           </OwSurfaceCard>
 
           <OwSurfaceCard title="Contact & residential address">
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: showCompanyBatchWorkspace
-                  ? { xs: '1fr', sm: 'repeat(2, 1fr)' }
-                  : { xs: '1fr', md: 'repeat(3, 1fr)' },
-                gap: 4,
-              }}
-            >
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
               <OwSelectField
                 id="fm03-contact-route"
                 label="Preferred contact route"
@@ -1900,21 +1813,6 @@ const LegacyAssistedIntakePage: React.FC = () => {
           </Box>
         </Box>
       )}
-        </Box>
-
-        {showCompanyBatchWorkspace && (
-          <Box sx={{ position: { lg: 'sticky' }, top: { lg: 84 } }}>
-            <CompanyBatchSummaryPanel
-              companyName={selectedCompanyRecord?.legalName ?? draftRecord?.submittingCompanyName}
-              slots={liveCompanySlots}
-              activeSlotId={activeSlotId}
-              onSelectSlot={handleSelectCompanySlot}
-              onAddSlot={handleAddNextApplicantForCompany}
-              onRemoveSlot={handleRemoveCompanySlot}
-            />
-          </Box>
-        )}
-      </Box>
 
       <OwConfirmDialog
         open={cancelDraftOpen}
