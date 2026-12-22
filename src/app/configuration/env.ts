@@ -17,6 +17,7 @@ export interface AppEnvironmentConfig {
   supabaseUrl: string;
   supabaseAnonKey: string;
   dataMode: ApiDataMode;
+  enableStaffDirectory?: boolean;
   corsSafeHeaders: boolean;
   isProductionBuild: boolean;
   configurationError: string | null;
@@ -46,6 +47,7 @@ export interface RawEnvInput {
   VITE_OWBD_SUPABASE_URL?: string;
   VITE_OWBD_SUPABASE_ANON_KEY?: string;
   VITE_OWBD_DATA_MODE?: string;
+  VITE_OWBD_ENABLE_STAFF_DIRECTORY?: string;
   VITE_OWBD_CORS_SAFE_HEADERS?: string;
 }
 
@@ -338,6 +340,8 @@ export function resolveAppEnvironment(raw: RawEnvInput): AppEnvironmentConfig {
   const configuredSupabaseUrl = (raw.VITE_OWBD_SUPABASE_URL ?? '').trim();
   const validatedAnonKey = validatePublicSupabaseKey(raw.VITE_OWBD_SUPABASE_ANON_KEY ?? '');
   const rawMode = (raw.VITE_OWBD_DATA_MODE ?? 'fixtures').trim();
+  const enableStaffDirectory =
+    (raw.VITE_OWBD_ENABLE_STAFF_DIRECTORY ?? '').trim().toLowerCase() === 'true';
   const corsSafeHeaders = (raw.VITE_OWBD_CORS_SAFE_HEADERS ?? '').trim().toLowerCase() === 'true';
 
   if (isProductionBuild) {
@@ -348,6 +352,20 @@ export function resolveAppEnvironment(raw: RawEnvInput): AppEnvironmentConfig {
       validated.url,
       true,
     );
+    if (enableStaffDirectory && rawMode === 'fixtures') {
+      return {
+        apiBaseUrl: validated.url,
+        supabaseProjectRef: configuredRef,
+        supabaseUrl: resolvedAuth.url,
+        supabaseAnonKey: validatedAnonKey.key,
+        dataMode: 'fixtures',
+        enableStaffDirectory: true,
+        corsSafeHeaders,
+        isProductionBuild: true,
+        configurationError: validatedAnonKey.error,
+        configurationErrorCode: validatedAnonKey.code,
+      };
+    }
     const configError = validated.error ?? resolvedAuth.error ?? validatedAnonKey.error;
     const configCode = validated.code ?? resolvedAuth.code ?? validatedAnonKey.code;
     return {
@@ -356,6 +374,7 @@ export function resolveAppEnvironment(raw: RawEnvInput): AppEnvironmentConfig {
       supabaseUrl: resolvedAuth.url,
       supabaseAnonKey: validatedAnonKey.key,
       dataMode: 'connected',
+      enableStaffDirectory: false,
       corsSafeHeaders,
       isProductionBuild: true,
       configurationError: configError,
@@ -383,6 +402,7 @@ export function resolveAppEnvironment(raw: RawEnvInput): AppEnvironmentConfig {
     supabaseUrl: resolvedAuth.url,
     supabaseAnonKey: validatedAnonKey.key,
     dataMode,
+    enableStaffDirectory,
     corsSafeHeaders,
     isProductionBuild: false,
     configurationError: dataMode === 'connected' ? devError : validatedAnonKey.error,
@@ -416,6 +436,9 @@ export function getAppEnvironment(): AppEnvironmentConfig {
       | string
       | undefined,
     VITE_OWBD_DATA_MODE: import.meta.env?.VITE_OWBD_DATA_MODE as string | undefined,
+    VITE_OWBD_ENABLE_STAFF_DIRECTORY: import.meta.env?.VITE_OWBD_ENABLE_STAFF_DIRECTORY as
+      | string
+      | undefined,
     VITE_OWBD_CORS_SAFE_HEADERS: import.meta.env?.VITE_OWBD_CORS_SAFE_HEADERS as
       | string
       | undefined,

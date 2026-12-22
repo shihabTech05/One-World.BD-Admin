@@ -32,7 +32,7 @@ export const ActivityAuditPage: React.FC = () => {
   const { session } = useAuth();
   const navigate = useNavigate();
   const env = getAppEnvironment();
-  const connectedApi = env.isProductionBuild || env.dataMode === 'connected';
+  const connectedApi = env.dataMode === 'connected';
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('ALL');
   const [purpose, setPurpose] = useState('ALL');

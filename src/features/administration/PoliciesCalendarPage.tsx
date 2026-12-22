@@ -68,7 +68,7 @@ export const PoliciesCalendarPage: React.FC = () => {
   const { t, locale, formatDateTime } = useLocalization();
   const { session } = useAuth();
   const env = getAppEnvironment();
-  const connectedApi = env.isProductionBuild || env.dataMode === 'connected';
+  const connectedApi = env.dataMode === 'connected';
   const { notify } = useNotification();
   const queryClient = useQueryClient();
 

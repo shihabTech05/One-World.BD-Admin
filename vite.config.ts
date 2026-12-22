@@ -49,6 +49,8 @@ export default defineConfig(() => {
     process.env.OWBD_PAGES_BASE === 'false'
       ? false
       : process.env.GITHUB_ACTIONS === 'true' || process.env.OWBD_PAGES_BASE === 'true';
+  const enableStaffDirectory =
+    (process.env.VITE_OWBD_ENABLE_STAFF_DIRECTORY ?? '').trim().toLowerCase() === 'true';
   return {
     base: usePagesBase ? '/One-World.BD-Admin/' : '/',
     plugins: [
@@ -58,12 +60,15 @@ export default defineConfig(() => {
       },
       react(),
       tailwindcss(),
-      // Exclude synthetic development login credentials from production bundles.
+      // Exclude synthetic development login credentials from strict connected production bundles.
       {
         name: 'exclude-dev-login-profiles-in-prod',
         apply: 'build',
         load(id: string): string | null {
-          if (id.replace(/\\/g, '/').endsWith('/src/features/authentication/devLoginProfiles.ts')) {
+          if (
+            !enableStaffDirectory &&
+            id.replace(/\\/g, '/').endsWith('/src/features/authentication/devLoginProfiles.ts')
+          ) {
             return 'export const DEV_STAFF_SYNTHETIC_PASSWORDS = {}; export function getDevLoginProfileOptions() { return []; }\n';
           }
           return null;

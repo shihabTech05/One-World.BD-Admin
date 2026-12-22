@@ -98,12 +98,24 @@ test('V2.3 P01/P02: LoginPage removes old profile card box, uses dev-only dynami
   assert.equal(loginSrc.includes('DEV_STAFF_PROFILES'), false, 'LoginPage must not statically import DEV_STAFF_PROFILES');
   assert.equal(loginSrc.includes('loginDevProfileTitle'), false, 'Visible synthetic profile card heading must be removed');
   assert.equal(loginSrc.includes('handleQuickProfile'), false, 'Instant quick-profile login bypass must be removed');
-  assert.ok(loginSrc.includes('import.meta.env.DEV && showDevFixtures'), 'Dev profile loader must be gated behind import.meta.env.DEV');
+  assert.ok(
+    loginSrc.includes('(import.meta.env.DEV || env.enableStaffDirectory) && showDevFixtures'),
+    'Dev profile loader must be gated behind import.meta.env.DEV or explicit enableStaffDirectory opt-in',
+  );
   assert.ok(loginSrc.includes("showPasswordLabel={t('showPassword')}"));
   assert.ok(loginSrc.includes("hidePasswordLabel={t('hidePassword')}"));
 
   const viteSrc = readRepoFile('vite.config.ts');
   assert.ok(viteSrc.includes('exclude-dev-login-profiles-in-prod'));
+
+  const previewProdEnv = resolveAppEnvironment({
+    PROD: true,
+    VITE_OWBD_DATA_MODE: 'fixtures',
+    VITE_OWBD_ENABLE_STAFF_DIRECTORY: 'true',
+  });
+  assert.equal(previewProdEnv.dataMode, 'fixtures');
+  assert.equal(previewProdEnv.enableStaffDirectory, true);
+  assert.equal(previewProdEnv.configurationError, null);
 
   // Fixture loginStaff validates synthetic dev passwords and rejects wrong passwords
   try {
