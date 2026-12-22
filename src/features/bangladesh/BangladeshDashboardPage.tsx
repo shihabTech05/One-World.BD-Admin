@@ -32,9 +32,11 @@ import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
-import { formatStatusLabel } from '../../utilities/formatters';
+import { formatStatusLabel, resolveLocalizedRecordLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
 import { canPerformAction } from '../authentication/permissions';
+import { CompanyRosterPanel } from './CompanyRosterPanel';
+import { buildSerbiaHandoffProjection, SERBIA_DOWNSTREAM_SEQUENCE } from './intakePaymentRules';
 
 function getPaidTone(status: BangladeshApplicationRecord['paidStatus']): OwStatusTone {
   if (status === 'PAID') return 'success';
@@ -566,6 +568,93 @@ const BangladeshDashboardLegacy: React.FC = () => {
         />
       </Box>
 
+      {/* Paid Cases Queued for Serbia Handoff (independent applicant status + preserved workflow sequence) */}
+      {rows.some((r) => buildSerbiaHandoffProjection(r).eligibleForSerbiaQueue) && (
+        <Box
+          data-testid="bd-serbia-queued-summary"
+          sx={{
+            mb: 4,
+            px: 4,
+            py: 3,
+            backgroundColor: OW09_COLORS.surface,
+            border: `1px solid ${OW09_COLORS.studioHairline}`,
+            borderRadius: `${OW09_RADIUS.card}px`,
+            boxShadow: OW09_LAYOUT.cardShadow,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 2,
+          }}
+        >
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
+            <Box sx={{ flex: 1, minWidth: 260 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                {t('serbiaQueuedSummaryTitle')} ({formatNumber(rows.filter((r) => r.paidStatus === 'PAID').length)})
+              </Typography>
+              <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: OW09_COLORS.secondaryText }}>
+                {SERBIA_DOWNSTREAM_SEQUENCE.map((s) =>
+                  resolveLocalizedRecordLabel(locale, { en: s.labelEn, bn: s.labelBn, sr: s.labelSr }),
+                ).join(' → ')}
+              </Typography>
+            </Box>
+            <OwButton
+              size="small"
+              intent="secondary"
+              onClick={() => {
+                setMetricFilter('READY_TRANSFERRED');
+                setPage(0);
+              }}
+            >
+              {t('bdMetricReadyTransferred')}
+            </OwButton>
+          </Box>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' },
+              gap: 1.5,
+            }}
+          >
+            {rows
+              .filter((r) => r.paidStatus === 'PAID')
+              .slice(0, 8)
+              .map((paidCase) => (
+                <Box
+                  component="button"
+                  key={paidCase.caseId}
+                  type="button"
+                  onClick={() => navigate(`/bangladesh/cases/${paidCase.caseId}`)}
+                  sx={{
+                    textAlign: 'left',
+                    px: 2,
+                    py: 1.5,
+                    borderRadius: `${OW09_RADIUS.control}px`,
+                    border: `1px solid ${OW09_COLORS.borderSubtle}`,
+                    backgroundColor: OW09_COLORS.surfaceSubtle,
+                    cursor: 'pointer',
+                    color: 'inherit',
+                    font: 'inherit',
+                    transition: 'border-color 140ms ease, background-color 140ms ease',
+                    '&:hover': {
+                      borderColor: OW09_COLORS.primary,
+                      backgroundColor: OW09_COLORS.studioGuideBg,
+                    },
+                  }}
+                >
+                  <Typography variant="caption" className="tabular-nums" sx={{ display: 'block', fontWeight: 700 }}>
+                    {paidCase.reference}
+                  </Typography>
+                  <Typography variant="body2" noWrap>
+                    {paidCase.applicantName}
+                  </Typography>
+                  <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText }}>
+                    {formatStatusLabel(paidCase.reviewStatus, locale)}
+                  </Typography>
+                </Box>
+              ))}
+          </Box>
+        </Box>
+      )}
+
       {/* Submitting Company quick-access strip (OW13-S10 / ADM-12) */}
       {companies.length > 0 && (
         <Box
@@ -1000,62 +1089,32 @@ const BangladeshDashboardLegacy: React.FC = () => {
           )}
 
           {selectedRosterCompany && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-              <Divider />
-              <Typography variant="subtitle1">
-                {selectedRosterCompany.legalName} — {t('ow14ViewRoster')}
-              </Typography>
-              {rosterError && (
-                <Alert severity="error">{resolveLocalizedErrorMessage(rosterError, t)}</Alert>
-              )}
-              {rosterLoading ? (
-                <Typography variant="body2">{t('loadingCompanyApplications')}</Typography>
-              ) : rosterItems.length === 0 ? (
-                <Typography variant="body2">{t('noRecords')}</Typography>
-              ) : (
-                rosterItems.map((item) => (
-                  <Box
-                    key={item.caseId}
-                    sx={{
-                      p: 3,
-                      borderRadius: `${OW09_RADIUS.control}px`,
-                      border: `1px solid ${OW09_COLORS.borderSubtle}`,
-                      backgroundColor: OW09_COLORS.surfaceSubtle,
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 2,
-                    }}
-                  >
-                    <Box>
-                      <Typography variant="subtitle2" className="tabular-nums">
-                        {item.reference} · {item.applicantName}
-                      </Typography>
-                      <Typography variant="body2" className="tabular-nums">
-                        {item.passportNumber} · {formatDate(item.submittedAt, 'Asia/Dhaka')}
-                      </Typography>
-                    </Box>
-                    <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
-                      <OwStatusChip
-                        label={formatStatusLabel(item.reviewStatus, locale)}
-                        tone={getReviewTone(item.reviewStatus)}
-                        size="compact"
-                      />
-                      <OwButton
-                        intent="secondary"
-                        onClick={() => {
-                          setRegistryOpen(false);
-                          navigate(`/bangladesh/cases/${item.caseId}`);
-                        }}
-                      >
-                        {t('viewDetails')}
-                      </OwButton>
-                    </Box>
-                  </Box>
-                ))
-              )}
-            </Box>
+            <CompanyRosterPanel
+              companyName={selectedRosterCompany.legalName}
+              registrationCode={selectedRosterCompany.registrationCode}
+              recruitingLicenseNumber={selectedRosterCompany.recruitingLicenseNumber}
+              items={rosterItems}
+              loading={rosterLoading}
+              errorMessage={rosterError ? resolveLocalizedErrorMessage(rosterError, t) : null}
+              onRetry={() => void refetchRegistry()}
+              onSelectCase={(item) => {
+                setRegistryOpen(false);
+                if (item.reviewStatus === 'DRAFT' && canCreateAssisted) {
+                  navigate(`/bangladesh/assisted-intake/${item.caseId}`);
+                } else {
+                  navigate(`/bangladesh/cases/${item.caseId}`);
+                }
+              }}
+              onAddApplicant={
+                canCreateAssisted
+                  ? () => {
+                      const targetId = selectedRosterCompany.companyId;
+                      setRegistryOpen(false);
+                      navigate(`/bangladesh/assisted-intake?companyId=${targetId}`);
+                    }
+                  : undefined
+              }
+            />
           )}
         </Box>
       </OwDrawer>

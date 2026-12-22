@@ -46,6 +46,7 @@ jobs:
         env:
           OWBD_RUN_CANDIDATE_SYNTHETIC: 'YES'
           VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY || 'sb_publishable_IuJdJVxfH8_zoGgcw_hO5A_0GX7LQX-' }}
+          OWBD_SYNTHETIC_TEST_CONFIG: ${{ secrets.OWBD_SYNTHETIC_TEST_CONFIG }}
           OWBD_TEST_BD_EMAIL: ${{ secrets.OWBD_TEST_BD_EMAIL }}
           OWBD_TEST_BD_PASSWORD: ${{ secrets.OWBD_TEST_BD_PASSWORD }}
           OWBD_TEST_RS_EMAIL: ${{ secrets.OWBD_TEST_RS_EMAIL }}
@@ -68,7 +69,7 @@ jobs:
           OWBD_TEST_RS_DECIDER_PASSWORD: ${{ secrets.OWBD_TEST_RS_DECIDER_PASSWORD }}
           OWBD_TEST_RS_RELEASER_EMAIL: ${{ secrets.OWBD_TEST_RS_RELEASER_EMAIL }}
           OWBD_TEST_RS_RELEASER_PASSWORD: ${{ secrets.OWBD_TEST_RS_RELEASER_PASSWORD }}
-        run: node scripts/office-candidate-preflight.mjs
+        run: node scripts/with-synthetic-credentials.mjs node scripts/office-candidate-preflight.mjs
   build:
     runs-on: ubuntu-latest
     steps:
@@ -227,6 +228,7 @@ jobs:
           EXPECTED_SOURCE_COMMIT: ${{ github.sha }}
           OWBD_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION || format('v4.8.0-{0}', github.sha) }}
           OWBD_BACKEND_VERSION: owbd-api-office-v3
+          OWBD_SYNTHETIC_TEST_CONFIG: ${{ secrets.OWBD_SYNTHETIC_TEST_CONFIG }}
           OWBD_TEST_BD_EMAIL: ${{ secrets.OWBD_TEST_BD_EMAIL }}
           OWBD_TEST_BD_PASSWORD: ${{ secrets.OWBD_TEST_BD_PASSWORD }}
           OWBD_TEST_RS_EMAIL: ${{ secrets.OWBD_TEST_RS_EMAIL }}
@@ -253,7 +255,7 @@ jobs:
           OWBD_TEST_CLIENT_PASSWORD: ${{ secrets.OWBD_TEST_CLIENT_PASSWORD }}
           OWBD_TEST_FOREIGN_CLIENT_EMAIL: ${{ secrets.OWBD_TEST_FOREIGN_CLIENT_EMAIL }}
           OWBD_TEST_FOREIGN_CLIENT_PASSWORD: ${{ secrets.OWBD_TEST_FOREIGN_CLIENT_PASSWORD }}
-        run: node scripts/hosted-acceptance-handoff.mjs
+        run: node scripts/with-synthetic-credentials.mjs node scripts/hosted-acceptance-handoff.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: hosted-acceptance-evidence

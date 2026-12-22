@@ -1,0 +1,309 @@
+import React, { useMemo, useState } from 'react';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Divider from '@mui/material/Divider';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
+import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
+import { OwButton } from '../../design-system/components/OwButton';
+import { OwStatusChip } from '../../design-system/components/OwStatusChip';
+import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OwSelectField } from '../../shared/forms/OwSelectField';
+import { OwTextField } from '../../shared/forms/OwTextField';
+import { useLocalization } from '../../localization/LocalizationContext';
+import { formatStatusLabel } from '../../utilities/formatters';
+import type { BangladeshCompanyRosterItem, PaymentStatus } from '../../api/contracts/types';
+import { filterAndPaginateRoster } from './intakePaymentRules';
+
+export interface CompanyRosterPanelProps {
+  companyName: string;
+  registrationCode?: string;
+  recruitingLicenseNumber?: string;
+  items: readonly BangladeshCompanyRosterItem[];
+  loading?: boolean;
+  errorMessage?: string | null;
+  onRetry?: () => void;
+  onSelectCase: (item: BangladeshCompanyRosterItem) => void;
+  onAddApplicant?: () => void;
+  addApplicantLabel?: string;
+}
+
+function paymentChipTone(status: PaymentStatus): 'success' | 'danger' | 'warning' | 'neutral' {
+  switch (status) {
+    case 'PAID':
+      return 'success';
+    case 'FAILED':
+      return 'danger';
+    case 'PENDING':
+      return 'warning';
+    default:
+      return 'neutral';
+  }
+}
+
+export const CompanyRosterPanel: React.FC<CompanyRosterPanelProps> = ({
+  companyName,
+  registrationCode,
+  recruitingLicenseNumber,
+  items,
+  loading = false,
+  errorMessage = null,
+  onRetry,
+  onSelectCase,
+  onAddApplicant,
+  addApplicantLabel,
+}) => {
+  const { t, locale, formatDate, formatNumber } = useLocalization();
+  const [search, setSearch] = useState('');
+  const [paymentFilter, setPaymentFilter] = useState<'ALL' | PaymentStatus>('ALL');
+  const [docFilter, setDocFilter] = useState<'ALL' | 'COMPLETE' | 'INCOMPLETE'>('ALL');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+
+  const paged = useMemo(
+    () =>
+      filterAndPaginateRoster(items, {
+        search,
+        paymentFilter,
+        docFilter,
+        page,
+        pageSize,
+      }),
+    [items, search, paymentFilter, docFilter, page, pageSize],
+  );
+
+  return (
+    <Box
+      data-testid="company-roster-panel"
+      sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}
+    >
+      <Divider />
+      <Box
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 2,
+        }}
+      >
+        <Box>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+            {companyName} — {t('ow14ViewRoster')} ({formatNumber(items.length)})
+          </Typography>
+          <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+            {registrationCode ? `Reg: ${registrationCode}` : ''}
+            {recruitingLicenseNumber ? ` · RL: ${recruitingLicenseNumber}` : ''}
+            {` · ${t('rosterIndependentCaseNote')}`}
+          </Typography>
+        </Box>
+        {onAddApplicant && (
+          <OwButton
+            intent="primary"
+            startIcon={<AddRoundedIcon />}
+            onClick={onAddApplicant}
+          >
+            {addApplicantLabel ?? t('rosterAddApplicant')}
+          </OwButton>
+        )}
+      </Box>
+
+      {/* Search & filter controls */}
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', sm: '1.5fr 1fr 1fr 0.8fr' },
+          gap: 2,
+        }}
+      >
+        <OwTextField
+          id="roster-applicant-search"
+          label={t('rosterSearchLabel')}
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(0);
+          }}
+          placeholder={t('rosterSearchPlaceholder')}
+        />
+        <OwSelectField
+          id="roster-payment-filter"
+          label={t('bdColPaidStatus')}
+          value={paymentFilter}
+          onChange={(val) => {
+            setPaymentFilter(val as 'ALL' | PaymentStatus);
+            setPage(0);
+          }}
+          options={[
+            { value: 'ALL', label: t('bdFilterAllStatuses') },
+            { value: 'PAID', label: formatStatusLabel('PAID', locale) },
+            { value: 'FAILED', label: formatStatusLabel('FAILED', locale) },
+            { value: 'PENDING', label: formatStatusLabel('PENDING', locale) },
+            { value: 'UNPAID', label: formatStatusLabel('UNPAID', locale) },
+          ]}
+        />
+        <OwSelectField
+          id="roster-doc-filter"
+          label={t('rosterDocStatusLabel')}
+          value={docFilter}
+          onChange={(val) => {
+            setDocFilter(val as 'ALL' | 'COMPLETE' | 'INCOMPLETE');
+            setPage(0);
+          }}
+          options={[
+            { value: 'ALL', label: t('rosterDocAll') },
+            { value: 'COMPLETE', label: t('rosterDocComplete') },
+            { value: 'INCOMPLETE', label: t('rosterDocIncomplete') },
+          ]}
+        />
+        <OwSelectField
+          id="roster-page-size"
+          label={t('rowsPerPage')}
+          value={String(pageSize)}
+          onChange={(val) => {
+            setPageSize(Number(val));
+            setPage(0);
+          }}
+          options={[
+            { value: '10', label: formatNumber(10) },
+            { value: '20', label: formatNumber(20) },
+            { value: '50', label: formatNumber(50) },
+          ]}
+        />
+      </Box>
+
+      {errorMessage && (
+        <Alert
+          severity="error"
+          action={
+            onRetry ? (
+              <OwButton intent="text" onClick={onRetry}>
+                {t('retry')}
+              </OwButton>
+            ) : undefined
+          }
+        >
+          {errorMessage}
+        </Alert>
+      )}
+
+      {loading ? (
+        <Typography variant="body2">{t('loadingCompanyApplications')}</Typography>
+      ) : paged.total === 0 ? (
+        <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+          {items.length === 0 ? t('noRecords') : t('noMatchingRecords')}
+        </Typography>
+      ) : (
+        <Stack spacing={2}>
+          {paged.items.map((item) => (
+            <Box
+              key={item.caseId}
+              data-testid={`roster-row-${item.caseId}`}
+              sx={{
+                p: 3.5,
+                borderRadius: `${OW09_RADIUS.control}px`,
+                border: `1px solid ${OW09_COLORS.borderSubtle}`,
+                backgroundColor: OW09_COLORS.surfaceSubtle,
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 2,
+              }}
+            >
+              <Box sx={{ minWidth: 220, flex: 1 }}>
+                <Typography variant="subtitle2" className="tabular-nums" sx={{ fontWeight: 700 }}>
+                  {item.reference} · {item.applicantName}
+                </Typography>
+                <Typography variant="body2" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText }}>
+                  {item.passportNumber}
+                  {item.employerDeclaredName ? ` · ${t('labelDeclaredEmployer')}: ${item.employerDeclaredName}` : ''}
+                </Typography>
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                  <strong>{t('rosterDocStatusLabel')}:</strong>{' '}
+                  {item.documentStatusSummary ?? formatStatusLabel(item.reviewStatus, locale)}
+                </Typography>
+                {item.nextAction && (
+                  <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                    <strong>{t('rosterNextActionLabel')}:</strong> {item.nextAction}
+                  </Typography>
+                )}
+                <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText }}>
+                  {formatDate(item.submittedAt, 'Asia/Dhaka')}
+                </Typography>
+              </Box>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }}>
+                <OwStatusChip
+                  label={formatStatusLabel(item.paidStatus, locale)}
+                  tone={paymentChipTone(item.paidStatus)}
+                  size="compact"
+                />
+                <OwStatusChip
+                  label={formatStatusLabel(item.reviewStatus, locale)}
+                  tone={
+                    item.reviewStatus === 'TRANSFERRED' || item.reviewStatus === 'READY_FOR_TRANSFER'
+                      ? 'success'
+                      : item.reviewStatus === 'DRAFT' || item.reviewStatus === 'AWAITING_PAYMENT'
+                        ? 'warning'
+                        : 'neutral'
+                  }
+                  size="compact"
+                />
+                <OwButton intent="secondary" onClick={() => onSelectCase(item)}>
+                  {item.reviewStatus === 'DRAFT' ? t('resumeDraft') : t('viewDetails')}
+                </OwButton>
+              </Box>
+            </Box>
+          ))}
+        </Stack>
+      )}
+
+      {/* Unlimited Pagination Bar */}
+      {paged.total > 0 && (
+        <Box
+          sx={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 2,
+            pt: 1,
+          }}
+        >
+          <Typography variant="body2" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText }}>
+            {t('rosterShowingRange', {
+              from: formatNumber(paged.safePage * pageSize + 1),
+              to: formatNumber(Math.min(paged.total, (paged.safePage + 1) * pageSize)),
+              total: formatNumber(paged.total),
+            })}
+          </Typography>
+          <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
+            <OwButton
+              size="small"
+              intent="secondary"
+              startIcon={<ArrowBackRoundedIcon />}
+              disabled={paged.safePage <= 0}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+            >
+              {t('back')}
+            </OwButton>
+            <Typography variant="body2" className="tabular-nums">
+              {formatNumber(paged.safePage + 1)} / {formatNumber(paged.totalPages)}
+            </Typography>
+            <OwButton
+              size="small"
+              intent="secondary"
+              endIcon={<ArrowForwardRoundedIcon />}
+              disabled={paged.safePage >= paged.totalPages - 1}
+              onClick={() => setPage((p) => Math.min(paged.totalPages - 1, p + 1))}
+            >
+              {t('nextPage')}
+            </OwButton>
+          </Box>
+        </Box>
+      )}
+    </Box>
+  );
+};

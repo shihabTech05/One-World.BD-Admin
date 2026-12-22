@@ -500,4 +500,69 @@ export const SR_CYRL_RS_TRANSLATIONS: TranslationDictionary = {
   wfPoliciesBannerDesc: 'Користите картице испод за правила накнада и чувања, државне празнике у Србији, референтне листе и двојезичне чланке за грађане.',
   wfAuditBannerTitle: 'Прегледајте непроменљиви дневник активности',
   wfAuditBannerDesc: 'Филтрирајте по категорији или претражите по референци, а затим кликните на било који ред да отворите детаље у бочном панелу.',
+
+  // V1.4 R3 Bangladesh Intake, Company Roster, Fee Simulation & Citizen Access Preview
+  nextPage: 'Следећа',
+  optionalLabel: 'Опционо',
+  requiredLabel: 'Обавезно',
+  labelDeclaredEmployer: 'Пријављени послодавац у Србији',
+  recruitingLicenseNumberLabel: 'Број лиценце за запошљавање (RL)',
+  rosterIndependentCaseNote: 'Компанија служи само за груписање — сваки подносилац има засебан независан предмет.',
+  rosterAddApplicant: 'Додај подносиоца у компанију',
+  rosterSearchLabel: 'Претражи подносиоце на списку',
+  rosterSearchPlaceholder: 'Претражите по референци, имену, пасошу или послодавцу',
+  rosterDocStatusLabel: 'Комплетност докумената',
+  rosterDocAll: 'Сви документи',
+  rosterDocComplete: '6/6 обавезних приложено',
+  rosterDocIncomplete: 'Недостају обавезна документа',
+  rosterNextActionLabel: 'Следећа радња',
+  rosterShowingRange: 'Приказано {from}–{to} од {total} подносилаца',
+  feeBreakdownTitle: 'Спецификација накнаде по подносиоцу',
+  submissionModeLabel: 'Начин подношења пријема',
+  submissionModeCompany: 'Представник компаније (групна пријава)',
+  submissionModeIndividual: 'Појединачни долазак у канцеларију',
+  submissionDirectWalkInLabel: 'Појединачни долазак без компаније подносиоца',
+  feeTotalPerApplicantLabel: 'Укупно по подносиоцу',
+  feeSimulationDisclaimer:
+    'Симулирани ценовник обраде Канцеларије у Бангладешу за тестирање. Не врши се стварна банкарска трансакција.',
+  citizenSimAccessTitle: 'Симулирани приступ за грађанина (активан тестни предмет)',
+  citizenSimAccessSubtitle:
+    'Издато једнократно након успешног симулираног плаћања искључиво за овај предмет.',
+  citizenSimIsolationNotice:
+    'Строго ограничено на тренутно приказани синтетички предмет. Никада се не приказује за неплаћене, неуспеле, повезане или туђе предмете.',
+  citizenSimCodeLabel: 'Демо приступни код за грађанина',
+  citizenSimSyntheticBadge: 'Само за синтетичку симулацију',
+  simNotificationPreviewTitle: 'Преглед симулираног SMS / имејл обавештења',
+  simNotificationReceiptLabel: 'Референца признанице',
+  simNotificationDestinationLabel: 'Одредиште прегледа',
+  simNotificationNoRealSendDisclaimer:
+    'Само преглед — ниједан стварни SMS нити имејл није послат из овог окружења.',
+  serbiaHandoffCardTitle: 'Предаја Србији и низ наредних провера',
+  serbiaQueueStateTransferred: 'Пренето у Канцеларију у Србији',
+  serbiaQueueStateQueued: 'Плаћено — у реду за предају Србији',
+  serbiaQueueStateNotQueued: 'Чека измирење накнаде пре предаје Србији',
+  serbiaHandoffIndependentStatusNote:
+    'Сваки предмет подносиоца напредује и преноси се независно кроз ток провере у Србији.',
+  intakeSelectSubmittingCompanyRequired: 'Изаберите овлашћену компанију подносиоца за групни пријем преко представника.',
+  intakeNewReferencePending: 'Нова независна референца се генерише при чувању',
+  intakeStep0Subtitle:
+    'Изаберите појединачни лични пријем или представника компаније. Компанија је само група; сваки подносилац добија засебан предмет.',
+  intakeIndependentCaseClarification:
+    'Сваки подносилац у овом току добија независан ID предмета, обрачун накнаде, признаницу и даљи ток верификације.',
+  intakeRoleDistinctionNotice:
+    'Одржавајте јасну разлику између компаније подносиоца, агенције за запошљавање (носиоца RL лиценце) и пријављеног послодавца у Србији.',
+  intakeDocsSubtitle:
+    'Отпремите свих 6 обавезних докумената пре финализације; 2 додатна прилога остају опциона.',
+  intakeRequiredDocsHeading: 'Обавезна поља докумената (6/6)',
+  intakeOptionalDocsHeading: 'Опциони пратећи прилози (2)',
+  intakePartyDistinctionTitle: 'Разграничење три повезана субјекта',
+  versionHistoryTitle: 'Сачувана историја верзија пријаве',
+  paymentFailedNoCodeNotice:
+    'Симулирани покушај плаћања није успео. Признаница и демо код за грађанина нису издати.',
+  retrySuccessfulPayment: 'Понови са успешним симулираним плаћањем',
+  serbiaQueuedSummaryTitle: 'Плаћени предмети у реду за предају Србији',
+  connectedWalkInBackendPendingNotice:
+    'Појединачни лични пријем без UUID компаније подносиоца захтева ажурирани серверски уговор пријема (BACKEND_PENDING у повезаном режиму).',
+  connectedSimulationCodeBackendNotice:
+    'Демо кодови за грађане и прегледи обавештења строго су изоловани у тестном режиму и никада се не генеришу локално у повезаном режиму.',
 };
