@@ -15,9 +15,9 @@ import TableRow from '@mui/material/TableRow';
 import TableSortLabel from '@mui/material/TableSortLabel';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import CloseIcon from '@mui/icons-material/Close';
-import SearchIcon from '@mui/icons-material/Search';
-import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
+import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { OwEmptyState } from '../../design-system/components/OwEmptyState';
 import {
   DEFAULT_SEARCH_DEBOUNCE_MS,
@@ -75,8 +75,8 @@ export interface OwDataTableProps<T> {
 
 /**
  * Unified MUI Table Architecture (CMP-TBL-01).
- * Shared across every register in Bangladesh Office, Serbia Office, and Super Admin.
- * 14px/20px headers, 16px/24px body, 12px padding, no vertical grid lines, subtle horizontal dividers.
+ * Generous search field width so placeholders never clip, clean tonal header bar,
+ * and spacious row legibility.
  */
 export function OwDataTable<T>({
   rows,
@@ -183,16 +183,17 @@ export function OwDataTable<T>({
       data-testid={testId}
       sx={{
         backgroundColor: OW09_COLORS.surface,
-        border: `1px solid ${OW09_COLORS.border}`,
-        borderRadius: `${OW09_RADIUS.table}px`,
+        border: `1px solid ${OW09_COLORS.studioHairline}`,
+        borderRadius: `${OW09_RADIUS.card}px`,
+        boxShadow: OW09_LAYOUT.cardShadow,
         overflow: 'hidden',
       }}
     >
       {showToolbar && (
         <Box
           sx={{
-            p: { xs: 3, md: 4 },
-            borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+            p: { xs: 3.5, md: 4.5 },
+            borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'flex-end',
@@ -205,16 +206,22 @@ export function OwDataTable<T>({
               display: 'flex',
               flexWrap: 'wrap',
               alignItems: 'flex-end',
-              gap: 3,
+              gap: 2.5,
               flex: 1,
               minWidth: { xs: '100%', md: 280 },
             }}
           >
             {onSearchChange && (
-              <Box sx={{ width: { xs: '100%', sm: 260, md: 300 } }}>
+              <Box
+                sx={{
+                  width: { xs: '100%', sm: 320, md: 360 },
+                  minWidth: { xs: '100%', sm: 300, md: 340 },
+                  flexShrink: 0,
+                }}
+              >
                 <FormLabel
                   htmlFor={testId ? `${testId}-search` : undefined}
-                  sx={{ display: 'block', mb: 1.5 }}
+                  sx={{ display: 'block', mb: 1.25 }}
                 >
                   {searchLabel}
                 </FormLabel>
@@ -231,7 +238,7 @@ export function OwDataTable<T>({
                     input: {
                       startAdornment: (
                         <InputAdornment position="start">
-                          <SearchIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />
+                          <SearchRoundedIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />
                         </InputAdornment>
                       ),
                       endAdornment: localSearch ? (
@@ -244,7 +251,7 @@ export function OwDataTable<T>({
                             onClick={handleSearchClear}
                             sx={{ minWidth: 32, minHeight: 32, color: OW09_COLORS.secondaryText }}
                           >
-                            <CloseIcon fontSize="small" />
+                            <CloseRoundedIcon fontSize="small" />
                           </IconButton>
                         </InputAdornment>
                       ) : undefined,
@@ -287,7 +294,20 @@ export function OwDataTable<T>({
       ) : (
         <>
           <TableContainer sx={{ width: '100%', overflowX: 'auto' }}>
-            <Table aria-label={testId ?? 'Data register'}>
+            <Table
+              aria-label={testId ?? 'Data register'}
+              sx={{
+                '& .MuiTableCell-root:not(.MuiTableCell-paddingCheckbox)': {
+                  padding: '12px 8px',
+                },
+                '& .MuiTableCell-root:first-of-type': {
+                  paddingLeft: '14px',
+                },
+                '& .MuiTableCell-root:last-of-type': {
+                  paddingRight: '14px',
+                },
+              }}
+            >
               <TableHead>
                 <TableRow>
                   {selectable && (
@@ -383,8 +403,9 @@ export function OwDataTable<T>({
                         onClick={onRowClick ? () => onRowClick(row) : undefined}
                         sx={{
                           cursor: onRowClick ? 'pointer' : 'default',
+                          transition: 'background-color 120ms ease',
                           '&:hover': {
-                            backgroundColor: OW09_COLORS.surfaceSubtle,
+                            backgroundColor: '#F6F9FD',
                           },
                           '&.Mui-selected': {
                             backgroundColor: OW09_COLORS.primarySoft,
@@ -439,9 +460,9 @@ export function OwDataTable<T>({
               rowsPerPageOptions={onRowsPerPageChange ? [10, 20, 50] : [rowsPerPage]}
               labelRowsPerPage={rowsPerPageLabel}
               sx={{
-                borderTop: `1px solid ${OW09_COLORS.borderSubtle}`,
+                borderTop: `1px solid ${OW09_COLORS.studioHairline}`,
                 '& .MuiTablePagination-selectLabel, & .MuiTablePagination-displayedRows': {
-                  fontSize: '0.875rem',
+                  fontSize: '0.84375rem',
                   fontVariantNumeric: 'tabular-nums',
                 },
               }}

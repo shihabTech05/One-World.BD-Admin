@@ -12,7 +12,6 @@ import type { OfficeQueueRow } from '../../api/office/office-client.mjs';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
-import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
 import { OW09_COLORS } from '../../design-system/tokens/ow09Tokens';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
@@ -141,31 +140,29 @@ const LegacyQueue: React.FC = () => {
         </Alert>
       )}
 
-      <OwSurfaceCard>
-        <OwDataTable
-          rows={paginated}
-          columns={columns}
-          getRowId={(row) => row.caseId}
-          totalCount={filtered.length}
-          page={page}
-          rowsPerPage={rowsPerPage}
-          onPageChange={setPage}
-          onRowsPerPageChange={(next) => {
-            setRowsPerPage(Math.min(50, next));
-            setPage(0);
-          }}
-          loading={queueQuery.isLoading}
-          searchValue={search}
-          onSearchChange={(val) => {
-            setSearch(val);
-            setPage(0);
-          }}
-          searchPlaceholder={t('searchPlaceholder')}
-          onRowClick={(row) => navigate(`/bangladesh/cases/${row.caseId}/government-decision`)}
-          emptyTitle={t('ow14GovQueueTitle')}
-          emptyDescription={t('ow14GovQueueSubtitle')}
-        />
-      </OwSurfaceCard>
+      <OwDataTable
+        rows={paginated}
+        columns={columns}
+        getRowId={(row) => row.caseId}
+        totalCount={filtered.length}
+        page={page}
+        rowsPerPage={rowsPerPage}
+        onPageChange={setPage}
+        onRowsPerPageChange={(next) => {
+          setRowsPerPage(Math.min(50, next));
+          setPage(0);
+        }}
+        loading={queueQuery.isLoading}
+        searchValue={search}
+        onSearchChange={(val) => {
+          setSearch(val);
+          setPage(0);
+        }}
+        searchPlaceholder={t('searchPlaceholder')}
+        onRowClick={(row) => navigate(`/bangladesh/cases/${row.caseId}/government-decision`)}
+        emptyTitle={t('ow14GovQueueTitle')}
+        emptyDescription={t('ow14GovQueueSubtitle')}
+      />
     </Box>
   );
 };

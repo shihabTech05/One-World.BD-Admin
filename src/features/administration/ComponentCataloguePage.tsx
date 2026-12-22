@@ -16,6 +16,10 @@ import {
   OW14_PENDING_OPERATIONS_REGISTRY,
   type ApiOperationSpec,
 } from '../../api/contracts/operationsRegistry';
+import AssignmentTurnedInRoundedIcon from '@mui/icons-material/AssignmentTurnedInRounded';
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
+import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded';
+import VerifiedUserRoundedIcon from '@mui/icons-material/VerifiedUserRounded';
 import { OwMetricCard } from '../../design-system/components/OwMetricCard';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
@@ -81,7 +85,31 @@ const SHARED_COMPONENT_CATALOGUE: SharedComponentRecord[] = [
     name: 'OwMetricCard',
     sourcePath: 'src/design-system/components/OwMetricCard.tsx',
     consumers: 'SC21, SC25, SC44, Catalogue',
-    states: 'Default, Active filter, Hover, Focus, Skeleton loading',
+    states: 'Default, Active filter, Icon squircle, Helper text, Hover, Focus, Skeleton loading',
+  },
+  {
+    componentId: 'CMP-FLW-01',
+    family: 'Guided workflows',
+    name: 'OwWorkflowJourneyBar',
+    sourcePath: 'src/design-system/components/OwWorkflowJourneyBar.tsx',
+    consumers: 'Bangladesh Dashboard, Serbia Dashboard, Super Admin Studio',
+    states: 'Completed, Active, Pending, Attention stages, 1-click stage jump',
+  },
+  {
+    componentId: 'CMP-FLW-02',
+    family: 'Guided workflows',
+    name: 'OwNextActionBanner',
+    sourcePath: 'src/design-system/components/OwNextActionBanner.tsx',
+    consumers: 'Case Detail, Intake, Legal, Translation, Government, Admin Workspaces',
+    states: 'Primary, Warning, Success, Neutral guidance tones with direct CTA',
+  },
+  {
+    componentId: 'CMP-FLW-03',
+    family: 'Guided workflows',
+    name: 'OwStudioGuidePanel',
+    sourcePath: 'src/design-system/components/OwStudioGuidePanel.tsx',
+    consumers: 'Bangladesh Case Detail, Serbia Case Detail',
+    states: 'Collapsible right studio panel, Progress bar, 2-column quick tiles, Live checklist, Mobile drawer',
   },
   {
     componentId: 'CMP-TBL-01',
@@ -557,6 +585,7 @@ export const ComponentCataloguePage: React.FC = () => {
               label="Total audit items (ADM-01–122)"
               value={formatNumber(ADM_ACCEPTANCE_MATRIX.length)}
               tone="primary"
+              icon={<FactCheckRoundedIcon />}
             />
             <OwMetricCard
               label="Local verification PASS"
@@ -564,6 +593,7 @@ export const ComponentCataloguePage: React.FC = () => {
                 ADM_ACCEPTANCE_MATRIX.filter((i) => i.localVerificationStatus === 'PASS').length,
               )}
               tone="success"
+              icon={<CheckCircleRoundedIcon />}
             />
             <OwMetricCard
               label="Contract reconciled"
@@ -571,6 +601,7 @@ export const ComponentCataloguePage: React.FC = () => {
                 ADM_ACCEPTANCE_MATRIX.filter((i) => i.contractReconciliationStatus === 'PASS').length,
               )}
               tone="default"
+              icon={<AssignmentTurnedInRoundedIcon />}
             />
             <OwMetricCard
               label="Production release ready"
@@ -578,6 +609,7 @@ export const ComponentCataloguePage: React.FC = () => {
                 ADM_ACCEPTANCE_MATRIX.filter((i) => i.productionReleaseStatus === 'PASS').length,
               )}
               tone="warning"
+              icon={<VerifiedUserRoundedIcon />}
             />
           </Box>
           <OwDataTable

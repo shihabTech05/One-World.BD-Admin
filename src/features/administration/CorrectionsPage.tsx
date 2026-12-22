@@ -3,6 +3,7 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
+import EditNoteRoundedIcon from '@mui/icons-material/EditNoteRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/endpoints/adminApi';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
@@ -11,6 +12,7 @@ import type {
   CorrectionPreviewResult,
 } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
+import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
@@ -186,6 +188,14 @@ export const CorrectionsPage: React.FC = () => {
           { label: t('workspaceAdministration'), to: '/administration' },
           { label: t('navAdminCorrections') },
         ]}
+      />
+
+      <OwNextActionBanner
+        eyebrow={t('navSectionWorkspace')}
+        title={t('wfCorrectionsBannerTitle')}
+        description={t('wfCorrectionsBannerDesc')}
+        tone={preview ? 'warning' : 'primary'}
+        icon={<EditNoteRoundedIcon sx={{ fontSize: 22 }} />}
       />
 
       <OwSurfaceCard

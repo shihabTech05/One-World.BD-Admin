@@ -5,7 +5,8 @@ import Divider from '@mui/material/Divider';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
-import AddOutlinedIcon from '@mui/icons-material/AddOutlined';
+import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import PolicyRoundedIcon from '@mui/icons-material/PolicyRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/endpoints/adminApi';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
@@ -21,6 +22,7 @@ import type {
 } from '../../api/contracts/types';
 import { getAppEnvironment } from '../../app/configuration/env';
 import { OwButton } from '../../design-system/components/OwButton';
+import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
@@ -703,7 +705,7 @@ export const PoliciesCalendarPage: React.FC = () => {
           !connectedApi && tab === 0 ? (
             <OwButton
               intent="primary"
-              startIcon={<AddOutlinedIcon />}
+              startIcon={<AddRoundedIcon />}
               onClick={() => {
                 setPolFormId('FM23');
                 setPolParamA(FORM_DEFAULT_PARAMS.FM23.paramA);
@@ -717,7 +719,7 @@ export const PoliciesCalendarPage: React.FC = () => {
           ) : !connectedApi && tab === 2 ? (
             <OwButton
               intent="primary"
-              startIcon={<AddOutlinedIcon />}
+              startIcon={<AddRoundedIcon />}
               onClick={() => setRefModalOpen(true)}
             >
               Stage dataset (FM28)
@@ -725,13 +727,21 @@ export const PoliciesCalendarPage: React.FC = () => {
           ) : !connectedApi && tab === 3 ? (
             <OwButton
               intent="primary"
-              startIcon={<AddOutlinedIcon />}
+              startIcon={<AddRoundedIcon />}
               onClick={() => openCmsEditor(null)}
             >
               Create bilingual article (FM29)
             </OwButton>
           ) : undefined
         }
+      />
+
+      <OwNextActionBanner
+        eyebrow={t('navSectionWorkspace')}
+        title={t('wfPoliciesBannerTitle')}
+        description={t('wfPoliciesBannerDesc')}
+        tone="primary"
+        icon={<PolicyRoundedIcon sx={{ fontSize: 22 }} />}
       />
 
       <Box sx={{ borderBottom: `1px solid ${OW09_COLORS.border}`, mb: 5 }}>

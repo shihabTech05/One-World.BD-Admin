@@ -3,8 +3,8 @@ import Box from '@mui/material/Box';
 import Breadcrumbs from '@mui/material/Breadcrumbs';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import NavigateNextIcon from '@mui/icons-material/NavigateNext';
+import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
+import NavigateNextRoundedIcon from '@mui/icons-material/NavigateNextRounded';
 import { Link as RouterLink } from 'react-router-dom';
 import { OwButton } from './OwButton';
 import { OW09_COLORS } from '../tokens/ow09Tokens';
@@ -25,7 +25,7 @@ export interface OwPageHeaderProps {
 
 /**
  * Shared Page Header (CMP-SHL-03).
- * Desktop title 28/36, Mobile title 24/32, breadcrumbs, contextual back, and right-aligned actions.
+ * Clear breadcrumb trail, contextual back navigation, balanced page title, and right-aligned primary actions.
  */
 export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
   title,
@@ -36,7 +36,7 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
   actions,
 }) => {
   return (
-    <Box component="section" sx={{ mb: 6 }}>
+    <Box component="section" sx={{ mb: 5 }}>
       {(onBack || (breadcrumbs && breadcrumbs.length > 0)) && (
         <Box
           sx={{
@@ -44,18 +44,18 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
             flexWrap: 'wrap',
             alignItems: 'center',
             gap: 2,
-            mb: 2,
+            mb: 1.5,
           }}
         >
           {onBack && backLabel && (
             <OwButton
               intent="text"
               onClick={onBack}
-              startIcon={<ArrowBackIcon fontSize="small" />}
+              startIcon={<ArrowBackRoundedIcon fontSize="small" />}
               sx={{
-                minHeight: 44,
+                minHeight: 36,
                 px: 2,
-                ml: -2,
+                ml: -1.5,
                 color: OW09_COLORS.primary,
               }}
             >
@@ -65,7 +65,7 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
           {breadcrumbs && breadcrumbs.length > 0 && (
             <Breadcrumbs
               aria-label="Breadcrumb"
-              separator={<NavigateNextIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />}
+              separator={<NavigateNextRoundedIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />}
             >
               {breadcrumbs.map((crumb, index) => {
                 const isLast = index === breadcrumbs.length - 1;
@@ -77,7 +77,7 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
                       to={crumb.to}
                       underline="hover"
                       sx={{
-                        fontSize: '0.875rem',
+                        fontSize: '0.8125rem',
                         lineHeight: '1.25rem',
                         color: OW09_COLORS.secondaryText,
                         fontWeight: 500,
@@ -90,10 +90,10 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
                 return (
                   <Typography
                     key={`${crumb.label}-${index}`}
-                    variant="body2"
+                    variant="caption"
                     sx={{
                       color: isLast ? OW09_COLORS.mainText : OW09_COLORS.secondaryText,
-                      fontWeight: isLast ? 500 : 400,
+                      fontWeight: isLast ? 600 : 400,
                     }}
                   >
                     {crumb.label}
@@ -119,7 +119,7 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
             {title}
           </Typography>
           {subtitle && (
-            <Typography variant="body2" sx={{ mt: 1, color: OW09_COLORS.secondaryText }}>
+            <Typography variant="body2" sx={{ mt: 0.75, color: OW09_COLORS.secondaryText, maxWidth: 740 }}>
               {subtitle}
             </Typography>
           )}

@@ -1,11 +1,12 @@
 import React from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { OW09_COLORS, OW09_RADIUS } from '../tokens/ow09Tokens';
+import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../tokens/ow09Tokens';
 
 export interface OwSurfaceCardProps {
   title?: string;
   subtitle?: string;
+  icon?: React.ReactNode;
   headerActions?: React.ReactNode;
   children: React.ReactNode;
   noPadding?: boolean;
@@ -14,11 +15,12 @@ export interface OwSurfaceCardProps {
 
 /**
  * Shared Surface Container (CMP-SUR-01).
- * 8px card radius, 1px #DCE2E9 border, #FFFFFF background, single elevation.
+ * Soft rounded studio sheet with hairline border and subtle elevation.
  */
 export const OwSurfaceCard: React.FC<OwSurfaceCardProps> = ({
   title,
   subtitle,
+  icon,
   headerActions,
   children,
   noPadding = false,
@@ -29,35 +31,57 @@ export const OwSurfaceCard: React.FC<OwSurfaceCardProps> = ({
       data-testid={testId}
       sx={{
         backgroundColor: OW09_COLORS.surface,
-        border: `1px solid ${OW09_COLORS.border}`,
+        border: `1px solid ${OW09_COLORS.studioHairline}`,
         borderRadius: `${OW09_RADIUS.card}px`,
+        boxShadow: OW09_LAYOUT.cardShadow,
         overflow: 'hidden',
       }}
     >
       {(title || headerActions) && (
         <Box
           sx={{
-            px: { xs: 4, md: 6 },
-            py: 4,
-            borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+            px: { xs: 4, md: 5.5 },
+            py: 3.5,
+            borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 2,
+            gap: 2.5,
           }}
         >
-          <Box sx={{ minWidth: 0 }}>
-            {title && (
-              <Typography variant="h3" component="h2">
-                {title}
-              </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5, minWidth: 0, flex: 1 }}>
+            {icon && (
+              <Box
+                aria-hidden="true"
+                sx={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: '10px',
+                  flexShrink: 0,
+                  backgroundColor: OW09_COLORS.studioTintedSurface,
+                  color: OW09_COLORS.primary,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  '& svg': { fontSize: 20 },
+                }}
+              >
+                {icon}
+              </Box>
             )}
-            {subtitle && (
-              <Typography variant="body2" sx={{ mt: 0.5, color: OW09_COLORS.secondaryText }}>
-                {subtitle}
-              </Typography>
-            )}
+            <Box sx={{ minWidth: 0 }}>
+              {title && (
+                <Typography variant="h3" component="h2">
+                  {title}
+                </Typography>
+              )}
+              {subtitle && (
+                <Typography variant="body2" sx={{ mt: 0.35, color: OW09_COLORS.secondaryText }}>
+                  {subtitle}
+                </Typography>
+              )}
+            </Box>
           </Box>
           {headerActions && (
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2, maxWidth: '100%' }}>
@@ -66,7 +90,7 @@ export const OwSurfaceCard: React.FC<OwSurfaceCardProps> = ({
           )}
         </Box>
       )}
-      <Box sx={noPadding ? { minWidth: 0 } : { p: { xs: 4, md: 6 }, minWidth: 0 }}>{children}</Box>
+      <Box sx={noPadding ? { minWidth: 0 } : { p: { xs: 4, md: 5.5 }, minWidth: 0 }}>{children}</Box>
     </Box>
   );
 };

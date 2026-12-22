@@ -1,9 +1,9 @@
 import React from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlineOutlined';
-import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined';
-import SearchOffIcon from '@mui/icons-material/SearchOff';
+import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
+import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
+import SearchOffRoundedIcon from '@mui/icons-material/SearchOffRounded';
 import { OwButton } from './OwButton';
 import { OW09_COLORS } from '../tokens/ow09Tokens';
 
@@ -17,7 +17,7 @@ export interface OwEmptyStateProps {
 
 /**
  * Shared Page & Table State Component (CMP-STA-01).
- * Handles empty, filtered no-results, and error/retry states consistently.
+ * Handles empty, filtered no-results, and error/retry states with calm tonal iconography.
  */
 export const OwEmptyState: React.FC<OwEmptyStateProps> = ({
   variant = 'empty',
@@ -28,16 +28,16 @@ export const OwEmptyState: React.FC<OwEmptyStateProps> = ({
 }) => {
   const Icon =
     variant === 'error'
-      ? ErrorOutlineIcon
+      ? ErrorOutlineRoundedIcon
       : variant === 'no-results'
-        ? SearchOffIcon
-        : InboxOutlinedIcon;
+        ? SearchOffRoundedIcon
+        : InboxRoundedIcon;
 
   return (
     <Box
       role={variant === 'error' ? 'alert' : 'status'}
       sx={{
-        py: 12,
+        py: 10,
         px: 6,
         display: 'flex',
         flexDirection: 'column',
@@ -46,14 +46,28 @@ export const OwEmptyState: React.FC<OwEmptyStateProps> = ({
         textAlign: 'center',
       }}
     >
-      <Icon
+      <Box
         aria-hidden="true"
         sx={{
-          fontSize: 40,
-          color: variant === 'error' ? OW09_COLORS.danger : OW09_COLORS.secondaryText,
+          width: 56,
+          height: 56,
+          borderRadius: '16px',
+          backgroundColor:
+            variant === 'error' ? OW09_COLORS.statusDangerBg : OW09_COLORS.studioTintedSurface,
+          border: `1px solid ${variant === 'error' ? '#F3C5C1' : OW09_COLORS.studioHairline}`,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
           mb: 3,
         }}
-      />
+      >
+        <Icon
+          sx={{
+            fontSize: 28,
+            color: variant === 'error' ? OW09_COLORS.danger : OW09_COLORS.primary,
+          }}
+        />
+      </Box>
       <Typography variant="h3" component="p" sx={{ color: OW09_COLORS.mainText }}>
         {title}
       </Typography>
@@ -70,7 +84,7 @@ export const OwEmptyState: React.FC<OwEmptyStateProps> = ({
         </Typography>
       )}
       {actionLabel && onAction && (
-        <Box sx={{ mt: 5 }}>
+        <Box sx={{ mt: 4.5 }}>
           <OwButton intent={variant === 'error' ? 'primary' : 'secondary'} onClick={onAction}>
             {actionLabel}
           </OwButton>

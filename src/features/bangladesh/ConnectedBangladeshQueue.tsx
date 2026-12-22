@@ -6,8 +6,11 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import AddIcon from '@mui/icons-material/Add';
-import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
+import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded';
+import DraftsRoundedIcon from '@mui/icons-material/DraftsRounded';
+import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
+import VerifiedRoundedIcon from '@mui/icons-material/VerifiedRounded';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { readBangladeshIntakeQueue } from '../../api/office/bangladesh-intake-queue';
@@ -18,7 +21,6 @@ import { OwButton } from '../../design-system/components/OwButton';
 import { OwMetricCard } from '../../design-system/components/OwMetricCard';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
-import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { OwDialog } from '../../shared/overlays/OwDialog';
 import { OwTextField } from '../../shared/forms/OwTextField';
@@ -140,24 +142,22 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     {role==='BD_LEAD'&&<><OfficeEscalationsPanel mode="LEAD"/><OfficePolicyQueue kind="government"/></>}
     <OwPageHeader title={t('bdPageTitle')} subtitle={t('bdPageSubtitle')}
       breadcrumbs={[{label:t('workspaceBangladesh')},{label:t('navBdDashboard')}]}
-      actions={canCreate&&<Stack direction="row" spacing={1}>
-        <OwButton intent="secondary" startIcon={<BusinessOutlinedIcon/>} onClick={()=>{setSelectedCompany(null);setRegistry(true);}}>{t('ow14OpenCompanyRegistry')}</OwButton>
-        <OwButton intent="primary" startIcon={<AddIcon/>} onClick={()=>navigate('/bangladesh/assisted-intake')}>{t('bdStartAssistedIntake')}</OwButton>
+      actions={canCreate&&<Stack direction="row" spacing={1.5}>
+        <OwButton intent="secondary" startIcon={<BusinessRoundedIcon/>} onClick={()=>{setSelectedCompany(null);setRegistry(true);}}>{t('ow14OpenCompanyRegistry')}</OwButton>
+        <OwButton intent="primary" startIcon={<AddRoundedIcon/>} onClick={()=>navigate('/bangladesh/assisted-intake')}>{t('bdStartAssistedIntake')}</OwButton>
       </Stack>}/>
-    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(3,1fr)'},gap:2,mb:3}}>
-      <OwMetricCard label={tr('Applications','আবেদন')} value={queue.isLoading?'—':rows.length}/>
-      <OwMetricCard label={tr('Draft / unpaid','খসড়া / অপরিশোধিত')} value={queue.isLoading?'—':rows.filter(r=>r.status==='DRAFT'||!r.paid).length} tone="warning"/>
-      <OwMetricCard label={tr('Paid applications','পরিশোধিত আবেদন')} value={queue.isLoading?'—':rows.filter(r=>r.paid).length} tone="success"/>
+    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(3,1fr)'},gap:3.5,mb:4}}>
+      <OwMetricCard label={tr('Applications','আবেদন')} value={queue.isLoading?'—':rows.length} icon={<InboxRoundedIcon/>} tone="primary"/>
+      <OwMetricCard label={tr('Draft / unpaid','খসড়া / অপরিশোধিত')} value={queue.isLoading?'—':rows.filter(r=>r.status==='DRAFT'||!r.paid).length} icon={<DraftsRoundedIcon/>} tone="warning"/>
+      <OwMetricCard label={tr('Paid applications','পরিশোধিত আবেদন')} value={queue.isLoading?'—':rows.filter(r=>r.paid).length} icon={<VerifiedRoundedIcon/>} tone="success"/>
     </Box>
-    <OwSurfaceCard>
-      <OwDataTable rows={rows.slice(page*size,(page+1)*size)} columns={columns} getRowId={r=>r.caseId}
-        totalCount={rows.length} page={page} rowsPerPage={size} onPageChange={setPage}
-        onRowsPerPageChange={n=>{setSize(n);setPage(0);}} searchValue={search}
-        onSearchChange={q=>{setSearch(q);setPage(0);}} searchLabel={t('searchLabel')}
-        searchPlaceholder={t('searchPlaceholder')} onRowClick={open} loading={queue.isLoading}
-        error={queue.isError?tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।'):null}
-        onRetry={()=>void queue.refetch()} emptyTitle={t('noRecords')} noResultsTitle={t('noMatchingRecords')}/>
-    </OwSurfaceCard>
+    <OwDataTable rows={rows.slice(page*size,(page+1)*size)} columns={columns} getRowId={r=>r.caseId}
+      totalCount={rows.length} page={page} rowsPerPage={size} onPageChange={setPage}
+      onRowsPerPageChange={n=>{setSize(n);setPage(0);}} searchValue={search}
+      onSearchChange={q=>{setSearch(q);setPage(0);}} searchLabel={t('searchLabel')}
+      searchPlaceholder={t('searchPlaceholder')} onRowClick={open} loading={queue.isLoading}
+      error={queue.isError?tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।'):null}
+      onRetry={()=>void queue.refetch()} emptyTitle={t('noRecords')} noResultsTitle={t('noMatchingRecords')}/>
     <OwDialog open={!!selected} onClose={()=>setSelected(null)} title={selected?.reference??t('viewDetails')} size="review" closeLabel={tr('Close','বন্ধ করুন')}>
       {detail.isLoading&&<Typography>{tr('Loading','লোড হচ্ছে')}</Typography>}
       {(detail.isError||downloadError)&&<Alert severity="error">{tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।')}</Alert>}

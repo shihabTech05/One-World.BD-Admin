@@ -2,9 +2,16 @@ import React, { useEffect, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
+import Drawer from '@mui/material/Drawer';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
+import DescriptionRoundedIcon from '@mui/icons-material/DescriptionRounded';
+import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded';
+import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
+import SendRoundedIcon from '@mui/icons-material/SendRounded';
+import VerifiedRoundedIcon from '@mui/icons-material/VerifiedRounded';
+import ViewSidebarRoundedIcon from '@mui/icons-material/ViewSidebarRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
@@ -17,10 +24,12 @@ import type {
 } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwEmptyState } from '../../design-system/components/OwEmptyState';
+import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
+import { OwStudioGuidePanel } from '../../design-system/components/OwStudioGuidePanel';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
-import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { OwCaseSummaryHeader } from '../../shared/case-components/OwCaseSummaryHeader';
 import {
   OwDocumentPreview,
@@ -101,6 +110,8 @@ export const BangladeshCaseDetailPage: React.FC = () => {
 
   // Shared preview (receipts, uploaded docs, released report)
   const [previewDoc, setPreviewDoc] = useState<DocumentPreviewMetadata | null>(null);
+  const [guideOpen, setGuideOpen] = useState(true);
+  const [mobileGuideOpen, setMobileGuideOpen] = useState(false);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: createScopedQueryKey(session, 'bangladesh', 'case', caseId),
@@ -475,6 +486,227 @@ export const BangladeshCaseDetailPage: React.FC = () => {
         ? t('sourceBdAssisted')
         : t('sourceCompanyAssisted');
 
+  const docsReviewed = record.documentReviews.every((d) => d.status !== 'UNVERIFIED');
+  const checksComplete = identityPassed && employerPassed && docsReviewed;
+  const openEvidenceResponses = record.evidenceRequests.filter((r) => r.status === 'RESPONDED').length;
+  const waitingApplicantEvidence = record.evidenceRequests.filter((r) => r.status === 'OPEN').length;
+  const paidComplete = record.paidStatus === 'PAID';
+  const reviewComplete =
+    record.reviewStatus === 'READY_FOR_TRANSFER' || record.reviewStatus === 'TRANSFERRED';
+  const transferredComplete = record.reviewStatus === 'TRANSFERRED';
+
+  const bdStepsDone = [
+    paidComplete,
+    checksComplete || reviewComplete,
+    reviewComplete,
+    transferredComplete,
+  ].filter(Boolean).length;
+
+  const bdNextStep = (() => {
+    if (record.reviewStatus === 'DRAFT' && !record.locked) {
+      return {
+        tone: 'warning' as const,
+        title: 'Finish and lock this assisted draft',
+        description:
+          'This application is still a draft. Complete the remaining intake fields and lock it before review can start.',
+        actionLabel: t('resumeDraft'),
+        onAction: () => navigate(`/bangladesh/assisted-intake/${record.caseId}`),
+      };
+    }
+    if (openEvidenceResponses > 0) {
+      return {
+        tone: 'warning' as const,
+        title: 'Applicant responded to an evidence request',
+        description:
+          'Review the newly submitted response in Evidence review and record your resolution before moving forward.',
+        actionLabel: t('bdTabReview'),
+        onAction: () => setActiveTab(1),
+      };
+    }
+    if (waitingApplicantEvidence > 0 || record.reviewStatus === 'EVIDENCE_REQUESTED') {
+      return {
+        tone: 'neutral' as const,
+        title: 'Waiting for applicant clarification',
+        description:
+          'An evidence request is still open. Once the applicant responds, return to Evidence review to verify it.',
+        actionLabel: t('bdTabReview'),
+        onAction: () => setActiveTab(1),
+      };
+    }
+    if (!reviewComplete) {
+      return {
+        tone: 'primary' as const,
+        title: checksComplete
+          ? 'All checks match — complete Bangladesh review'
+          : 'Verify documents, identity, and employer offer',
+        description: checksComplete
+          ? 'Documents, identity, and employer checks are saved. Mark the review complete so the case is ready for Serbia transfer.'
+          : 'Open uploaded files, verify passport and APR employer details, and save your review checks.',
+        actionLabel: activeTab === 1 ? undefined : t('bdTabReview'),
+        onAction: activeTab === 1 ? undefined : () => setActiveTab(1),
+      };
+    }
+    if (!transferredComplete) {
+      return {
+        tone: 'success' as const,
+        title: 'Ready to hand off to Serbia Office',
+        description:
+          'Bangladesh review and payment verification are complete. Review the transfer checklist and send this case to Serbia.',
+        actionLabel: activeTab === 3 ? (canTransfer && transferCheck.valid ? t('bdTransferAction') : undefined) : t('bdTabTransfer'),
+        onAction: activeTab === 3 ? (canTransfer && transferCheck.valid ? () => setTransferOpen(true) : undefined) : () => setActiveTab(3),
+      };
+    }
+    return {
+      tone: 'success' as const,
+      title: record.releasedReport
+        ? 'Verification report released'
+        : 'Transferred to Serbia Office',
+      description: record.releasedReport
+        ? 'Serbia Office has released the final bilingual verification report. View the read-only copy below.'
+        : 'This case has been handed off to Serbia Office for employer verification and 30-point inspection.',
+      actionLabel: record.releasedReport ? t('openReleasedReport') : undefined,
+      onAction: record.releasedReport ? () => { setActiveTab(4); } : undefined,
+    };
+  })();
+
+  const bdGuidePanel = (
+    <OwStudioGuidePanel
+      data-testid="bd-case-guide-panel"
+      title={t('guideTitle')}
+      subtitle={record.reference}
+      completedCount={bdStepsDone}
+      totalCount={4}
+      progressLabel={t('guideProgress')}
+      tilesSectionTitle={t('guideQuickJump')}
+      collapseLabel={t('guideCloseButton')}
+      onToggleCollapse={() => setGuideOpen(false)}
+      tiles={[
+        {
+          id: 'bd-tile-details',
+          label: t('bdTabDetails'),
+          statusText: `${record.documents.length}`,
+          tone: activeTab === 0 ? 'primary' : 'neutral',
+          icon: <DescriptionRoundedIcon />,
+          active: activeTab === 0,
+          onClick: () => {
+            setActiveTab(0);
+            setMobileGuideOpen(false);
+          },
+        },
+        {
+          id: 'bd-tile-review',
+          label: t('bdTabReview'),
+          statusText: checksComplete ? t('guideStepDone') : t('guideStepCurrent'),
+          tone: checksComplete ? 'success' : 'primary',
+          icon: <FactCheckRoundedIcon />,
+          active: activeTab === 1,
+          onClick: () => {
+            setActiveTab(1);
+            setMobileGuideOpen(false);
+          },
+        },
+        {
+          id: 'bd-tile-pay',
+          label: t('bdTabPayments'),
+          statusText: formatStatusLabel(record.paidStatus, locale),
+          tone: paidComplete ? 'success' : 'warning',
+          icon: <ReceiptLongRoundedIcon />,
+          active: activeTab === 2,
+          onClick: () => {
+            setActiveTab(2);
+            setMobileGuideOpen(false);
+          },
+        },
+        {
+          id: 'bd-tile-transfer',
+          label: record.releasedReport ? t('bdTabReleasedReport') : t('bdTabTransfer'),
+          statusText: transferredComplete ? t('guideStepDone') : t('guideStepWaiting'),
+          tone: transferredComplete ? 'success' : 'neutral',
+          icon: record.releasedReport ? <VerifiedRoundedIcon /> : <SendRoundedIcon />,
+          active: activeTab === (record.releasedReport ? 4 : 3),
+          onClick: () => {
+            setActiveTab(record.releasedReport ? 4 : 3);
+            setMobileGuideOpen(false);
+          },
+        },
+      ]}
+      checklistSectionTitle={t('guideChecklistTitle')}
+      checklist={[
+        {
+          id: 'step-pay',
+          title: t('wfBdStage1'),
+          helper: paidComplete
+            ? 'Application locked and payment confirmed.'
+            : 'Requires submitted application and completed payment.',
+          state: paidComplete ? 'done' : 'current',
+          badgeLabel: paidComplete ? t('guideStepDone') : t('guideStepCurrent'),
+          onClick: () => {
+            setActiveTab(2);
+            setMobileGuideOpen(false);
+          },
+        },
+        {
+          id: 'step-docs',
+          title: t('wfBdStage2'),
+          helper: checksComplete
+            ? 'Passport, employer offer, and supporting files checked.'
+            : 'Verify passport bio-page, employer document, and save review checks.',
+          state: checksComplete || reviewComplete ? 'done' : paidComplete ? 'current' : 'pending',
+          badgeLabel:
+            checksComplete || reviewComplete
+              ? t('guideStepDone')
+              : paidComplete
+                ? t('guideStepCurrent')
+                : t('guideStepWaiting'),
+          onClick: () => {
+            setActiveTab(1);
+            setMobileGuideOpen(false);
+          },
+        },
+        {
+          id: 'step-complete',
+          title: t('bdCompleteReviewAction'),
+          helper:
+            openEvidenceResponses > 0
+              ? `${openEvidenceResponses} applicant response(s) awaiting resolution.`
+              : reviewComplete
+                ? 'Review signed off and eligible for transfer.'
+                : 'Sign off review once all checks are saved.',
+          state:
+            openEvidenceResponses > 0
+              ? 'blocked'
+              : reviewComplete
+                ? 'done'
+                : checksComplete
+                  ? 'current'
+                  : 'pending',
+          badgeLabel: reviewComplete ? t('guideStepDone') : t('guideStepWaiting'),
+          onClick: () => {
+            setActiveTab(1);
+            setMobileGuideOpen(false);
+          },
+        },
+        {
+          id: 'step-transfer',
+          title: t('wfBdStage4'),
+          helper: transferredComplete
+            ? 'Transferred to Serbia Office intake queue.'
+            : 'Commit the final handoff so Serbia Office can verify employer sites.',
+          state: transferredComplete ? 'done' : reviewComplete ? 'current' : 'pending',
+          badgeLabel: transferredComplete
+            ? t('guideStepDone')
+            : reviewComplete
+              ? t('guideStepCurrent')
+              : t('guideStepWaiting'),
+          onClick: () => {
+            setActiveTab(3);
+            setMobileGuideOpen(false);
+          },
+        },
+      ]}
+    />
+  );
+
   return (
     <Box>
       <OwPageHeader
@@ -488,7 +720,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
           { label: record.reference },
         ]}
         actions={
-          <Box sx={{ display: 'flex', gap: 2 }}>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
             {record.reviewStatus === 'DRAFT' && !record.locked && (
               <OwButton
                 intent="primary"
@@ -508,6 +740,20 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                 {t('bdAssignAction')}
               </OwButton>
             )}
+            <OwButton
+              intent="secondary"
+              startIcon={<ViewSidebarRoundedIcon />}
+              sx={{ display: { xs: 'inline-flex', xl: guideOpen ? 'none' : 'inline-flex' } }}
+              onClick={() => {
+                if (window.innerWidth >= 1536) {
+                  setGuideOpen(true);
+                } else {
+                  setMobileGuideOpen(true);
+                }
+              }}
+            >
+              {t('guideOpenButton')}
+            </OwButton>
           </Box>
         }
       />
@@ -544,28 +790,48 @@ export const BangladeshCaseDetailPage: React.FC = () => {
         </Alert>
       )}
 
-      <Box sx={{ borderBottom: `1px solid ${OW09_COLORS.border}`, mb: 5 }}>
-        <Tabs
-          value={activeTab}
-          onChange={(_e, val) => setActiveTab(val)}
-          variant="scrollable"
-          scrollButtons="auto"
-          aria-label="Bangladesh case workflow sections"
-        >
-          <Tab label={t('bdTabDetails')} />
-          <Tab label={t('bdTabReview')} />
-          <Tab label={t('bdTabPayments')} />
-          <Tab label={t('bdTabTransfer')} />
-          <Tab label={t('bdTabReleasedReport')} />
-        </Tabs>
-      </Box>
+      <OwNextActionBanner
+        data-testid="bd-next-action-banner"
+        eyebrow={t('guideNextActionEyebrow')}
+        tone={bdNextStep.tone}
+        title={bdNextStep.title}
+        description={bdNextStep.description}
+        actionLabel={bdNextStep.actionLabel}
+        onAction={bdNextStep.onAction}
+      />
+
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', xl: guideOpen ? 'minmax(0, 1fr) 310px' : '1fr' },
+          gap: 4,
+          alignItems: 'start',
+        }}
+      >
+        <Box sx={{ minWidth: 0 }}>
+          <Box sx={{ borderBottom: `1px solid ${OW09_COLORS.studioHairline}`, mb: 4 }}>
+            <Tabs
+              value={activeTab}
+              onChange={(_e, val) => setActiveTab(val)}
+              variant="scrollable"
+              scrollButtons="auto"
+              aria-label="Bangladesh case workflow sections"
+            >
+              <Tab label={t('bdTabDetails')} />
+              <Tab label={t('bdTabReview')} />
+              <Tab label={t('bdTabPayments')} />
+              <Tab label={t('bdTabTransfer')} />
+              <Tab label={t('bdTabReleasedReport')} />
+            </Tabs>
+          </Box>
 
       {/* Tab 0: Application Details & Uploaded Documents */}
       {activeTab === 0 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           <OwSurfaceCard
+            icon={<DescriptionRoundedIcon />}
             title={t('bdTabDetails')}
-            subtitle="Synchronized Citizen application projection (read-only)"
+            subtitle="Submitted application information and key dates (read-only)."
           >
             <Box
               sx={{
@@ -622,20 +888,22 @@ export const BangladeshCaseDetailPage: React.FC = () => {
           </OwSurfaceCard>
 
           <OwSurfaceCard
+            icon={<VerifiedRoundedIcon />}
             title="Submitted supporting documents"
-            subtitle="Files are opened via short-lived session-bound authorization grants."
+            subtitle="Open uploaded files in a temporary verified preview."
           >
             {record.documents.length === 0 ? (
               <Typography variant="body2">No supporting documents attached yet.</Typography>
             ) : (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                 {record.documents.map((doc) => (
                   <Box
                     key={doc.linkId}
                     sx={{
                       p: 3.5,
-                      borderRadius: `${OW09_RADIUS.control}px`,
-                      border: `1px solid ${OW09_COLORS.border}`,
+                      borderRadius: `${OW09_RADIUS.studioTile}px`,
+                      backgroundColor: OW09_COLORS.studioTintedSurface,
+                      border: `1px solid ${OW09_COLORS.studioHairline}`,
                       display: 'flex',
                       flexWrap: 'wrap',
                       justifyContent: 'space-between',
@@ -675,8 +943,9 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       {activeTab === 1 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           <OwSurfaceCard
+            icon={<FactCheckRoundedIcon />}
             title="Document, identity & employer review"
-            subtitle="Structured verification checks without mutating the locked application."
+            subtitle="Confirm each uploaded document, passport identity, and employer offer before transfer."
             headerActions={
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
                 {canIssueRequest && (
@@ -1150,6 +1419,145 @@ export const BangladeshCaseDetailPage: React.FC = () => {
           )}
         </OwSurfaceCard>
       )}
+        </Box>
+
+        {guideOpen && (
+          <Box
+            sx={{
+              display: { xs: 'none', xl: 'block' },
+              position: 'sticky',
+              top: OW09_LAYOUT.headerDesktopHeight + 20,
+            }}
+          >
+            {bdGuidePanel}
+          </Box>
+        )}
+      </Box>
+
+      <Drawer
+        anchor="right"
+        open={mobileGuideOpen}
+        onClose={() => setMobileGuideOpen(false)}
+        sx={{
+          '& .MuiDrawer-paper': {
+            width: { xs: '92vw', sm: 370 },
+            p: 3,
+            backgroundColor: OW09_COLORS.studioCanvas,
+          },
+        }}
+      >
+        <OwStudioGuidePanel
+          title={t('guideTitle')}
+          subtitle={record.reference}
+          completedCount={bdStepsDone}
+          totalCount={4}
+          progressLabel={t('guideProgress')}
+          tilesSectionTitle={t('guideQuickJump')}
+          collapseLabel={t('guideCloseButton')}
+          onCloseMobile={() => setMobileGuideOpen(false)}
+          tiles={[
+            {
+              id: 'bd-m-details',
+              label: t('bdTabDetails'),
+              statusText: `${record.documents.length}`,
+              tone: activeTab === 0 ? 'primary' : 'neutral',
+              icon: <DescriptionRoundedIcon />,
+              active: activeTab === 0,
+              onClick: () => {
+                setActiveTab(0);
+                setMobileGuideOpen(false);
+              },
+            },
+            {
+              id: 'bd-m-review',
+              label: t('bdTabReview'),
+              statusText: checksComplete ? t('guideStepDone') : t('guideStepCurrent'),
+              tone: checksComplete ? 'success' : 'primary',
+              icon: <FactCheckRoundedIcon />,
+              active: activeTab === 1,
+              onClick: () => {
+                setActiveTab(1);
+                setMobileGuideOpen(false);
+              },
+            },
+            {
+              id: 'bd-m-pay',
+              label: t('bdTabPayments'),
+              statusText: formatStatusLabel(record.paidStatus, locale),
+              tone: paidComplete ? 'success' : 'warning',
+              icon: <ReceiptLongRoundedIcon />,
+              active: activeTab === 2,
+              onClick: () => {
+                setActiveTab(2);
+                setMobileGuideOpen(false);
+              },
+            },
+            {
+              id: 'bd-m-transfer',
+              label: record.releasedReport ? t('bdTabReleasedReport') : t('bdTabTransfer'),
+              statusText: transferredComplete ? t('guideStepDone') : t('guideStepWaiting'),
+              tone: transferredComplete ? 'success' : 'neutral',
+              icon: record.releasedReport ? <VerifiedRoundedIcon /> : <SendRoundedIcon />,
+              active: activeTab === (record.releasedReport ? 4 : 3),
+              onClick: () => {
+                setActiveTab(record.releasedReport ? 4 : 3);
+                setMobileGuideOpen(false);
+              },
+            },
+          ]}
+          checklistSectionTitle={t('guideChecklistTitle')}
+          checklist={[
+            {
+              id: 'm-pay',
+              title: t('wfBdStage1'),
+              helper: paidComplete
+                ? 'Application locked and payment confirmed.'
+                : 'Requires submitted application and completed payment.',
+              state: paidComplete ? 'done' : 'current',
+              onClick: () => {
+                setActiveTab(2);
+                setMobileGuideOpen(false);
+              },
+            },
+            {
+              id: 'm-docs',
+              title: t('wfBdStage2'),
+              helper: checksComplete
+                ? 'Passport, employer offer, and supporting files checked.'
+                : 'Verify passport bio-page, employer document, and save review checks.',
+              state: checksComplete || reviewComplete ? 'done' : paidComplete ? 'current' : 'pending',
+              onClick: () => {
+                setActiveTab(1);
+                setMobileGuideOpen(false);
+              },
+            },
+            {
+              id: 'm-complete',
+              title: t('bdCompleteReviewAction'),
+              helper: reviewComplete
+                ? 'Review signed off and eligible for transfer.'
+                : 'Sign off review once all checks are saved.',
+              state: reviewComplete ? 'done' : checksComplete ? 'current' : 'pending',
+              onClick: () => {
+                setActiveTab(1);
+                setMobileGuideOpen(false);
+              },
+            },
+            {
+              id: 'm-transfer',
+              title: t('wfBdStage4'),
+              helper: transferredComplete
+                ? 'Transferred to Serbia Office intake queue.'
+                : 'Commit the final handoff so Serbia Office can verify employer sites.',
+              state: transferredComplete ? 'done' : reviewComplete ? 'current' : 'pending',
+              onClick: () => {
+                setActiveTab(3);
+                setMobileGuideOpen(false);
+              },
+            },
+          ]}
+        />
+      </Drawer>
 
       {/* FM15 Evidence Request Modal */}
       <OwDialog

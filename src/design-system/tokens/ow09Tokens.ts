@@ -1,7 +1,7 @@
 /**
  * FINAL R3 OW09 (Revision V1.3) — Authoritative One World.BD Design System Tokens
  * Shared across Citizen and Admin platforms (Bangladesh Office, Serbia Office, Super Admin).
- * Primary palette: Serbian flag-inspired institutional blue (#0D3F77).
+ * Primary palette: Serbian flag-inspired institutional blue (#0D3F77) framed inside a calm studio workspace.
  */
 
 export const OW09_COLORS = {
@@ -12,6 +12,14 @@ export const OW09_COLORS = {
   pageBackground: '#F5F7FA',
   surface: '#FFFFFF',
   surfaceSubtle: '#F8FAFC',
+  // Notebook-inspired studio workspace tokens
+  studioCanvas: '#EDF2F7',
+  studioTintedSurface: '#F4F7FC',
+  studioTileHover: '#E9F0F8',
+  studioHairline: '#E3E9F0',
+  studioGuideBg: '#F1F6FD',
+  studioGuideBorder: '#C7DAEE',
+  studioBadgeMuted: '#EEF2F7',
   mainText: '#172B36',
   secondaryText: '#52616B',
   border: '#DCE2E9',
@@ -36,25 +44,28 @@ export const OW09_SPACING = {
 } as const;
 
 export const OW09_RADIUS = {
-  control: 4,
-  table: 4,
-  card: 8,
-  dialog: 8,
+  control: 10,
+  table: 14,
+  card: 16,
+  dialog: 20,
+  studioPanel: 20,
+  studioTile: 14,
 } as const;
 
 export const OW09_LAYOUT = {
-  controlMinHeight: 44,
-  sidebarDesktopWidth: 248,
-  sidebarCollapsedWidth: 64,
+  controlMinHeight: 42,
+  sidebarDesktopWidth: 268,
+  sidebarCollapsedWidth: 74,
   headerDesktopHeight: 64,
   headerMobileHeight: 56,
-  contentMaxWidth: 1440,
+  contentMaxWidth: 1520,
   gutterDesktop: 24,
   gutterMobile: 16,
-  dialogSmallMaxWidth: 440,
-  dialogStandardMaxWidth: 640,
+  dialogSmallMaxWidth: 460,
+  dialogStandardMaxWidth: 660,
   dialogReviewMaxWidth: 960,
-  floatingElevation: '0 2px 8px rgba(13,63,119,.08)',
+  floatingElevation: '0 6px 24px rgba(15, 23, 42, 0.06)',
+  cardShadow: '0 1px 3px rgba(15, 23, 42, 0.03), 0 6px 18px rgba(15, 23, 42, 0.025)',
 } as const;
 
 export type AppLocale = 'en' | 'bn-BD' | 'sr-Cyrl-RS';

@@ -10,7 +10,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
 import { downloadOfficeFile, officeLocaleFor } from '../../api/office/officeWorkflows';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
+import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
+import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
+import SendRoundedIcon from '@mui/icons-material/SendRounded';
+import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import { OwButton } from '../../design-system/components/OwButton';
+import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
@@ -124,6 +129,14 @@ export const TranslationDetailPage: React.FC = () => {
 
       {tr && (
         <Stack spacing={4}>
+          <OwNextActionBanner
+            eyebrow={t('guideNextActionEyebrow')}
+            title={isSubmitted ? t('wfTranslationDoneTitle') : t('wfTranslationBannerTitle')}
+            description={isSubmitted ? t('wfTranslationDoneDesc') : t('wfTranslationBannerDesc')}
+            tone={isSubmitted ? 'success' : 'primary'}
+            icon={<TranslateRoundedIcon sx={{ fontSize: 22 }} />}
+          />
+
           {tr.staleSourceDetected && (
             <Alert severity="error">{t('ow14TranslationStaleWarning')}</Alert>
           )}
@@ -137,10 +150,10 @@ export const TranslationDetailPage: React.FC = () => {
                 <Typography variant="body2" sx={{ mb: 1.5 }}>
                   {tr.sourceLegalEnSummary}
                 </Typography>
-                <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
+                <Typography variant="caption" sx={{ display: 'block', mb: 2, fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                   {tr.sourceLegalEnFileName} · {tr.sourceLegalEnDigest}
                 </Typography>
-                {tr.officeView?.english && <OwButton intent="secondary" onClick={() =>
+                {tr.officeView?.english && <OwButton intent="secondary" startIcon={<DownloadRoundedIcon />} onClick={() =>
                   void downloadOfficeFile(tr.officeView!.english!, tr.sourceLegalEnFileName, 'BD_TRANSLATOR')
                     .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'))}>
                   {t('officeDownloadPdf')}</OwButton>}
@@ -154,10 +167,10 @@ export const TranslationDetailPage: React.FC = () => {
                 <Typography variant="body2" sx={{ mb: 1.5 }}>
                   {tr.sourceLegalSrSummary}
                 </Typography>
-                <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
+                <Typography variant="caption" sx={{ display: 'block', mb: 2, fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                   {tr.sourceLegalSrFileName} · {tr.sourceLegalSrDigest}
                 </Typography>
-                {tr.officeView?.serbian && <OwButton intent="secondary" onClick={() =>
+                {tr.officeView?.serbian && <OwButton intent="secondary" startIcon={<DownloadRoundedIcon />} onClick={() =>
                   void downloadOfficeFile(tr.officeView!.serbian!, tr.sourceLegalSrFileName, 'BD_TRANSLATOR')
                     .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'))}>
                   {t('officeDownloadPdf')}</OwButton>}
@@ -191,7 +204,7 @@ export const TranslationDetailPage: React.FC = () => {
                   ? `${tr.banglaFile.fileName} (${tr.banglaFile.sha256})`
                   : 'No Bangla PDF attached yet.'}
               </Typography>
-              {tr.officeView && tr.banglaFile && <OwButton intent="secondary" onClick={() => {
+              {tr.officeView && tr.banglaFile && <OwButton intent="secondary" startIcon={<DownloadRoundedIcon />} onClick={() => {
                 const file = tr.banglaFile!;
                 void downloadOfficeFile(file.fileId, file.fileName, 'BD_TRANSLATOR')
                   .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'));
@@ -201,6 +214,7 @@ export const TranslationDetailPage: React.FC = () => {
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'flex-end' }}>
                   <OwButton
                     intent="secondary"
+                    startIcon={<SaveRoundedIcon />}
                     loading={saveDraftMutation.isPending}
                     onClick={() => saveDraftMutation.mutate()}
                   >
@@ -208,6 +222,7 @@ export const TranslationDetailPage: React.FC = () => {
                   </OwButton>
                   <OwButton
                     intent="primary"
+                    startIcon={<SendRoundedIcon />}
                     disabled={banglaText.trim().length < 10 || !tr.banglaFile || Boolean(banglaFile) || banglaText !== tr.banglaText || submitMutation.isPending}
                     loading={submitMutation.isPending}
                     onClick={() => setConfirmOpen(true)}
