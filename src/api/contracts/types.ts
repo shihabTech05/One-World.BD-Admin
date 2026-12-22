@@ -25,6 +25,8 @@ export type OfficeCode = 'BD' | 'RS' | 'GLOBAL';
 
 export type ApplicationSource = 'SELF_SERVICE' | 'BD_ASSISTED' | 'COMPANY_ASSISTED';
 
+export type SubmissionMode = 'INDIVIDUAL_WALK_IN' | 'COMPANY_REPRESENTATIVE';
+
 export type ApplicantAccountType = 'INDIVIDUAL' | 'COMPANY';
 
 export type PaymentStatus = 'UNPAID' | 'PENDING' | 'PAID' | 'FAILED';
@@ -367,6 +369,69 @@ export interface ApplicationIntakeSnapshot {
   applicationComments: string; // F-0267
 }
 
+export interface PerApplicantFeeLineItem {
+  itemId: string;
+  code: string;
+  labelEn: string;
+  labelBn: string;
+  amountBdt: number;
+}
+
+export interface PerApplicantFeeBreakdown {
+  caseId?: string;
+  reference: string;
+  applicantName: string;
+  submissionMode: SubmissionMode;
+  submittingCompanyName: string | null;
+  recruitingAgencyName: string | null;
+  employerDeclaredName: string;
+  feePolicyVersion: string;
+  currency: 'BDT';
+  totalBdt: number;
+  lineItems: PerApplicantFeeLineItem[];
+  simulationDisclaimer: string;
+}
+
+export interface ApplicationVersionHistoryEntry {
+  versionNumber: number;
+  revision: number;
+  eventType: 'DRAFT_SAVED' | 'FINALIZED_LOCKED' | 'CANCELLED_DRAFT';
+  recordedAt: string;
+  actorName: string;
+  actorRole: StaffRole;
+  summary: string;
+  applicantName: string;
+  passportNumber: string;
+  employerDeclaredName: string;
+  documentCount: number;
+  snapshotCopy?: Partial<ApplicationIntakeSnapshot>;
+}
+
+export interface SimulationNotificationPreview {
+  channelPreview: 'SMS_PREVIEW' | 'EMAIL_PREVIEW' | 'SMS_AND_EMAIL_PREVIEW';
+  recipientDestination: string;
+  receiptReference: string;
+  caseReference: string;
+  applicantName: string;
+  demoLoginCode: string;
+  issuedAt: string;
+  messageTextEn: string;
+  messageTextBn: string;
+  simulationDisclaimer: string;
+}
+
+export interface SimulationCitizenAccessRecord {
+  caseId: string;
+  reference: string;
+  applicantName: string;
+  receiptReference: string;
+  demoLoginCode: string;
+  syntheticOnly: true;
+  isolatedFromRealAccounts: true;
+  issuedAt: string;
+  notificationPreview: SimulationNotificationPreview;
+}
+
 export interface BangladeshApplicationRecord {
   caseId: string;
   reviewId: string;
@@ -376,15 +441,18 @@ export interface BangladeshApplicationRecord {
   serviceType: string;
   accountType: ApplicantAccountType;
   source: ApplicationSource;
+  submissionMode?: SubmissionMode;
   submittingCompanyId: string | null;
   submittingCompanyName: string | null;
   recruitingAgencyName?: string | null;
+  recruitingAgencyLicenseNumber?: string | null;
   employerDeclaredName: string;
   submittedAt: string;
   paidStatus: PaymentStatus;
   provisioningStatus?: ProvisioningStatus;
   provisionedClientId?: string | null;
   amountBdt: number;
+  feeBreakdown?: PerApplicantFeeBreakdown;
   routing: RoutingRoute;
   reviewStatus: BangladeshReviewStatus;
   assigneeId: string | null;
@@ -392,6 +460,7 @@ export interface BangladeshApplicationRecord {
   applicationVersion: number;
   revision: number;
   locked: boolean;
+  versionHistory?: ApplicationVersionHistoryEntry[];
   transferId?: string | null;
   transferReference: string | null;
   transferCommittedAt: string | null;
@@ -408,6 +477,8 @@ export interface BangladeshApplicationRecord {
   paymentHistory: PaymentAttemptRecord[];
   evidenceRequests: EvidenceRequestRecord[];
   releasedReport?: ReleasedReportProjection | null;
+  syntheticSimulationCase?: boolean;
+  simulationCitizenAccess?: SimulationCitizenAccessRecord | null;
   allowedActions: ServerActionCode[];
 }
 
@@ -898,8 +969,17 @@ export interface BangladeshCompanyRosterItem {
   reference: string;
   applicantName: string;
   passportNumber: string;
+  employerDeclaredName?: string;
+  recruitingAgencyName?: string | null;
   paidStatus: PaymentStatus;
   reviewStatus: BangladeshReviewStatus;
   provisioningStatus?: ProvisioningStatus;
+  requiredDocumentsAttached?: number;
+  requiredDocumentsTotal?: number;
+  optionalDocumentsAttached?: number;
+  documentStatusSummary?: string;
+  nextAction?: string;
+  serbiaQueueState?: 'NOT_QUEUED' | 'QUEUED_FOR_HANDOFF' | 'TRANSFERRED_TO_SERBIA';
   submittedAt: string;
 }
+

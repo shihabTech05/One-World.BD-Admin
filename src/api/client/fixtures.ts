@@ -716,6 +716,185 @@ export function createInitialBangladeshFixtures(): BangladeshApplicationRecord[]
       },
       allowedActions: ['CASE_VIEW'],
     },
+    ...Array.from({ length: 14 }, (_, idx): BangladeshApplicationRecord => {
+      const seq = idx + 1;
+      const num = 1100 + seq;
+      const firstNames = [
+        'Ariful',
+        'Mehedi',
+        'Nayeem',
+        'Habibur',
+        'Sohag',
+        'Jahidul',
+        'Mizanur',
+        'Ashraful',
+        'Nazmul',
+        'Shafiqul',
+        'Tariqul',
+        'Foysal',
+        'Rubel',
+        'Imran',
+      ];
+      const surnames = [
+        'Islam',
+        'Hasan',
+        'Mia',
+        'Rahman',
+        'Khandaker',
+        'Bhuiyan',
+        'Sarkar',
+        'Haque',
+        'Siddiqui',
+        'Chowdhury',
+        'Talukder',
+        'Akter',
+        'Mollah',
+        'Uddin',
+      ];
+      const employers = [
+        'Belgrade Steel & Fabrication d.o.o.',
+        'Vojvodina Cold Logistics d.o.o.',
+        'Nis Precision Machining d.o.o.',
+      ];
+      const isPaid = seq <= 5 || seq >= 12;
+      const isFailed = seq === 8 || seq === 9;
+      const isTransferred = seq >= 13;
+      const isDraft = seq === 6 || seq === 7;
+      const paidStatus: BangladeshApplicationRecord['paidStatus'] = isPaid
+        ? 'PAID'
+        : isFailed
+          ? 'FAILED'
+          : seq === 10
+            ? 'PENDING'
+            : 'UNPAID';
+      const reviewStatus: BangladeshApplicationRecord['reviewStatus'] = isTransferred
+        ? 'TRANSFERRED'
+        : isPaid
+          ? seq % 2 === 0
+            ? 'READY_FOR_TRANSFER'
+            : 'PENDING_REVIEW'
+          : isDraft
+            ? 'DRAFT'
+            : 'AWAITING_PAYMENT';
+      const hasAll6Docs = !isDraft || seq === 7;
+      const docs: UploadedFileSlotRecord[] = [
+        createSampleFileSlot(`bd${num}-p`, 'F-0260', 'Passport', 'পাসপোর্ট', `meghna-${num}-passport.pdf`),
+        createSampleFileSlot(`bd${num}-v`, 'F-0261', 'Visa', 'ভিসা', `meghna-${num}-visa.pdf`),
+        createSampleFileSlot(`bd${num}-inv`, 'F-0262', 'Invitation', 'আমন্ত্রণপত্র', `meghna-${num}-invitation.pdf`),
+        createSampleFileSlot(`bd${num}-c`, 'F-0263', 'Contract', 'চুক্তিপত্র', `meghna-${num}-contract.pdf`),
+        ...(hasAll6Docs
+          ? [
+              createSampleFileSlot(`bd${num}-poa`, 'F-0264', 'Power of attorney', 'পাওয়ার অব অ্যাটর্নি', `meghna-${num}-poa.pdf`),
+              createSampleFileSlot(`bd${num}-rl`, 'OW14-F02', 'Recruiting agency license', 'রিক্রুটিং এজেন্সি লাইসেন্স', `meghna-${num}-rl2204.pdf`),
+            ]
+          : []),
+      ];
+      return {
+        caseId: `case-bd-${num}`,
+        reviewId: `rev-bd-${num}`,
+        reference: `OWBD-2026-0${num}`,
+        applicantName: `${firstNames[idx]} ${surnames[idx]}`,
+        passportNumber: `C0${41200 + seq}`,
+        serviceType: 'Serbia Employment Verification',
+        accountType: 'COMPANY',
+        source: 'COMPANY_ASSISTED',
+        submissionMode: 'COMPANY_REPRESENTATIVE',
+        submittingCompanyId: 'comp-dhaka-03',
+        submittingCompanyName: 'Meghna Skilled Mobility Ltd.',
+        recruitingAgencyName: 'Meghna Overseas Agency (RL-2204)',
+        recruitingAgencyLicenseNumber: 'RL-2204',
+        employerDeclaredName: employers[idx % employers.length],
+        submittedAt: `2026-12-${String(Math.min(20, seq + 1)).padStart(2, '0')}T09:15:00Z`,
+        paidStatus,
+        amountBdt: 5500,
+        routing: seq % 2 === 0 ? 'DIRECT_DEFAULT' : 'OPTIONAL_REVIEW',
+        reviewStatus,
+        assigneeId: isPaid ? 'stf-bd-lead-01' : 'stf-bd-intake-02',
+        assigneeName: isPaid ? 'Farhana Rahman' : 'Mahmudul Hasan',
+        applicationVersion: 1,
+        revision: isDraft ? 1 : 3,
+        locked: !isDraft,
+        transferId: isTransferred ? `trf-${num}` : null,
+        transferReference: isTransferred ? `TRF-BD-RS-2026-${num}` : null,
+        transferCommittedAt: isTransferred ? '2026-12-14T10:30:00Z' : null,
+        serbiaAcknowledged: isTransferred,
+        identityCheckPassed: isPaid,
+        employerDocCheckPassed: isPaid,
+        syntheticSimulationCase: true,
+        reviewSummaryNote: isDraft
+          ? 'Group intake draft under Meghna Skilled Mobility Ltd.; review independently.'
+          : isFailed
+            ? 'Latest simulated payment failed; retry required before Serbia handoff.'
+            : 'Company-submitted individual applicant dossier tracked independently.',
+        documents: docs,
+        documentReviews: [],
+        identityCheck: {
+          kind: 'Passport MRZ & Bio-page Check',
+          source: 'Applicant Passport Bio-page',
+          result: isPaid ? 'MATCH' : 'UNVERIFIED',
+          reason: isPaid ? 'Synthetic verification fixture matched.' : '',
+        },
+        employerCheck: {
+          checkId: `ec-bd-${num}`,
+          registryName: 'Serbian Business Registers Agency (APR)',
+          registryUrl: 'https://www.apr.gov.rs',
+          registryReference: `RS-APR-22${num}`,
+          result: isPaid ? 'MATCH' : 'UNVERIFIED',
+          findings: isPaid ? 'Active legal entity verified.' : '',
+        },
+        paymentHistory: isPaid
+          ? [
+              {
+                paymentOrderId: `PAY-2026-${num}`,
+                attemptId: `ATT-${num}-1`,
+                receiptReference: `RCPT-BD-2026-${num}`,
+                amountBdt: 5500,
+                status: 'PAID',
+                recordedAt: '2026-12-11T10:10:00Z',
+                channelLabel: 'ONLINE',
+                methodGroup: 'MOBILE_BANKING',
+                selectedMethod: 'bKash (Simulated)',
+                feePolicyVersion: 'FEE-v2.1',
+              },
+            ]
+          : isFailed
+            ? [
+                {
+                  paymentOrderId: `PAY-2026-${num}`,
+                  attemptId: `ATT-${num}-1`,
+                  receiptReference: null,
+                  amountBdt: 5500,
+                  status: 'FAILED',
+                  recordedAt: '2026-12-11T10:10:00Z',
+                  channelLabel: 'ONLINE',
+                  methodGroup: 'CARD',
+                  selectedMethod: 'Visa / Mastercard (Simulated)',
+                  feePolicyVersion: 'FEE-v2.1',
+                },
+              ]
+            : seq === 10
+              ? [
+                  {
+                    paymentOrderId: `PAY-2026-${num}`,
+                    attemptId: `ATT-${num}-1`,
+                    receiptReference: null,
+                    amountBdt: 5500,
+                    status: 'PENDING',
+                    recordedAt: '2026-12-11T10:10:00Z',
+                    channelLabel: 'BRANCH',
+                    methodGroup: 'INTERNET_BANKING',
+                    selectedMethod: 'Citytouch (Simulated)',
+                    feePolicyVersion: 'FEE-v2.1',
+                  },
+                ]
+              : [],
+        evidenceRequests: [],
+        releasedReport: null,
+        allowedActions: isDraft
+          ? ['CASE_VIEW', 'BD_ASSISTED_CREATE']
+          : ['CASE_VIEW', 'BD_ASSIGN_REVIEWER', 'BD_SAVE_REVIEW', 'BD_TRANSFER_TO_SERBIA'],
+      };
+    }),
   ];
 }
 
@@ -1859,7 +2038,23 @@ export function createInitialCompanyRegistry(): CompanyRegistryRecord[] {
       status: 'ACTIVE',
       revision: 1,
       updatedAt: '2026-11-19T12:15:00Z',
-      linkedApplicationCount: 2,
+      linkedApplicationCount: 1,
+    },
+    {
+      companyId: 'comp-dhaka-03',
+      legalName: 'Meghna Skilled Mobility Ltd.',
+      registrationCode: 'RL-BD-2023-2204',
+      tradeLicenseNumber: 'TRAD/DSCC/022041/2023',
+      recruitingLicenseNumber: 'RL-2204',
+      contactPerson: 'Kamrul Hasan Chowdhury',
+      contactEmail: 'kamrul@meghnamobility.test',
+      contactPhone: '+8801911223344',
+      address: 'Karwan Bazar C/A, Dhaka-1215',
+      district: 'Dhaka',
+      status: 'ACTIVE',
+      revision: 3,
+      updatedAt: '2026-12-12T10:00:00Z',
+      linkedApplicationCount: 14,
     },
   ];
 }
@@ -1895,6 +2090,17 @@ export function createInitialCompanyReps(): CompanyRepresentativeRecord[] {
       status: 'ACTIVE',
       revision: 1,
       updatedAt: '2026-11-19T12:15:00Z',
+    },
+    {
+      membershipId: 'cmem-03',
+      companyId: 'comp-dhaka-03',
+      companyName: 'Meghna Skilled Mobility Ltd.',
+      registrationCode: 'RL-BD-2023-2204',
+      activeRepresentativeName: 'Kamrul Hasan Chowdhury',
+      activeRepresentativeEmail: 'kamrul@meghnamobility.test',
+      status: 'ACTIVE',
+      revision: 3,
+      updatedAt: '2026-12-12T10:00:00Z',
     },
   ];
 }

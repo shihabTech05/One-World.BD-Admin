@@ -500,4 +500,69 @@ export const BN_BD_TRANSLATIONS: TranslationDictionary = {
   wfPoliciesBannerDesc: 'নিচের ট্যাব থেকে ফি ও সংরক্ষণ নীতি, সার্বিয়ার ছুটি, যাচাইকৃত রেফারেন্স তালিকা অথবা নাগরিক সুস্থতা বিষয়ক নিবন্ধ পরিচালনা করুন।',
   wfAuditBannerTitle: 'অপরিবর্তনীয় অডিট খতিয়ান পর্যালোচনা',
   wfAuditBannerDesc: 'শ্রেণি বা রেফারেন্স দিয়ে খুঁজুন এবং যেকোনো সারিতে ক্লিক করে পাশের প্যানেলে বিস্তারিত তথ্য দেখুন।',
+
+  // V1.4 R3 Bangladesh Intake, Company Roster, Fee Simulation & Citizen Access Preview
+  nextPage: 'পরবর্তী',
+  optionalLabel: 'ঐচ্ছিক',
+  requiredLabel: 'বাধ্যতামূলক',
+  labelDeclaredEmployer: 'ঘোষিত সার্বিয়ান নিয়োগকর্তা',
+  recruitingLicenseNumberLabel: 'রিক্রুটিং লাইসেন্স নম্বর (RL)',
+  rosterIndependentCaseNote: 'কোম্পানি শুধুমাত্র একটি দলভুক্ত কাঠামো — প্রতিটি আবেদনকারীর আলাদা স্বতন্ত্র কেস রয়েছে।',
+  rosterAddApplicant: 'কোম্পানিতে নতুন আবেদনকারী যোগ করুন',
+  rosterSearchLabel: 'তালিকায় আবেদনকারী খুঁজুন',
+  rosterSearchPlaceholder: 'রেফারেন্স, আবেদনকারীর নাম, পাসপোর্ট বা নিয়োগকর্তা দিয়ে খুঁজুন',
+  rosterDocStatusLabel: 'নথির সম্পূর্ণতা',
+  rosterDocAll: 'সকল নথি',
+  rosterDocComplete: '৬/৬ বাধ্যতামূলক সংযুক্ত',
+  rosterDocIncomplete: 'বাধ্যতামূলক নথি বাকি',
+  rosterNextActionLabel: 'পরবর্তী করণীয়',
+  rosterShowingRange: 'মোট {total} জন আবেদনকারীর মধ্যে {from}–{to} দেখানো হচ্ছে',
+  feeBreakdownTitle: 'প্রতি আবেদনকারীর ফি বিবরণী',
+  submissionModeLabel: 'আবেদন জমার ধরন',
+  submissionModeCompany: 'কোম্পানি প্রতিনিধি (গ্রুপ ব্যাচ)',
+  submissionModeIndividual: 'সরাসরি ব্যক্তিগত আবেদনকারী',
+  submissionDirectWalkInLabel: 'সরাসরি ব্যক্তিগত আবেদনকারী (কোনো জমাদানকারী কোম্পানি নয়)',
+  feeTotalPerApplicantLabel: 'প্রতি আবেদনকারীর মোট ফি',
+  feeSimulationDisclaimer:
+    'পরীক্ষামূলক বাংলাদেশ অফিস প্রক্রিয়াকরণ ফি বিবরণী। কোনো প্রকৃত ব্যাংক লেনদেন সংঘটিত হয় না।',
+  citizenSimAccessTitle: 'নাগরিক সিমুলেশন প্রবেশাধিকার (সক্রিয় পরীক্ষামূলক কেস)',
+  citizenSimAccessSubtitle:
+    'সফল সিমুলেটেড পেমেন্টের পর শুধুমাত্র এই কেসের জন্য একবার ইস্যু করা হয়েছে।',
+  citizenSimIsolationNotice:
+    'শুধুমাত্র বর্তমানে প্রদর্শিত পরীক্ষামূলক কেসের জন্য সীমাবদ্ধ। অপরিশোধিত, ব্যর্থ, সংযুক্ত বা অন্য কোনো আবেদনকারীর ক্ষেত্রে প্রদর্শিত হয় না।',
+  citizenSimCodeLabel: 'ডেমো নাগরিক লগইন কোড',
+  citizenSimSyntheticBadge: 'শুধুমাত্র সিমুলেশন',
+  simNotificationPreviewTitle: 'সিমুলেটেড এসএমএস / ইমেইল বিজ্ঞপ্তি প্রিভিউ',
+  simNotificationReceiptLabel: 'রসিদ রেফারেন্স',
+  simNotificationDestinationLabel: 'প্রিভিউ গন্তব্য',
+  simNotificationNoRealSendDisclaimer:
+    'শুধুমাত্র প্রিভিউ — এই পরিবেশ থেকে কোনো প্রকৃত এসএমএস বা ইমেইল পাঠানো হয়নি।',
+  serbiaHandoffCardTitle: 'সার্বিয়া হস্তান্তর ও পরবর্তী যাচাইকরণ ধাপসমূহ',
+  serbiaQueueStateTransferred: 'সার্বিয়া অফিসে স্থানান্তরিত',
+  serbiaQueueStateQueued: 'পরিশোধিত — সার্বিয়া হস্তান্তরের জন্য সারিবদ্ধ',
+  serbiaQueueStateNotQueued: 'সার্বিয়া হস্তান্তরের পূর্বে পেমেন্ট নিষ্পত্তির অপেক্ষায়',
+  serbiaHandoffIndependentStatusNote:
+    'প্রতিটি আবেদনকারীর কেস সার্বিয়া কার্যপ্রবাহে সম্পূর্ণ স্বতন্ত্রভাবে অগ্রসর ও স্থানান্তরিত হয়।',
+  intakeSelectSubmittingCompanyRequired: 'কোম্পানি প্রতিনিধি আবেদনের জন্য একটি অনুমোদিত জমাদানকারী কোম্পানি নির্বাচন করুন।',
+  intakeNewReferencePending: 'সংরক্ষণের সময় নতুন স্বতন্ত্র রেফারেন্স তৈরি হবে',
+  intakeStep0Subtitle:
+    'ব্যক্তিগত ওয়াক-ইন অথবা কোম্পানি প্রতিনিধি মোড নির্বাচন করুন। কোম্পানি কেবল একটি দলভুক্তকরণ; প্রতিটি আবেদনকারী একটি আলাদা কেস পাবেন।',
+  intakeIndependentCaseClarification:
+    'এই ধারায় দাখিল করা প্রতিটি আবেদনকারীর জন্য আলাদা কেস আইডি, ফি বিবরণী, রসিদ এবং পরবর্তী যাচাইকরণ ধাপ তৈরি হয়।',
+  intakeRoleDistinctionNotice:
+    'জমাদানকারী কোম্পানি, রিক্রুটিং এজেন্সি (RL লাইসেন্সধারী) এবং ঘোষিত সার্বিয়ান নিয়োগকর্তার মধ্যে সুস্পষ্ট পার্থক্য বজায় রাখুন।',
+  intakeDocsSubtitle:
+    'চূড়ান্ত করার পূর্বে ৬টি বাধ্যতামূলক সহায়ক নথি আপলোড করুন; বাকি ২টি ঐচ্ছিক নথি প্রয়োজনে যুক্ত করা যাবে।',
+  intakeRequiredDocsHeading: 'বাধ্যতামূলক নথির ঘর (৬/৬)',
+  intakeOptionalDocsHeading: 'ঐচ্ছিক সহায়ক নথি (২)',
+  intakePartyDistinctionTitle: 'ত্রিপক্ষীয় প্রতিষ্ঠানের সুস্পষ্ট পার্থক্য',
+  versionHistoryTitle: 'সংরক্ষিত আবেদনের সংস্করণ ইতিহাস',
+  paymentFailedNoCodeNotice:
+    'সিমুলেটেড পেমেন্ট প্রচেষ্টা ব্যর্থ হয়েছে। কোনো রসিদ বা নাগরিক ডেমো লগইন কোড তৈরি হয়নি।',
+  retrySuccessfulPayment: 'সফল সিমুলেটেড পেমেন্ট দিয়ে পুনরায় চেষ্টা করুন',
+  serbiaQueuedSummaryTitle: 'সার্বিয়া হস্তান্তরের জন্য অপেক্ষমাণ পরিশোধিত কেসসমূহ',
+  connectedWalkInBackendPendingNotice:
+    'জমাদানকারী কোম্পানি UUID ছাড়া সরাসরি ব্যক্তিগত ওয়াক-ইন আবেদনের জন্য হালনাগাদ ব্যাকএন্ড ইনটেক চুক্তি প্রয়োজন (সংযুক্ত মোডে BACKEND_PENDING)।',
+  connectedSimulationCodeBackendNotice:
+    'ডেমো নাগরিক লগইন কোড ও বিজ্ঞপ্তি প্রিভিউ শুধুমাত্র পরীক্ষামূলক সিমুলেশন মোডে সীমাবদ্ধ; সংযুক্ত মোডে স্থানীয়ভাবে কোনো কোড তৈরি করা হয় না।',
 };

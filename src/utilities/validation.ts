@@ -187,18 +187,31 @@ export function validateFullApplicationIntake(
 
   if (checkAll || step === 3) {
     const hasPassport = documents.some((d) => d.fieldId === 'F-0260');
+    const hasVisa = documents.some((d) => d.fieldId === 'F-0261');
+    const hasInvitation = documents.some((d) => d.fieldId === 'F-0262');
     const hasContract = documents.some((d) => d.fieldId === 'F-0263');
     const hasPoa = documents.some((d) => d.fieldId === 'F-0264');
+    const hasAgencyLicense = documents.some((d) => d.fieldId === 'OW14-F02');
 
     if (!hasPassport) {
       errors['F-0260'] = 'Upload the applicant passport scan (F-0260).';
     }
-    if (!hasContract) {
-      errors['F-0263'] = 'Upload the employment offer or contract (F-0263).';
+    if (!hasVisa) {
+      errors['F-0261'] = 'Upload the Serbia visa or visa pre-approval document (F-0261).';
     }
-    if (snapshot.representativeActing && !hasPoa) {
-      errors['F-0264'] =
-        'Power of attorney document (F-0264) is required when a representative is acting (R7X01).';
+    if (!hasInvitation) {
+      errors['F-0262'] = 'Upload the employer invitation letter (F-0262).';
+    }
+    if (!hasContract) {
+      errors['F-0263'] = 'Upload the employment contract document (F-0263).';
+    }
+    if (!hasPoa) {
+      errors['F-0264'] = snapshot.representativeActing
+        ? 'Power of attorney document (F-0264) is required when a representative is acting (R7X01).'
+        : 'Upload the power of attorney / authorization document (F-0264).';
+    }
+    if (!hasAgencyLicense) {
+      errors['OW14-F02'] = 'Upload the recruiting agency license document (OW14-F02).';
     }
   }
 

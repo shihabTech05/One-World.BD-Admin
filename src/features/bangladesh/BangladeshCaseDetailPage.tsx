@@ -3,6 +3,7 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Drawer from '@mui/material/Drawer';
+import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
@@ -48,6 +49,8 @@ import { formatStatusLabel, resolveLocalizedRecordLabel } from '../../utilities/
 import { useAuth } from '../authentication/AuthContext';
 import { canPerformAction } from '../authentication/permissions';
 import { validateTransferPrerequisites } from '../../utilities/validation';
+import { buildPerApplicantFeeBreakdown, getAuthorizedSimulationAccessForCase } from './intakePaymentRules';
+import { PerApplicantFeeBreakdownCard, SimulationCitizenAccessCard } from './SimulationCitizenAccessCard';
 
 /**
  * SC22 / SC23 / SC24 / SC53 — Unified Bangladesh Office Case Details, Structured Review (FM09–FM12),
@@ -936,6 +939,39 @@ export const BangladeshCaseDetailPage: React.FC = () => {
               </Box>
             )}
           </OwSurfaceCard>
+
+          {record.versionHistory && record.versionHistory.length > 0 && (
+            <OwSurfaceCard
+              data-testid="case-detail-version-history"
+              title={t('versionHistoryTitle')}
+              subtitle={t('intakeIndependentCaseClarification')}
+            >
+              <Stack spacing={1.5}>
+                {record.versionHistory.map((ver) => (
+                  <Box
+                    key={`${ver.versionNumber}-${ver.revision}-${ver.recordedAt}`}
+                    sx={{
+                      p: 2.5,
+                      borderRadius: `${OW09_RADIUS.control}px`,
+                      border: `1px solid ${OW09_COLORS.borderSubtle}`,
+                      backgroundColor: OW09_COLORS.surfaceSubtle,
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      justifyContent: 'space-between',
+                      gap: 1.5,
+                    }}
+                  >
+                    <Typography variant="body2">
+                      <strong>v{ver.versionNumber} (Rev {ver.revision})</strong> · {ver.summary}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText }}>
+                      {ver.actorName} · {formatDateTime(ver.recordedAt, 'Asia/Dhaka')}
+                    </Typography>
+                  </Box>
+                ))}
+              </Stack>
+            </OwSurfaceCard>
+          )}
         </Box>
       )}
 
@@ -1231,9 +1267,27 @@ export const BangladeshCaseDetailPage: React.FC = () => {
           title="Committed payment projection"
           subtitle="Immutable payment order history and receipts."
         >
-          <Alert severity="info" sx={{ mb: 5 }}>
+          <Alert severity="info" sx={{ mb: 4 }}>
             {t('bdReadOnlyPaymentNotice')}
           </Alert>
+          <Box sx={{ mb: 4 }}>
+            <PerApplicantFeeBreakdownCard
+              breakdown={
+                record.feeBreakdown ??
+                buildPerApplicantFeeBreakdown({
+                  caseId: record.caseId,
+                  reference: record.reference,
+                  applicantName: record.applicantName,
+                  submissionMode:
+                    record.submissionMode ?? (record.submittingCompanyId ? 'COMPANY_REPRESENTATIVE' : 'INDIVIDUAL_WALK_IN'),
+                  submittingCompanyName: record.submittingCompanyName,
+                  recruitingAgencyName: record.recruitingAgencyName ?? null,
+                  employerDeclaredName: record.employerDeclaredName,
+                  amountBdt: record.amountBdt,
+                })
+              }
+            />
+          </Box>
           {record.paymentHistory.length === 0 ? (
             <Typography variant="body2">No payment orders have been created yet.</Typography>
           ) : (
@@ -1285,69 +1339,82 @@ export const BangladeshCaseDetailPage: React.FC = () => {
 
       {/* Tab 3: Transfer to Serbia Office (A29 / FM13) */}
       {activeTab === 3 && (
-        <OwSurfaceCard
-          title="Transfer to Serbia Office"
-          subtitle="Requires locked application, committed paid order, eligible routing, and current revision match."
-        >
-          {record.transferReference ? (
-            <Alert severity="success">
-              Transfer committed: {record.transferReference} on{' '}
-              {record.transferCommittedAt
-                ? formatDateTime(record.transferCommittedAt, 'Asia/Dhaka')
-                : '—'}
-              . {record.serbiaAcknowledged ? 'Acknowledged by Serbia Office.' : 'Pending Serbia Office receipt.'}
-            </Alert>
-          ) : (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 3 }}>
-                <Box>
-                  <Typography variant="subtitle2">Application lock state</Typography>
-                  <Box sx={{ mt: 1 }}>
-                    <OwStatusChip
-                      label={record.locked ? 'Locked' : 'Unlocked draft'}
-                      tone={record.locked ? 'success' : 'warning'}
-                      size="compact"
-                    />
+        <Stack spacing={4}>
+          <OwSurfaceCard
+            title="Transfer to Serbia Office"
+            subtitle="Requires locked application, committed paid order, eligible routing, and current revision match."
+          >
+            {record.transferReference ? (
+              <Alert severity="success">
+                Transfer committed: {record.transferReference} on{' '}
+                {record.transferCommittedAt
+                  ? formatDateTime(record.transferCommittedAt, 'Asia/Dhaka')
+                  : '—'}
+                . {record.serbiaAcknowledged ? 'Acknowledged by Serbia Office.' : 'Pending Serbia Office receipt.'}
+              </Alert>
+            ) : (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 3 }}>
+                  <Box>
+                    <Typography variant="subtitle2">Application lock state</Typography>
+                    <Box sx={{ mt: 1 }}>
+                      <OwStatusChip
+                        label={record.locked ? 'Locked' : 'Unlocked draft'}
+                        tone={record.locked ? 'success' : 'warning'}
+                        size="compact"
+                      />
+                    </Box>
+                  </Box>
+                  <Box>
+                    <Typography variant="subtitle2">Payment order</Typography>
+                    <Box sx={{ mt: 1 }}>
+                      <OwStatusChip
+                        label={formatStatusLabel(record.paidStatus, locale)}
+                        tone={record.paidStatus === 'PAID' ? 'success' : 'danger'}
+                        size="compact"
+                      />
+                    </Box>
+                  </Box>
+                  <Box>
+                    <Typography variant="subtitle2">Current revision</Typography>
+                    <Typography variant="body1" className="tabular-nums" sx={{ mt: 1 }}>
+                      Revision {record.revision}
+                    </Typography>
                   </Box>
                 </Box>
-                <Box>
-                  <Typography variant="subtitle2">Payment order</Typography>
-                  <Box sx={{ mt: 1 }}>
-                    <OwStatusChip
-                      label={formatStatusLabel(record.paidStatus, locale)}
-                      tone={record.paidStatus === 'PAID' ? 'success' : 'danger'}
-                      size="compact"
-                    />
-                  </Box>
-                </Box>
-                <Box>
-                  <Typography variant="subtitle2">Current revision</Typography>
-                  <Typography variant="body1" className="tabular-nums" sx={{ mt: 1 }}>
-                    Revision {record.revision}
-                  </Typography>
+
+                {!transferCheck.valid && (
+                  <Alert severity="warning">
+                    {Object.values(transferCheck.errors).join(' ')}
+                  </Alert>
+                )}
+
+                <Divider />
+
+                <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <OwButton
+                    intent="primary"
+                    disabled={!canTransfer || !transferCheck.valid}
+                    onClick={() => setTransferOpen(true)}
+                  >
+                    {t('bdTransferAction')}
+                  </OwButton>
                 </Box>
               </Box>
+            )}
+          </OwSurfaceCard>
 
-              {!transferCheck.valid && (
-                <Alert severity="warning">
-                  {Object.values(transferCheck.errors).join(' ')}
-                </Alert>
-              )}
-
-              <Divider />
-
-              <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <OwButton
-                  intent="primary"
-                  disabled={!canTransfer || !transferCheck.valid}
-                  onClick={() => setTransferOpen(true)}
-                >
-                  {t('bdTransferAction')}
-                </OwButton>
-              </Box>
-            </Box>
-          )}
-        </OwSurfaceCard>
+          <SimulationCitizenAccessCard
+            viewingCaseId={record.caseId}
+            record={record}
+            simulationAccess={getAuthorizedSimulationAccessForCase({
+              targetCaseId: record.caseId,
+              viewingCaseId: record.caseId,
+              caseRecord: record,
+              actor: session,
+            })}
+          />
+        </Stack>
       )}
 
       {/* Tab 4: Released Verification Report Projection (ADM-30 / A80) */}

@@ -1,18 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
+import Stack from '@mui/material/Stack';
 import Step from '@mui/material/Step';
 import StepLabel from '@mui/material/StepLabel';
 import Stepper from '@mui/material/Stepper';
 import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type {
   ApplicationIntakeSnapshot,
   BangladeshApplicationRecord,
+  SubmissionMode,
   UploadedFileSlotRecord,
 } from '../../api/contracts/types';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
@@ -48,6 +50,14 @@ import { canPerformAction } from '../authentication/permissions';
 import { validateFullApplicationIntake } from '../../utilities/validation';
 import { getAppEnvironment } from '../../app/configuration/env';
 import { ConnectedAssistedIntakePage } from './ConnectedAssistedIntakePage';
+import {
+  buildPerApplicantFeeBreakdown,
+  summarizeDocumentSlots,
+} from './intakePaymentRules';
+import {
+  PerApplicantFeeBreakdownCard,
+  SimulationCitizenAccessCard,
+} from './SimulationCitizenAccessCard';
 
 const DEFAULT_SNAPSHOT: ApplicationIntakeSnapshot = {
   destinationCountry: 'Serbia',
@@ -109,7 +119,9 @@ export const AssistedIntakePage: React.FC = () =>
 
 const LegacyAssistedIntakePage: React.FC = () => {
   const { caseId: routeCaseId } = useParams();
-  const { t, locale, formatBdt, formatDateTime } = useLocalization();
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const { t, locale, formatBdt, formatDateTime, formatNumber } = useLocalization();
   const { session } = useAuth();
   const { notify } = useNotification();
   const navigate = useNavigate();
@@ -121,22 +133,50 @@ const LegacyAssistedIntakePage: React.FC = () => {
     requiredOffice: 'BD',
   });
 
+  const preselectedCompanyId =
+    searchParams.get('companyId') ??
+    (location.state as { selectedCompanyId?: string } | null)?.selectedCompanyId ??
+    '';
+
   const [activeStep, setActiveStep] = useState(0);
   const [draftCaseId, setDraftCaseId] = useState<string | undefined>(routeCaseId);
   const [draftRecord, setDraftRecord] = useState<BangladeshApplicationRecord | null>(null);
+  const [submissionMode, setSubmissionMode] = useState<SubmissionMode>(
+    preselectedCompanyId ? 'COMPANY_REPRESENTATIVE' : 'INDIVIDUAL_WALK_IN',
+  );
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>(preselectedCompanyId);
+  const [recruitingAgencyName, setRecruitingAgencyName] = useState<string>('');
+  const [recruitingAgencyLicenseNumber, setRecruitingAgencyLicenseNumber] = useState<string>('');
   const [snapshot, setSnapshot] = useState<ApplicationIntakeSnapshot>(DEFAULT_SNAPSHOT);
   const [documents, setDocuments] = useState<UploadedFileSlotRecord[]>([]);
   const [consentAccepted, setConsentAccepted] = useState(false); // K01 default unchecked
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [cancelDraftOpen, setCancelDraftOpen] = useState(false);
 
-  // FM07 Simulated Payment controls
+  // FM07 Simulated Payment controls & idempotency guard
   const [paymentChannel, setPaymentChannel] = useState<'ONLINE' | 'BRANCH'>('ONLINE');
   const [paymentGroup, setPaymentGroup] = useState<'MOBILE_BANKING' | 'CARD' | 'INTERNET_BANKING'>(
     'MOBILE_BANKING',
   );
   const [paymentMethod, setPaymentMethod] = useState('bKash (Simulated)');
   const [receiptPreview, setReceiptPreview] = useState<DocumentPreviewMetadata | null>(null);
+  const paymentAttemptKeyRef = useRef<{ caseId: string; attemptSeed: number; key: string } | null>(null);
+
+  const { data: companiesData } = useQuery({
+    queryKey: createScopedQueryKey(session, 'bangladesh', 'companies-selector'),
+    queryFn: () => adminApi.listBangladeshCompanies(),
+    enabled: Boolean(session) && canCreateAssisted,
+  });
+
+  const companyOptions = companiesData?.data ?? [];
+  const selectedCompanyRecord = companyOptions.find((c) => c.companyId === selectedCompanyId) ?? null;
+
+  useEffect(() => {
+    if (submissionMode === 'COMPANY_REPRESENTATIVE' && selectedCompanyRecord && !recruitingAgencyName.trim()) {
+      setRecruitingAgencyName(selectedCompanyRecord.legalName);
+      setRecruitingAgencyLicenseNumber(selectedCompanyRecord.recruitingLicenseNumber);
+    }
+  }, [submissionMode, selectedCompanyRecord, recruitingAgencyName]);
 
   // D15 + D16: Load published Bangladesh intake reference data (divisions/districts & FM05 slots) via A62
   const {
@@ -169,6 +209,12 @@ const LegacyAssistedIntakePage: React.FC = () => {
     if (rec) {
       setDraftCaseId(rec.caseId);
       setDraftRecord(rec);
+      setSubmissionMode(
+        rec.submissionMode ?? (rec.submittingCompanyId ? 'COMPANY_REPRESENTATIVE' : 'INDIVIDUAL_WALK_IN'),
+      );
+      setSelectedCompanyId(rec.submittingCompanyId ?? '');
+      setRecruitingAgencyName(rec.recruitingAgencyName ?? '');
+      setRecruitingAgencyLicenseNumber(rec.recruitingAgencyLicenseNumber ?? '');
       if (rec.intakeSnapshot) {
         setSnapshot((prev) => ({ ...prev, ...rec.intakeSnapshot }));
       }
@@ -210,6 +256,13 @@ const LegacyAssistedIntakePage: React.FC = () => {
         expectedRevision: draftRecord?.revision,
         snapshot,
         documents,
+        submissionMode,
+        submittingCompanyId: submissionMode === 'COMPANY_REPRESENTATIVE' ? selectedCompanyId || null : null,
+        submittingCompanyName:
+          submissionMode === 'COMPANY_REPRESENTATIVE' ? selectedCompanyRecord?.legalName ?? null : null,
+        recruitingAgencyName: recruitingAgencyName.trim() || null,
+        recruitingAgencyLicenseNumber: recruitingAgencyLicenseNumber.trim() || null,
+        syntheticSimulationCase: true,
         actor: session,
       });
     },
@@ -271,6 +324,13 @@ const LegacyAssistedIntakePage: React.FC = () => {
         snapshot,
         documents,
         consentAccepted,
+        submissionMode,
+        submittingCompanyId: submissionMode === 'COMPANY_REPRESENTATIVE' ? selectedCompanyId || null : null,
+        submittingCompanyName:
+          submissionMode === 'COMPANY_REPRESENTATIVE' ? selectedCompanyRecord?.legalName ?? null : null,
+        recruitingAgencyName: recruitingAgencyName.trim() || null,
+        recruitingAgencyLicenseNumber: recruitingAgencyLicenseNumber.trim() || null,
+        syntheticSimulationCase: true,
         actor: session,
       });
     },
@@ -293,12 +353,29 @@ const LegacyAssistedIntakePage: React.FC = () => {
   const paymentMutation = useMutation({
     mutationFn: (outcome: 'PAID' | 'PENDING' | 'FAILED') => {
       if (!session || !draftCaseId) throw new Error('Finalized application required.');
+      const attemptCount = draftRecord?.paymentHistory.length ?? 0;
+      let idempotencyKey: string | undefined;
+      if (outcome === 'PAID') {
+        if (
+          !paymentAttemptKeyRef.current ||
+          paymentAttemptKeyRef.current.caseId !== draftCaseId ||
+          paymentAttemptKeyRef.current.attemptSeed !== attemptCount
+        ) {
+          paymentAttemptKeyRef.current = {
+            caseId: draftCaseId,
+            attemptSeed: attemptCount,
+            key: `pay-settle-${draftCaseId}-${attemptCount}-${Date.now()}`,
+          };
+        }
+        idempotencyKey = paymentAttemptKeyRef.current.key;
+      }
       return adminApi.createAndSimulatePayment({
         caseId: draftCaseId,
         channel: paymentChannel,
         methodGroup: paymentGroup,
         selectedMethod: paymentMethod,
         outcome,
+        idempotencyKey,
         actor: session,
       });
     },
@@ -365,6 +442,13 @@ const LegacyAssistedIntakePage: React.FC = () => {
   ];
 
   const handleNextStep = () => {
+    if (activeStep === 0 && submissionMode === 'COMPANY_REPRESENTATIVE' && !selectedCompanyId) {
+      setErrors((prev) => ({
+        ...prev,
+        submittingCompanyId: t('intakeSelectSubmittingCompanyRequired'),
+      }));
+      return;
+    }
     if (activeStep <= 3) {
       const check = validateFullApplicationIntake(
         snapshot,
@@ -379,6 +463,14 @@ const LegacyAssistedIntakePage: React.FC = () => {
   };
 
   const handleFinalize = () => {
+    if (submissionMode === 'COMPANY_REPRESENTATIVE' && !selectedCompanyId) {
+      setErrors((prev) => ({
+        ...prev,
+        submittingCompanyId: t('intakeSelectSubmittingCompanyRequired'),
+      }));
+      setActiveStep(0);
+      return;
+    }
     const check = validateFullApplicationIntake(snapshot, documents, consentAccepted);
     setErrors(check.errors);
     if (!check.valid) return;
@@ -403,6 +495,37 @@ const LegacyAssistedIntakePage: React.FC = () => {
   const handleRemoveSlot = (linkId: string) => {
     setDocuments((prev) => prev.filter((d) => d.linkId !== linkId));
   };
+
+  const docSummary = useMemo(() => summarizeDocumentSlots(documents), [documents]);
+  const liveFeeBreakdown = useMemo(
+    () =>
+      draftRecord?.feeBreakdown ??
+      buildPerApplicantFeeBreakdown({
+        caseId: draftRecord?.caseId ?? draftCaseId,
+        reference: draftRecord?.reference ?? t('intakeNewReferencePending'),
+        applicantName:
+          `${snapshot.givenNames} ${snapshot.surname}`.trim() || draftRecord?.applicantName || t('bdColApplicant'),
+        submissionMode,
+        submittingCompanyName:
+          submissionMode === 'COMPANY_REPRESENTATIVE'
+            ? selectedCompanyRecord?.legalName ?? draftRecord?.submittingCompanyName ?? null
+            : null,
+        recruitingAgencyName: recruitingAgencyName.trim() || draftRecord?.recruitingAgencyName || null,
+        employerDeclaredName: snapshot.employerLegalName.trim() || draftRecord?.employerDeclaredName || '',
+        amountBdt: draftRecord?.amountBdt ?? 5500,
+      }),
+    [
+      draftRecord,
+      draftCaseId,
+      snapshot.givenNames,
+      snapshot.surname,
+      snapshot.employerLegalName,
+      submissionMode,
+      selectedCompanyRecord,
+      recruitingAgencyName,
+      t,
+    ],
+  );
 
   const isLocked = Boolean(draftRecord?.locked);
 
@@ -499,75 +622,159 @@ const LegacyAssistedIntakePage: React.FC = () => {
         </OwSurfaceCard>
       </Box>
 
-      {/* Step 0: FM02 Service Selection */}
+      {/* Step 0: Submission Type (Walk-In vs Company Group), Service Selection & Role Distinctions */}
       {activeStep === 0 && (
         <OwSurfaceCard
           title={t('bdAssistedStep1')}
-          subtitle="Select destination country, verification service, and employment basis."
+          subtitle={t('intakeStep0Subtitle')}
         >
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 4 }}>
-            <OwSelectField
-              id="fm02-country"
-              label="Destination country"
-              value={snapshot.destinationCountry}
-              onChange={(val) => updateField('destinationCountry', val)}
-              disabled
-              required
-              errorText={errors.destinationCountry}
-              options={[{ value: 'Serbia', label: 'Republic of Serbia' }]}
-            />
-            <OwSelectField
-              id="fm02-service-type"
-              label="Verification service"
-              value={snapshot.serviceType}
-              onChange={(val) => updateField('serviceType', val)}
-              disabled
-              required
-              errorText={errors.serviceType}
-              options={[
-                { value: 'Serbia Employment Verification', label: 'Serbia Employment Verification' },
-              ]}
-            />
-            <Box sx={{ gridColumn: { xs: 'auto', md: 'span 2' } }}>
+          <Stack spacing={4}>
+            <Box>
               <OwRadioGroupField
-                id="fm02-employment-basis"
-                label="Employment basis"
+                id="fm02-submission-mode"
+                label={t('submissionModeLabel')}
                 row
-                value={snapshot.employmentBasis}
-                onChange={(val) => updateField('employmentBasis', val)}
-                disabled
-                required
-                errorText={errors.employmentBasis}
+                value={submissionMode}
+                onChange={(val) => {
+                  const mode = val as SubmissionMode;
+                  setSubmissionMode(mode);
+                  if (mode === 'INDIVIDUAL_WALK_IN') {
+                    setSelectedCompanyId('');
+                    setErrors((prev) => {
+                      const copy = { ...prev };
+                      delete copy.submittingCompanyId;
+                      return copy;
+                    });
+                  }
+                }}
                 options={[
-                  { value: 'Direct Employer Contract', label: 'Direct Employer Contract' },
+                  { value: 'INDIVIDUAL_WALK_IN', label: t('submissionModeIndividual') },
+                  { value: 'COMPANY_REPRESENTATIVE', label: t('submissionModeCompany') },
                 ]}
               />
-            </Box>
-          </Box>
-          <Box
-            sx={{
-              mt: 5,
-              p: 4,
-              borderRadius: `${OW09_RADIUS.control}px`,
-              backgroundColor: OW09_COLORS.surfaceSubtle,
-              border: `1px solid ${OW09_COLORS.border}`,
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 2,
-            }}
-          >
-            <Box>
-              <Typography variant="subtitle2">Active fee schedule snapshot (FEE-v2.1)</Typography>
-              <Typography variant="body2">
-                Fee amount is pinned automatically at application finalization.
+              <Typography variant="caption" sx={{ display: 'block', mt: 1, color: OW09_COLORS.secondaryText }}>
+                {t('intakeIndependentCaseClarification')}
               </Typography>
             </Box>
-            <Typography variant="h2" className="tabular-nums" sx={{ color: OW09_COLORS.primary }}>
-              {formatBdt(5500)}
-            </Typography>
-          </Box>
+
+            {submissionMode === 'COMPANY_REPRESENTATIVE' && (
+              <Box
+                sx={{
+                  p: 3.5,
+                  borderRadius: `${OW09_RADIUS.control}px`,
+                  border: `1px solid ${OW09_COLORS.border}`,
+                  backgroundColor: OW09_COLORS.surfaceSubtle,
+                  display: 'grid',
+                  gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' },
+                  gap: 3,
+                }}
+              >
+                <Box sx={{ gridColumn: { xs: 'auto', md: 'span 2' } }}>
+                  <OwSelectField
+                    id="fm02-submitting-company"
+                    label={t('labelSubmittingCompany')}
+                    value={selectedCompanyId}
+                    onChange={(val) => {
+                      setSelectedCompanyId(val);
+                      const comp = companyOptions.find((c) => c.companyId === val);
+                      if (comp) {
+                        setRecruitingAgencyName(comp.legalName);
+                        setRecruitingAgencyLicenseNumber(comp.recruitingLicenseNumber);
+                      }
+                      setErrors((prev) => {
+                        const copy = { ...prev };
+                        delete copy.submittingCompanyId;
+                        return copy;
+                      });
+                    }}
+                    required
+                    errorText={errors.submittingCompanyId}
+                    options={companyOptions.map((c) => ({
+                      value: c.companyId,
+                      label: `${c.legalName} · ${c.recruitingLicenseNumber} (${formatNumber(c.linkedApplicationCount)})`,
+                    }))}
+                  />
+                </Box>
+                <OwTextField
+                  id="fm02-recruiting-agency-name"
+                  label={t('ow14RecruitingAgencyLabel')}
+                  value={recruitingAgencyName}
+                  onChange={(e) => setRecruitingAgencyName(e.target.value)}
+                  placeholder="Optional if distinct from submitting company"
+                />
+                <OwTextField
+                  id="fm02-recruiting-license"
+                  label={t('recruitingLicenseNumberLabel')}
+                  value={recruitingAgencyLicenseNumber}
+                  onChange={(e) => setRecruitingAgencyLicenseNumber(e.target.value)}
+                  placeholder="e.g. RL-2204"
+                />
+              </Box>
+            )}
+
+            {submissionMode === 'INDIVIDUAL_WALK_IN' && (
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 3 }}>
+                <OwTextField
+                  id="fm02-walkin-agency-name"
+                  label={`${t('ow14RecruitingAgencyLabel')} (${t('optionalLabel')})`}
+                  value={recruitingAgencyName}
+                  onChange={(e) => setRecruitingAgencyName(e.target.value)}
+                />
+                <OwTextField
+                  id="fm02-walkin-agency-license"
+                  label={`${t('recruitingLicenseNumberLabel')} (${t('optionalLabel')})`}
+                  value={recruitingAgencyLicenseNumber}
+                  onChange={(e) => setRecruitingAgencyLicenseNumber(e.target.value)}
+                />
+              </Box>
+            )}
+
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 4 }}>
+              <OwSelectField
+                id="fm02-country"
+                label="Destination country"
+                value={snapshot.destinationCountry}
+                onChange={(val) => updateField('destinationCountry', val)}
+                disabled
+                required
+                errorText={errors.destinationCountry}
+                options={[{ value: 'Serbia', label: 'Republic of Serbia' }]}
+              />
+              <OwSelectField
+                id="fm02-service-type"
+                label="Verification service"
+                value={snapshot.serviceType}
+                onChange={(val) => updateField('serviceType', val)}
+                disabled
+                required
+                errorText={errors.serviceType}
+                options={[
+                  { value: 'Serbia Employment Verification', label: 'Serbia Employment Verification' },
+                ]}
+              />
+              <Box sx={{ gridColumn: { xs: 'auto', md: 'span 2' } }}>
+                <OwRadioGroupField
+                  id="fm02-employment-basis"
+                  label="Employment basis"
+                  row
+                  value={snapshot.employmentBasis}
+                  onChange={(val) => updateField('employmentBasis', val)}
+                  disabled
+                  required
+                  errorText={errors.employmentBasis}
+                  options={[
+                    { value: 'Direct Employer Contract', label: 'Direct Employer Contract' },
+                  ]}
+                />
+              </Box>
+            </Box>
+
+            <Alert severity="info">
+              {t('intakeRoleDistinctionNotice')}
+            </Alert>
+
+            <PerApplicantFeeBreakdownCard breakdown={liveFeeBreakdown} />
+          </Stack>
         </OwSurfaceCard>
       )}
 
@@ -914,13 +1121,20 @@ const LegacyAssistedIntakePage: React.FC = () => {
         </OwSurfaceCard>
       )}
 
-      {/* Step 3: FM05 Fixed Supporting Document Slots (Real Upload) */}
+      {/* Step 3: FM05 Fixed Supporting Document Slots (6 Required + 2 Optional) */}
       {activeStep === 3 && (
         <OwSurfaceCard
           title={t('bdAssistedStep4')}
-          subtitle="Upload PDF, JPG, or PNG files (max 10 MiB each). Files are staged with SHA-256 verification and never auto-marked verified."
+          subtitle={t('intakeDocsSubtitle')}
+          headerActions={
+            <OwStatusChip
+              label={`${formatNumber(docSummary.requiredAttached)}/${formatNumber(docSummary.requiredTotal)} ${t('requiredLabel')} · ${formatNumber(docSummary.optionalAttached)}/${formatNumber(docSummary.optionalTotal)} ${t('optionalLabel')}`}
+              tone={docSummary.allRequiredPresent ? 'success' : 'warning'}
+              size="compact"
+            />
+          }
         >
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             {refCatalogError && (
               <Alert
                 severity="error"
@@ -938,31 +1152,70 @@ const LegacyAssistedIntakePage: React.FC = () => {
                 Loading authorized document slot catalogue...
               </Typography>
             )}
-            {session &&
-              documentSlots.map((slot) => {
-                const isReq =
-                  slot.required ||
-                  Boolean(slot.conditionalOnRepresentative && snapshot.representativeActing);
-                return (
-                  <OwDocumentUploader
-                    key={slot.fieldId}
-                    fieldId={slot.fieldId}
-                    label={resolveLocalizedRecordLabel(locale, {
-                      en: slot.labelEn,
-                      bn: slot.labelBn,
-                    })}
-                    labelEn={slot.labelEn}
-                    labelBn={slot.labelBn}
-                    required={isReq}
-                    caseId={draftCaseId}
-                    actor={session}
-                    files={documents.filter((d) => d.fieldId === slot.fieldId)}
-                    errorText={errors[slot.fieldId]}
-                    onAttached={handleAttachSlot}
-                    onRemoved={handleRemoveSlot}
-                  />
-                );
-              })}
+
+            {/* 6 Required Document Slots */}
+            <Box>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>
+                {t('intakeRequiredDocsHeading')} ({formatNumber(docSummary.requiredAttached)}/{formatNumber(docSummary.requiredTotal)})
+              </Typography>
+              <Stack spacing={2.5}>
+                {session &&
+                  documentSlots
+                    .filter((slot) => slot.required)
+                    .map((slot) => (
+                      <OwDocumentUploader
+                        key={slot.fieldId}
+                        fieldId={slot.fieldId}
+                        label={resolveLocalizedRecordLabel(locale, {
+                          en: slot.labelEn,
+                          bn: slot.labelBn,
+                        })}
+                        labelEn={slot.labelEn}
+                        labelBn={slot.labelBn}
+                        required
+                        caseId={draftCaseId}
+                        actor={session}
+                        files={documents.filter((d) => d.fieldId === slot.fieldId)}
+                        errorText={errors[slot.fieldId]}
+                        onAttached={handleAttachSlot}
+                        onRemoved={handleRemoveSlot}
+                      />
+                    ))}
+              </Stack>
+            </Box>
+
+            <Divider />
+
+            {/* 2 Optional Document Slots */}
+            <Box>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>
+                {t('intakeOptionalDocsHeading')} ({formatNumber(docSummary.optionalAttached)}/{formatNumber(docSummary.optionalTotal)})
+              </Typography>
+              <Stack spacing={2.5}>
+                {session &&
+                  documentSlots
+                    .filter((slot) => !slot.required)
+                    .map((slot) => (
+                      <OwDocumentUploader
+                        key={slot.fieldId}
+                        fieldId={slot.fieldId}
+                        label={resolveLocalizedRecordLabel(locale, {
+                          en: slot.labelEn,
+                          bn: slot.labelBn,
+                        })}
+                        labelEn={slot.labelEn}
+                        labelBn={slot.labelBn}
+                        required={false}
+                        caseId={draftCaseId}
+                        actor={session}
+                        files={documents.filter((d) => d.fieldId === slot.fieldId)}
+                        errorText={errors[slot.fieldId]}
+                        onAttached={handleAttachSlot}
+                        onRemoved={handleRemoveSlot}
+                      />
+                    ))}
+              </Stack>
+            </Box>
 
             <OwTextField
               id="fm05-comments"
@@ -976,13 +1229,13 @@ const LegacyAssistedIntakePage: React.FC = () => {
         </OwSurfaceCard>
       )}
 
-      {/* Step 4: FM06 Canonical Read-Only Preview & Explicit K01 Consent */}
+      {/* Step 4: FM06 Canonical Read-Only Preview, Version History & Explicit K01 Consent */}
       {activeStep === 4 && (
         <OwSurfaceCard
           title={t('bdAssistedStep5')}
           subtitle="Verify all applicant, employer, and document details carefully. Finalizing locks this application version for payment."
         >
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 4, mb: 5 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4, mb: 5 }}>
             <Box sx={{ p: 4, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
               <Typography variant="subtitle2">Applicant & passport</Typography>
               <Typography variant="body1" sx={{ mt: 1, fontWeight: 600 }}>
@@ -999,6 +1252,23 @@ const LegacyAssistedIntakePage: React.FC = () => {
               </Typography>
             </Box>
             <Box sx={{ p: 4, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
+              <Typography variant="subtitle2">{t('intakePartyDistinctionTitle')}</Typography>
+              <Typography variant="body2" sx={{ mt: 1 }}>
+                <strong>{t('labelSubmittingCompany')}:</strong>{' '}
+                {submissionMode === 'COMPANY_REPRESENTATIVE'
+                  ? selectedCompanyRecord?.legalName ?? t('labelNotApplicable')
+                  : t('submissionDirectWalkInLabel')}
+              </Typography>
+              <Typography variant="body2">
+                <strong>{t('ow14RecruitingAgencyLabel')}:</strong>{' '}
+                {recruitingAgencyName.trim() || t('labelNotApplicable')}
+                {recruitingAgencyLicenseNumber.trim() ? ` (${recruitingAgencyLicenseNumber.trim()})` : ''}
+              </Typography>
+              <Typography variant="body2">
+                <strong>{t('labelDeclaredEmployer')}:</strong> {snapshot.employerLegalName}
+              </Typography>
+            </Box>
+            <Box sx={{ p: 4, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
               <Typography variant="subtitle2">Employer & offer</Typography>
               <Typography variant="body1" sx={{ mt: 1, fontWeight: 600 }}>
                 {snapshot.employerLegalName}
@@ -1008,10 +1278,43 @@ const LegacyAssistedIntakePage: React.FC = () => {
                 Role: {snapshot.jobTitle} · Salary: {snapshot.monthlySalary} {snapshot.salaryCurrency}/month
               </Typography>
               <Typography variant="body2">
-                Attached documents: {documents.length} file(s)
+                {t('rosterDocStatusLabel')}: {docSummary.summaryText}
               </Typography>
             </Box>
           </Box>
+
+          {/* Preserved Application Version History */}
+          {draftRecord?.versionHistory && draftRecord.versionHistory.length > 0 && (
+            <Box
+              data-testid="preserved-version-history"
+              sx={{
+                mb: 4,
+                p: 3.5,
+                borderRadius: `${OW09_RADIUS.control}px`,
+                border: `1px solid ${OW09_COLORS.borderSubtle}`,
+                backgroundColor: OW09_COLORS.surfaceSubtle,
+              }}
+            >
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5 }}>
+                {t('versionHistoryTitle')} ({formatNumber(draftRecord.versionHistory.length)})
+              </Typography>
+              <Stack spacing={1}>
+                {draftRecord.versionHistory.map((ver) => (
+                  <Box
+                    key={`${ver.versionNumber}-${ver.revision}-${ver.recordedAt}`}
+                    sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 1 }}
+                  >
+                    <Typography variant="body2">
+                      <strong>v{ver.versionNumber} (Rev {ver.revision})</strong> · {ver.summary}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText }}>
+                      {ver.actorName} · {formatDateTime(ver.recordedAt, 'Asia/Dhaka')}
+                    </Typography>
+                  </Box>
+                ))}
+              </Stack>
+            </Box>
+          )}
 
           <Divider sx={{ my: 4 }} />
 
@@ -1034,192 +1337,229 @@ const LegacyAssistedIntakePage: React.FC = () => {
         </OwSurfaceCard>
       )}
 
-      {/* Step 5: FM07 Approved Simulated Payment & Receipt (A09–A14) */}
+      {/* Step 5: FM07 Per-Applicant Fee Breakdown, Simulated Payment, Demo Citizen Access & Serbia Handoff */}
       {activeStep === 5 && draftRecord && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           <OwSurfaceCard
             title={t('bdAssistedStep6')}
             subtitle={`Locked case ${draftRecord.reference} · Fee schedule FEE-v2.1 · Amount ${formatBdt(draftRecord.amountBdt)}`}
           >
-            <Alert severity="info" sx={{ mb: 4 }}>
-              Internal payment simulation flow per FINAL R3. Committed payment orders are authoritative and read-only after settlement.
-            </Alert>
-
-            {draftRecord.provisioningStatus === 'PAID_PROVISIONING_PENDING' && (
-              <Alert severity="warning" sx={{ mb: 4 }}>
-                {t('ow14ProvisioningPendingNotice')}
+            <Stack spacing={4}>
+              <Alert severity="info">
+                Internal payment simulation flow per FINAL R3. Committed payment orders are authoritative and read-only after settlement.
               </Alert>
-            )}
 
-            {draftRecord.paidStatus === 'PAID' ? (
-              <Alert severity="success" sx={{ mb: 4 }}>
-                Payment order settled ({draftRecord.paymentHistory[0]?.receiptReference}). This case is now eligible in the Bangladesh Office queue.
-              </Alert>
-            ) : (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <PerApplicantFeeBreakdownCard breakdown={liveFeeBreakdown} />
+
+              {draftRecord.provisioningStatus === 'PAID_PROVISIONING_PENDING' && (
+                <Alert severity="warning">
+                  {t('ow14ProvisioningPendingNotice')}
+                </Alert>
+              )}
+
+              {draftRecord.paidStatus === 'FAILED' && (
+                <Alert severity="error" data-testid="payment-failed-alert">
+                  {t('paymentFailedNoCodeNotice')}
+                </Alert>
+              )}
+
+              {draftRecord.paidStatus === 'PAID' ? (
+                <Alert severity="success" data-testid="payment-settled-alert">
+                  Payment order settled ({draftRecord.paymentHistory[0]?.receiptReference}). Single committed receipt issued — duplicate receipts are blocked.
+                </Alert>
+              ) : (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <OwRadioGroupField
-                    id="fm07-channel"
-                    label="Payment channel"
-                    row
-                    value={paymentChannel}
-                    onChange={(val) => setPaymentChannel(val as 'ONLINE' | 'BRANCH')}
-                    options={[
-                      { value: 'ONLINE', label: 'Online payment' },
-                      { value: 'BRANCH', label: 'Dhaka Office counter (Branch)' },
-                    ]}
-                  />
-                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 4 }}>
-                    <OwSelectField
-                      id="fm07-group"
-                      label="Payment method group"
-                      value={paymentGroup}
-                      onChange={(val) => {
-                        const nextGroup = val as 'MOBILE_BANKING' | 'CARD' | 'INTERNET_BANKING';
-                        setPaymentGroup(nextGroup);
-                        setPaymentMethod(PAYMENT_METHODS[nextGroup][0]);
-                      }}
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <OwRadioGroupField
+                      id="fm07-channel"
+                      label="Payment channel"
+                      row
+                      value={paymentChannel}
+                      onChange={(val) => setPaymentChannel(val as 'ONLINE' | 'BRANCH')}
                       options={[
-                        { value: 'MOBILE_BANKING', label: 'Mobile banking' },
-                        { value: 'CARD', label: 'Debit / Credit card' },
-                        { value: 'INTERNET_BANKING', label: 'Internet banking' },
+                        { value: 'ONLINE', label: 'Online payment' },
+                        { value: 'BRANCH', label: 'Dhaka Office counter (Branch)' },
                       ]}
                     />
-                    <OwSelectField
-                      id="fm07-method"
-                      label="Payment method"
-                      value={paymentMethod}
-                      onChange={setPaymentMethod}
-                      options={PAYMENT_METHODS[paymentGroup].map((m) => ({ value: m, label: m }))}
-                    />
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 4 }}>
+                      <OwSelectField
+                        id="fm07-group"
+                        label="Payment method group"
+                        value={paymentGroup}
+                        onChange={(val) => {
+                          const nextGroup = val as 'MOBILE_BANKING' | 'CARD' | 'INTERNET_BANKING';
+                          setPaymentGroup(nextGroup);
+                          setPaymentMethod(PAYMENT_METHODS[nextGroup][0]);
+                        }}
+                        options={[
+                          { value: 'MOBILE_BANKING', label: 'Mobile banking' },
+                          { value: 'CARD', label: 'Debit / Credit card' },
+                          { value: 'INTERNET_BANKING', label: 'Internet banking' },
+                        ]}
+                      />
+                      <OwSelectField
+                        id="fm07-method"
+                        label="Payment method"
+                        value={paymentMethod}
+                        onChange={setPaymentMethod}
+                        options={PAYMENT_METHODS[paymentGroup].map((m) => ({ value: m, label: m }))}
+                      />
+                    </Box>
+                  </Box>
+
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+                    <OwButton
+                      intent="primary"
+                      loading={paymentMutation.isPending}
+                      onClick={() => paymentMutation.mutate('PAID')}
+                    >
+                      {draftRecord.paidStatus === 'FAILED'
+                        ? t('retrySuccessfulPayment')
+                        : 'Simulate successful payment'}
+                    </OwButton>
+                    <OwButton
+                      intent="secondary"
+                      loading={paymentMutation.isPending}
+                      onClick={() => paymentMutation.mutate('PENDING')}
+                    >
+                      Simulate pending attempt
+                    </OwButton>
+                    <OwButton
+                      intent="secondary"
+                      loading={paymentMutation.isPending}
+                      onClick={() => paymentMutation.mutate('FAILED')}
+                    >
+                      Simulate failed attempt
+                    </OwButton>
                   </Box>
                 </Box>
+              )}
 
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
-                  <OwButton
-                    intent="primary"
-                    loading={paymentMutation.isPending}
-                    onClick={() => paymentMutation.mutate('PAID')}
-                  >
-                    Simulate successful payment
-                  </OwButton>
-                  <OwButton
-                    intent="secondary"
-                    loading={paymentMutation.isPending}
-                    onClick={() => paymentMutation.mutate('PENDING')}
-                  >
-                    Simulate pending attempt
-                  </OwButton>
-                  <OwButton
-                    intent="secondary"
-                    loading={paymentMutation.isPending}
-                    onClick={() => paymentMutation.mutate('FAILED')}
-                  >
-                    Simulate failed attempt
-                  </OwButton>
+              {draftRecord.paymentHistory.length > 0 && (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+                  <Typography variant="subtitle1">Payment attempts & committed receipts</Typography>
+                  {draftRecord.paymentHistory.map((p) => (
+                    <Box
+                      key={p.paymentOrderId}
+                      sx={{
+                        p: 3.5,
+                        borderRadius: `${OW09_RADIUS.control}px`,
+                        border: `1px solid ${OW09_COLORS.border}`,
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 2,
+                      }}
+                    >
+                      <Box>
+                        <Typography variant="subtitle1" className="tabular-nums">
+                          {p.paymentOrderId} · {formatBdt(p.amountBdt)}
+                        </Typography>
+                        <Typography variant="body2">
+                          {p.channelLabel} · {p.selectedMethod ?? 'Simulated'} ·{' '}
+                          {formatDateTime(p.recordedAt, 'Asia/Dhaka')}
+                        </Typography>
+                      </Box>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                        <OwStatusChip
+                          label={formatStatusLabel(p.status, locale)}
+                          tone={p.status === 'PAID' ? 'success' : p.status === 'FAILED' ? 'danger' : 'warning'}
+                          size="compact"
+                        />
+                        {p.status === 'PENDING' && (
+                          <OwButton
+                            intent="secondary"
+                            loading={checkPaymentStatusMutation.isPending}
+                            onClick={() => checkPaymentStatusMutation.mutate(p.paymentOrderId)}
+                          >
+                            {t('retry')} / A12
+                          </OwButton>
+                        )}
+                        {p.status === 'PENDING' && p.attemptId && (
+                          <OwButton
+                            intent="secondary"
+                            loading={cancelPaymentMutation.isPending}
+                            onClick={() => cancelPaymentMutation.mutate(p.attemptId!)}
+                          >
+                            Cancel attempt
+                          </OwButton>
+                        )}
+                        {p.receiptReference && (
+                          <OwButton
+                            intent="secondary"
+                            onClick={async () => {
+                              try {
+                                const receiptRes = await adminApi.getCasePaymentReceipt(
+                                  draftRecord.caseId,
+                                );
+                                const ref = receiptRes.data?.receiptReference ?? p.receiptReference!;
+                                const verifiedAmount = receiptRes.data?.amountBdt ?? p.amountBdt;
+                                setReceiptPreview({
+                                  documentId: ref,
+                                  title: `${t('viewReceipt')} · ${ref}`,
+                                  documentType: 'Read-only committed payment receipt (A14)',
+                                  versionLabel: p.feePolicyVersion,
+                                  verificationLabel: formatStatusLabel('PAID', locale),
+                                  verificationTone: 'success',
+                                  issuedAt: formatDateTime(p.recordedAt, 'Asia/Dhaka'),
+                                  canDownload: false,
+                                  sections: [
+                                    {
+                                      heading: 'Payment details',
+                                      body: `Reference: ${draftRecord.reference}\nApplicant: ${draftRecord.applicantName}\nOrder ID: ${p.paymentOrderId}\nReceipt reference: ${ref}\nAmount: ${formatBdt(verifiedAmount)}\nMethod: ${p.selectedMethod ?? p.channelLabel}`,
+                                    },
+                                  ],
+                                });
+                              } catch (err) {
+                                notify(resolveLocalizedErrorMessage(err, t), 'error');
+                              }
+                            }}
+                          >
+                            {t('viewReceipt')}
+                          </OwButton>
+                        )}
+                      </Box>
+                    </Box>
+                  ))}
                 </Box>
-              </Box>
-            )}
+              )}
 
-            {draftRecord.paymentHistory.length > 0 && (
-              <Box sx={{ mt: 5, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-                <Typography variant="subtitle1">Payment attempts & committed receipts</Typography>
-                {draftRecord.paymentHistory.map((p) => (
-                  <Box
-                    key={p.paymentOrderId}
-                    sx={{
-                      p: 3.5,
-                      borderRadius: `${OW09_RADIUS.control}px`,
-                      border: `1px solid ${OW09_COLORS.border}`,
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 2,
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 2 }}>
+                {draftRecord.submittingCompanyId ? (
+                  <OwButton
+                    intent="secondary"
+                    onClick={() => {
+                      const cid = draftRecord.submittingCompanyId;
+                      setDraftCaseId(undefined);
+                      setDraftRecord(null);
+                      setSnapshot(DEFAULT_SNAPSHOT);
+                      setDocuments([]);
+                      setConsentAccepted(false);
+                      setActiveStep(0);
+                      navigate(`/bangladesh/assisted-intake?companyId=${cid}`);
                     }}
                   >
-                    <Box>
-                      <Typography variant="subtitle1" className="tabular-nums">
-                        {p.paymentOrderId} · {formatBdt(p.amountBdt)}
-                      </Typography>
-                      <Typography variant="body2">
-                        {p.channelLabel} · {p.selectedMethod ?? 'Simulated'} ·{' '}
-                        {formatDateTime(p.recordedAt, 'Asia/Dhaka')}
-                      </Typography>
-                    </Box>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                      <OwStatusChip
-                        label={formatStatusLabel(p.status, locale)}
-                        tone={p.status === 'PAID' ? 'success' : p.status === 'FAILED' ? 'danger' : 'warning'}
-                        size="compact"
-                      />
-                      {p.status === 'PENDING' && (
-                        <OwButton
-                          intent="secondary"
-                          loading={checkPaymentStatusMutation.isPending}
-                          onClick={() => checkPaymentStatusMutation.mutate(p.paymentOrderId)}
-                        >
-                          {t('retry')} / A12
-                        </OwButton>
-                      )}
-                      {p.status === 'PENDING' && p.attemptId && (
-                        <OwButton
-                          intent="secondary"
-                          loading={cancelPaymentMutation.isPending}
-                          onClick={() => cancelPaymentMutation.mutate(p.attemptId!)}
-                        >
-                          Cancel attempt
-                        </OwButton>
-                      )}
-                      {p.receiptReference && (
-                        <OwButton
-                          intent="secondary"
-                          onClick={async () => {
-                            try {
-                              const receiptRes = await adminApi.getCasePaymentReceipt(
-                                draftRecord.caseId,
-                              );
-                              const ref = receiptRes.data?.receiptReference ?? p.receiptReference!;
-                              const verifiedAmount = receiptRes.data?.amountBdt ?? p.amountBdt;
-                              setReceiptPreview({
-                                documentId: ref,
-                                title: `${t('viewReceipt')} · ${ref}`,
-                                documentType: 'Read-only committed payment receipt (A14)',
-                                versionLabel: p.feePolicyVersion,
-                                verificationLabel: formatStatusLabel('PAID', locale),
-                                verificationTone: 'success',
-                                issuedAt: formatDateTime(p.recordedAt, 'Asia/Dhaka'),
-                                canDownload: false,
-                                sections: [
-                                  {
-                                    heading: 'Payment details',
-                                    body: `Reference: ${draftRecord.reference}\nApplicant: ${draftRecord.applicantName}\nOrder ID: ${p.paymentOrderId}\nReceipt reference: ${ref}\nAmount: ${formatBdt(verifiedAmount)}\nMethod: ${p.selectedMethod ?? p.channelLabel}`,
-                                  },
-                                ],
-                              });
-                            } catch (err) {
-                              notify(resolveLocalizedErrorMessage(err, t), 'error');
-                            }
-                          }}
-                        >
-                          {t('viewReceipt')}
-                        </OwButton>
-                      )}
-                    </Box>
-                  </Box>
-                ))}
+                    {t('rosterAddApplicant')}
+                  </OwButton>
+                ) : (
+                  <span />
+                )}
+                <OwButton
+                  intent="primary"
+                  onClick={() => navigate(`/bangladesh/cases/${draftRecord.caseId}`)}
+                >
+                  Open case record
+                </OwButton>
               </Box>
-            )}
-
-            <Box sx={{ mt: 5, display: 'flex', justifyContent: 'flex-end' }}>
-              <OwButton
-                intent="primary"
-                onClick={() => navigate(`/bangladesh/cases/${draftRecord.caseId}`)}
-              >
-                Open case record
-              </OwButton>
-            </Box>
+            </Stack>
           </OwSurfaceCard>
+
+          <SimulationCitizenAccessCard
+            viewingCaseId={draftRecord.caseId}
+            record={draftRecord}
+            simulationAccess={draftRecord.simulationCitizenAccess ?? null}
+          />
         </Box>
       )}
 

@@ -154,10 +154,21 @@ import {
   validateTranslationSubmission,
   type AssistedIntakeDraft,
 } from '../../utilities/validation';
-import { getRoleOffice, getRoleWorkspace, isSelfEscalationAttempt } from '../../features/authentication/permissions';
+import { canPerformAction, getRoleOffice, getRoleWorkspace, isSelfEscalationAttempt } from '../../features/authentication/permissions';
 import { validateAuthenticatedStaffSession } from '../../features/authentication/sessionSecurity';
 import { isCanonicalStaffAccess, projectCanonicalStaffSession } from '../../features/authentication/canonicalStaffAccess';
-import type { AdminWorkspaceId } from '../contracts/types';
+import type { AdminWorkspaceId, SimulationCitizenAccessRecord, SubmissionMode } from '../contracts/types';
+import {
+  buildPerApplicantFeeBreakdown,
+  buildSerbiaHandoffProjection,
+  buildVersionHistoryEntry,
+  deriveRosterNextAction,
+  evaluatePaymentSettlementGuard,
+  formatSyntheticDemoCode,
+  getAuthorizedSimulationAccessForCase,
+  issueSyntheticCitizenAccess,
+  summarizeDocumentSlots,
+} from '../../features/bangladesh/intakePaymentRules';
 
 /**
  * In-memory synthetic fixture store used ONLY when VITE_OWBD_DATA_MODE !== 'connected' in dev mode.
@@ -178,6 +189,8 @@ interface DevFixtureStore {
   contentArticles: ContentArticleRecord[];
   correctionHistory: CorrectionHistoryRecord[];
   auditActivities: AuditActivityRecord[];
+  syntheticSimulationCodeCounter: number;
+  processedPaymentIdempotencyKeys: Set<string>;
 }
 
 const devStore: DevFixtureStore = {
@@ -195,6 +208,8 @@ const devStore: DevFixtureStore = {
   contentArticles: createInitialContentArticles(),
   correctionHistory: createInitialCorrectionHistory(),
   auditActivities: createInitialAuditActivities(),
+  syntheticSimulationCodeCounter: 0,
+  processedPaymentIdempotencyKeys: new Set<string>(),
 };
 
 interface EphemeralDevDocumentEntry {
@@ -333,10 +348,29 @@ function appendAudit(entry: Omit<AuditActivityRecord, 'activityId' | 'timestamp'
   });
 }
 
-function cloneBangladeshCase(item: BangladeshApplicationRecord): BangladeshApplicationRecord {
+function cloneBangladeshCase(item: BangladeshApplicationRecord, includeSimulationAccess = true): BangladeshApplicationRecord {
   return {
     ...item,
     intakeSnapshot: item.intakeSnapshot ? { ...item.intakeSnapshot } : undefined,
+    feeBreakdown: item.feeBreakdown
+      ? {
+          ...item.feeBreakdown,
+          lineItems: item.feeBreakdown.lineItems.map((li) => ({ ...li })),
+        }
+      : undefined,
+    versionHistory: item.versionHistory
+      ? item.versionHistory.map((v) => ({
+          ...v,
+          snapshotCopy: v.snapshotCopy ? { ...v.snapshotCopy } : undefined,
+        }))
+      : undefined,
+    simulationCitizenAccess:
+      includeSimulationAccess && item.simulationCitizenAccess
+        ? {
+            ...item.simulationCitizenAccess,
+            notificationPreview: { ...item.simulationCitizenAccess.notificationPreview },
+          }
+        : null,
     documents: item.documents.map((d) => ({ ...d })),
     documentReviews: item.documentReviews.map((d) => ({ ...d })),
     identityCheck: { ...item.identityCheck },
@@ -1657,7 +1691,8 @@ export const adminApi = {
     }
 
     const start = query.page * query.pageSize;
-    const items = filtered.slice(start, start + query.pageSize).map(cloneBangladeshCase);
+    // Queue/list projections must never expose simulation Citizen login codes across applicants
+    const items = filtered.slice(start, start + query.pageSize).map((item) => cloneBangladeshCase(item, false));
 
     return createFixtureEnvelope('A21', {
       metrics,
@@ -1702,8 +1737,29 @@ export const adminApi = {
     expectedRevision?: number;
     snapshot: ApplicationIntakeSnapshot;
     documents: UploadedFileSlotRecord[];
+    submissionMode?: SubmissionMode;
+    submittingCompanyId?: string | null;
+    submittingCompanyName?: string | null;
+    recruitingAgencyName?: string | null;
+    recruitingAgencyLicenseNumber?: string | null;
+    syntheticSimulationCase?: boolean;
     actor: StaffSession;
   }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    if (
+      !canPerformAction({
+        session: params.actor,
+        action: 'BD_ASSISTED_CREATE',
+        requiredOffice: 'BD',
+      })
+    ) {
+      throw new OwbdApiError({
+        operationId: params.caseId ? 'A02' : 'A01',
+        code: 'FORBIDDEN',
+        status: 403,
+        message: 'Only authorized Bangladesh Data Entry / Intake operators may create or edit assisted drafts.',
+      });
+    }
+
     if (!isFixtureMode()) {
       if (!params.caseId) {
         return executeConnectedRequest({
@@ -1768,6 +1824,18 @@ export const adminApi = {
     }
 
     const fullName = `${params.snapshot.givenNames} ${params.snapshot.surname}`.trim() || 'Draft Applicant';
+    const inferredSubmissionMode: SubmissionMode =
+      params.submissionMode ?? (params.submittingCompanyId ? 'COMPANY_REPRESENTATIVE' : 'INDIVIDUAL_WALK_IN');
+    const isCompanySubmission = inferredSubmissionMode === 'COMPANY_REPRESENTATIVE' && Boolean(params.submittingCompanyId);
+    const resolvedCompany = isCompanySubmission
+      ? devStore.companies.find((c) => c.companyId === params.submittingCompanyId)
+      : undefined;
+    const resolvedCompanyId = isCompanySubmission ? (resolvedCompany?.companyId ?? params.submittingCompanyId ?? null) : null;
+    const resolvedCompanyName = isCompanySubmission
+      ? (resolvedCompany?.legalName ?? params.submittingCompanyName ?? null)
+      : null;
+    const resolvedAgencyName = params.recruitingAgencyName?.trim() || (resolvedCompany ? resolvedCompany.legalName : null);
+    const resolvedAgencyLicense = params.recruitingAgencyLicenseNumber?.trim() || resolvedCompany?.recruitingLicenseNumber || null;
 
     if (params.caseId) {
       const target = devStore.bangladeshApps.find((a) => a.caseId === params.caseId);
@@ -1781,32 +1849,107 @@ export const adminApi = {
           message: 'Locked applications cannot be edited as drafts.',
         });
       }
+      const nextRevision = target.revision + 1;
+      const nextVersion = target.applicationVersion + 1;
+      const existingHistory = target.versionHistory && target.versionHistory.length > 0
+        ? target.versionHistory
+        : [
+            buildVersionHistoryEntry({
+              versionNumber: target.applicationVersion,
+              revision: target.revision,
+              eventType: 'DRAFT_SAVED',
+              actor: params.actor,
+              summary: 'Initial draft snapshot preserved prior to revision update.',
+              applicantName: target.applicantName,
+              passportNumber: target.passportNumber,
+              employerDeclaredName: target.employerDeclaredName,
+              documentCount: target.documents.length,
+              snapshotCopy: target.intakeSnapshot,
+              recordedAt: target.submittedAt,
+            }),
+          ];
+
       target.applicantName = fullName;
-      target.passportNumber = params.snapshot.passportNumber.trim().toUpperCase();
+      target.passportNumber = params.snapshot.passportNumber.trim().toUpperCase() || target.passportNumber;
       target.serviceType = params.snapshot.serviceType || target.serviceType;
-      target.employerDeclaredName = params.snapshot.employerLegalName.trim();
+      target.employerDeclaredName = params.snapshot.employerLegalName.trim() || target.employerDeclaredName;
+      if (params.submissionMode !== undefined || params.submittingCompanyId !== undefined) {
+        target.submissionMode = inferredSubmissionMode;
+        target.accountType = isCompanySubmission ? 'COMPANY' : 'INDIVIDUAL';
+        target.source = isCompanySubmission ? 'COMPANY_ASSISTED' : 'BD_ASSISTED';
+        target.submittingCompanyId = resolvedCompanyId;
+        target.submittingCompanyName = resolvedCompanyName;
+      }
+      if (params.recruitingAgencyName !== undefined) {
+        target.recruitingAgencyName = resolvedAgencyName;
+      }
+      if (params.recruitingAgencyLicenseNumber !== undefined) {
+        target.recruitingAgencyLicenseNumber = resolvedAgencyLicense;
+      }
       target.intakeSnapshot = { ...params.snapshot };
       target.documents = params.documents.map((d) => ({ ...d }));
-      target.revision += 1;
+      target.applicationVersion = nextVersion;
+      target.revision = nextRevision;
+      target.versionHistory = [
+        ...existingHistory,
+        buildVersionHistoryEntry({
+          versionNumber: nextVersion,
+          revision: nextRevision,
+          eventType: 'DRAFT_SAVED',
+          actor: params.actor,
+          summary: `Updated draft saved (v${nextVersion} · rev ${nextRevision}).`,
+          applicantName: target.applicantName,
+          passportNumber: target.passportNumber,
+          employerDeclaredName: target.employerDeclaredName,
+          documentCount: target.documents.length,
+          snapshotCopy: target.intakeSnapshot,
+        }),
+      ];
+      target.feeBreakdown = buildPerApplicantFeeBreakdown({
+        caseId: target.caseId,
+        reference: target.reference,
+        applicantName: target.applicantName,
+        submissionMode: target.submissionMode ?? 'INDIVIDUAL_WALK_IN',
+        submittingCompanyName: target.submittingCompanyName,
+        recruitingAgencyName: target.recruitingAgencyName ?? null,
+        employerDeclaredName: target.employerDeclaredName,
+        amountBdt: target.amountBdt,
+      });
       return createFixtureEnvelope('A02', cloneBangladeshCase(target));
     }
 
     const nextSeq = 425 + devStore.bangladeshApps.length;
+    const reference = `OWBD-2026-00${nextSeq}`;
+    const caseId = `case-bd-${nextSeq}`;
+    const now = new Date().toISOString();
     const created: BangladeshApplicationRecord = {
-      caseId: `case-bd-${nextSeq}`,
+      caseId,
       reviewId: `rev-bd-${nextSeq}`,
-      reference: `OWBD-2026-00${nextSeq}`,
+      reference,
       applicantName: fullName,
       passportNumber: params.snapshot.passportNumber.trim().toUpperCase() || 'PENDING',
       serviceType: params.snapshot.serviceType || 'Serbia Employment Verification',
-      accountType: 'INDIVIDUAL',
-      source: 'BD_ASSISTED',
-      submittingCompanyId: null,
-      submittingCompanyName: null,
+      accountType: isCompanySubmission ? 'COMPANY' : 'INDIVIDUAL',
+      source: isCompanySubmission ? 'COMPANY_ASSISTED' : 'BD_ASSISTED',
+      submissionMode: inferredSubmissionMode,
+      submittingCompanyId: resolvedCompanyId,
+      submittingCompanyName: resolvedCompanyName,
+      recruitingAgencyName: resolvedAgencyName,
+      recruitingAgencyLicenseNumber: resolvedAgencyLicense,
       employerDeclaredName: params.snapshot.employerLegalName.trim() || 'Pending Employer',
-      submittedAt: new Date().toISOString(),
+      submittedAt: now,
       paidStatus: 'UNPAID',
       amountBdt: 5500,
+      feeBreakdown: buildPerApplicantFeeBreakdown({
+        caseId,
+        reference,
+        applicantName: fullName,
+        submissionMode: inferredSubmissionMode,
+        submittingCompanyName: resolvedCompanyName,
+        recruitingAgencyName: resolvedAgencyName,
+        employerDeclaredName: params.snapshot.employerLegalName.trim() || 'Pending Employer',
+        amountBdt: 5500,
+      }),
       routing: 'DIRECT_DEFAULT',
       reviewStatus: 'DRAFT',
       assigneeId: params.actor.staffId,
@@ -1814,13 +1957,34 @@ export const adminApi = {
       applicationVersion: 1,
       revision: 1,
       locked: false,
+      versionHistory: [
+        buildVersionHistoryEntry({
+          versionNumber: 1,
+          revision: 1,
+          eventType: 'DRAFT_SAVED',
+          actor: params.actor,
+          summary: isCompanySubmission
+            ? `Initial company-grouped applicant draft created under ${resolvedCompanyName}.`
+            : 'Initial individual walk-in applicant draft created at Bangladesh office.',
+          applicantName: fullName,
+          passportNumber: params.snapshot.passportNumber.trim().toUpperCase() || 'PENDING',
+          employerDeclaredName: params.snapshot.employerLegalName.trim() || 'Pending Employer',
+          documentCount: params.documents.length,
+          snapshotCopy: { ...params.snapshot },
+          recordedAt: now,
+        }),
+      ],
       transferId: null,
       transferReference: null,
       transferCommittedAt: null,
       serbiaAcknowledged: false,
       identityCheckPassed: false,
       employerDocCheckPassed: false,
-      reviewSummaryNote: 'Bangladesh-assisted draft saved.',
+      syntheticSimulationCase: params.syntheticSimulationCase ?? true,
+      simulationCitizenAccess: null,
+      reviewSummaryNote: isCompanySubmission
+        ? `Independent applicant dossier grouped under ${resolvedCompanyName}.`
+        : 'Bangladesh-assisted walk-in draft saved.',
       intakeSnapshot: { ...params.snapshot },
       documents: params.documents.map((d) => ({ ...d })),
       documentReviews: [],
@@ -1841,7 +2005,7 @@ export const adminApi = {
       paymentHistory: [],
       evidenceRequests: [],
       releasedReport: null,
-      allowedActions: ['CASE_VIEW', 'BD_ASSIGN_REVIEWER'],
+      allowedActions: ['CASE_VIEW', 'BD_ASSISTED_CREATE', 'BD_ASSIGN_REVIEWER'],
     };
     devStore.bangladeshApps.unshift(created);
     appendAudit({
@@ -1850,7 +2014,7 @@ export const adminApi = {
       actorRole: params.actor.activeRole,
       action: 'Created assisted application draft',
       targetReference: created.reference,
-      summary: `Draft created for ${created.applicantName}.`,
+      summary: `Draft created for ${created.applicantName}${resolvedCompanyName ? ` under ${resolvedCompanyName}` : ''}.`,
       revisionLabel: 'Rev 1',
       purposeScope: 'ASSISTED_INTAKE',
     });
@@ -1864,6 +2028,20 @@ export const adminApi = {
     reason?: string;
     actor: StaffSession;
   }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    if (
+      !canPerformAction({
+        session: params.actor,
+        action: 'BD_ASSISTED_CREATE',
+        requiredOffice: 'BD',
+      })
+    ) {
+      throw new OwbdApiError({
+        operationId: 'A03',
+        code: 'FORBIDDEN',
+        status: 403,
+        message: 'Only authorized Bangladesh intake operators may cancel assisted drafts.',
+      });
+    }
     if (!isFixtureMode()) {
       return executeConnectedRequest({
         operationId: 'A03',
@@ -1888,6 +2066,21 @@ export const adminApi = {
     target.reviewStatus = 'CANCELLED_DRAFT';
     target.locked = true;
     target.revision += 1;
+    target.versionHistory = [
+      ...(target.versionHistory ?? []),
+      buildVersionHistoryEntry({
+        versionNumber: target.applicationVersion,
+        revision: target.revision,
+        eventType: 'CANCELLED_DRAFT',
+        actor: params.actor,
+        summary: params.reason?.trim() || 'Draft cancelled prior to payment.',
+        applicantName: target.applicantName,
+        passportNumber: target.passportNumber,
+        employerDeclaredName: target.employerDeclaredName,
+        documentCount: target.documents.length,
+        snapshotCopy: target.intakeSnapshot,
+      }),
+    ];
     appendAudit({
       category: 'REVIEW',
       actorName: params.actor.fullName,
@@ -1908,8 +2101,29 @@ export const adminApi = {
     snapshot: ApplicationIntakeSnapshot;
     documents: UploadedFileSlotRecord[];
     consentAccepted: boolean;
+    submissionMode?: SubmissionMode;
+    submittingCompanyId?: string | null;
+    submittingCompanyName?: string | null;
+    recruitingAgencyName?: string | null;
+    recruitingAgencyLicenseNumber?: string | null;
+    syntheticSimulationCase?: boolean;
     actor: StaffSession;
   }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    if (
+      !canPerformAction({
+        session: params.actor,
+        action: 'BD_ASSISTED_CREATE',
+        requiredOffice: 'BD',
+      })
+    ) {
+      throw new OwbdApiError({
+        operationId: 'A08',
+        code: 'FORBIDDEN',
+        status: 403,
+        message: 'Only authorized Bangladesh intake operators may finalize assisted applications.',
+      });
+    }
+
     if (!isFixtureMode()) {
       let targetCaseId = params.caseId;
       if (!targetCaseId) {
@@ -1949,6 +2163,12 @@ export const adminApi = {
       caseId: params.caseId,
       snapshot: params.snapshot,
       documents: params.documents,
+      submissionMode: params.submissionMode,
+      submittingCompanyId: params.submittingCompanyId,
+      submittingCompanyName: params.submittingCompanyName,
+      recruitingAgencyName: params.recruitingAgencyName,
+      recruitingAgencyLicenseNumber: params.recruitingAgencyLicenseNumber,
+      syntheticSimulationCase: params.syntheticSimulationCase,
       actor: params.actor,
     });
     const target = devStore.bangladeshApps.find((a) => a.caseId === saved.data?.caseId);
@@ -1965,6 +2185,31 @@ export const adminApi = {
       reason: '',
     }));
     target.revision += 1;
+    target.versionHistory = [
+      ...(target.versionHistory ?? []),
+      buildVersionHistoryEntry({
+        versionNumber: target.applicationVersion,
+        revision: target.revision,
+        eventType: 'FINALIZED_LOCKED',
+        actor: params.actor,
+        summary: `Finalized and locked application version v${target.applicationVersion} with explicit consent (K01).`,
+        applicantName: target.applicantName,
+        passportNumber: target.passportNumber,
+        employerDeclaredName: target.employerDeclaredName,
+        documentCount: target.documents.length,
+        snapshotCopy: target.intakeSnapshot,
+      }),
+    ];
+    target.feeBreakdown = buildPerApplicantFeeBreakdown({
+      caseId: target.caseId,
+      reference: target.reference,
+      applicantName: target.applicantName,
+      submissionMode: target.submissionMode ?? 'INDIVIDUAL_WALK_IN',
+      submittingCompanyName: target.submittingCompanyName,
+      recruitingAgencyName: target.recruitingAgencyName ?? null,
+      employerDeclaredName: target.employerDeclaredName,
+      amountBdt: target.amountBdt,
+    });
 
     appendAudit({
       category: 'REVIEW',
@@ -1987,14 +2232,30 @@ export const adminApi = {
     methodGroup: 'MOBILE_BANKING' | 'CARD' | 'INTERNET_BANKING';
     selectedMethod: string;
     outcome: 'PAID' | 'FAILED' | 'PENDING';
+    idempotencyKey?: string;
     actor: StaffSession;
   }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    if (
+      !canPerformAction({
+        session: params.actor,
+        action: 'BD_ASSISTED_CREATE',
+        requiredOffice: 'BD',
+      })
+    ) {
+      throw new OwbdApiError({
+        operationId: 'A10',
+        code: 'FORBIDDEN',
+        status: 403,
+        message: 'Only authorized Bangladesh intake operators may initiate or settle simulated payments.',
+      });
+    }
+
     if (!isFixtureMode()) {
       const order = await executeConnectedRequest<{ orderId?: string; paymentId?: string }>({
         operationId: 'A09',
         method: 'POST',
         path: `/payments/${params.caseId}/order`,
-        idempotencyKey: generateRequestKey('pay-order'),
+        idempotencyKey: params.idempotencyKey ?? generateRequestKey('pay-order'),
         body: { channel: params.channel },
         responseValidator: validatePaymentInitiationPayload<{ orderId?: string; paymentId?: string }>,
       });
@@ -2003,7 +2264,7 @@ export const adminApi = {
         operationId: 'A10',
         method: 'POST',
         path: `/orders/${orderId}/simulate`,
-        idempotencyKey: generateRequestKey('pay-sim'),
+        idempotencyKey: params.idempotencyKey ?? generateRequestKey('pay-sim'),
         body: {
           channel: params.channel,
           methodGroup: params.methodGroup,
@@ -2026,10 +2287,31 @@ export const adminApi = {
       });
     }
 
-    const seq = Math.floor(4500 + Math.random() * 5000);
-    const attemptId = `ATT-${seq}`;
+    const settlementGuard = evaluatePaymentSettlementGuard({
+      paidStatus: target.paidStatus,
+      paymentHistory: target.paymentHistory,
+      processedIdempotencyKeys: devStore.processedPaymentIdempotencyKeys,
+      idempotencyKey: params.idempotencyKey,
+      outcome: params.outcome,
+    });
+    if (!settlementGuard.allowed) {
+      if (settlementGuard.reason === 'IDEMPOTENT_REPLAY') {
+        return createFixtureEnvelope('A10', cloneBangladeshCase(target));
+      }
+      throw new OwbdApiError({
+        operationId: 'A10',
+        code: 'PAYMENT_ALREADY_SETTLED',
+        status: 409,
+        message: 'Payment has already been settled for this case. Duplicate receipts cannot be created.',
+      });
+    }
+
+    const attemptNumber = target.paymentHistory.length + 1;
+    const seq = 4500 + devStore.bangladeshApps.reduce((sum, a) => sum + a.paymentHistory.length, 0) + attemptNumber;
+    const attemptId = `ATT-${seq}-${attemptNumber}`;
     const paymentOrderId = `PAY-2026-${seq}`;
     const receiptReference = params.outcome === 'PAID' ? `RCPT-BD-2026-${seq}` : null;
+    const recordedAt = new Date().toISOString();
 
     target.paymentHistory.unshift({
       paymentOrderId,
@@ -2037,7 +2319,7 @@ export const adminApi = {
       receiptReference,
       amountBdt: target.amountBdt,
       status: params.outcome,
-      recordedAt: new Date().toISOString(),
+      recordedAt,
       channelLabel: params.channel,
       methodGroup: params.methodGroup,
       selectedMethod: params.selectedMethod,
@@ -2045,6 +2327,9 @@ export const adminApi = {
     });
 
     if (params.outcome === 'PAID') {
+      if (params.idempotencyKey) {
+        devStore.processedPaymentIdempotencyKeys.add(params.idempotencyKey);
+      }
       target.paidStatus = 'PAID';
       target.reviewStatus =
         target.routing === 'DIRECT_DEFAULT' ? 'READY_FOR_TRANSFER' : 'PENDING_REVIEW';
@@ -2056,10 +2341,28 @@ export const adminApi = {
         'BD_ISSUE_EVIDENCE_REQUEST',
         'BD_TRANSFER_TO_SERBIA',
       ];
+      if (target.syntheticSimulationCase ?? true) {
+        devStore.syntheticSimulationCodeCounter += 1;
+        const demoLoginCode = formatSyntheticDemoCode(devStore.syntheticSimulationCodeCounter);
+        target.syntheticSimulationCase = true;
+        target.simulationCitizenAccess = issueSyntheticCitizenAccess({
+          caseId: target.caseId,
+          caseReference: target.reference,
+          applicantName: target.applicantName,
+          contactRoute: target.intakeSnapshot?.contactRoute ?? 'PHONE',
+          applicantMobile: target.intakeSnapshot?.applicantMobile,
+          applicantEmail: target.intakeSnapshot?.applicantEmail,
+          receiptReference: receiptReference!,
+          demoLoginCode,
+          issuedAt: recordedAt,
+        });
+      }
     } else if (params.outcome === 'PENDING') {
       target.paidStatus = 'PENDING';
+      target.simulationCitizenAccess = null;
     } else {
       target.paidStatus = 'FAILED';
+      target.simulationCitizenAccess = null;
     }
     target.revision += 1;
 
@@ -2077,12 +2380,44 @@ export const adminApi = {
     return createFixtureEnvelope('A10', cloneBangladeshCase(target));
   },
 
+  /** Returns simulation-only Citizen demo access + notification preview strictly scoped to a single settled case */
+  async getSimulationCitizenAccess(
+    caseId: string,
+    actor: StaffSession | null,
+  ): Promise<ApiEnvelope<SimulationCitizenAccessRecord | null>> {
+    if (!isFixtureMode()) {
+      return createFixtureEnvelope('A14', null);
+    }
+    const target = devStore.bangladeshApps.find((a) => a.caseId === caseId) ?? null;
+    const scopedAccess = getAuthorizedSimulationAccessForCase({
+      targetCaseId: caseId,
+      viewingCaseId: caseId,
+      caseRecord: target,
+      actor,
+    });
+    return createFixtureEnvelope('A14', scopedAccess);
+  },
+
   /** A11 — Cancel pending simulated payment attempt */
   async cancelPaymentAttempt(params: {
     caseId: string;
     attemptId: string;
     actor: StaffSession;
   }): Promise<ApiEnvelope<BangladeshApplicationRecord>> {
+    if (
+      !canPerformAction({
+        session: params.actor,
+        action: 'BD_ASSISTED_CREATE',
+        requiredOffice: 'BD',
+      })
+    ) {
+      throw new OwbdApiError({
+        operationId: 'A11',
+        code: 'FORBIDDEN',
+        status: 403,
+        message: 'Only authorized Bangladesh intake operators may cancel pending payment attempts.',
+      });
+    }
     if (!isFixtureMode()) {
       return executeConnectedRequest({
         operationId: 'A11',
@@ -2099,6 +2434,7 @@ export const adminApi = {
     if (attempt && attempt.status === 'PENDING') {
       attempt.status = 'FAILED';
       target.paidStatus = 'UNPAID';
+      target.simulationCitizenAccess = null;
       target.revision += 1;
     }
     return createFixtureEnvelope('A11', cloneBangladeshCase(target));
@@ -2161,39 +2497,28 @@ export const adminApi = {
       representativeActing: false,
       applicationComments: '',
     };
-    const docs: UploadedFileSlotRecord[] = [];
-    if (draft.passportScanAttached) {
-      docs.push({
-        fileId: `file-p-${Date.now()}`,
-        linkId: `lnk-p-${Date.now()}`,
-        fieldId: 'F-0260',
-        labelEn: FM05_DOCUMENT_SLOTS[0].labelEn,
-        labelBn: FM05_DOCUMENT_SLOTS[0].labelBn,
-        fileName: 'passport-scan.pdf',
-        mimeType: 'application/pdf',
-        sizeBytes: 120000,
-        sha256: 'sha256:quickpassport',
-        uploadedAt: new Date().toISOString(),
-        uploadedBy: actor.fullName,
-        status: 'ATTACHED',
-      });
-    }
-    if (draft.offerLetterAttached) {
-      docs.push({
-        fileId: `file-c-${Date.now()}`,
-        linkId: `lnk-c-${Date.now()}`,
-        fieldId: 'F-0263',
-        labelEn: FM05_DOCUMENT_SLOTS[3].labelEn,
-        labelBn: FM05_DOCUMENT_SLOTS[3].labelBn,
-        fileName: 'employment-offer.pdf',
-        mimeType: 'application/pdf',
-        sizeBytes: 140000,
-        sha256: 'sha256:quickoffer',
-        uploadedAt: new Date().toISOString(),
-        uploadedBy: actor.fullName,
-        status: 'ATTACHED',
-      });
-    }
+    const makeQuickSlot = (slotIdx: number, fileName: string): UploadedFileSlotRecord => ({
+      fileId: `file-${slotIdx}-${Date.now()}`,
+      linkId: `lnk-${slotIdx}-${Date.now()}`,
+      fieldId: FM05_DOCUMENT_SLOTS[slotIdx].fieldId,
+      labelEn: FM05_DOCUMENT_SLOTS[slotIdx].labelEn,
+      labelBn: FM05_DOCUMENT_SLOTS[slotIdx].labelBn,
+      fileName,
+      mimeType: 'application/pdf',
+      sizeBytes: 120000,
+      sha256: `sha256:quick${slotIdx}`,
+      uploadedAt: new Date().toISOString(),
+      uploadedBy: actor.fullName,
+      status: 'ATTACHED',
+    });
+    const docs: UploadedFileSlotRecord[] = [
+      ...(draft.passportScanAttached ? [makeQuickSlot(0, 'passport-scan.pdf')] : []),
+      makeQuickSlot(1, 'visa-scan.pdf'),
+      makeQuickSlot(3, 'invitation-letter.pdf'),
+      ...(draft.offerLetterAttached ? [makeQuickSlot(4, 'employment-contract.pdf')] : []),
+      makeQuickSlot(5, 'power-of-attorney.pdf'),
+      makeQuickSlot(6, 'agency-license.pdf'),
+    ];
     return adminApi.finalizeAssistedApplication({
       snapshot,
       documents: docs,
@@ -5961,6 +6286,20 @@ export const adminApi = {
     status?: CompanyRegistryRecord['status'];
     actor: StaffSession;
   }): Promise<ApiEnvelope<CompanyRegistryRecord>> {
+    if (
+      !canPerformAction({
+        session: params.actor,
+        action: 'BD_MANAGE_COMPANIES',
+        requiredOffice: 'BD',
+      })
+    ) {
+      throw new OwbdApiError({
+        operationId: 'N09',
+        code: 'FORBIDDEN',
+        status: 403,
+        message: 'Only authorized Bangladesh office operators may register or update company records.',
+      });
+    }
     if (!isFixtureMode()) {
       throw new OwbdApiError({
         operationId: 'N09',
@@ -6031,7 +6370,7 @@ export const adminApi = {
     return createFixtureEnvelope('N09', { ...created });
   },
 
-  /** Unlimited applicant roster for a selected company (no 10–12 cap) */
+  /** Unlimited applicant roster for a selected company (no 10–12 cap; never exposes demo login codes) */
   async getBangladeshCompanyRoster(companyId: string): Promise<ApiEnvelope<BangladeshCompanyRosterItem[]>> {
     if (!isFixtureMode()) {
       throw new OwbdApiError({
@@ -6041,18 +6380,30 @@ export const adminApi = {
         message: 'Backend contract pending for company applicant roster.',
       });
     }
-    const rows = devStore.bangladeshApps
+    const rows: BangladeshCompanyRosterItem[] = devStore.bangladeshApps
       .filter((a) => a.submittingCompanyId === companyId)
-      .map((a) => ({
-        caseId: a.caseId,
-        reference: a.reference,
-        applicantName: a.applicantName,
-        passportNumber: a.passportNumber,
-        paidStatus: a.paidStatus,
-        reviewStatus: a.reviewStatus,
-        provisioningStatus: a.provisioningStatus,
-        submittedAt: a.submittedAt,
-      }));
+      .map((a) => {
+        const docs = summarizeDocumentSlots(a.documents);
+        const serbia = buildSerbiaHandoffProjection(a);
+        return {
+          caseId: a.caseId,
+          reference: a.reference,
+          applicantName: a.applicantName,
+          passportNumber: a.passportNumber,
+          employerDeclaredName: a.employerDeclaredName,
+          recruitingAgencyName: a.recruitingAgencyName ?? null,
+          paidStatus: a.paidStatus,
+          reviewStatus: a.reviewStatus,
+          provisioningStatus: a.provisioningStatus,
+          requiredDocumentsAttached: docs.requiredAttached,
+          requiredDocumentsTotal: docs.requiredTotal,
+          optionalDocumentsAttached: docs.optionalAttached,
+          documentStatusSummary: docs.summaryText,
+          nextAction: deriveRosterNextAction(a),
+          serbiaQueueState: serbia.queueState,
+          submittedAt: a.submittedAt,
+        };
+      });
     return createFixtureEnvelope('N09', rows);
   },
 

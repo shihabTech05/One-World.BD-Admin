@@ -29,6 +29,7 @@ import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { serializeAssistedIntakeSnapshot } from './assistedIntakeSerializer';
 import { validateConnectedIntake } from './connectedIntakeValidation';
 import { AgencyLicensePanel,type LicenseChoice } from './AgencyLicensePanel';
+import { SERBIA_DOWNSTREAM_SEQUENCE } from './intakePaymentRules';
 
 type Field = Exclude<keyof ApplicationIntakeSnapshot, 'representativeActing' | 'contactRoute'>;
 type Kind = 'text' | 'date' | 'country' | 'division' | 'district' | 'nationalities' | 'passport' | 'currency' | 'multiline';
@@ -170,6 +171,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const [authority,setAuthority] = useState(false);
   const [consent,setConsent] = useState(false);
   const [attempted,setAttempted] = useState(false);
+  const [walkInMode,setWalkInMode] = useState(false);
   const [createNew,setCreateNew] = useState(false);
   const [selected,setSelected] = useState<OfficeCompany | null>(() => {
     const company=(location.state as {selectedCompany?:OfficeCompany} | null)?.selectedCompany;
@@ -474,11 +476,15 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       </OwSurfaceCard>
       <Box sx={{mt:4,display:'flex',flexDirection:'column',gap:4}}>
       {step===0 && <OwSurfaceCard title={labels[0]}>
-        <Box sx={{display:'flex',gap:2,mb:4}}>
-          <OwButton intent={!createNew?'primary':'secondary'} disabled={busy} onClick={()=>{setCreateNew(false);setAuthority(false);setConsent(false);}}>{tr('Existing company','বিদ্যমান প্রতিষ্ঠান')}</OwButton>
-          <OwButton intent={createNew?'primary':'secondary'} disabled={busy||!!profile} onClick={()=>{setCreateNew(true);setSelected(null);setAuthority(false);}}>{tr('Register company','প্রতিষ্ঠান নিবন্ধন')}</OwButton>
+        <Box sx={{display:'flex',flexWrap:'wrap',gap:2,mb:4}}>
+          <OwButton intent={!walkInMode&&!createNew?'primary':'secondary'} disabled={busy} onClick={()=>{setWalkInMode(false);setCreateNew(false);setAuthority(false);setConsent(false);}}>{tr('Existing company','বিদ্যমান প্রতিষ্ঠান')}</OwButton>
+          <OwButton intent={!walkInMode&&createNew?'primary':'secondary'} disabled={busy||!!profile} onClick={()=>{setWalkInMode(false);setCreateNew(true);setSelected(null);setAuthority(false);}}>{tr('Register company','প্রতিষ্ঠান নিবন্ধন')}</OwButton>
+          <OwButton intent={walkInMode?'primary':'secondary'} disabled={busy} onClick={()=>{setWalkInMode(true);setCreateNew(false);setSelected(null);setAuthority(false);}}>{t('submissionModeIndividual')}</OwButton>
         </Box>
-        {!createNew && <>
+        {walkInMode && <Alert severity="warning" sx={{mb:3}}>
+          {t('connectedWalkInBackendPendingNotice')}
+        </Alert>}
+        {!walkInMode && !createNew && <>
           <Box sx={{display:'flex',gap:2,mb:3}}>
             <OwTextField id="company-search" label={tr('Search company','প্রতিষ্ঠান খুঁজুন')} value={searchInput} onChange={e=>setSearchInput(e.target.value)}/>
             <OwButton intent="secondary" onClick={()=>{setSearch(searchInput.trim().slice(0,128));setAfter(undefined);setSelected(null);}}>{tr('Search','অনুসন্ধান')}</OwButton>
@@ -489,7 +495,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
             onChange={id=>{setSelected(companies.data?.data.find(c=>c.id===id)??(selected?.id===id?selected:null));setAuthority(false);}} disabled={busy||companies.isLoading}/>
           {(companies.data?.data.length??0)>=20 && <OwButton intent="text" onClick={()=>{setAfter(companies.data?.data.at(-1)?.id);}}>{tr('Next page','পরের পৃষ্ঠা')}</OwButton>}
         </>}
-        {createNew && <>
+        {!walkInMode && createNew && <>
           <Box sx={grid}>{profileRows.map(profileControl)}</Box>
           {(['REGISTRATION','REP_AUTH'] as const).map(slot=><Box key={slot} sx={{mt:3}}>
             <Typography>{slot==='REGISTRATION'?tr('Registration document','নিবন্ধন নথি'):tr('Representative authorization','প্রতিনিধির অনুমোদন')}</Typography>
@@ -504,8 +510,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           </Box>}
         </>}
         <OwCheckboxField id="authority" label={tr('Representation is authorized for this individual application','এই ব্যক্তির আবেদনের প্রতিনিধিত্বের অনুমতি আছে')}
-          checked={authority} onChange={setAuthority} disabled={busy}/>
-        <OwButton loading={busy} disabled={!authority || !context.data || (!createNew&&!selected)} onClick={()=>run(startCase)}>
+          checked={authority} onChange={setAuthority} disabled={busy || walkInMode}/>
+        <OwButton loading={busy} disabled={walkInMode || !authority || !context.data || (!createNew&&!selected)} onClick={()=>run(startCase)}>
           {tr('Create individual draft','ব্যক্তিগত খসড়া তৈরি করুন')}</OwButton>
       </OwSurfaceCard>}
       {step===1 && <OwSurfaceCard title={labels[1]}>
@@ -522,12 +528,27 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
             setSnapshot(p=>({...p,representativeActing:checked}));setDirty(true);
           }} disabled={busy} errorText={issueText('representativeActing')}/>
       </OwSurfaceCard>}
-      {step===3 && <OwSurfaceCard title={labels[3]}>
-        {slots.map(([id,en,bn,required])=>{
+      {step===3 && <OwSurfaceCard title={labels[3]} subtitle={t('intakeDocsSubtitle')}>
+        <Typography variant="subtitle1" sx={{fontWeight:700,mb:2}}>{t('intakeRequiredDocsHeading')}</Typography>
+        {slots.filter(s=>s[3]).map(([id,en,bn])=>{
           const doc=view?.documents.find(d=>d.fieldId===id);
           return <Box key={id} sx={{mb:4}}>
-            <Typography variant="subtitle2">{tr(en,bn)} {required?'*':''}</Typography>
+            <Typography variant="subtitle2">{tr(en,bn)} *</Typography>
             {issueText(id) && <Typography color="error" variant="body2">{issueText(id)}</Typography>}
+            {doc && <Box sx={{display:'flex',alignItems:'center',gap:2,flexWrap:'wrap'}}>
+              <Typography>{doc.filename}</Typography>
+              <OwButton intent="text" disabled={busy} onClick={()=>run(()=>openDocument(doc))}>{tr('Download','ডাউনলোড')}</OwButton>
+              <OwButton intent="text" disabled={busy} onClick={()=>setConfirmAction({kind:'remove',doc})}>{tr('Remove','সরান')}</OwButton>
+            </Box>}
+            <input aria-label={tr(en,bn)} type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy}
+              onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void run(()=>attach(id,f));}}/>
+          </Box>;
+        })}
+        <Typography variant="subtitle1" sx={{fontWeight:700,mt:3,mb:2}}>{t('intakeOptionalDocsHeading')}</Typography>
+        {slots.filter(s=>!s[3]).map(([id,en,bn])=>{
+          const doc=view?.documents.find(d=>d.fieldId===id);
+          return <Box key={id} sx={{mb:4}}>
+            <Typography variant="subtitle2">{tr(en,bn)}</Typography>
             {doc && <Box sx={{display:'flex',alignItems:'center',gap:2,flexWrap:'wrap'}}>
               <Typography>{doc.filename}</Typography>
               <OwButton intent="text" disabled={busy} onClick={()=>run(()=>openDocument(doc))}>{tr('Download','ডাউনলোড')}</OwButton>
@@ -541,6 +562,9 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           view={view} busy={busy} onLink={choice=>void run(()=>linkLicense(choice))}/>}
       </OwSurfaceCard>}
       {step===4 && <OwSurfaceCard title={labels[4]}>
+        {view && <Alert severity="info" sx={{mb:3}}>
+          {t('versionHistoryTitle')}: Rev {view.revision} ({view.applicationVersionId}) · {t('intakeRoleDistinctionNotice')}
+        </Alert>}
         {rows.filter(([f,,, ,kind])=>!(f==='otherPassportType'&&snapshot.passportType!=='OTHER') &&
           !((kind==='division'||kind==='district')&&snapshot.addressCountry!=='BD')).map(([f,id,en,bn])=>
           <Typography key={id} variant="body2"><strong>{tr(en,bn)}</strong>{' — '+(snapshot[f]||'—')}</Typography>)}
@@ -554,15 +578,18 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         </Box>}
       </OwSurfaceCard>}
       {step===5 && <OwSurfaceCard title={labels[5]}>
-        {receipt || view?.receiptId ? <>
-          <Alert severity="success">{receipt?receipt.receiptRef+' · '+receipt.total+' '+receipt.currency:tr('Payment receipt issued.','পেমেন্ট রসিদ ইস্যু হয়েছে।')}</Alert>
+        <Alert severity="info" sx={{mb:3}}>{t('feeSimulationDisclaimer')}</Alert>
+        {receipt || view?.receiptId || payment?.orderStatus==='PAID' ? <>
+          <Alert severity="success" sx={{mb:2}}>{receipt?receipt.receiptRef+' · '+receipt.total+' '+receipt.currency:tr('Payment receipt issued.','পেমেন্ট রসিদ ইস্যু হয়েছে।')}</Alert>
+          <Alert severity="warning" sx={{mb:2}}>{t('connectedSimulationCodeBackendNotice')}</Alert>
           {!receipt && <OwButton intent="secondary" disabled={busy} onClick={()=>run(async()=>{
             if(view)setReceipt((await client.readReceipt(view.caseId,lang)).data);
           })}>{tr('View receipt','রসিদ দেখুন')}</OwButton>}
         </> : !payment && view?.allowedActions.includes('A09') ? <OwButton loading={busy} onClick={()=>run(startPayment)}>{tr('Create simulated order','অনুকরণভিত্তিক অর্ডার তৈরি করুন')}</OwButton>
           : !payment ? <Alert severity="info">{tr('No payment action is available for this status.','এই অবস্থায় পেমেন্ট কার্যক্রম উপলভ্য নেই।')}</Alert>
           : <>
-            <Typography>{payment.total+' '+payment.currency+' · '+payment.orderStatus}</Typography>
+            <Typography sx={{mb:2}}><strong>{t('feeTotalPerApplicantLabel')}:</strong> {payment.total+' '+payment.currency+' · '+payment.orderStatus}</Typography>
+            {payment.orderStatus==='FAILED' && <Alert severity="error" sx={{mb:2}}>{t('paymentFailedNoCodeNotice')}</Alert>}
             {payment.allowedActions.includes('A10') && <>
               <OwSelectField id="payment-group" label={tr('Payment group','পেমেন্টের ধরন')} value={paymentGroup}
                 options={['MOBILE','BANKING','CARD','BRANCH'].map(x=>({value:x,label:x}))}
@@ -578,6 +605,12 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                 expectedVersion:payment.revision,requestKey:key('cancel-payment',[payment.orderId,payment.revision])
               })).data);})}>{tr('Cancel pending attempt','অপেক্ষমাণ প্রচেষ্টা বাতিল করুন')}</OwButton>}
           </>}
+        <Box sx={{mt:3}}>
+          <Typography variant="caption" sx={{display:'block'}}>
+            <strong>{t('serbiaHandoffCardTitle')}:</strong>{' '}
+            {SERBIA_DOWNSTREAM_SEQUENCE.map(s=>resolveLocalizedRecordLabel(locale,{en:s.labelEn,bn:s.labelBn,sr:s.labelSr})).join(' → ')}
+          </Typography>
+        </Box>
       </OwSurfaceCard>}
       {step>0 && step<5 && view?.status==='DRAFT' && <Box sx={{display:'flex',gap:2,justifyContent:'space-between'}}>
         <OwButton intent="secondary" disabled={busy||step===1} onClick={()=>setStep(s=>s-1)}>{t('back')}</OwButton>

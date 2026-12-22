@@ -498,6 +498,71 @@ export const EN_TRANSLATIONS = {
   wfPoliciesBannerDesc: 'Switch tabs below to manage fee and retention rules, Serbia working holidays, verified reference lists, or bilingual Citizen wellbeing articles.',
   wfAuditBannerTitle: 'Inspect immutable activity ledger',
   wfAuditBannerDesc: 'Filter by category or search by target reference, then select any ledger row to open its full redacted details in the side drawer.',
+
+  // V1.4 R3 Bangladesh Intake, Company Roster, Fee Simulation & Citizen Access Preview
+  nextPage: 'Next',
+  optionalLabel: 'Optional',
+  requiredLabel: 'Required',
+  labelDeclaredEmployer: 'Declared Serbian employer',
+  recruitingLicenseNumberLabel: 'Recruiting license number (RL)',
+  rosterIndependentCaseNote: 'Company is a grouping only — every applicant has an independent case.',
+  rosterAddApplicant: 'Add applicant to company',
+  rosterSearchLabel: 'Search roster applicants',
+  rosterSearchPlaceholder: 'Search reference, applicant name, passport, or employer',
+  rosterDocStatusLabel: 'Document completeness',
+  rosterDocAll: 'All documents',
+  rosterDocComplete: '6/6 required uploaded',
+  rosterDocIncomplete: 'Missing required docs',
+  rosterNextActionLabel: 'Next action',
+  rosterShowingRange: 'Showing {from}–{to} of {total} applicants',
+  feeBreakdownTitle: 'Per-applicant fee breakdown',
+  submissionModeLabel: 'Intake submission mode',
+  submissionModeCompany: 'Company representative (group batch)',
+  submissionModeIndividual: 'Walk-in individual applicant',
+  submissionDirectWalkInLabel: 'Direct walk-in individual (no submitting company)',
+  feeTotalPerApplicantLabel: 'Total per applicant',
+  feeSimulationDisclaimer:
+    'Simulated Bangladesh Office processing fee schedule for testing. No live banking transaction occurs.',
+  citizenSimAccessTitle: 'Citizen simulation access (active synthetic case)',
+  citizenSimAccessSubtitle:
+    'Issued once on successful simulated settlement for this case only.',
+  citizenSimIsolationNotice:
+    'Strictly scoped to the currently viewed synthetic case. Never shown for unpaid, failed, connected, or another applicant’s case.',
+  citizenSimCodeLabel: 'Demo Citizen login code',
+  citizenSimSyntheticBadge: 'Synthetic simulation only',
+  simNotificationPreviewTitle: 'Simulated SMS / Email Notification Preview',
+  simNotificationReceiptLabel: 'Receipt ref',
+  simNotificationDestinationLabel: 'Preview destination',
+  simNotificationNoRealSendDisclaimer:
+    'Preview only — no real SMS or email was transmitted from this environment.',
+  serbiaHandoffCardTitle: 'Serbia handoff & downstream verification sequence',
+  serbiaQueueStateTransferred: 'Transferred to Serbia Office',
+  serbiaQueueStateQueued: 'Paid — Queued for Serbia handoff',
+  serbiaQueueStateNotQueued: 'Awaiting settled payment before Serbia handoff',
+  serbiaHandoffIndependentStatusNote:
+    'Each applicant case progresses and transfers independently through the Serbia pipeline.',
+  intakeSelectSubmittingCompanyRequired: 'Select an authorized submitting company for company-representative intake.',
+  intakeNewReferencePending: 'New independent reference generated on save',
+  intakeStep0Subtitle:
+    'Choose individual walk-in or company representative intake. Company acts solely as a grouping; each applicant receives a dedicated case.',
+  intakeIndependentCaseClarification:
+    'Every applicant submitted in this workflow receives an independent case ID, payment breakdown, receipt, and downstream verification track.',
+  intakeRoleDistinctionNotice:
+    'Maintain strict separation between the Submitting Company, the Recruiting Agency (RL holder), and the Declared Serbian Employer.',
+  intakeDocsSubtitle:
+    'Upload all 6 required supporting documents before finalization; the 2 optional attachments remain optional.',
+  intakeRequiredDocsHeading: 'Required document slots (6/6)',
+  intakeOptionalDocsHeading: 'Optional supporting attachments (2)',
+  intakePartyDistinctionTitle: 'Three-party entity distinction',
+  versionHistoryTitle: 'Preserved application version history',
+  paymentFailedNoCodeNotice:
+    'Simulated payment attempt failed. No receipt reference and no Citizen demo login code were issued.',
+  retrySuccessfulPayment: 'Retry with successful simulated payment',
+  serbiaQueuedSummaryTitle: 'Paid cases queued for Serbia handoff',
+  connectedWalkInBackendPendingNotice:
+    'Individual walk-in intake without a submitting company UUID requires the updated backend intake contract (BACKEND_PENDING in connected mode).',
+  connectedSimulationCodeBackendNotice:
+    'Demo Citizen login codes and notification previews are strictly isolated to synthetic test mode and are never fabricated locally in connected mode.',
 } as const;
 
 export type TranslationKey = keyof typeof EN_TRANSLATIONS;

@@ -18,7 +18,7 @@ export interface LocalizationContextValue {
   locale: AppLocale;
   setLocale: (locale: AppLocale | string) => void;
   toggleLocale: () => void;
-  t: (key: TranslationKey) => string;
+  t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
   formatBdt: (amount: number) => string;
   formatNumber: (value: number) => string;
   formatDateTime: (iso: string, tz?: 'Asia/Dhaka' | 'Europe/Belgrade') => string;
@@ -58,7 +58,18 @@ const LocalizationBridge: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   }, []);
 
-  const t = useCallback((key: TranslationKey) => i18nT(key), [i18nT]);
+  const t = useCallback(
+    (key: TranslationKey, vars?: Record<string, string | number>) => {
+      let text = i18nT(key);
+      if (vars) {
+        for (const [varKey, varValue] of Object.entries(vars)) {
+          text = text.replace(new RegExp(`\\{${varKey}\\}`, 'g'), String(varValue));
+        }
+      }
+      return text;
+    },
+    [i18nT],
+  );
   const formatBdt = useCallback((amount: number) => formatBdtAmount(amount, locale), [locale]);
   const formatNumber = useCallback((value: number) => formatCount(value, locale), [locale]);
   const formatDateTime = useCallback(

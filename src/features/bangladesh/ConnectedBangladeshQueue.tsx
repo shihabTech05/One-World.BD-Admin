@@ -30,6 +30,7 @@ import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
 import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { connectedIntakeRows } from './ConnectedAssistedIntakePage';
+import { CompanyRosterPanel } from './CompanyRosterPanel';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -194,18 +195,32 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
           <OwButton intent="secondary" onClick={()=>setSelectedCompany(c)}>{c.legalName} · {c.registrationNumber}</OwButton>
         </Box>)}
         {selectedCompany&&<>
-          <Typography variant="h6">{selectedCompany.legalName}</Typography>
-          <Typography>{selectedCompany.registrationNumber}</Typography>
-          {roster.isError&&<Alert severity="error">{tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।')}</Alert>}
-          {(roster.data??[]).map(r=><Stack key={r.caseId} direction="row" spacing={1}>
-            <Typography>{formatStatusLabel(r.status,locale)}</Typography>
-            <OwButton intent="secondary" onClick={()=>{
+          <CompanyRosterPanel
+            companyName={selectedCompany.legalName}
+            registrationCode={selectedCompany.registrationNumber}
+            items={(roster.data??[]).map(r=>({
+              caseId:r.caseId,
+              reference:r.caseId,
+              applicantName:tr('Company applicant','প্রতিষ্ঠানের আবেদনকারী'),
+              passportNumber:'—',
+              paidStatus:'UNPAID',
+              reviewStatus:(r.status as import('../../api/contracts/types').BangladeshReviewStatus) || 'DRAFT',
+              requiredDocumentsTotal:6,
+              documentStatusSummary:formatStatusLabel(r.status,locale),
+              nextAction:r.status==='DRAFT'?t('resumeDraft'):t('viewDetails'),
+              submittedAt:new Date(0).toISOString(),
+            }))}
+            loading={roster.isLoading}
+            errorMessage={roster.isError?tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।'):null}
+            onRetry={()=>void roster.refetch()}
+            onSelectCase={item=>{
               setRegistry(false);
-              if(r.status==='DRAFT')navigate('/bangladesh/assisted-intake/'+r.caseId);
-              else {setDownloadError(false);setSelected({caseId:r.caseId,reference:r.caseId});}
-            }}>{r.status==='DRAFT'?t('resumeDraft'):t('viewDetails')}</OwButton>
-          </Stack>)}
-          <OwButton intent="primary" onClick={()=>startCompany(selectedCompany)}>{t('bdStartAssistedIntake')}</OwButton>
+              if(item.reviewStatus==='DRAFT')navigate('/bangladesh/assisted-intake/'+item.caseId);
+              else {setDownloadError(false);setSelected({caseId:item.caseId,reference:item.caseId});}
+            }}
+            onAddApplicant={()=>startCompany(selectedCompany)}
+            addApplicantLabel={t('bdStartAssistedIntake')}
+          />
           <OwButton intent="secondary" onClick={()=>setSelectedCompany(null)}>{tr('Back','ফিরুন')}</OwButton>
         </>}
         {!selectedCompany&&<OwButton intent="primary" onClick={()=>{setRegistry(false);navigate('/bangladesh/assisted-intake');}}>{t('bdStartAssistedIntake')}</OwButton>}
