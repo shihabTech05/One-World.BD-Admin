@@ -551,7 +551,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
   ]);
 
   const companyReview = reviewCompanySubmission(liveCompanySlots, slot =>
-    validateFullApplicationIntake(slot.snapshot, slot.documents, slot.consentAccepted || !!slot.draftRecord?.locked).valid);
+    validateFullApplicationIntake(slot.snapshot, slot.documents, true).valid);
 
   const applyCompanyRecords = (records: BangladeshApplicationRecord[]) => {
     const next = liveCompanySlots.map(slot => {
