@@ -627,6 +627,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           view={view} busy={busy} onLink={choice=>void run(()=>linkLicense(choice))}/>}
       </OwSurfaceCard>}
       {step===4 && <OwSurfaceCard title={labels[4]}>
+        {view?.officeIntakeKind==='COMPANY' && <Alert severity="info" sx={{mb:2}}>
+          {tr('This is an individual company case. Consolidated submission and payment require the company submission API.',
+            'এটি প্রতিষ্ঠানের একটি ব্যক্তিগত কেস। সম্মিলিত আবেদন ও পেমেন্টের জন্য প্রতিষ্ঠানের সাবমিশন API প্রয়োজন।')}
+        </Alert>}
         {view && <Alert severity="info" sx={{mb:3}}>
           {t('versionHistoryTitle')}: Rev {view.revision} ({view.applicationVersionId}) · {t('intakeRoleDistinctionNotice')}
         </Alert>}
@@ -643,6 +647,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         </Box>}
       </OwSurfaceCard>}
       {step===5 && <OwSurfaceCard title={labels[5]}>
+        {view?.officeIntakeKind==='COMPANY' && <Alert severity="info" sx={{mb:2}}>
+          {tr('This is an individual company case. Consolidated submission and payment require the company submission API.',
+            'এটি প্রতিষ্ঠানের একটি ব্যক্তিগত কেস। সম্মিলিত আবেদন ও পেমেন্টের জন্য প্রতিষ্ঠানের সাবমিশন API প্রয়োজন।')}
+        </Alert>}
         <Alert severity="info" sx={{mb:3}}>{t('feeSimulationDisclaimer')}</Alert>
         {receipt || view?.receiptId || payment?.orderStatus==='PAID' ? <>
           <Alert severity="success" sx={{mb:2}}>{receipt?receipt.receiptRef+' · '+receipt.total+' '+receipt.currency:tr('Payment receipt issued.','পেমেন্ট রসিদ ইস্যু হয়েছে।')}</Alert>

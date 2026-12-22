@@ -433,6 +433,10 @@ export interface SimulationCitizenAccessRecord {
 }
 
 export interface BangladeshApplicationRecord {
+  /** Shared submission identity for grouped company cases. */
+  companySubmissionId?: string;
+  companyApplicantSlotId?: string;
+  companyConsentAccepted?: boolean;
   caseId: string;
   reviewId: string;
   reference: string;
