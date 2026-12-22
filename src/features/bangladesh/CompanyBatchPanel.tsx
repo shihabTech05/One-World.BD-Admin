@@ -14,7 +14,7 @@ import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import PeopleOutlineRoundedIcon from '@mui/icons-material/PeopleOutlineRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { OwButton } from '../../design-system/components/OwButton';
-import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { useLocalization } from '../../localization/LocalizationContext';
 import {
   COMPACT_SWITCHER_THRESHOLD,
@@ -95,8 +95,8 @@ export const CompanyApplicantBar: React.FC<CompanyApplicantBarProps> = ({
           backgroundColor: OW09_COLORS.surface,
           border: `1px solid ${OW09_COLORS.border}`,
           borderRadius: `${OW09_RADIUS.card}px`,
-          px: { xs: 1.5, sm: 2 },
-          py: 1.25,
+          px: { xs: '14px', sm: '20px' },
+          py: '12px',
         }}
       >
         {/* Single-row toolbar: "+ Add applicant" is ALWAYS pinned FIRST */}
@@ -105,7 +105,7 @@ export const CompanyApplicantBar: React.FC<CompanyApplicantBarProps> = ({
           sx={{
             display: 'flex',
             alignItems: 'center',
-            gap: 1,
+            gap: OW09_SPACE.inlineGap,
             flexWrap: { xs: 'wrap', sm: 'nowrap' },
             minWidth: 0,
           }}
@@ -156,14 +156,14 @@ export const CompanyApplicantBar: React.FC<CompanyApplicantBarProps> = ({
               sx={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 0.75,
+                gap: OW09_SPACE.tightGap,
                 flex: { xs: '1 1 100%', sm: 1 },
                 minWidth: 0,
                 overflowX: 'auto',
                 scrollbarWidth: 'thin',
                 order: { xs: 3, sm: 2 },
-                p: 0.5,
-                mx: -0.5,
+                p: '4px',
+                mx: '-4px',
               }}
             >
               {summaries.map((summary, idx) => {
@@ -434,12 +434,12 @@ const ApplicantRosterDrawer: React.FC<ApplicantRosterDrawerProps> = ({
       {/* Header */}
       <Box
         sx={{
-          px: 3,
-          py: 2.5,
+          px: '24px',
+          py: '20px',
           borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
           display: 'flex',
           flexDirection: 'column',
-          gap: 1.5,
+          gap: '14px',
         }}
       >
         <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}>
@@ -585,9 +585,9 @@ const ApplicantRosterDrawer: React.FC<ApplicantRosterDrawerProps> = ({
                 sx={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 1.5,
-                  px: 3,
-                  py: 1.75,
+                  gap: OW09_SPACE.inlineGap,
+                  px: '24px',
+                  py: '14px',
                   borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
                   backgroundColor: isActive ? '#EDF6F5' : OW09_COLORS.surface,
                   transition: 'background-color 120ms ease',
@@ -687,13 +687,13 @@ const ApplicantRosterDrawer: React.FC<ApplicantRosterDrawerProps> = ({
       {/* Pagination Footer */}
       <Box
         sx={{
-          px: 3,
-          py: 1.75,
+          px: '24px',
+          py: '16px',
           borderTop: `1px solid ${OW09_COLORS.borderSubtle}`,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 1.5,
+          gap: OW09_SPACE.inlineGap,
           backgroundColor: OW09_COLORS.surfaceSubtle,
         }}
       >

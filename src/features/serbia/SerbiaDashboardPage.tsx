@@ -25,7 +25,7 @@ import { OwMetricCard } from '../../design-system/components/OwMetricCard';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
 import { OwWorkflowJourneyBar } from '../../design-system/components/OwWorkflowJourneyBar';
-import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
@@ -507,8 +507,8 @@ const SerbiaDashboardLegacy: React.FC = () => {
         sx={{
           display: 'grid',
           gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' },
-          gap: 3.5,
-          mb: 4,
+          gap: OW09_SPACE.gridGap,
+          mb: OW09_SPACE.sectionGap,
         }}
       >
         <OwMetricCard
@@ -568,16 +568,16 @@ const SerbiaDashboardLegacy: React.FC = () => {
       {companies.length > 0 && (
         <Box
           sx={{
-            mb: 4,
-            px: 4,
-            py: 3,
+            mb: OW09_SPACE.sectionGap,
+            px: OW09_SPACE.cardHeaderX,
+            py: OW09_SPACE.cardHeaderY,
             backgroundColor: OW09_COLORS.surface,
             border: `1px solid ${OW09_COLORS.studioHairline}`,
             borderRadius: `${OW09_RADIUS.card}px`,
             boxShadow: OW09_LAYOUT.cardShadow,
             display: 'flex',
             flexDirection: 'column',
-            gap: 2,
+            gap: OW09_SPACE.inlineGap,
           }}
         >
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
@@ -785,13 +785,13 @@ const SerbiaDashboardLegacy: React.FC = () => {
             <Box
               key={item.caseId}
               sx={{
-                p: 4,
+                p: '18px 20px',
                 borderRadius: `${OW09_RADIUS.control}px`,
                 border: `1px solid ${OW09_COLORS.border}`,
                 backgroundColor: OW09_COLORS.surfaceSubtle,
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 1.5,
+                gap: OW09_SPACE.inlineGap,
               }}
             >
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>

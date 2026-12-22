@@ -43,6 +43,34 @@ export const OW09_SPACING = {
   scale: [4, 8, 12, 16, 20, 24, 32, 40, 48, 64] as const,
 } as const;
 
+/**
+ * Unified semantic spacing tokens (explicit px strings).
+ * Use these instead of raw numeric MUI spacing units because OW09_SPACING.unit is 4px.
+ */
+export const OW09_SPACE = {
+  pageX: { xs: '16px', lg: '28px' },
+  pageY: { xs: '20px', lg: '28px' },
+  sectionGap: '24px',
+  gridGap: '20px',
+  cardPad: { xs: '18px', md: '24px' },
+  cardHeaderX: { xs: '18px', md: '24px' },
+  cardHeaderY: { xs: '16px', md: '20px' },
+  toolbarPadX: { xs: '16px', md: '22px' },
+  toolbarPadY: { xs: '16px', md: '20px' },
+  controlGap: '14px',
+  inlineGap: '12px',
+  tightGap: '8px',
+  labelGap: '6px',
+  cellX: '10px',
+  cellEdgeX: '18px',
+  cellY: '14px',
+  headCellY: '13px',
+  overlayX: { xs: '20px', sm: '28px' },
+  overlayHeaderY: '20px',
+  overlayBodyY: '24px',
+  sidebarCardGap: '12px',
+} as const;
+
 export const OW09_RADIUS = {
   control: 10,
   table: 14,
@@ -59,7 +87,7 @@ export const OW09_LAYOUT = {
   headerDesktopHeight: 64,
   headerMobileHeight: 56,
   contentMaxWidth: 1520,
-  gutterDesktop: 24,
+  gutterDesktop: 32,
   gutterMobile: 16,
   dialogSmallMaxWidth: 460,
   dialogStandardMaxWidth: 660,

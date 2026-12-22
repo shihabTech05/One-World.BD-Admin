@@ -12,7 +12,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import FilterListRoundedIcon from '@mui/icons-material/FilterListRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { OwButton } from '../../design-system/components/OwButton';
-import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { OwSelectField, type OwSelectOption } from '../forms/OwSelectField';
 import { useLocalization } from '../../localization/LocalizationContext';
 
@@ -136,11 +136,12 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
   return (
     <Box
       sx={{
-        p: variant === 'toolbar' ? { xs: 2.5, md: 3.5 } : 0,
+        px: variant === 'toolbar' ? OW09_SPACE.toolbarPadX : 0,
+        py: variant === 'toolbar' ? OW09_SPACE.toolbarPadY : 0,
         borderBottom: variant === 'toolbar' ? `1px solid ${OW09_COLORS.studioHairline}` : 'none',
         display: 'flex',
         flexDirection: 'column',
-        gap: 2,
+        gap: OW09_SPACE.controlGap,
       }}
     >
       <Box
@@ -149,7 +150,7 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
           flexWrap: 'wrap',
           alignItems: 'flex-end',
           justifyContent: 'space-between',
-          gap: 2,
+          gap: OW09_SPACE.controlGap,
         }}
       >
         <Box
@@ -157,8 +158,8 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'flex-end',
-            columnGap: { xs: 2, md: 3 },
-            rowGap: 2,
+            columnGap: OW09_SPACE.controlGap,
+            rowGap: '14px',
             flex: 1,
             minWidth: 0,
           }}
@@ -168,16 +169,17 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
               sx={{
                 display: 'flex',
                 alignItems: 'flex-end',
-                gap: 1.5,
+                gap: OW09_SPACE.inlineGap,
                 width: { xs: '100%', md: 'auto' },
-                flex: { xs: '1 1 100%', md: '0 1 320px' },
-                minWidth: { xs: 0, md: 240 },
+                flex: { xs: '1 1 100%', md: '1 1 260px' },
+                maxWidth: { md: 360 },
+                minWidth: { xs: 0, md: 220 },
               }}
             >
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 {searchInputNode ?? (
                   <>
-                    <FormLabel htmlFor={searchId} sx={{ display: 'block', mb: 1 }}>
+                    <FormLabel htmlFor={searchId} sx={{ display: 'block', mb: OW09_SPACE.labelGap }}>
                       {searchLabel}
                     </FormLabel>
                     <TextField
@@ -237,7 +239,7 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
           {!isMobile && hasAnyFilterControls && renderFilterControls()}
 
           {isMobile && !hasSearch && hasAnyFilterControls && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, width: '100%' }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.controlGap, width: '100%' }}>
               {renderFilterControls()}
             </Box>
           )}
@@ -249,9 +251,9 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
               display: 'flex',
               alignItems: 'center',
               flexWrap: 'wrap',
-              gap: 2,
-              px: 2.5,
-              py: 1,
+              gap: OW09_SPACE.inlineGap,
+              px: '16px',
+              py: '8px',
               borderRadius: `${OW09_RADIUS.control}px`,
               backgroundColor: OW09_COLORS.primarySoft,
               width: { xs: '100%', sm: 'auto' },
@@ -269,11 +271,11 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
         <Collapse in={mobileFiltersOpen} unmountOnExit>
           <Box
             sx={{
-              pt: 2,
+              pt: '16px',
               borderTop: `1px solid ${OW09_COLORS.borderSubtle}`,
               display: 'grid',
               gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
-              gap: 2,
+              gap: OW09_SPACE.controlGap,
             }}
           >
             {renderFilterControls()}

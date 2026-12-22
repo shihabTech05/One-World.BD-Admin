@@ -22,7 +22,7 @@ import { OwButton } from '../../design-system/components/OwButton';
 import { OwMetricCard } from '../../design-system/components/OwMetricCard';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
-import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
@@ -256,17 +256,17 @@ const BangladeshDashboardLegacy: React.FC = () => {
       {
         id: 'reference',
         label: t('bdColReference'),
-        minWidth: 126,
+        minWidth: 108,
         render: (row) => (
-          <Box>
+          <Box sx={{ maxWidth: 142 }}>
             <Typography
-              variant="subtitle1"
+              variant="subtitle2"
               className="tabular-nums"
-              sx={{ whiteSpace: 'nowrap', fontSize: '0.9375rem' }}
+              sx={{ whiteSpace: 'nowrap', fontSize: '0.84375rem', fontWeight: 600 }}
             >
               {row.reference}
             </Typography>
-            <Typography variant="body2" className="tabular-nums" sx={{ whiteSpace: 'nowrap' }}>
+            <Typography variant="caption" className="tabular-nums" sx={{ whiteSpace: 'nowrap' }}>
               v{row.applicationVersion} · Rev {row.revision}
             </Typography>
           </Box>
@@ -277,19 +277,23 @@ const BangladeshDashboardLegacy: React.FC = () => {
         label: t('bdColApplicant'),
         minWidth: 120,
         render: (row) => (
-          <Box>
-            <Typography variant="body1">{row.applicantName}</Typography>
-            <Typography variant="body2">{row.employerDeclaredName}</Typography>
+          <Box sx={{ maxWidth: 128 }}>
+            <Typography variant="body2" noWrap sx={{ fontWeight: 600, color: OW09_COLORS.mainText }}>
+              {row.applicantName}
+            </Typography>
+            <Typography variant="caption" noWrap sx={{ display: 'block', color: OW09_COLORS.secondaryText }}>
+              {row.employerDeclaredName}
+            </Typography>
           </Box>
         ),
       },
       {
         id: 'submittedAt',
         label: t('bdColSubmitted'),
-        minWidth: 88,
+        minWidth: 82,
         hideOnMobile: true,
         render: (row) => (
-          <Typography variant="body2" className="tabular-nums" sx={{ whiteSpace: 'nowrap' }}>
+          <Typography variant="caption" className="tabular-nums" sx={{ whiteSpace: 'nowrap', color: OW09_COLORS.mainText }}>
             {formatDate(row.submittedAt, 'Asia/Dhaka')}
           </Typography>
         ),
@@ -309,14 +313,15 @@ const BangladeshDashboardLegacy: React.FC = () => {
       {
         id: 'reviewStatus',
         label: t('bdColReviewStatus'),
-        minWidth: 132,
+        minWidth: 120,
         render: (row) => (
           <Box
             sx={{
               display: 'flex',
               flexDirection: 'column',
               alignItems: { xs: 'flex-end', md: 'flex-start' },
-              gap: 0.75,
+              gap: '4px',
+              maxWidth: 144,
             }}
           >
             <OwStatusChip
@@ -324,7 +329,7 @@ const BangladeshDashboardLegacy: React.FC = () => {
               tone={getReviewTone(row.reviewStatus)}
               size="compact"
             />
-            <Typography variant="body2">
+            <Typography variant="caption" noWrap sx={{ maxWidth: '100%', color: OW09_COLORS.secondaryText }}>
               {row.routing === 'DIRECT_DEFAULT' ? t('routingDirect') : t('routingOptionalReview')}
             </Typography>
           </Box>
@@ -333,11 +338,13 @@ const BangladeshDashboardLegacy: React.FC = () => {
       {
         id: 'source',
         label: t('bdColSource'),
-        minWidth: 126,
+        minWidth: 108,
         hideOnMobile: true,
         render: (row) => (
-          <Box>
-            <Typography variant="body2">{formatSourceLabel(row.source)}</Typography>
+          <Box sx={{ maxWidth: 112 }}>
+            <Typography variant="caption" noWrap sx={{ display: 'block', color: OW09_COLORS.mainText }}>
+              {formatSourceLabel(row.source)}
+            </Typography>
             {row.submittingCompanyId && row.submittingCompanyName && (
               <ButtonBase
                 onClick={(e) => {
@@ -348,12 +355,17 @@ const BangladeshDashboardLegacy: React.FC = () => {
                   });
                 }}
                 sx={{
+                  maxWidth: '100%',
+                  display: 'block',
                   textAlign: { xs: 'right', md: 'left' },
                   color: OW09_COLORS.primary,
                   fontWeight: 500,
-                  fontSize: '0.875rem',
+                  fontSize: '0.78125rem',
                   textDecoration: 'underline',
-                  mt: 0.25,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  mt: '2px',
                 }}
               >
                 {row.submittingCompanyName}
@@ -365,21 +377,29 @@ const BangladeshDashboardLegacy: React.FC = () => {
       {
         id: 'assignee',
         label: t('bdColAssignee'),
-        minWidth: 88,
+        minWidth: 78,
         hideOnMobile: true,
-        render: (row) => <Typography variant="body2">{row.assigneeName ?? t('unassigned')}</Typography>,
+        render: (row) => (
+          <Typography
+            variant="caption"
+            sx={{ display: 'block', maxWidth: 92, lineHeight: 1.3, color: OW09_COLORS.mainText }}
+          >
+            {row.assigneeName ?? t('unassigned')}
+          </Typography>
+        ),
       },
       {
         id: 'action',
         label: t('bdColAction'),
         align: 'right',
-        minWidth: 108,
+        minWidth: 96,
         render: (row) => (
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
             {row.reviewStatus === 'DRAFT' && !row.locked && canCreateAssisted ? (
               <OwButton
                 intent="primary"
-                sx={{ px: 2.25, whiteSpace: 'nowrap' }}
+                size="small"
+                sx={{ px: '12px', whiteSpace: 'nowrap' }}
                 onClick={(e) => {
                   e.stopPropagation();
                   navigate(`/bangladesh/assisted-intake/${row.caseId}`);
@@ -390,7 +410,8 @@ const BangladeshDashboardLegacy: React.FC = () => {
             ) : (
               <OwButton
                 intent="secondary"
-                sx={{ px: 2.25, whiteSpace: 'nowrap' }}
+                size="small"
+                sx={{ px: '12px', whiteSpace: 'nowrap' }}
                 onClick={(e) => {
                   e.stopPropagation();
                   navigate(`/bangladesh/cases/${row.caseId}`);
@@ -464,8 +485,8 @@ const BangladeshDashboardLegacy: React.FC = () => {
         sx={{
           display: 'grid',
           gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
-          gap: 3.5,
-          mb: 4,
+          gap: OW09_SPACE.gridGap,
+          mb: OW09_SPACE.sectionGap,
         }}
       >
         <OwMetricCard
@@ -553,7 +574,7 @@ const BangladeshDashboardLegacy: React.FC = () => {
               setSourceFilter(val);
               setPage(0);
             },
-            minWidth: 155,
+            minWidth: 138,
             options: [
               { value: 'ALL', label: t('bdFilterAllSources') },
               { value: 'SELF_SERVICE', label: t('sourceSelfService') },
@@ -569,7 +590,7 @@ const BangladeshDashboardLegacy: React.FC = () => {
               setCompanyFilter(val);
               setPage(0);
             },
-            minWidth: 195,
+            minWidth: 175,
             options: [
               { value: 'ALL', label: t('bdFilterAllCompanies') },
               ...companies.map((c) => ({
@@ -586,7 +607,7 @@ const BangladeshDashboardLegacy: React.FC = () => {
               setStatusFilter(val);
               setPage(0);
             },
-            minWidth: 165,
+            minWidth: 145,
             options: [
               { value: 'ALL', label: t('bdFilterAllStatuses') },
               { value: 'DRAFT', label: formatStatusLabel('DRAFT', locale) },
@@ -752,19 +773,19 @@ const BangladeshDashboardLegacy: React.FC = () => {
           {companyFormOpen && (
             <Box
               sx={{
-                p: 4,
+                p: OW09_SPACE.cardPad,
                 borderRadius: `${OW09_RADIUS.control}px`,
                 border: `1px solid ${OW09_COLORS.border}`,
                 backgroundColor: OW09_COLORS.surfaceSubtle,
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 3,
+                gap: OW09_SPACE.controlGap,
               }}
             >
               <Typography variant="subtitle1">
                 {editingCompanyId ? t('ow14EditCompany') : t('ow14AddCompany')}
               </Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: OW09_SPACE.controlGap }}>
                 <OwTextField
                   id="comp-legal-name"
                   label="Legal company name"

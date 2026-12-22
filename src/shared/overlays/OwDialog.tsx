@@ -9,7 +9,7 @@ import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 
 export type OwDialogSize = 'small' | 'standard' | 'review';
 
@@ -98,13 +98,13 @@ export const OwDialog: React.FC<OwDialogProps> = ({
       <DialogTitle
         id={titleId}
         sx={{
-          px: { xs: 4, md: 6 },
-          py: 4,
+          px: OW09_SPACE.overlayX,
+          py: OW09_SPACE.overlayHeaderY,
           borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
           display: 'flex',
           alignItems: 'flex-start',
           justifyContent: 'space-between',
-          gap: 3,
+          gap: OW09_SPACE.controlGap,
         }}
       >
         <Box sx={{ minWidth: 0 }}>
@@ -112,7 +112,7 @@ export const OwDialog: React.FC<OwDialogProps> = ({
             {title}
           </Typography>
           {subtitle && (
-            <Typography variant="body2" sx={{ mt: 0.5, color: OW09_COLORS.secondaryText }}>
+            <Typography variant="body2" sx={{ mt: '4px', color: OW09_COLORS.secondaryText }}>
               {subtitle}
             </Typography>
           )}
@@ -121,8 +121,8 @@ export const OwDialog: React.FC<OwDialogProps> = ({
           aria-label={closeLabel}
           onClick={onClose}
           sx={{
-            mt: -1,
-            mr: -2,
+            mt: '-4px',
+            mr: '-8px',
             color: OW09_COLORS.secondaryText,
           }}
         >
@@ -132,8 +132,8 @@ export const OwDialog: React.FC<OwDialogProps> = ({
 
       <DialogContent
         sx={{
-          px: { xs: 4, md: 6 },
-          py: 5,
+          px: OW09_SPACE.overlayX,
+          py: `${OW09_SPACE.overlayBodyY} !important`,
         }}
       >
         {children}
@@ -142,10 +142,10 @@ export const OwDialog: React.FC<OwDialogProps> = ({
       {actions && (
         <DialogActions
           sx={{
-            px: { xs: 4, md: 6 },
-            py: 4,
+            px: OW09_SPACE.overlayX,
+            py: '18px',
             borderTop: `1px solid ${OW09_COLORS.borderSubtle}`,
-            gap: 2,
+            gap: OW09_SPACE.inlineGap,
             flexWrap: 'wrap',
           }}
         >

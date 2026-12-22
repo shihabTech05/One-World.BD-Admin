@@ -5,6 +5,7 @@ import {
   OW09_FONTS,
   OW09_LAYOUT,
   OW09_RADIUS,
+  OW09_SPACE,
   OW09_SPACING,
   type AppLocale,
 } from '../tokens/ow09Tokens';
@@ -264,7 +265,7 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
             },
           },
           input: {
-            padding: '9px 14px',
+            padding: '10px 14px',
           },
         },
       },
@@ -333,7 +334,7 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
       MuiTableCell: {
         styleOverrides: {
           root: {
-            padding: '14px 16px',
+            padding: `${OW09_SPACE.cellY} ${OW09_SPACE.cellX}`,
             borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
             borderRight: 'none',
             borderLeft: 'none',
@@ -349,8 +350,8 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
             backgroundColor: OW09_COLORS.studioTintedSurface,
             borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
             whiteSpace: 'nowrap',
-            paddingTop: 12,
-            paddingBottom: 12,
+            paddingTop: OW09_SPACE.headCellY,
+            paddingBottom: OW09_SPACE.headCellY,
           },
         },
       },
@@ -381,9 +382,9 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
       MuiTab: {
         styleOverrides: {
           root: {
-            minHeight: 40,
+            minHeight: 42,
             minWidth: 'auto',
-            padding: '8px 9px',
+            padding: '10px 14px',
             borderRadius: `${OW09_RADIUS.control}px ${OW09_RADIUS.control}px 0 0`,
             textTransform: 'none',
             fontSize: '0.8125rem',
@@ -502,6 +503,7 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
         styleOverrides: {
           root: {
             borderRadius: 12,
+            padding: '10px 16px',
             fontSize: '0.875rem',
             lineHeight: '1.35rem',
             alignItems: 'center',

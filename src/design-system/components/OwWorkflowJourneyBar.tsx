@@ -5,7 +5,7 @@ import Typography from '@mui/material/Typography';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
 import RadioButtonUncheckedRoundedIcon from '@mui/icons-material/RadioButtonUncheckedRounded';
-import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../tokens/ow09Tokens';
+import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../tokens/ow09Tokens';
 
 export type WorkflowJourneyStepStatus = 'completed' | 'active' | 'pending' | 'attention';
 
@@ -37,8 +37,8 @@ export const OwWorkflowJourneyBar: React.FC<OwWorkflowJourneyBarProps> = ({
     <Box
       data-testid={testId}
       sx={{
-        p: { xs: 3, md: 3.5 },
-        mb: 4,
+        p: OW09_SPACE.cardPad,
+        mb: OW09_SPACE.sectionGap,
         backgroundColor: OW09_COLORS.surface,
         border: `1px solid ${OW09_COLORS.studioHairline}`,
         borderRadius: `${OW09_RADIUS.card}px`,
@@ -51,7 +51,7 @@ export const OwWorkflowJourneyBar: React.FC<OwWorkflowJourneyBarProps> = ({
           sx={{
             color: OW09_COLORS.secondaryText,
             fontWeight: 600,
-            mb: 2.5,
+            mb: '14px',
             letterSpacing: '0.01em',
           }}
         >
@@ -66,7 +66,7 @@ export const OwWorkflowJourneyBar: React.FC<OwWorkflowJourneyBarProps> = ({
             sm: `repeat(${Math.min(steps.length, 2)}, minmax(0, 1fr))`,
             md: `repeat(${steps.length}, minmax(0, 1fr))`,
           },
-          gap: 2,
+          gap: OW09_SPACE.inlineGap,
         }}
       >
         {steps.map((step, index) => {
@@ -171,7 +171,7 @@ export const OwWorkflowJourneyBar: React.FC<OwWorkflowJourneyBarProps> = ({
           );
 
           const sharedSx = {
-            p: 2.5,
+            p: '14px 16px',
             borderRadius: `${OW09_RADIUS.studioTile}px`,
             backgroundColor: bgColor,
             border: `1.5px solid ${borderColor}`,

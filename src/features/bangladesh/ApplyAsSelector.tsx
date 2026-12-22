@@ -5,7 +5,7 @@ import Typography from '@mui/material/Typography';
 import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
-import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { useLocalization } from '../../localization/LocalizationContext';
 import type { SubmissionMode } from '../../api/contracts/types';
 
@@ -59,7 +59,7 @@ export const ApplyAsSelector: React.FC<ApplyAsSelectorProps> = ({
       sx={{
         display: 'grid',
         gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
-        gap: 2.5,
+        gap: OW09_SPACE.controlGap,
       }}
     >
       {OPTIONS.map((option) => {
@@ -78,7 +78,7 @@ export const ApplyAsSelector: React.FC<ApplyAsSelectorProps> = ({
               alignItems: 'stretch',
               justifyContent: 'flex-start',
               textAlign: 'left',
-              p: 3,
+              p: OW09_SPACE.cardPad,
               borderRadius: `${OW09_RADIUS.card}px`,
               border: `1.5px solid ${selected ? OW09_COLORS.primary : OW09_COLORS.border}`,
               backgroundColor: selected ? OW09_COLORS.studioGuideBg : OW09_COLORS.surface,
@@ -104,7 +104,7 @@ export const ApplyAsSelector: React.FC<ApplyAsSelectorProps> = ({
                 alignItems: 'flex-start',
                 justifyContent: 'space-between',
                 width: '100%',
-                mb: 2,
+                mb: '16px',
               }}
             >
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>

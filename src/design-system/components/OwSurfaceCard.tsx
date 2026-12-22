@@ -1,7 +1,7 @@
 import React from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../tokens/ow09Tokens';
+import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../tokens/ow09Tokens';
 
 export interface OwSurfaceCardProps {
   title?: string;
@@ -40,23 +40,23 @@ export const OwSurfaceCard: React.FC<OwSurfaceCardProps> = ({
       {(title || headerActions) && (
         <Box
           sx={{
-            px: { xs: 4, md: 5.5 },
-            py: 3.5,
+            px: OW09_SPACE.cardHeaderX,
+            py: OW09_SPACE.cardHeaderY,
             borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 2.5,
+            gap: OW09_SPACE.controlGap,
           }}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5, minWidth: 0, flex: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: OW09_SPACE.inlineGap, minWidth: 0, flex: 1 }}>
             {icon && (
               <Box
                 aria-hidden="true"
                 sx={{
-                  width: 36,
-                  height: 36,
+                  width: 38,
+                  height: 38,
                   borderRadius: '10px',
                   flexShrink: 0,
                   backgroundColor: OW09_COLORS.studioTintedSurface,
@@ -77,20 +77,20 @@ export const OwSurfaceCard: React.FC<OwSurfaceCardProps> = ({
                 </Typography>
               )}
               {subtitle && (
-                <Typography variant="body2" sx={{ mt: 0.35, color: OW09_COLORS.secondaryText }}>
+                <Typography variant="body2" sx={{ mt: '4px', color: OW09_COLORS.secondaryText }}>
                   {subtitle}
                 </Typography>
               )}
             </Box>
           </Box>
           {headerActions && (
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2, maxWidth: '100%' }}>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: OW09_SPACE.inlineGap, maxWidth: '100%' }}>
               {headerActions}
             </Box>
           )}
         </Box>
       )}
-      <Box sx={noPadding ? { minWidth: 0 } : { p: { xs: 4, md: 5.5 }, minWidth: 0 }}>{children}</Box>
+      <Box sx={noPadding ? { minWidth: 0 } : { p: OW09_SPACE.cardPad, minWidth: 0 }}>{children}</Box>
     </Box>
   );
 };

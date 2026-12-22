@@ -6,7 +6,7 @@ import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
 import { OwButton } from './OwButton';
-import { OW09_COLORS, OW09_RADIUS } from '../tokens/ow09Tokens';
+import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../tokens/ow09Tokens';
 
 export interface OwNextActionBannerProps {
   eyebrow?: string;
@@ -81,8 +81,8 @@ export const OwNextActionBanner: React.FC<OwNextActionBannerProps> = ({
     <Box
       data-testid={testId}
       sx={{
-        p: { xs: 3.5, md: 4 },
-        mb: 4,
+        p: OW09_SPACE.cardPad,
+        mb: OW09_SPACE.sectionGap,
         borderRadius: `${OW09_RADIUS.card}px`,
         backgroundColor: palette.bg,
         border: `1px solid ${palette.border}`,
@@ -90,10 +90,10 @@ export const OwNextActionBanner: React.FC<OwNextActionBannerProps> = ({
         flexDirection: { xs: 'column', md: 'row' },
         alignItems: { xs: 'flex-start', md: 'center' },
         justifyContent: 'space-between',
-        gap: 3,
+        gap: OW09_SPACE.controlGap,
       }}
     >
-      <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 3, minWidth: 0, flex: 1 }}>
+      <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: '14px', minWidth: 0, flex: 1 }}>
         <Box
           sx={{
             width: 42,

@@ -24,6 +24,7 @@ import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
 import { OwWorkflowJourneyBar } from '../../design-system/components/OwWorkflowJourneyBar';
+import { OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { OwAuditTimeline } from '../../shared/case-components/OwAuditTimeline';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
@@ -251,7 +252,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
   );
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
       <OwPageHeader
         title={t('adminOverviewTitle')}
         subtitle={t('adminOverviewSubtitle')}
@@ -302,7 +303,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
         sx={{
           display: 'grid',
           gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' },
-          gap: 3.5,
+          gap: OW09_SPACE.gridGap,
         }}
       >
         <OwMetricCard
@@ -353,7 +354,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
       </Box>
 
       <Box>
-        <Typography variant="h2" sx={{ mb: 3 }}>
+        <Typography variant="h2" sx={{ mb: '14px' }}>
           Priority aging and escalation watch (A53 / A54)
         </Typography>
         <OwDataTable
@@ -372,7 +373,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
       </Box>
 
       <Box>
-        <Box sx={{ mb: 3 }}>
+        <Box sx={{ mb: '14px' }}>
           <Typography variant="h2">Failed report distribution oversight (ADM-86)</Typography>
           <Typography variant="body2" sx={{ mt: 0.5 }}>
             Operational visibility into failed report deliveries across recipient categories.

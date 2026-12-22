@@ -38,7 +38,7 @@ import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import ViewSidebarRoundedIcon from '@mui/icons-material/ViewSidebarRounded';
 import WidgetsRoundedIcon from '@mui/icons-material/WidgetsRounded';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { BrandIdentity } from '../../design-system/components/BrandIdentity';
 import { LanguageSelector } from '../../design-system/components/LanguageSelector';
 import { useLocalization } from '../../localization/LocalizationContext';
@@ -68,9 +68,9 @@ const utilityRowButtonSx = {
   width: '100%',
   display: 'flex',
   alignItems: 'center',
-  gap: 1.25,
-  px: 2,
-  py: 1.25,
+  gap: '10px',
+  px: '14px',
+  py: '10px',
   borderRadius: '10px',
   border: `1px solid ${OW09_COLORS.studioHairline}`,
   backgroundColor: OW09_COLORS.surface,
@@ -307,20 +307,20 @@ export const AdminShell: React.FC = () => {
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
-        gap: 1.5,
+        gap: OW09_SPACE.sidebarCardGap,
       }}
     >
       {/* Card 1: Brand Identity & Collapse Toggle */}
       <Box
         sx={{
           ...cardSurfaceSx,
-          px: collapsed ? 1.25 : 2.5,
-          py: collapsed ? 1.75 : 2,
+          px: collapsed ? '10px' : '16px',
+          py: collapsed ? '12px' : '14px',
           display: 'flex',
           flexDirection: collapsed ? 'column' : 'row',
           alignItems: 'center',
           justifyContent: collapsed ? 'center' : 'space-between',
-          gap: collapsed ? 1.25 : 1,
+          gap: collapsed ? '10px' : '8px',
           flexShrink: 0,
         }}
       >
@@ -491,7 +491,7 @@ export const AdminShell: React.FC = () => {
           display: 'flex',
           flexDirection: 'column',
           overflowY: 'auto',
-          py: collapsed ? 1.5 : 2,
+          py: collapsed ? '12px' : '16px',
         }}
       >
         {!collapsed && session && session.authorizedWorkspaces.length > 1 && (
@@ -565,10 +565,10 @@ export const AdminShell: React.FC = () => {
           <List
             disablePadding
             sx={{
-              px: collapsed ? 1.25 : 1.75,
+              px: collapsed ? '10px' : '12px',
               display: 'flex',
               flexDirection: 'column',
-              gap: 0.75,
+              gap: '6px',
             }}
           >
             {navItems.map((item) => {
@@ -663,11 +663,11 @@ export const AdminShell: React.FC = () => {
       <Box
         sx={{
           ...cardSurfaceSx,
-          p: collapsed ? 1.25 : 1.5,
+          p: collapsed ? '10px' : '12px',
           display: 'flex',
           flexDirection: 'column',
           alignItems: collapsed ? 'center' : 'stretch',
-          gap: 1,
+          gap: OW09_SPACE.tightGap,
           flexShrink: 0,
         }}
       >
@@ -789,13 +789,13 @@ export const AdminShell: React.FC = () => {
           variant="permanent"
           data-testid="desktop-admin-sidebar"
           sx={{
-            width: drawerWidth + 12,
+            width: drawerWidth + 16,
             flexShrink: 0,
             transition: 'width 180ms ease',
             '& .MuiDrawer-paper': {
               width: drawerWidth,
-              m: '12px 0 12px 12px',
-              height: 'calc(100vh - 24px)',
+              m: '16px 0 16px 16px',
+              height: 'calc(100vh - 32px)',
               boxSizing: 'border-box',
               backgroundColor: 'transparent',
               border: 'none',
@@ -819,7 +819,7 @@ export const AdminShell: React.FC = () => {
               maxWidth: '88vw',
               boxSizing: 'border-box',
               backgroundColor: OW09_COLORS.studioCanvas,
-              p: 1.5,
+              p: '12px',
               border: 'none',
             },
           }}
@@ -844,11 +844,11 @@ export const AdminShell: React.FC = () => {
             <Toolbar
               sx={{
                 minHeight: `${OW09_LAYOUT.headerMobileHeight}px`,
-                px: 2,
+                px: '16px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: 1.5,
+                gap: OW09_SPACE.inlineGap,
               }}
             >
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
@@ -884,9 +884,9 @@ export const AdminShell: React.FC = () => {
             width: '100%',
             maxWidth: `${OW09_LAYOUT.contentMaxWidth}px`,
             mx: 'auto',
-            px: { xs: `${OW09_LAYOUT.gutterMobile}px`, lg: `${OW09_LAYOUT.gutterDesktop}px` },
-            py: { xs: 3, lg: 4 },
-            pb: 'calc(24px + env(safe-area-inset-bottom))',
+            px: OW09_SPACE.pageX,
+            py: OW09_SPACE.pageY,
+            pb: { xs: 'calc(32px + env(safe-area-inset-bottom))', lg: '40px' },
           }}
         >
           {env.dataMode !== 'fixtures' && <OfficeClockNotices />}

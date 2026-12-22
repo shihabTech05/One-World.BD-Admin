@@ -951,14 +951,14 @@ export const BangladeshCaseDetailPage: React.FC = () => {
                   <Box
                     key={`${ver.versionNumber}-${ver.revision}-${ver.recordedAt}`}
                     sx={{
-                      p: 2.5,
+                      p: '14px 18px',
                       borderRadius: `${OW09_RADIUS.control}px`,
                       border: `1px solid ${OW09_COLORS.borderSubtle}`,
                       backgroundColor: OW09_COLORS.surfaceSubtle,
                       display: 'flex',
                       flexWrap: 'wrap',
                       justifyContent: 'space-between',
-                      gap: 1.5,
+                      gap: '12px',
                     }}
                   >
                     <Typography variant="body2">
@@ -1508,7 +1508,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
         sx={{
           '& .MuiDrawer-paper': {
             width: { xs: '92vw', sm: 370 },
-            p: 3,
+            p: '16px',
             backgroundColor: OW09_COLORS.studioCanvas,
           },
         }}

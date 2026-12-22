@@ -3,7 +3,7 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
-import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../tokens/ow09Tokens';
+import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../tokens/ow09Tokens';
 
 export interface OwMetricCardProps {
   label: string;
@@ -77,7 +77,7 @@ export const OwMetricCard: React.FC<OwMetricCardProps> = ({
     flexDirection: 'column' as const,
     alignItems: 'stretch',
     justifyContent: 'space-between',
-    p: 4.5,
+    p: OW09_SPACE.cardPad,
     borderRadius: `${OW09_RADIUS.card}px`,
     backgroundColor: active ? palette.activeBg : OW09_COLORS.surface,
     border: `1.5px solid ${active ? OW09_COLORS.primary : OW09_COLORS.studioHairline}`,
@@ -105,8 +105,8 @@ export const OwMetricCard: React.FC<OwMetricCardProps> = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 2,
-          mb: 2.5,
+          gap: OW09_SPACE.inlineGap,
+          mb: '14px',
         }}
       >
         <Typography
@@ -159,7 +159,7 @@ export const OwMetricCard: React.FC<OwMetricCardProps> = ({
         <Typography
           variant="caption"
           component="span"
-          sx={{ mt: 1.5, color: OW09_COLORS.secondaryText, lineHeight: 1.35 }}
+          sx={{ mt: '8px', color: OW09_COLORS.secondaryText, lineHeight: 1.4 }}
         >
           {helperText}
         </Typography>

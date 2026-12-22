@@ -352,8 +352,8 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
         {/* Separate FM19 Site Access & Visit Record (A38) for Active Area */}
         <Box
           sx={{
-            p: 4,
-            mb: 5,
+            p: '20px',
+            mb: '24px',
             borderRadius: `${OW09_RADIUS.control}px`,
             border: `1px solid ${
               currentAccess.result === 'GRANTED' ? OW09_COLORS.borderSubtle : OW09_COLORS.warning
@@ -361,7 +361,7 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
             backgroundColor: OW09_COLORS.surface,
             display: 'flex',
             flexDirection: 'column',
-            gap: 3,
+            gap: '16px',
           }}
         >
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
@@ -385,7 +385,7 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
               size="compact"
             />
           </Box>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '220px 240px 1fr auto' }, gap: 3, alignItems: 'end' }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '220px 240px 1fr auto' }, gap: '16px', alignItems: 'end' }}>
             <OwSelectField
               id={`fm19-result-${activeArea}`}
               label="Access outcome"
@@ -729,21 +729,21 @@ export const SerbiaInspectionPanel: React.FC<SerbiaInspectionPanelProps> = ({
           </OwButton>
         }
       >
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 3 }}>
-            <Box sx={{ p: 3, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '16px' }}>
+            <Box sx={{ p: '16px 18px', borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
               <Typography variant="subtitle2">Satisfactory</Typography>
               <Typography variant="h2" className="tabular-nums">{summaryCounts.satisfactory}</Typography>
             </Box>
-            <Box sx={{ p: 3, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
+            <Box sx={{ p: '16px 18px', borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
               <Typography variant="subtitle2">Unsatisfactory</Typography>
               <Typography variant="h2" className="tabular-nums">{summaryCounts.unsatisfactory}</Typography>
             </Box>
-            <Box sx={{ p: 3, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
+            <Box sx={{ p: '16px 18px', borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
               <Typography variant="subtitle2">Not applicable</Typography>
               <Typography variant="h2" className="tabular-nums">{summaryCounts.notApplicable}</Typography>
             </Box>
-            <Box sx={{ p: 3, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
+            <Box sx={{ p: '16px 18px', borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
               <Typography variant="subtitle2">Unable to verify (non-passing)</Typography>
               <Typography variant="h2" className="tabular-nums">{summaryCounts.unableToVerify}</Typography>
             </Box>

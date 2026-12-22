@@ -7,7 +7,7 @@ import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import NavigateNextRoundedIcon from '@mui/icons-material/NavigateNextRounded';
 import { Link as RouterLink } from 'react-router-dom';
 import { OwButton } from './OwButton';
-import { OW09_COLORS } from '../tokens/ow09Tokens';
+import { OW09_COLORS, OW09_SPACE } from '../tokens/ow09Tokens';
 
 export interface BreadcrumbItem {
   label: string;
@@ -36,15 +36,15 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
   actions,
 }) => {
   return (
-    <Box component="section" sx={{ mb: 5 }}>
+    <Box component="section" sx={{ mb: '28px' }}>
       {(onBack || (breadcrumbs && breadcrumbs.length > 0)) && (
         <Box
           sx={{
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
-            gap: 2,
-            mb: 1.5,
+            gap: OW09_SPACE.inlineGap,
+            mb: '10px',
           }}
         >
           {onBack && backLabel && (
@@ -111,7 +111,7 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
           flexDirection: { xs: 'column', md: 'row' },
           alignItems: { xs: 'flex-start', md: 'center' },
           justifyContent: 'space-between',
-          gap: 3,
+          gap: OW09_SPACE.controlGap,
         }}
       >
         <Box sx={{ minWidth: 0 }}>
@@ -119,7 +119,7 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
             {title}
           </Typography>
           {subtitle && (
-            <Typography variant="body2" sx={{ mt: 0.75, color: OW09_COLORS.secondaryText, maxWidth: 740 }}>
+            <Typography variant="body2" sx={{ mt: '6px', color: OW09_COLORS.secondaryText, maxWidth: 740 }}>
               {subtitle}
             </Typography>
           )}
@@ -131,7 +131,7 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
               display: 'flex',
               flexWrap: 'wrap',
               alignItems: 'center',
-              gap: 2,
+              gap: OW09_SPACE.inlineGap,
               flexShrink: 0,
               maxWidth: '100%',
               minWidth: 0,

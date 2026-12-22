@@ -4,7 +4,7 @@ import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import { OW09_COLORS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { useLocalization } from '../../localization/LocalizationContext';
 
 export interface OwDrawerProps {
@@ -51,13 +51,13 @@ export const OwDrawer: React.FC<OwDrawerProps> = ({
     >
       <Box
         sx={{
-          px: { xs: 3.5, sm: 6 },
-          py: { xs: 3, sm: 4 },
+          px: OW09_SPACE.overlayX,
+          py: OW09_SPACE.overlayHeaderY,
           borderBottom: `1px solid ${OW09_COLORS.border}`,
           display: 'flex',
           alignItems: 'flex-start',
           justifyContent: 'space-between',
-          gap: 3,
+          gap: OW09_SPACE.controlGap,
         }}
       >
         <Box sx={{ minWidth: 0 }}>
@@ -65,7 +65,7 @@ export const OwDrawer: React.FC<OwDrawerProps> = ({
             {title}
           </Typography>
           {subtitle && (
-            <Typography variant="body2" sx={{ mt: 0.75, color: OW09_COLORS.secondaryText }}>
+            <Typography variant="body2" sx={{ mt: '6px', color: OW09_COLORS.secondaryText }}>
               {subtitle}
             </Typography>
           )}
@@ -75,20 +75,20 @@ export const OwDrawer: React.FC<OwDrawerProps> = ({
         </IconButton>
       </Box>
 
-      <Box sx={{ flex: 1, overflowY: 'auto', px: { xs: 3.5, sm: 6 }, py: { xs: 3.5, sm: 5 } }}>
+      <Box sx={{ flex: 1, overflowY: 'auto', px: OW09_SPACE.overlayX, py: OW09_SPACE.overlayBodyY }}>
         {children}
       </Box>
 
       {footer && (
         <Box
           sx={{
-            px: { xs: 3.5, sm: 6 },
-            py: { xs: 3, sm: 4 },
+            px: OW09_SPACE.overlayX,
+            py: '18px',
             borderTop: `1px solid ${OW09_COLORS.border}`,
             display: 'flex',
             flexWrap: 'wrap',
             justifyContent: 'flex-end',
-            gap: 2,
+            gap: OW09_SPACE.inlineGap,
           }}
         >
           {footer}

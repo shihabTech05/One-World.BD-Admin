@@ -24,7 +24,7 @@ import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
-import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import {
   OwDocumentPreview,
   type DocumentPreviewMetadata,
@@ -740,13 +740,13 @@ const LegacyAssistedIntakePage: React.FC = () => {
       >
         <Box
           sx={{
-            minHeight: 64,
-            px: { xs: 1.5, sm: 3 },
-            py: 1,
+            minHeight: 68,
+            px: { xs: '16px', sm: '28px' },
+            py: '12px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: { xs: 1, sm: 2 },
+            gap: { xs: '10px', sm: OW09_SPACE.controlGap },
           }}
         >
           {/* Left: Return link + divider + title & unboxed metadata */}
@@ -954,14 +954,14 @@ const LegacyAssistedIntakePage: React.FC = () => {
           sx={{
             maxWidth: 1120,
             mx: 'auto',
-            px: { xs: 1.5, sm: 4 },
+            px: { xs: '16px', sm: '32px' },
             display: 'flex',
             alignItems: 'center',
-            gap: { xs: 0.5, sm: 1 },
+            gap: { xs: '6px', sm: OW09_SPACE.tightGap },
             overflowX: 'auto',
             scrollbarWidth: 'none',
             '&::-webkit-scrollbar': { display: 'none' },
-            py: 1,
+            py: '12px',
           }}
         >
           {stepLabels.map((label, idx) => {
@@ -1063,9 +1063,9 @@ const LegacyAssistedIntakePage: React.FC = () => {
             maxWidth: 1120,
             mx: 'auto',
             width: '100%',
-            px: { xs: 2, sm: 4 },
-            py: { xs: 2.5, sm: 3.5 },
-            pb: { xs: 4, sm: 6 },
+            px: { xs: '16px', sm: '32px' },
+            py: { xs: '20px', sm: '28px' },
+            pb: { xs: '32px', sm: '48px' },
           }}
         >
           {routeCaseId && loadedDraftError && (
@@ -1089,7 +1089,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
 
           {/* Applicant management strictly begins AFTER Step 0 (Apply as) */}
           {showCompanyBatchWorkspace && activeStep >= 1 && activeStep <= 4 && (
-            <Box sx={{ mb: 3 }}>
+            <Box sx={{ mb: OW09_SPACE.sectionGap }}>
               <CompanyApplicantBar
                 companyName={activeCompanyName}
                 slots={liveCompanySlots}
@@ -1129,19 +1129,19 @@ const LegacyAssistedIntakePage: React.FC = () => {
             {submissionMode === 'COMPANY_REPRESENTATIVE' && (
               <Box
                 sx={{
-                  p: { xs: 3, sm: 3.5 },
+                  p: OW09_SPACE.cardPad,
                   borderRadius: `${OW09_RADIUS.control}px`,
                   backgroundColor: OW09_COLORS.surfaceSubtle,
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 2.5,
+                  gap: OW09_SPACE.controlGap,
                 }}
               >
                 <Box
                   sx={{
                     display: 'grid',
                     gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' },
-                    gap: 3,
+                    gap: OW09_SPACE.gridGap,
                   }}
                 >
                   <Box sx={{ gridColumn: { xs: 'auto', md: 'span 2' } }}>
@@ -1256,10 +1256,10 @@ const LegacyAssistedIntakePage: React.FC = () => {
 
       {/* Step 1: FM03 Applicant, Passport, Contact & Cascading Address */}
       {activeStep === 1 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
           <OwSurfaceCard title={t('bdAssistedStep2')}>
             {session && (
-              <Box sx={{ mb: 5 }}>
+              <Box sx={{ mb: OW09_SPACE.sectionGap }}>
                 <OwDocumentUploader
                   fieldId="F-0001"
                   label="Applicant portrait photo (optional)"
@@ -1273,7 +1273,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
                 />
               </Box>
             )}
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: OW09_SPACE.gridGap }}>
               <OwTextField
                 id="fm03-given-names"
                 label="Given names (as on passport)"
@@ -1342,7 +1342,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
           </OwSurfaceCard>
 
           <OwSurfaceCard title="Passport details">
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: OW09_SPACE.gridGap }}>
               <OwSelectField
                 id="fm03-passport-type"
                 label="Passport type"
@@ -1414,7 +1414,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
           </OwSurfaceCard>
 
           <OwSurfaceCard title="Contact & residential address">
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: OW09_SPACE.gridGap }}>
               <OwSelectField
                 id="fm03-contact-route"
                 label="Preferred contact route"
@@ -1508,7 +1508,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
         <OwSurfaceCard
           title={t('bdAssistedStep3')}
         >
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: OW09_SPACE.gridGap }}>
             <OwTextField
               id="fm04-employer-name"
               label="Employer legal name"
@@ -1610,7 +1610,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
             />
           }
         >
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
             {refCatalogError && (
               <Alert
                 severity="error"
@@ -1631,10 +1631,10 @@ const LegacyAssistedIntakePage: React.FC = () => {
 
             {/* 6 Required Document Slots */}
             <Box>
-              <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: '14px' }}>
                 {t('intakeRequiredDocsHeading')} ({formatNumber(docSummary.requiredAttached)}/{formatNumber(docSummary.requiredTotal)})
               </Typography>
-              <Stack spacing={2.5}>
+              <Stack spacing="16px">
                 {session &&
                   documentSlots
                     .filter((slot) => slot.required)
@@ -1664,10 +1664,10 @@ const LegacyAssistedIntakePage: React.FC = () => {
 
             {/* 2 Optional Document Slots */}
             <Box>
-              <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: '14px' }}>
                 {t('intakeOptionalDocsHeading')} ({formatNumber(docSummary.optionalAttached)}/{formatNumber(docSummary.optionalTotal)})
               </Typography>
-              <Stack spacing={2.5}>
+              <Stack spacing="16px">
                 {session &&
                   documentSlots
                     .filter((slot) => !slot.required)
@@ -1715,9 +1715,9 @@ const LegacyAssistedIntakePage: React.FC = () => {
             sx={{
               display: 'grid',
               gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
-              gap: 3.5,
-              pb: 4,
-              mb: 4,
+              gap: OW09_SPACE.gridGap,
+              pb: OW09_SPACE.sectionGap,
+              mb: OW09_SPACE.sectionGap,
               borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
             }}
           >
@@ -1850,7 +1850,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
 
       {/* Step 5: FM07 Simulated Payment, Demo Citizen Access & Serbia Handoff */}
       {activeStep === 5 && draftRecord && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
           <OwSurfaceCard
             title={t('paymentStepShort')}
             subtitle={`${draftRecord.reference} · FEE-v2.1 · ${formatBdt(draftRecord.amountBdt)}`}
@@ -2083,12 +2083,12 @@ const LegacyAssistedIntakePage: React.FC = () => {
               maxWidth: 1120,
               mx: 'auto',
               width: '100%',
-              px: { xs: 2, sm: 4 },
-              py: 1.75,
+              px: { xs: '16px', sm: '32px' },
+              py: '16px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: 2,
+              gap: OW09_SPACE.controlGap,
             }}
           >
             <Typography

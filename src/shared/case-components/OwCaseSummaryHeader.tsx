@@ -4,7 +4,7 @@ import Typography from '@mui/material/Typography';
 import AssignmentRoundedIcon from '@mui/icons-material/AssignmentRounded';
 import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded';
 import VerifiedUserRoundedIcon from '@mui/icons-material/VerifiedUserRounded';
-import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
 
 export interface OwCaseSummaryHeaderProps {
@@ -49,8 +49,8 @@ export const OwCaseSummaryHeader: React.FC<OwCaseSummaryHeaderProps> = ({
   return (
     <Box
       sx={{
-        p: { xs: 4, md: 5 },
-        mb: 4.5,
+        p: OW09_SPACE.cardPad,
+        mb: OW09_SPACE.sectionGap,
         backgroundColor: OW09_COLORS.surface,
         border: `1px solid ${OW09_COLORS.studioHairline}`,
         borderRadius: `${OW09_RADIUS.card}px`,
@@ -63,12 +63,12 @@ export const OwCaseSummaryHeader: React.FC<OwCaseSummaryHeaderProps> = ({
           flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 3,
-          pb: 3.5,
+          gap: OW09_SPACE.controlGap,
+          pb: '20px',
           borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
         }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5, minWidth: 0 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: OW09_SPACE.inlineGap, minWidth: 0 }}>
           <Box
             aria-hidden="true"
             sx={{
@@ -99,28 +99,28 @@ export const OwCaseSummaryHeader: React.FC<OwCaseSummaryHeaderProps> = ({
 
       <Box
         sx={{
-          pt: 3.5,
+          pt: '20px',
           display: 'grid',
           gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
-          gap: 3,
+          gap: OW09_SPACE.controlGap,
         }}
       >
         <Box
           sx={{
-            p: 3,
+            p: '16px 18px',
             borderRadius: '12px',
             backgroundColor: OW09_COLORS.studioTintedSurface,
             display: 'flex',
             alignItems: 'flex-start',
-            gap: 2,
+            gap: OW09_SPACE.inlineGap,
           }}
         >
-          <BusinessRoundedIcon sx={{ fontSize: 20, color: OW09_COLORS.secondaryText, mt: 0.25 }} />
+          <BusinessRoundedIcon sx={{ fontSize: 20, color: OW09_COLORS.secondaryText, mt: '2px' }} />
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="subtitle2" sx={{ color: OW09_COLORS.secondaryText }}>
               {labels.submittingCompany}
             </Typography>
-            <Typography variant="body1" sx={{ mt: 0.4, fontWeight: 500 }}>
+            <Typography variant="body1" sx={{ mt: '4px', fontWeight: 500 }}>
               {submittingCompanyName || labels.notApplicable}
             </Typography>
           </Box>
@@ -128,12 +128,12 @@ export const OwCaseSummaryHeader: React.FC<OwCaseSummaryHeaderProps> = ({
 
         <Box
           sx={{
-            p: 3,
+            p: '16px 18px',
             borderRadius: '12px',
             backgroundColor: verifiedEmployerName ? '#F1F8F4' : OW09_COLORS.studioTintedSurface,
             display: 'flex',
             alignItems: 'flex-start',
-            gap: 2,
+            gap: OW09_SPACE.inlineGap,
           }}
         >
           <VerifiedUserRoundedIcon

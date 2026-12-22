@@ -9,7 +9,7 @@ import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutl
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
-import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import type { StaffSession, UploadedFileSlotRecord } from '../../api/contracts/types';
 import { adminApi } from '../../api/endpoints/adminApi';
 import { validateDocumentUploadFile } from '../../utilities/validation';
@@ -210,13 +210,13 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
   return (
     <Box
       sx={{
-        p: 4,
+        p: '20px',
         borderRadius: `${OW09_RADIUS.control}px`,
         border: `1px solid ${errorText || localError ? OW09_COLORS.danger : OW09_COLORS.border}`,
         backgroundColor: OW09_COLORS.surface,
         display: 'flex',
         flexDirection: 'column',
-        gap: 2.5,
+        gap: '14px',
       }}
     >
       <Box
@@ -225,7 +225,7 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
           flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 2,
+          gap: OW09_SPACE.controlGap,
         }}
       >
         <Box>
@@ -285,12 +285,12 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
       )}
 
       {hasFiles && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {files.map((file) => (
             <Box
               key={file.linkId}
               sx={{
-                p: 2.5,
+                p: '14px 16px',
                 borderRadius: `${OW09_RADIUS.control}px`,
                 backgroundColor: OW09_COLORS.surfaceSubtle,
                 border: `1px solid ${OW09_COLORS.border}`,
@@ -298,7 +298,7 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
                 flexWrap: 'wrap',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: 2,
+                gap: OW09_SPACE.inlineGap,
               }}
             >
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 }}>

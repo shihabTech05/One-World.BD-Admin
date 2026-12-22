@@ -20,7 +20,7 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
-import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { OwEmptyState } from '../../design-system/components/OwEmptyState';
 import {
   DEFAULT_SEARCH_DEBOUNCE_MS,
@@ -206,7 +206,7 @@ export function OwDataTable<T>({
     <>
       <FormLabel
         htmlFor={testId ? `${testId}-search` : undefined}
-        sx={{ display: 'block', mb: 1 }}
+        sx={{ display: 'block', mb: OW09_SPACE.labelGap }}
       >
         {searchLabel}
       </FormLabel>
@@ -288,11 +288,11 @@ export function OwDataTable<T>({
                     <Box
                       key={`mob-sk-${rowIndex}`}
                       sx={{
-                        p: 2.5,
+                        p: '18px 16px',
                         borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
                         display: 'flex',
                         flexDirection: 'column',
-                        gap: 1.5,
+                        gap: OW09_SPACE.inlineGap,
                       }}
                     >
                       <Skeleton variant="text" width="55%" height={24} />
@@ -320,13 +320,13 @@ export function OwDataTable<T>({
                   {selectable && rows.length > 0 && (
                     <Box
                       sx={{
-                        px: 2,
-                        py: 1,
+                        px: '16px',
+                        py: '10px',
                         borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
                         backgroundColor: OW09_COLORS.surfaceSubtle,
                         display: 'flex',
                         alignItems: 'center',
-                        gap: 1,
+                        gap: OW09_SPACE.tightGap,
                       }}
                     >
                       <Checkbox
@@ -351,7 +351,7 @@ export function OwDataTable<T>({
                         data-testid={testId ? `${testId}-card-${rowId}` : undefined}
                         onClick={onRowClick ? () => onRowClick(row) : undefined}
                         sx={{
-                          p: 2.5,
+                          p: '18px 16px',
                           borderBottom:
                             idx < rows.length - 1 ? `1px solid ${OW09_COLORS.borderSubtle}` : 'none',
                           backgroundColor: isSelected
@@ -360,7 +360,7 @@ export function OwDataTable<T>({
                           cursor: onRowClick ? 'pointer' : 'default',
                           display: 'flex',
                           flexDirection: 'column',
-                          gap: 1.5,
+                          gap: OW09_SPACE.inlineGap,
                           transition: 'background-color 120ms ease',
                           '&:active': onRowClick
                             ? { backgroundColor: '#F4F9F8' }
@@ -399,8 +399,8 @@ export function OwDataTable<T>({
                             sx={{
                               display: 'grid',
                               gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
-                              gap: 1.25,
-                              pl: selectable ? 4 : 0,
+                              gap: '10px',
+                              pl: selectable ? '32px' : 0,
                             }}
                           >
                             {detailColumns.map((column) => (
@@ -410,7 +410,7 @@ export function OwDataTable<T>({
                                   display: 'flex',
                                   alignItems: 'flex-start',
                                   justifyContent: 'space-between',
-                                  gap: 1.5,
+                                  gap: OW09_SPACE.inlineGap,
                                   minWidth: 0,
                                 }}
                               >
@@ -447,11 +447,11 @@ export function OwDataTable<T>({
                           <Box
                             onClick={(e) => e.stopPropagation()}
                             sx={{
-                              pt: 1,
+                              pt: '12px',
                               display: 'flex',
                               flexWrap: 'wrap',
                               justifyContent: 'flex-end',
-                              gap: 1,
+                              gap: OW09_SPACE.tightGap,
                               borderTop: `1px solid ${OW09_COLORS.borderSubtle}`,
                             }}
                           >
@@ -470,13 +470,17 @@ export function OwDataTable<T>({
                 aria-label={testId ?? 'Data register'}
                 sx={{
                   '& .MuiTableCell-root:not(.MuiTableCell-paddingCheckbox)': {
-                    padding: '12px 6px',
+                    padding: `${OW09_SPACE.cellY} ${OW09_SPACE.cellX}`,
+                  },
+                  '& .MuiTableCell-head:not(.MuiTableCell-paddingCheckbox)': {
+                    paddingTop: OW09_SPACE.headCellY,
+                    paddingBottom: OW09_SPACE.headCellY,
                   },
                   '& .MuiTableCell-root:first-of-type': {
-                    paddingLeft: '12px',
+                    paddingLeft: OW09_SPACE.cellEdgeX,
                   },
                   '& .MuiTableCell-root:last-of-type': {
-                    paddingRight: '12px',
+                    paddingRight: OW09_SPACE.cellEdgeX,
                   },
                 }}
               >
@@ -637,8 +641,9 @@ export function OwDataTable<T>({
                 '& .MuiTablePagination-toolbar': {
                   flexWrap: 'wrap',
                   justifyContent: { xs: 'center', sm: 'flex-end' },
-                  px: { xs: 1.5, sm: 2 },
-                  gap: { xs: 0.5, sm: 0 },
+                  px: { xs: '12px', sm: '20px' },
+                  py: '6px',
+                  gap: { xs: '6px', sm: 0 },
                 },
                 '& .MuiTablePagination-spacer': {
                   display: { xs: 'none', sm: 'block' },
