@@ -239,17 +239,17 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
         </Box>
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <OwStatusChip
-            label={
-              hasFiles
-                ? `${formatNumber(files.length)} · ${t('docAttachedBadge')}`
-                : required
-                  ? t('docMissingRequired')
-                  : t('docUploadReady')
-            }
-            tone={hasFiles ? 'success' : required ? 'warning' : 'neutral'}
-            size="compact"
-          />
+          {(hasFiles || required) && (
+            <OwStatusChip
+              label={
+                hasFiles
+                  ? `${formatNumber(files.length)} · ${t('docAttachedBadge')}`
+                  : t('docMissingRequired')
+              }
+              tone={hasFiles ? 'success' : 'warning'}
+              size="compact"
+            />
+          )}
 
           <input
             ref={inputRef}

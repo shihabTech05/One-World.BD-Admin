@@ -596,6 +596,22 @@ export const EN_TRANSLATIONS = {
   reviewFeeSectionTitle: 'Fee summary (per applicant)',
   reviewFeeSectionSubtitle:
     'Review the simulated fee schedule below before confirming consent and moving to payment.',
+  batchSwitchHeading: 'Applicants in this company batch',
+  batchApplicantLabel: 'Applicant {num}',
+  batchAddApplicant: 'Add applicant',
+  batchSummaryTitle: 'Batch fee summary',
+  batchTotalLabel: 'Simulated batch total',
+  batchApplicantsCount: '{count} applicant(s)',
+  batchPaidCount: '{count} paid',
+  batchNotSavedYet: 'Not saved yet',
+  batchPaidStatus: 'Paid · Receipt issued',
+  batchAwaitingPayment: 'Finalized · Ready for simulated payment',
+  batchReadyToFinalize: 'Ready to review & finalize',
+  batchNeedsDetails: 'Complete applicant & employer details.',
+  batchNeedsDocs: 'Attach {count} required document(s).',
+  batchRemoveApplicant: 'Remove',
+  batchIndependentNote:
+    'Each applicant receives an independent case ID, payment receipt, and verification track.',
 } as const;
 
 export type TranslationKey = keyof typeof EN_TRANSLATIONS;

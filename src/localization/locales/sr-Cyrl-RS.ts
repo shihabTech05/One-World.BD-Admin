@@ -598,4 +598,20 @@ export const SR_CYRL_RS_TRANSLATIONS: TranslationDictionary = {
   reviewFeeSectionTitle: 'Преглед накнаде (по подносиоцу)',
   reviewFeeSectionSubtitle:
     'Прегледајте симулирани ценовник испод пре потврде сагласности и преласка на плаћање.',
+  batchSwitchHeading: 'Подносиоци у овој групи компаније',
+  batchApplicantLabel: 'Подносилац {num}',
+  batchAddApplicant: 'Додај подносиоца',
+  batchSummaryTitle: 'Преглед групне накнаде',
+  batchTotalLabel: 'Симулирани укупан износ',
+  batchApplicantsCount: '{count} подносилац(а)',
+  batchPaidCount: '{count} плаћено',
+  batchNotSavedYet: 'Још није сачувано',
+  batchPaidStatus: 'Плаћено · Признаница издата',
+  batchAwaitingPayment: 'Финализовано · Спремно за симулирано плаћање',
+  batchReadyToFinalize: 'Спремно за преглед и финализацију',
+  batchNeedsDetails: 'Попуните податке о подносиоцу и послодавцу.',
+  batchNeedsDocs: 'Приложите {count} обавезна документа.',
+  batchRemoveApplicant: 'Уклони',
+  batchIndependentNote:
+    'Сваки подносилац добија независан број предмета, признаницу и ток верификације.',
 };

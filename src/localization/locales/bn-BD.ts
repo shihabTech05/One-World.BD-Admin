@@ -598,4 +598,20 @@ export const BN_BD_TRANSLATIONS: TranslationDictionary = {
   reviewFeeSectionTitle: 'ফি সারসংক্ষেপ (প্রতি আবেদনকারী)',
   reviewFeeSectionSubtitle:
     'সম্মতি নিশ্চিত করে পেমেন্টে যাওয়ার আগে নিচের সিমুলেটেড ফি তালিকা দেখে নিন।',
+  batchSwitchHeading: 'এই কোম্পানির আবেদনকারীগণ',
+  batchApplicantLabel: 'আবেদনকারী {num}',
+  batchAddApplicant: 'আবেদনকারী যোগ করুন',
+  batchSummaryTitle: 'ব্যাচ ফি সারসংক্ষেপ',
+  batchTotalLabel: 'সিমুলেটেড মোট ব্যাচ ফি',
+  batchApplicantsCount: '{count} জন আবেদনকারী',
+  batchPaidCount: '{count} জন পরিশোধিত',
+  batchNotSavedYet: 'এখনো সংরক্ষিত হয়নি',
+  batchPaidStatus: 'পরিশোধিত · রসিদ ইস্যু হয়েছে',
+  batchAwaitingPayment: 'চূড়ান্ত · সিমুলেটেড পেমেন্টের জন্য প্রস্তুত',
+  batchReadyToFinalize: 'পর্যালোচনা ও চূড়ান্তের জন্য প্রস্তুত',
+  batchNeedsDetails: 'আবেদনকারী ও নিয়োগকর্তার তথ্য পূরণ করুন।',
+  batchNeedsDocs: '{count}টি আবশ্যক নথি সংযুক্ত করুন।',
+  batchRemoveApplicant: 'সরান',
+  batchIndependentNote:
+    'প্রতিটি আবেদনকারীর জন্য পৃথক কেস আইডি, পেমেন্ট রসিদ এবং যাচাই প্রক্রিয়া তৈরি হবে।',
 };
