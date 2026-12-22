@@ -28,7 +28,7 @@ test('Candidate preflight rejects a different deployed version before sign-in',a
 test('Non-synthetic managed identities cannot perform candidate writes',async()=>{
   const urls=[];
   const fetchImpl=async(url)=>{urls.push(url);
-    if(url.includes('/help?'))return Response.json({meta:{backendVersion:'owbd-api-office-candidate-v20'}});
+    if(url.includes('/help?'))return Response.json({meta:{backendVersion:'owbd-api-office-candidate-v21'}});
     if(url.includes('/auth/v1/token'))return Response.json({access_token:'token',user:{id:'subject',app_metadata:{}}});
     if(url.includes('/auth/v1/logout'))return Response.json({});
     throw Error('Unexpected request');
@@ -48,7 +48,7 @@ test('An incomplete Serbia intake credential pair is rejected before connecting'
 test('Incomplete office identities are rejected before any sign-in or mutation',async()=>{
   const urls=[];
   const result=await runOfficeCandidatePreflight({env:{...env,OWBD_TEST_RS_LEAD_PASSWORD:''},
-    fetchImpl:async url=>{urls.push(url);return Response.json({meta:{backendVersion:'owbd-api-office-candidate-v20'}});}});
+    fetchImpl:async url=>{urls.push(url);return Response.json({meta:{backendVersion:'owbd-api-office-candidate-v21'}});}});
   assert.equal(result.passed,false);assert.match(result.reason,/synthetic office and client credentials/);
   assert.equal(urls.length,1);assert.match(urls[0],/\/help/);
 });
