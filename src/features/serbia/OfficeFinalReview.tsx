@@ -1,3 +1,4 @@
+import {OfficeEvidenceRequests} from '../office/OfficeEvidenceRequests';
 import React, { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -118,6 +119,7 @@ export function OfficeFinalReview() {
             <Typography>{view.srSummary}</Typography>{download(view.legalSrFile)}</>}
         </Stack>
       </OwSurfaceCard>
+      <OfficeEvidenceRequests caseId={caseId} role="RS_DECIDER"/>
       {view.dueAt && <Alert severity="info">{formatDateTime(view.dueAt, 'Europe/Belgrade')}</Alert>}
       {view.allowedActions.includes('A42') && <OwSurfaceCard title={t('ow14FinalCheckerTitle')}>
         <Stack spacing={2}>

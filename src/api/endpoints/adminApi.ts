@@ -1,4 +1,8 @@
+import type { OfficeCommandResult, OfficeLocale, OfficeRole, OfficeView, OfficeQueueRole, OfficeQueueRow } from '../office/office-client.mjs';
+import { readOfficeLegal, readOfficeTranslation, readOfficeReview, readOfficeQueue, saveOfficeLegal, saveOfficeTranslation, submitOfficeDraft, submitOfficeReview } from '../office/officeWorkflows';
+import { officeEnvelope, runOffice } from '../office/officeWorkflow';
 import { getAppEnvironment, isApprovedEndpointOrigin } from '../../app/configuration/env';
+import { serializeAssistedIntakeSnapshot } from '../../features/bangladesh/assistedIntakeSerializer';
 import {
   createFixtureEnvelope,
   executeConnectedBinaryFetch,
@@ -8,7 +12,7 @@ import {
 } from '../client/apiClient';
 import {
   isValidQueueCaseItem,
-  validateAdminConfigPayload,
+  validateAdminConfigPagePayload,
   validateAuditActivityListPayload,
   validateCaseRecordPayload,
   validateCompanyRegistryListPayload,
@@ -18,6 +22,7 @@ import {
   validateCorrectionPreviewPayload,
   validateDecisionContextPayload,
   validateDistributionLedgerPayload,
+  validateDeliveryRetryPayload,
   validateDocumentRemovePayload,
   validateEscalationListPayload,
   validateEscalationTaskPayload,
@@ -53,6 +58,8 @@ import {
 } from '../../utilities/documentCrypto';
 import {
   refreshSupabaseSession,
+  readManagedProviderIdentity,
+  type ManagedProviderTokenResult,
   revokeSupabaseProviderSession,
   signInWithSupabasePassword,
   verifyProviderIdentityBinding,
@@ -79,6 +86,8 @@ import {
 } from '../client/fixtures';
 import type {
   ApiEnvelope,
+  AdminConfigKind,
+  AdminConfigRecordView,
   ApplicationIntakeSnapshot,
   AuditActivityRecord,
   BangladeshApplicationRecord,
@@ -88,7 +97,10 @@ import type {
   CompanyRegistryRecord,
   CompanyRepresentativeRecord,
   ContentArticleRecord,
+  CursorPage,
   ContentLifecycleStatus,
+  CanonicalAuditActivityView,
+  CanonicalEscalationTaskView,
   CorrectionHistoryRecord,
   CorrectionPreviewResult,
   DecisionOutcome,
@@ -114,6 +126,7 @@ import type {
   ReferralRecord,
   ReleasedReportProjection,
   SerbiaCaseRecord,
+  ReportDistributionRecord,
   SerbiaDashboardMetrics,
   SerbiaDutyCode,
   SiteAccessResult,
@@ -143,6 +156,7 @@ import {
 } from '../../utilities/validation';
 import { getRoleOffice, getRoleWorkspace, isSelfEscalationAttempt } from '../../features/authentication/permissions';
 import { validateAuthenticatedStaffSession } from '../../features/authentication/sessionSecurity';
+import { isCanonicalStaffAccess, projectCanonicalStaffSession } from '../../features/authentication/canonicalStaffAccess';
 import type { AdminWorkspaceId } from '../contracts/types';
 
 /**
@@ -242,6 +256,73 @@ function isFixtureMode(): boolean {
 function stripActorPayload<T extends { actor?: unknown }>(params: T): Omit<T, 'actor'> {
   const { actor: _omittedActor, ...payload } = params;
   return payload;
+}
+
+function toApiLocale(locale: string | undefined): 'EN' | 'BN' {
+  return locale?.toLowerCase().startsWith('bn') ? 'BN' : 'EN';
+}
+
+function requiredAdminField(record: AdminConfigRecordView, fieldId: string): string {
+  const value = record.fields[fieldId];
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new OwbdApiError({ operationId: 'A67', code: 'INVALID_RESPONSE_SCHEMA', message: `The service returned an invalid ${record.kind} field (${fieldId}).` });
+  }
+  return value;
+}
+
+async function collectCursorPages<T>(
+  operationId: string,
+  loadPage: (cursor?: string) => Promise<ApiEnvelope<CursorPage<T>>>,
+): Promise<ApiEnvelope<CursorPage<T>>> {
+  const items: T[] = [];
+  const seenCursors = new Set<string>();
+  let cursor: string | undefined;
+  let total: number | undefined;
+  for (let pageNumber = 0; pageNumber < 100; pageNumber += 1) {
+    const envelope = await loadPage(cursor);
+    const page = envelope.data;
+    if (!page) {
+      throw new OwbdApiError({ operationId, code: 'INVALID_RESPONSE_SCHEMA', message: 'The service returned an empty page.' });
+    }
+    if (total !== undefined && page.total !== undefined && total !== page.total) {
+      throw new OwbdApiError({ operationId, code: 'INCONSISTENT_PAGE_TOTAL', message: 'The register changed while it was being read. Refresh and try again.' });
+    }
+    total ??= page.total;
+    items.push(...page.items);
+    cursor = page.nextCursor;
+    if (!cursor) {
+      if (total !== undefined && total !== items.length) {
+        throw new OwbdApiError({ operationId, code: 'INCOMPLETE_PAGE_SET', message: 'The register returned an incomplete page set. Refresh and try again.' });
+      }
+      return { ...envelope, data: { items, ...(total !== undefined ? { total } : {}) } };
+    }
+    if (seenCursors.has(cursor)) {
+      throw new OwbdApiError({ operationId, code: 'INVALID_CURSOR_SEQUENCE', message: 'The register returned a repeated page cursor.' });
+    }
+    seenCursors.add(cursor);
+  }
+  throw new OwbdApiError({ operationId, code: 'PAGE_LIMIT_EXCEEDED', message: 'The register exceeded the safe page limit.' });
+}
+
+/** Fetches every authoritative page from the canonical A67 allowlisted register. */
+async function getAdminConfigRecords(
+  kind: AdminConfigKind,
+  locale?: string,
+): Promise<ApiEnvelope<CursorPage<AdminConfigRecordView>>> {
+  return collectCursorPages('A67', async (cursor) => {
+    const query = new URLSearchParams({
+      locale: toApiLocale(locale),
+      sort: 'REFERENCE',
+      limit: '50',
+    });
+    if (cursor) query.set('cursor', cursor);
+    return executeConnectedRequest<CursorPage<AdminConfigRecordView>>({
+      operationId: 'A67',
+      method: 'GET',
+      path: `/admin/config/${kind}?${query.toString()}`,
+      responseValidator: (raw) => validateAdminConfigPagePayload<CursorPage<AdminConfigRecordView>>(raw, kind),
+    });
+  });
 }
 
 function appendAudit(entry: Omit<AuditActivityRecord, 'activityId' | 'timestamp'>): void {
@@ -357,7 +438,44 @@ function buildLogoutDetails(
   return details;
 }
 
+/** Adapt the actual A78 AccessView only after the authenticated server response. */
+async function resolveStaffAccessPayload(
+  raw: unknown, token: string, signal?: AbortSignal,
+  provider?: ManagedProviderTokenResult, requestedRole?: StaffRole,
+): Promise<StaffSession> {
+  if (isCanonicalStaffAccess(raw)) {
+    const env = getAppEnvironment();
+    if (!env.supabaseUrl || !env.supabaseAnonKey) throw new OwbdApiError({ operationId: 'A78', status: 401, code: 'UNAUTHENTICATED', message: 'Managed identity provider is not configured.' });
+    const identity = provider ?? await readManagedProviderIdentity({ supabaseUrl: env.supabaseUrl, supabaseAnonKey: env.supabaseAnonKey, accessToken: token, signal });
+    return projectCanonicalStaffSession(raw, token, identity, requestedRole);
+  }
+  // Keep compatibility with previously approved richer staff DTOs, with their
+  // original strict validation; never treat a malformed canonical view as legacy.
+  const validated = validateStaffSessionPayload(raw, { allowFallbackToken: true });
+  if (!validated.valid || !validated.data) throw new OwbdApiError({ operationId: 'A78', status: 401, code: 'INVALID_RESPONSE_SCHEMA', message: 'Invalid authoritative staff access projection.' });
+  return validated.data;
+}
+
 export const adminApi = {
+  isOfficeConnected: () => !isFixtureMode(),
+  async getOfficeQueue(role: OfficeQueueRole): Promise<ApiEnvelope<OfficeQueueRow[]>> {
+    if (!isFixtureMode()) return readOfficeQueue(role);
+    const response = role === 'RS_LEGAL' ? await this.getLegalQueue() :
+      role === 'BD_TRANSLATOR' ? await this.getTranslationQueue() : role === 'RS_DECIDER' ?
+        createFixtureEnvelope('A42', devStore.serbiaCases.filter(row => row.status === 'DECISION_PENDING' || row.status === 'PENDING_HOLD').map(cloneSerbiaCase)) :
+        await this.getGovernmentReferralQueue();
+    return { ...response, data: (response.data ?? []).map(row => ({
+      caseId: row.caseId, clientReference: row.clientReference, applicantName: row.applicantName,
+      submittingCompanyName: row.submittingCompanyName, verifiedEmployerName: row.verifiedEmployerName,
+      employerDeclaredName: row.employerDeclaredName, receivedAt: row.receivedAt, stage: row.status,
+      revision: row.revision, physicalReportFileName: row.inspectionEvidence.reportFile?.fileName ?? null,
+      legalEnFileName: row.translationRecord?.sourceLegalEnFileName ?? null,
+      legalSrFileName: row.translationRecord?.sourceLegalSrFileName ?? null,
+      referralReason: row.referralRecord?.reason ?? null, legalStatus: row.legalAssessment?.status,
+      translationStatus: row.translationRecord?.status, decisionOutcome: row.governmentDecision?.outcome,
+    })) };
+  },
+  getOfficeReviewView: (caseId: string, role: OfficeRole) => readOfficeReview(caseId, role),
   // =========================================================================
   // B01 — Authentication & Managed Session (A74, A76, A77, A78)
   // =========================================================================
@@ -385,16 +503,15 @@ export const adminApi = {
         providerAccessToken = providerAuth.accessToken;
         providerRefreshToken = providerAuth.refreshToken;
         try {
-          const projection = await executeConnectedRequest<StaffSession>({
+          const rawProjection = await executeConnectedRequest<unknown>({
             operationId: 'A78',
             method: 'GET',
             path: '/session/access',
             accessToken: providerAuth.accessToken,
             signal,
             skipAuthFailureHandler: true,
-            responseValidator: (raw) =>
-              validateStaffSessionPayload(raw, { allowFallbackToken: true }),
           });
+          const projection = { ...rawProjection, data: await resolveStaffAccessPayload(rawProjection.data, providerAuth.accessToken, signal, providerAuth) };
           if (!projection.data) {
             throw new OwbdApiError({
               operationId: 'A74',
@@ -612,15 +729,14 @@ export const adminApi = {
     if (!isFixtureMode()) {
       // F01: Resolve A76 strictly via authoritative GET /session/access projection;
       // do not assume or invent an unconfirmed POST /auth/staff/session gateway route.
-      const response = await executeConnectedRequest<StaffSession>({
+      const rawResponse = await executeConnectedRequest<unknown>({
         operationId: 'A76',
         method: 'GET',
         path: '/session/access',
         accessToken: params.accessToken,
         signal: params.signal,
-        responseValidator: (raw) =>
-          validateStaffSessionPayload(raw, { allowFallbackToken: true }),
       });
+      const response = { ...rawResponse, data: await resolveStaffAccessPayload(rawResponse.data, params.accessToken, params.signal, undefined, params.role) };
       const merged: StaffSession | undefined = response.data
         ? {
             ...response.data,
@@ -711,18 +827,18 @@ export const adminApi = {
   async restoreStaffSession(
     accessToken: string,
     signal?: AbortSignal,
+    provider?: ManagedProviderTokenResult,
   ): Promise<ApiEnvelope<StaffSession>> {
     if (!isFixtureMode()) {
-      const response = await executeConnectedRequest<StaffSession>({
+      const rawResponse = await executeConnectedRequest<unknown>({
         operationId: 'A78',
         method: 'GET',
         path: '/session/access',
         accessToken,
         signal,
         skipAuthFailureHandler: true,
-        responseValidator: (raw) =>
-          validateStaffSessionPayload(raw, { allowFallbackToken: true }),
       });
+      const response = { ...rawResponse, data: await resolveStaffAccessPayload(rawResponse.data, accessToken, signal, provider) };
       const merged: StaffSession | undefined = response.data
         ? {
             ...response.data,
@@ -788,7 +904,7 @@ export const adminApi = {
           refreshToken: params.refreshToken.trim(),
           signal: params.signal,
         });
-        const projection = await this.restoreStaffSession(refreshed.accessToken, params.signal);
+        const projection = await this.restoreStaffSession(refreshed.accessToken, params.signal, refreshed);
         if (!projection.data) {
           throw new OwbdApiError({
             operationId: 'A78',
@@ -1594,14 +1710,56 @@ export const adminApi = {
           responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
         });
       }
-      return executeConnectedRequest({
-        operationId: 'A02',
-        method: 'PATCH',
-        path: `/cases/${params.caseId}/draft`,
-        expectedRevision: params.expectedRevision,
-        body: { snapshot: params.snapshot, documents: params.documents },
-        responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
-      });
+      if (
+        typeof params.expectedRevision !== 'number' ||
+        !Number.isInteger(params.expectedRevision) ||
+        params.expectedRevision < 0
+      ) {
+        throw new OwbdApiError({
+          operationId: 'A02',
+          code: 'INVALID_REVISION',
+          message: 'A current draft revision is required before saving.',
+        });
+      }
+
+      let expectedVersion = params.expectedRevision;
+      let latest: ApiEnvelope<BangladeshApplicationRecord> | undefined;
+      for (const form of serializeAssistedIntakeSnapshot(params.snapshot)) {
+        const requestKey = generateRequestKey(`assisted-draft-${form.formId.toLowerCase()}`);
+        latest = await executeConnectedRequest({
+          operationId: 'A02',
+          method: 'PATCH',
+          path: `/cases/${params.caseId}/draft`,
+          expectedRevision: expectedVersion,
+          idempotencyKey: requestKey,
+          body: {
+            expectedVersion,
+            requestKey,
+            formId: form.formId,
+            fields: form.fields,
+            ...(form.contactRoute ? { contactRoute: form.contactRoute } : {}),
+          },
+          responseValidator: validateCaseRecordPayload<BangladeshApplicationRecord>,
+        });
+
+        if (!latest.data || latest.data.revision <= expectedVersion) {
+          throw new OwbdApiError({
+            operationId: 'A02',
+            code: 'INVALID_RESPONSE_SCHEMA',
+            message: 'The draft save response did not advance the authoritative revision.',
+          });
+        }
+        expectedVersion = latest.data.revision;
+      }
+
+      if (!latest) {
+        throw new OwbdApiError({
+          operationId: 'A02',
+          code: 'INVALID_RESPONSE_SCHEMA',
+          message: 'No canonical intake forms were available to save.',
+        });
+      }
+      return latest;
     }
 
     const fullName = `${params.snapshot.givenNames} ${params.snapshot.surname}`.trim() || 'Draft Applicant';
@@ -3539,15 +3697,30 @@ export const adminApi = {
   async retryReportDistribution(params: {
     caseId: string;
     deliveryId: string;
+    expectedRevision?: number;
     actor: StaffSession;
-  }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
+  }): Promise<ApiEnvelope<ReportDistributionRecord>> {
     if (!isFixtureMode()) {
+      let revision = params.expectedRevision;
+      if (revision === undefined) {
+        const ledger = await adminApi.getCaseDistribution(params.caseId);
+        const delivery = ledger.data?.find((entry) => entry.deliveryId === params.deliveryId);
+        if (!delivery || delivery.status !== 'FAILED') {
+          throw new OwbdApiError({ operationId: 'A52', code: 'NOT_ELIGIBLE', message: 'Only a current failed delivery can be retried.' });
+        }
+        revision = delivery.revision;
+      }
+      if (!Number.isSafeInteger(revision) || (revision as number) < 1) {
+        throw new OwbdApiError({ operationId: 'A52', code: 'NOT_ELIGIBLE', message: 'A current delivery revision is required.' });
+      }
+      const requestKey = generateRequestKey('retry-dist');
       return executeConnectedRequest({
         operationId: 'A52',
         method: 'POST',
         path: `/distribution/${params.deliveryId}/retry`,
-        idempotencyKey: generateRequestKey('retry-dist'),
-        responseValidator: validateSerbiaCasePayload<SerbiaCaseRecord>,
+        body: { expectedVersion: revision, requestKey },
+        idempotencyKey: requestKey,
+        responseValidator: validateDeliveryRetryPayload,
       });
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
@@ -3576,24 +3749,50 @@ export const adminApi = {
       purposeScope: 'DELIVERY_MONITORING',
     });
 
-    return createFixtureEnvelope('A52', cloneSerbiaCase(target));
+    return createFixtureEnvelope('A52', { ...delivery });
   },
 
   /** A53 — Dedicated Escalation & Aging Register */
   async getEscalations(params?: {
     agingBand?: string;
     acknowledged?: 'ALL' | 'OPEN' | 'ACKNOWLEDGED';
+    locale?: string;
   }): Promise<ApiEnvelope<EscalationTaskRecord[]>> {
     if (!isFixtureMode()) {
-      const qs = new URLSearchParams();
-      if (params?.agingBand && params.agingBand !== 'ALL') qs.set('agingBand', params.agingBand);
-      if (params?.acknowledged && params.acknowledged !== 'ALL') qs.set('acknowledged', params.acknowledged);
-      return executeConnectedRequest<EscalationTaskRecord[]>({
-        operationId: 'A53',
-        method: 'GET',
-        path: `/escalations${qs.toString() ? `?${qs.toString()}` : ''}`,
-        responseValidator: validateEscalationListPayload<EscalationTaskRecord[]>,
+      const baseQuery = new URLSearchParams({ locale: toApiLocale(params?.locale), sort: 'OLDEST', limit: '50' });
+      if (params?.agingBand && params.agingBand !== 'ALL') {
+        const ageCode = params.agingBand === 'RED_15_30' ? 'RED' : params.agingBand === 'ESCALATED_31_PLUS' ? 'ESCALATED' : params.agingBand;
+        baseQuery.set('ageBand', ageCode);
+      }
+      if (params?.acknowledged && params.acknowledged !== 'ALL') baseQuery.set('acknowledged', String(params.acknowledged === 'ACKNOWLEDGED'));
+      const response = await collectCursorPages('A53', (cursor) => {
+        const qs = new URLSearchParams(baseQuery);
+        if (cursor) qs.set('cursor', cursor);
+        return executeConnectedRequest<CursorPage<CanonicalEscalationTaskView>>({
+          operationId: 'A53',
+          method: 'GET',
+          path: `/escalations?${qs.toString()}`,
+          responseValidator: validateEscalationListPayload<CursorPage<CanonicalEscalationTaskView>>,
+        });
       });
+      const items = (response.data?.items ?? []).map((row): EscalationTaskRecord => ({
+        taskId: row.taskId,
+        caseId: row.caseId,
+        clientReference: row.caseRef,
+        caseRef: row.caseRef,
+        office: 'RS',
+        firstReceiptAt: row.firstReceivedAt,
+        ageDays: row.ageDays,
+        agingBand: row.ageDays <= 9 ? 'YELLOW_1_9' : row.ageDays <= 14 ? 'ORANGE_10_14' : row.ageDays <= 30 ? 'RED_15_30' : 'ESCALATED_31_PLUS',
+        dueAt: row.dueAt,
+        officeId: row.officeId,
+        status: row.status,
+        acknowledged: row.status === 'ACKNOWLEDGED' || Boolean(row.acknowledgedAt),
+        acknowledgedAt: row.acknowledgedAt,
+        allowedActions: row.allowedActions,
+        revision: row.revision,
+      }));
+      return { ...response, data: items };
     }
     let items = [...devStore.escalations];
     if (params?.agingBand && params.agingBand !== 'ALL') {
@@ -3604,9 +3803,9 @@ export const adminApi = {
     } else if (params?.acknowledged === 'ACKNOWLEDGED') {
       items = items.filter((e) => e.acknowledged);
     }
-    return createFixtureEnvelope(
+      return createFixtureEnvelope(
       'A53',
-      items.map((e) => ({ ...e })),
+      items.map((e) => ({ ...e, allowedActions: e.acknowledged ? [] : ['A54'] })),
     );
   },
 
@@ -3663,7 +3862,7 @@ export const adminApi = {
   // =========================================================================
 
   /** SC44 — Super Admin Operations Overview */
-  async getSuperAdminOverview(): Promise<
+  async getSuperAdminOverview(locale?: string): Promise<
     ApiEnvelope<{
       metrics: SuperAdminMetrics;
       escalations: EscalationTaskRecord[];
@@ -3674,28 +3873,42 @@ export const adminApi = {
         deliveryId: string;
         recipientCategory: string;
         failureReason?: string;
-      }>;
+      }> | null;
     }>
   > {
     if (!isFixtureMode()) {
-      return executeConnectedRequest({
+      const [escalationResponse, auditResponse, policyRegisters, retentionRegister] = await Promise.all([
+        adminApi.getEscalations({ acknowledged: 'ALL', locale }),
+        adminApi.getAuditActivity({ purpose: 'SUPER_ADMIN_OVERVIEW', locale }),
+        Promise.all((['fees', 'approval', 'settings'] as const).map((kind) => getAdminConfigRecords(kind, locale))),
+        getAdminConfigRecords('retention', locale),
+      ]);
+      const escalations = escalationResponse.data ?? [];
+      const recentAudit = auditResponse.data ?? [];
+      const activePolicyVersions = [
+        ...policyRegisters.flatMap((response) => response.data?.items ?? []),
+        ...(retentionRegister.data?.items ?? []),
+      ].filter((row) => row.status === 'ACTIVE').length;
+      const retentionPendingReview = (retentionRegister.data?.items ?? []).filter((row) => row.status !== 'ACTIVE').length;
+      return {
+        ok: true,
         operationId: 'A67',
-        method: 'GET',
-        path: '/admin/config/overview',
-        responseValidator: (raw) =>
-          validateAdminConfigPayload<{
-            metrics: SuperAdminMetrics;
-            escalations: EscalationTaskRecord[];
-            recentAudit: AuditActivityRecord[];
-            failedDeliveries: Array<{
-              caseId: string;
-              clientReference: string;
-              deliveryId: string;
-              recipientCategory: string;
-              failureReason?: string;
-            }>;
-          }>(raw, 'overview'),
-      });
+        requestId: auditResponse.requestId,
+        timestamp: auditResponse.timestamp,
+        data: {
+          metrics: {
+            activeCases: null,
+            pendingTasks: null,
+            escalations: escalations.length,
+            failedDeliveries: null,
+            activePolicyVersions,
+            retentionPendingReview,
+          },
+          escalations,
+          recentAudit,
+          failedDeliveries: null,
+        },
+      };
     }
 
     const failedDeliveries: Array<{
@@ -3745,23 +3958,36 @@ export const adminApi = {
   async getStaffAndCompanyAccess(): Promise<
     ApiEnvelope<{
       staff: StaffAccountRecord[];
-      companyReps: CompanyRepresentativeRecord[];
+      companyReps: CompanyRepresentativeRecord[] | null;
     }>
   > {
     if (!isFixtureMode()) {
-      return executeConnectedRequest({
-        operationId: 'A67',
-        method: 'GET',
-        path: '/admin/config/staff',
-        responseValidator: (raw) =>
-          validateAdminConfigPayload<{
-            staff: StaffAccountRecord[];
-            companyReps: CompanyRepresentativeRecord[];
-          }>(raw, 'staff'),
+      const response = await getAdminConfigRecords('staff');
+      const staff = response.data!.items.map((record): StaffAccountRecord => {
+        const office = requiredAdminField(record, 'F-0540');
+        const role = requiredAdminField(record, 'F-0541');
+        if (!['BD', 'RS', 'GLOBAL'].includes(office) || !['BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD', 'RS_INTAKE', 'RS_INSPECTOR', 'RS_DECIDER', 'RS_RELEASER', 'RS_LEAD', 'SUPER_ADMIN'].includes(role)) {
+          throw new OwbdApiError({ operationId: 'A67', code: 'INVALID_RESPONSE_SCHEMA', message: 'The service returned an unsupported staff office or role code.' });
+        }
+        if (!['ACTIVE', 'PENDING', 'REVOKED'].includes(record.status)) {
+          throw new OwbdApiError({ operationId: 'A67', code: 'INVALID_RESPONSE_SCHEMA', message: 'The service returned an unsupported staff lifecycle status.' });
+        }
+        return {
+          staffId: record.recordId,
+          employeeId: requiredAdminField(record, 'F-0537'),
+          fullName: requiredAdminField(record, 'F-0538'),
+          email: requiredAdminField(record, 'F-0539'),
+          office: office as OfficeCode,
+          role: role as StaffRole,
+          status: record.status as StaffAccountRecord['status'],
+          revision: record.revision,
+          allowedActions: record.allowedActions,
+        };
       });
+      return { ...response, data: { staff, companyReps: null } };
     }
     return createFixtureEnvelope('A67', {
-      staff: devStore.staffAccounts.map((s) => ({ ...s })),
+      staff: devStore.staffAccounts.map((s) => ({ ...s, allowedActions: ['A58'] })),
       companyReps: devStore.companyReps.map((c) => ({ ...c })),
     });
   },
@@ -3960,22 +4186,10 @@ export const adminApi = {
     }>
   > {
     if (!isFixtureMode()) {
-      return executeConnectedRequest({
-        operationId: 'A67',
-        method: 'GET',
-        path: '/admin/config/corrections',
-        responseValidator: (raw) =>
-          validateAdminConfigPayload<{
-            lockedCases: Array<{
-              caseId: string;
-              reference: string;
-              applicantName: string;
-              passportNumber: string;
-              employerDeclaredName: string;
-              revision: number;
-            }>;
-            history: CorrectionHistoryRecord[];
-          }>(raw, 'corrections'),
+      throw new OwbdApiError({
+        operationId: 'A56',
+        code: 'UNAVAILABLE',
+        message: 'The current authoritative API does not expose a correction work queue or correction history register.',
       });
     }
     return createFixtureEnvelope('A67', {
@@ -4156,27 +4370,35 @@ export const adminApi = {
   },
 
   /** SC46-SC49 / A67 — Governance Policies, Calendars, Reference Data & Bilingual CMS */
-  async getGovernanceConfiguration(): Promise<
+  async getGovernanceConfiguration(locale?: string): Promise<
     ApiEnvelope<{
       policies: PolicyRecord[];
       calendars: WorkingCalendarRecord[];
       referenceDatasets: ReferenceDatasetRecord[];
       contentArticles: ContentArticleRecord[];
+      canonicalRegisters?: Partial<Record<AdminConfigKind, AdminConfigRecordView[]>>;
     }>
   > {
     if (!isFixtureMode()) {
-      return executeConnectedRequest({
-        operationId: 'A67',
-        method: 'GET',
-        path: '/admin/config/governance',
-        responseValidator: (raw) =>
-          validateAdminConfigPayload<{
-            policies: PolicyRecord[];
-            calendars: WorkingCalendarRecord[];
-            referenceDatasets: ReferenceDatasetRecord[];
-            contentArticles: ContentArticleRecord[];
-          }>(raw, 'governance'),
+      const kinds: AdminConfigKind[] = ['fees', 'approval', 'calendar', 'reference', 'content', 'retention', 'settings'];
+      const pages = await Promise.all(kinds.map((kind) => getAdminConfigRecords(kind, locale)));
+      const canonicalRegisters: Partial<Record<AdminConfigKind, AdminConfigRecordView[]>> = {};
+      kinds.forEach((kind, index) => {
+        canonicalRegisters[kind] = pages[index]?.data?.items ?? [];
       });
+      return {
+        ok: true,
+        operationId: 'A67',
+        requestId: pages.at(-1)?.requestId ?? generateRequestKey('a67'),
+        timestamp: pages.at(-1)?.timestamp ?? new Date().toISOString(),
+        data: {
+          policies: [],
+          calendars: [],
+          referenceDatasets: [],
+          contentArticles: [],
+          canonicalRegisters,
+        },
+      };
     }
     return createFixtureEnvelope('A67', {
       policies: devStore.policies.map((p) => ({ ...p })),
@@ -4475,7 +4697,7 @@ export const adminApi = {
         actorName: params.actor.fullName,
         actorRole: params.actor.activeRole,
         action: `Updated bilingual CMS content (${params.nextStatus})`,
-        targetReference: target.slug,
+        targetReference: target.slug ?? target.contentId,
         summary: `${target.titleEn} (v${target.version})`,
         revisionLabel: `v${target.version}`,
         purposeScope: 'CMS_PUBLISHING',
@@ -4520,7 +4742,7 @@ export const adminApi = {
       actorName: params.actor.fullName,
       actorRole: params.actor.activeRole,
       action: `Created bilingual CMS article (${created.status})`,
-      targetReference: created.slug,
+      targetReference: created.slug ?? created.contentId,
       summary: created.titleEn,
       revisionLabel: 'v1',
       purposeScope: 'CMS_PUBLISHING',
@@ -4533,18 +4755,39 @@ export const adminApi = {
     category?: string;
     search?: string;
     purpose?: string;
+    locale?: string;
   }): Promise<ApiEnvelope<AuditActivityRecord[]>> {
     if (!isFixtureMode()) {
-      const qs = new URLSearchParams();
-      if (params.category && params.category !== 'ALL') qs.set('category', params.category);
-      if (params.search) qs.set('search', params.search);
-      if (params.purpose && params.purpose !== 'ALL') qs.set('purpose', params.purpose);
-      return executeConnectedRequest<AuditActivityRecord[]>({
-        operationId: 'A60',
-        method: 'GET',
-        path: `/admin/activity?${qs.toString()}`,
-        responseValidator: validateAuditActivityListPayload<AuditActivityRecord[]>,
+      const baseQuery = new URLSearchParams({
+        locale: toApiLocale(params.locale),
+        purpose: params.purpose && params.purpose !== 'ALL' ? params.purpose : 'ADMIN_ACTIVITY_REVIEW',
+        sort: 'NEWEST',
+        limit: '50',
       });
+      if (params.category && params.category !== 'ALL') baseQuery.set('category', params.category);
+      if (params.search?.trim()) baseQuery.set('q', params.search.trim());
+      const response = await collectCursorPages('A60', (cursor) => {
+        const qs = new URLSearchParams(baseQuery);
+        if (cursor) qs.set('cursor', cursor);
+        return executeConnectedRequest<CursorPage<CanonicalAuditActivityView>>({
+          operationId: 'A60',
+          method: 'GET',
+          path: `/admin/activity?${qs.toString()}`,
+          responseValidator: validateAuditActivityListPayload<CursorPage<CanonicalAuditActivityView>>,
+        });
+      });
+      const items = (response.data?.items ?? []).map((row): AuditActivityRecord => ({
+        activityId: row.eventId,
+        timestamp: row.occurredAt,
+        category: row.entityType,
+        actorRef: row.actorRef,
+        action: row.action,
+        targetReference: row.entityRef ?? '',
+        result: row.result,
+        correlationId: row.correlationId,
+        summary: [row.result, row.entityType, row.entityRef].filter(Boolean).join(' · '),
+      }));
+      return { ...response, data: items };
     }
     let items = [...devStore.auditActivities];
     if (params.category && params.category !== 'ALL') {
@@ -4559,8 +4802,8 @@ export const adminApi = {
         (a) =>
           a.action.toLowerCase().includes(needle) ||
           a.targetReference.toLowerCase().includes(needle) ||
-          a.actorName.toLowerCase().includes(needle) ||
-          a.summary.toLowerCase().includes(needle),
+          (a.actorName ?? a.actorRef ?? '').toLowerCase().includes(needle) ||
+          (a.summary ?? '').toLowerCase().includes(needle),
       );
     }
     return createFixtureEnvelope('A60', items);
@@ -4827,7 +5070,7 @@ export const adminApi = {
       return executeConnectedRequest({
         operationId: 'A51',
         method: 'GET',
-        path: `/cases/${caseId}/distribution`,
+        path: `/cases/${caseId}/distribution?locale=EN&limit=50`,
         responseValidator: validateDistributionLedgerPayload<SerbiaCaseRecord['distributions']>,
       });
     }
@@ -5003,21 +5246,9 @@ export const adminApi = {
   },
 
   /** N01 — Get pinned physical report + EN/SR legal assessment state */
-  async getLegalAssessment(caseId: string): Promise<ApiEnvelope<LegalAssessmentRecord>> {
+  async getLegalAssessment(caseId: string, locale: OfficeLocale = 'EN'): Promise<ApiEnvelope<LegalAssessmentRecord>> {
     if (!isFixtureMode()) {
-      return executeConnectedRequest({
-        operationId: 'N01',
-        method: 'GET',
-        path: `/cases/${caseId}/legal`,
-        responseValidator: validateLegalAssessmentPayload<LegalAssessmentRecord>,
-      }).catch(() => {
-        throw new OwbdApiError({
-          operationId: 'N01',
-          code: 'BACKEND_PENDING',
-          status: 501,
-          message: 'Backend contract pending: GET /cases/:caseId/legal (OW14 N01).',
-        });
-      });
+      return readOfficeLegal(caseId, locale);
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === caseId);
     if (!target || !target.legalAssessment) {
@@ -5041,17 +5272,16 @@ export const adminApi = {
     expectedRevision: number;
     enSummary: string;
     srSummary: string;
+    view?: OfficeView;
+    enFile?: File;
+    srFile?: File;
     enFileName?: string;
     srFileName?: string;
     actor: StaffSession;
   }): Promise<ApiEnvelope<LegalAssessmentRecord>> {
     if (!isFixtureMode()) {
-      throw new OwbdApiError({
-        operationId: 'N02',
-        code: 'BACKEND_PENDING',
-        status: 501,
-        message: 'Backend contract pending: PATCH /cases/:caseId/legal (OW14 N02).',
-      });
+      await saveOfficeLegal({ ...params, sessionId: params.actor.sessionId });
+      return readOfficeLegal(params.caseId, params.view?.locale ?? 'EN');
     }
     if (params.actor.activeRole === 'SUPER_ADMIN') {
       throw new OwbdApiError({ operationId: 'N02', code: 'FORBIDDEN', status: 403, message: 'Super Admin cannot edit legal assessments.' });
@@ -5152,14 +5382,14 @@ export const adminApi = {
   async submitLegalAssessment(params: {
     caseId: string;
     expectedRevision: number;
+    view?: OfficeView;
     actor: StaffSession;
   }): Promise<ApiEnvelope<LegalAssessmentRecord>> {
     if (!isFixtureMode()) {
-      throw new OwbdApiError({
-        operationId: 'N03',
-        code: 'BACKEND_PENDING',
-        status: 501,
-        message: 'Backend contract pending: POST /cases/:caseId/legal/submit (OW14 N03).',
+      const result = await submitOfficeDraft({ ...params, sessionId: params.actor.sessionId }, 'N03');
+      if (!params.view?.legalAssessment || result.data?.stage !== 'FINAL') throw new OwbdApiError({ operationId: 'N03', code: 'INVALID_OFFICE_RESPONSE', message: 'Reload the case.' });
+      return officeEnvelope('N03', result, {
+        ...params.view.legalAssessment, revision: result.data.revision, status: 'SUBMITTED',
       });
     }
     if (params.actor.activeRole === 'SUPER_ADMIN') {
@@ -5229,15 +5459,12 @@ export const adminApi = {
     action: FinalCheckerAction;
     comment: string;
     pendingOptionId?: string;
+    view?: OfficeView;
     actor: StaffSession;
-  }): Promise<ApiEnvelope<SerbiaCaseRecord>> {
+  }): Promise<ApiEnvelope<SerbiaCaseRecord | OfficeCommandResult>> {
     if (!isFixtureMode()) {
-      throw new OwbdApiError({
-        operationId: 'A42',
-        code: 'BACKEND_PENDING',
-        status: 501,
-        message: 'Backend contract pending for OW14 Final Checker Accept/Reject/Pending semantics.',
-      });
+      return submitOfficeReview({ ...params, sessionId: params.actor.sessionId, action: 'A42',
+        decision: params.action, comment: params.comment, policy: params.pendingOptionId });
     }
     if (params.actor.activeRole === 'SUPER_ADMIN') {
       throw new OwbdApiError({ operationId: 'A42', code: 'FORBIDDEN', status: 403, message: 'Super Admin cannot perform Final Checker decisions.' });
@@ -5333,15 +5560,11 @@ export const adminApi = {
     caseId: string;
     expectedRevision: number;
     reason: string;
+    view?: OfficeView;
     actor: StaffSession;
-  }): Promise<ApiEnvelope<ReferralRecord>> {
+  }): Promise<ApiEnvelope<ReferralRecord | OfficeCommandResult>> {
     if (!isFixtureMode()) {
-      throw new OwbdApiError({
-        operationId: 'N04',
-        code: 'BACKEND_PENDING',
-        status: 501,
-        message: 'Backend contract pending: POST /cases/:caseId/referrals (OW14 N04).',
-      });
+      return submitOfficeReview({ ...params, sessionId: params.actor.sessionId, action: 'N04', comment: params.reason });
     }
     if (params.actor.activeRole === 'SUPER_ADMIN' || !['RS_FINAL', 'RS_LEAD', 'RS_DECIDER'].includes(params.actor.activeRole)) {
       throw new OwbdApiError({
@@ -5420,21 +5643,9 @@ export const adminApi = {
   },
 
   /** N05 — Get EN/SR legal source digests + Bangla translation drafts/history */
-  async getTranslation(caseId: string): Promise<ApiEnvelope<TranslationRecord>> {
+  async getTranslation(caseId: string, locale: OfficeLocale = 'EN'): Promise<ApiEnvelope<TranslationRecord>> {
     if (!isFixtureMode()) {
-      return executeConnectedRequest({
-        operationId: 'N05',
-        method: 'GET',
-        path: `/cases/${caseId}/translation`,
-        responseValidator: validateTranslationPayload<TranslationRecord>,
-      }).catch(() => {
-        throw new OwbdApiError({
-          operationId: 'N05',
-          code: 'BACKEND_PENDING',
-          status: 501,
-          message: 'Backend contract pending: GET /cases/:caseId/translation (OW14 N05).',
-        });
-      });
+      return readOfficeTranslation(caseId, locale);
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === caseId);
     if (!target || !target.translationRecord) {
@@ -5451,16 +5662,14 @@ export const adminApi = {
     caseId: string;
     expectedRevision: number;
     banglaText: string;
+    view?: OfficeView;
+    banglaFile?: File;
     banglaFileName?: string;
     actor: StaffSession;
   }): Promise<ApiEnvelope<TranslationRecord>> {
     if (!isFixtureMode()) {
-      throw new OwbdApiError({
-        operationId: 'N06',
-        code: 'BACKEND_PENDING',
-        status: 501,
-        message: 'Backend contract pending: PATCH /cases/:caseId/translation (OW14 N06).',
-      });
+      await saveOfficeTranslation({ ...params, sessionId: params.actor.sessionId });
+      return readOfficeTranslation(params.caseId, params.view?.locale ?? 'EN');
     }
     if (params.actor.activeRole === 'SUPER_ADMIN') {
       throw new OwbdApiError({ operationId: 'N06', code: 'FORBIDDEN', status: 403, message: 'Super Admin cannot edit translations.' });
@@ -5515,14 +5724,14 @@ export const adminApi = {
     expectedRevision: number;
     expectedSourceEnDigest: string;
     expectedSourceSrDigest: string;
+    view?: OfficeView;
     actor: StaffSession;
   }): Promise<ApiEnvelope<TranslationRecord>> {
     if (!isFixtureMode()) {
-      throw new OwbdApiError({
-        operationId: 'N07',
-        code: 'BACKEND_PENDING',
-        status: 501,
-        message: 'Backend contract pending: POST /cases/:caseId/translation/submit (OW14 N07).',
+      const result = await submitOfficeDraft({ ...params, sessionId: params.actor.sessionId }, 'N07');
+      if (!params.view?.translationRecord || result.data?.stage !== 'GOVERNMENT') throw new OwbdApiError({ operationId: 'N07', code: 'INVALID_OFFICE_RESPONSE', message: 'Reload the case.' });
+      return officeEnvelope('N07', result, {
+        ...params.view.translationRecord, revision: result.data.revision, status: 'SUBMITTED',
       });
     }
     if (params.actor.activeRole === 'SUPER_ADMIN') {
@@ -5610,15 +5819,16 @@ export const adminApi = {
     provenanceReference: string;
     evidenceNote: string;
     evidenceFileName?: string;
+    sourceDecisionDate?: string;
+    view?: OfficeView;
     actor: StaffSession;
-  }): Promise<ApiEnvelope<GovernmentDecisionRecord>> {
+  }): Promise<ApiEnvelope<GovernmentDecisionRecord | OfficeCommandResult>> {
     if (!isFixtureMode()) {
-      throw new OwbdApiError({
-        operationId: 'N08',
-        code: 'BACKEND_PENDING',
-        status: 501,
-        message: 'Backend contract pending: POST /cases/:caseId/government-decision (OW14 N08).',
-      });
+      if (!['GOV_APPROVED', 'GOV_REJECTED'].includes(params.outcome)) throw new OwbdApiError({ operationId: 'N08', code: 'VALIDATION_FAILED', message: 'Choose a valid outcome.' });
+      return submitOfficeReview({ ...params, sessionId: params.actor.sessionId, action: 'N08',
+        outcome: params.outcome === 'GOV_APPROVED' ? 'APPROVE' : 'REJECT',
+        provenance: params.provenanceReference, evidenceNote: params.evidenceNote, evidenceFileName: params.evidenceFileName,
+        sourceDecisionDate: params.sourceDecisionDate });
     }
     if (params.actor.activeRole === 'SUPER_ADMIN' || !['BD_GOV_RECORDER', 'BD_LEAD'].includes(params.actor.activeRole)) {
       throw new OwbdApiError({

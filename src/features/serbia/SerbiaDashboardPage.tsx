@@ -1,3 +1,6 @@
+import { OfficeEscalationsPanel } from '../office/OfficeEscalationsPanel';
+import { OfficeLeadCases } from './OfficeLeadCases';
+import { OfficePolicyQueue } from '../office/OfficePolicyQueue';
 import React, { useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
@@ -7,6 +10,8 @@ import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi, type SerbiaQueueQuery } from '../../api/endpoints/adminApi';
+import { OfficeFinalQueue } from './OfficeFinalReview';
+import { OfficePendingNotices } from './OfficePendingNotices';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type { AgingBand, SerbiaCaseRecord } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
@@ -94,6 +99,23 @@ export function getAgingLabel(
  * Transfer Receipt (A30), and Verified Employer Linking (A32) (ADM-31, ADM-33, ADM-34, ADM-37).
  */
 export const SerbiaDashboardPage: React.FC = () => {
+  const { session } = useAuth();
+  const connected = adminApi.isOfficeConnected();
+  if (connected && session?.activeRole === 'RS_LEAD') return <>
+    <OfficePendingNotices /><OfficeEscalationsPanel mode="LEAD" /><OfficePolicyQueue kind="transfer"/><OfficeLeadCases />
+    <OfficePolicyQueue kind="referral" role="RS_LEAD"/>
+  </>;
+  if(connected&&session?.activeRole==='RS_INTAKE')return <OfficePolicyQueue kind="transfer"/>;
+  if(connected&&session?.activeRole==='RS_INSPECTOR')return <OfficePolicyQueue kind="physical"/>;
+  if(connected&&session?.activeRole==='RS_RELEASER')return <OfficePolicyQueue kind="release"/>;
+  return <>
+    {connected && session?.activeRole==='RS_DECIDER'&&<OfficePolicyQueue kind="referral" role="RS_DECIDER"/>}
+    {connected && (session?.activeRole === 'RS_DECIDER' || session?.activeRole === 'RS_LEAD') && <OfficePendingNotices />}
+    {connected && session?.activeRole === 'RS_DECIDER' ? <OfficeFinalQueue /> : <SerbiaDashboardLegacy />}
+  </>;
+};
+
+const SerbiaDashboardLegacy: React.FC = () => {
   const { t, locale, formatDate, formatNumber } = useLocalization();
   const { session } = useAuth();
   const { notify } = useNotification();

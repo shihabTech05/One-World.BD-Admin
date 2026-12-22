@@ -40,6 +40,8 @@ import { OwEmptyState } from '../../design-system/components/OwEmptyState';
 import { useAuth } from '../authentication/AuthContext';
 import { canPerformAction } from '../authentication/permissions';
 import { validateFullApplicationIntake } from '../../utilities/validation';
+import { getAppEnvironment } from '../../app/configuration/env';
+import { ConnectedAssistedIntakePage } from './ConnectedAssistedIntakePage';
 
 const DEFAULT_SNAPSHOT: ApplicationIntakeSnapshot = {
   destinationCountry: 'Serbia',
@@ -96,7 +98,10 @@ const PAYMENT_METHODS: Record<'MOBILE_BANKING' | 'CARD' | 'INTERNET_BANKING', st
  * Covers ADM-14 through ADM-20: full field parity, real file staging, draft save/reopen/cancel,
  * consent-gated finalization (A08), and approved simulated payment + receipt (A09–A14).
  */
-export const AssistedIntakePage: React.FC = () => {
+export const AssistedIntakePage: React.FC = () =>
+  getAppEnvironment().dataMode === 'connected' ? <ConnectedAssistedIntakePage /> : <LegacyAssistedIntakePage />;
+
+const LegacyAssistedIntakePage: React.FC = () => {
   const { caseId: routeCaseId } = useParams();
   const { t, locale, formatBdt, formatDateTime } = useLocalization();
   const { session } = useAuth();
@@ -215,7 +220,15 @@ export const AssistedIntakePage: React.FC = () => {
         'success',
       );
     },
-    onError: (err) => {
+    onError: async (err) => {
+      if (draftCaseId) {
+        try {
+          const refreshed = await adminApi.getBangladeshCase(draftCaseId);
+          if (refreshed.data) setDraftRecord(refreshed.data);
+        } catch {
+          // Keep the user's form values and surface the original save error.
+        }
+      }
       notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error');
     },
   });
@@ -483,6 +496,7 @@ export const AssistedIntakePage: React.FC = () => {
               label="Destination country"
               value={snapshot.destinationCountry}
               onChange={(val) => updateField('destinationCountry', val)}
+              disabled
               required
               errorText={errors.destinationCountry}
               options={[{ value: 'Serbia', label: 'Republic of Serbia' }]}
@@ -492,11 +506,11 @@ export const AssistedIntakePage: React.FC = () => {
               label="Verification service"
               value={snapshot.serviceType}
               onChange={(val) => updateField('serviceType', val)}
+              disabled
               required
               errorText={errors.serviceType}
               options={[
                 { value: 'Serbia Employment Verification', label: 'Serbia Employment Verification' },
-                { value: 'Serbia Skilled Trade Verification', label: 'Serbia Skilled Trade Verification' },
               ]}
             />
             <Box sx={{ gridColumn: { xs: 'auto', md: 'span 2' } }}>
@@ -506,11 +520,11 @@ export const AssistedIntakePage: React.FC = () => {
                 row
                 value={snapshot.employmentBasis}
                 onChange={(val) => updateField('employmentBasis', val)}
+                disabled
                 required
                 errorText={errors.employmentBasis}
                 options={[
                   { value: 'Direct Employer Contract', label: 'Direct Employer Contract' },
-                  { value: 'Agency Facilitated Offer', label: 'Agency Facilitated Offer' },
                 ]}
               />
             </Box>

@@ -8,6 +8,7 @@ import AddIcon from '@mui/icons-material/Add';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { ConnectedBangladeshQueue } from './ConnectedBangladeshQueue';
 import { adminApi, type BangladeshQueueQuery } from '../../api/endpoints/adminApi';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type {
@@ -55,6 +56,14 @@ function getReviewTone(status: BangladeshApplicationRecord['reviewStatus']): OwS
  * SC21 / OW13-S10 — Bangladesh Office Dashboard, Queue, and Submitting Company Drill-Down (ADM-11–ADM-13).
  */
 export const BangladeshDashboardPage: React.FC = () => {
+  const { session } = useAuth();
+  const role = session?.activeRole;
+  if (adminApi.isOfficeConnected() && (role === 'BD_INTAKE' || role === 'BD_REVIEWER' || role === 'BD_LEAD'))
+    return <ConnectedBangladeshQueue role={role} />;
+  return <BangladeshDashboardLegacy />;
+};
+
+const BangladeshDashboardLegacy: React.FC = () => {
   const { t, locale, formatDate, formatNumber } = useLocalization();
   const { session } = useAuth();
   const { notify } = useNotification();

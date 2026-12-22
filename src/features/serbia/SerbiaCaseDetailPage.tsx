@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { OfficeFinalReview } from './OfficeFinalReview';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type {
   DecisionOutcome,
@@ -59,6 +60,12 @@ const RS_STAFF_ROSTER = [
  * and 6-Category Distribution Ledger & Retry (A51–A52).
  */
 export const SerbiaCaseDetailPage: React.FC = () => {
+  const { session } = useAuth();
+  return adminApi.isOfficeConnected() && session?.activeRole === 'RS_DECIDER'
+    ? <OfficeFinalReview /> : <SerbiaCaseDetailLegacy />;
+};
+
+const SerbiaCaseDetailLegacy: React.FC = () => {
   const { caseId = '' } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -542,11 +549,12 @@ export const SerbiaCaseDetailPage: React.FC = () => {
   });
 
   const retryDeliveryMutation = useMutation({
-    mutationFn: (deliveryId: string) => {
+    mutationFn: (delivery: { deliveryId: string; revision?: number }) => {
       if (!record || !session) throw new Error('Missing record or session');
       return adminApi.retryReportDistribution({
         caseId: record.caseId,
-        deliveryId,
+        deliveryId: delivery.deliveryId,
+        expectedRevision: delivery.revision,
         actor: session,
       });
     },
@@ -1392,6 +1400,14 @@ export const SerbiaCaseDetailPage: React.FC = () => {
                         {formatDateTime(dist.updatedAt, 'Europe/Belgrade')}
                         {dist.failureReason ? ` · ${dist.failureReason}` : ''}
                       </Typography>
+                      {dist.copyEvidence && (
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflowWrap: 'anywhere' }}>
+                          {dist.copyEvidence.acknowledgedAt
+                            ? `Acknowledged ${formatDateTime(dist.copyEvidence.acknowledgedAt, 'Europe/Belgrade')} · `
+                            : ''}Retain until {formatDateTime(dist.copyEvidence.retainUntil, 'Europe/Belgrade')}
+                          {dist.recipientCategory === 'ARCHIVE' ? ` · SHA-256 ${dist.copyEvidence.reportDigest}` : ''}
+                        </Typography>
+                      )}
                     </Box>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                       <OwStatusChip
@@ -1409,7 +1425,7 @@ export const SerbiaCaseDetailPage: React.FC = () => {
                         <OwButton
                           intent="secondary"
                           loading={retryDeliveryMutation.isPending}
-                          onClick={() => retryDeliveryMutation.mutate(dist.deliveryId)}
+                          onClick={() => retryDeliveryMutation.mutate(dist)}
                         >
                           {t('rsRetryDelivery')}
                         </OwButton>

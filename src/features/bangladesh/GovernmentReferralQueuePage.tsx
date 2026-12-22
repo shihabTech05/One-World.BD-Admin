@@ -1,3 +1,4 @@
+import { OfficePolicyQueue } from '../office/OfficePolicyQueue';
 import React, { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -7,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
 import { createScopedQueryKey } from '../../api/client/queryKeys';
-import type { SerbiaCaseRecord } from '../../api/contracts/types';
+import type { OfficeQueueRow } from '../../api/office/office-client.mjs';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
@@ -23,6 +24,14 @@ import { formatStatusLabel } from '../../utilities/formatters';
  * SC58 — Bangladesh Government Referral Queue (OW14 N08).
  */
 export const GovernmentReferralQueuePage: React.FC = () => {
+  const {session}=useAuth();
+  if(adminApi.isOfficeConnected()&&session?.activeRole==='BD_GOV_RECORDER')return <>
+    <OfficePolicyQueue kind="referral" role="BD_GOV_RECORDER"/><OfficePolicyQueue kind="government"/>
+    <LegacyQueue/>
+  </>;
+  return <LegacyQueue/>;
+};
+const LegacyQueue: React.FC = () => {
   const { t, locale } = useLocalization();
   const { session } = useAuth();
   const navigate = useNavigate();
@@ -32,7 +41,7 @@ export const GovernmentReferralQueuePage: React.FC = () => {
 
   const queueQuery = useQuery({
     queryKey: createScopedQueryKey(session, 'bangladesh', 'bd-gov-queue', { page, rowsPerPage }),
-    queryFn: () => adminApi.getGovernmentReferralQueue(),
+    queryFn: () => adminApi.getOfficeQueue('BD_GOV_RECORDER'),
     enabled: Boolean(session),
   });
 
@@ -52,7 +61,7 @@ export const GovernmentReferralQueuePage: React.FC = () => {
     [filtered, page, rowsPerPage],
   );
 
-  const columns = useMemo<OwTableColumn<SerbiaCaseRecord>[]>(
+  const columns = useMemo<OwTableColumn<OfficeQueueRow>[]>(
     () => [
       {
         id: 'ref',
@@ -74,7 +83,7 @@ export const GovernmentReferralQueuePage: React.FC = () => {
         hideOnMobile: true,
         render: (row) => (
           <Typography variant="body2" noWrap sx={{ maxWidth: 260 }}>
-            {row.referralRecord?.reason || '—'}
+            {row.referralReason || '—'}
           </Typography>
         ),
       },
@@ -83,8 +92,8 @@ export const GovernmentReferralQueuePage: React.FC = () => {
         label: t('bdColReviewStatus'),
         render: (row) => (
           <OwStatusChip
-            label={formatStatusLabel(row.governmentDecision?.outcome || row.status, locale)}
-            tone={row.governmentDecision ? 'success' : 'warning'}
+            label={formatStatusLabel(row.decisionOutcome || row.stage, locale)}
+            tone={row.decisionOutcome ? 'success' : 'warning'}
           />
         ),
       },

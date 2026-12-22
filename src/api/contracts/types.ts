@@ -1,3 +1,4 @@
+import type { OfficeView } from '../office/office-client.mjs';
 /**
  * Authoritative One World.BD Admin Typed API Contracts (FINAL R3).
  * Shared DTO boundary compatible with the Citizen platform and authoritative Supabase API.
@@ -199,6 +200,37 @@ export interface PaginatedResult<T> {
   total: number;
   page: number;
   pageSize: number;
+}
+
+/** Cursor page returned by the canonical R3 list operations. */
+export interface CursorPage<T> {
+  items: T[];
+  total?: number;
+  nextCursor?: string;
+}
+
+export type AdminConfigKind =
+  | 'fees'
+  | 'approval'
+  | 'calendar'
+  | 'staff'
+  | 'devices'
+  | 'networks'
+  | 'reference'
+  | 'content'
+  | 'retention'
+  | 'settings'
+  | 'offices';
+
+/** Exact A67 projection. `fields` contains canonical FieldMap identifiers only. */
+export interface AdminConfigRecordView {
+  recordId: string;
+  kind: AdminConfigKind;
+  revision: number;
+  version: number;
+  status: string;
+  fields: Record<string, unknown>;
+  allowedActions: string[];
 }
 
 export interface UploadedFileSlotRecord {
@@ -460,24 +492,60 @@ export interface ReportDistributionRecord {
   updatedAt: string;
   simulatedChannel: boolean;
   failureReason?: string;
+  revision?: number;
+  copyEvidence?: {
+    retainUntil: string;
+    reportDigest: string;
+    acknowledgedAt?: string;
+    ackDigest?: string;
+    recordedAttempts: number;
+  };
 }
 
 export interface EscalationTaskRecord {
   taskId: string;
   caseId: string;
   clientReference: string;
-  applicantName: string;
+  caseRef?: string;
+  applicantName?: string;
   office: OfficeCode;
   firstReceiptAt: string;
   ageDays: number;
   agingBand: AgingBand;
   dueAt: string;
-  calendarVersion: string;
-  status: SerbiaCaseStatus;
+  officeId?: string;
+  calendarVersion?: string;
+  status: string;
   acknowledged: boolean;
   acknowledgedBy?: string;
   acknowledgedAt?: string;
+  allowedActions?: string[];
   revision: number;
+}
+
+export interface CanonicalEscalationTaskView {
+  taskId: string;
+  caseId: string;
+  caseRef: string;
+  revision: number;
+  firstReceivedAt: string;
+  ageDays: number;
+  officeId: string;
+  dueAt: string;
+  acknowledgedAt?: string;
+  status: string;
+  allowedActions: string[];
+}
+
+export interface CanonicalAuditActivityView {
+  eventId: string;
+  occurredAt: string;
+  actorRef: string;
+  action: string;
+  entityType: string;
+  entityRef?: string;
+  result: string;
+  correlationId: string;
 }
 
 export interface SerbiaCaseRecord {
@@ -576,8 +644,9 @@ export interface StaffAccountRecord {
   role: StaffRole; // F-0541
   status: StaffLifecycleStatus;
   revision: number;
-  updatedAt: string;
-  lastActionReason: string;
+  updatedAt?: string;
+  lastActionReason?: string;
+  allowedActions?: string[];
 }
 
 export interface CompanyRepresentativeRecord {
@@ -604,6 +673,7 @@ export interface PolicyRecord {
   summary: string;
   configFields?: Record<string, string>;
   revision: number;
+  allowedActions?: string[];
 }
 
 export interface CalendarHolidayItem {
@@ -647,7 +717,7 @@ export interface ReferenceDatasetRecord {
 
 export interface ContentArticleRecord {
   contentId: string;
-  slug: string;
+  slug?: string;
   titleEn: string;
   titleBn: string;
   bodyEn: string;
@@ -657,18 +727,23 @@ export interface ContentArticleRecord {
   category: string;
   status: ContentLifecycleStatus;
   version: number;
-  updatedAt: string;
+  updatedAt?: string;
+  allowedActions?: string[];
 }
 
 export interface AuditActivityRecord {
   activityId: string;
   timestamp: string;
-  category: 'AUTH' | 'REVIEW' | 'TRANSFER' | 'INSPECTION' | 'DECISION' | 'REPORT' | 'GOVERNANCE';
-  actorName: string;
-  actorRole: StaffRole;
+  category: string;
+  actorName?: string;
+  actorRole?: StaffRole;
+  actorRef?: string;
   action: string;
   targetReference: string;
-  summary: string;
+  summary?: string;
+  result?: string;
+  correlationId?: string;
+  entityType?: string;
   revisionLabel?: string;
   purposeScope?: string;
 }
@@ -701,12 +776,12 @@ export interface CorrectionHistoryRecord {
 }
 
 export interface SuperAdminMetrics {
-  activeCases: number;
-  pendingTasks: number;
-  escalations: number;
-  failedDeliveries: number;
-  activePolicyVersions: number;
-  retentionPendingReview: number;
+  activeCases: number | null;
+  pendingTasks: number | null;
+  escalations: number | null;
+  failedDeliveries: number | null;
+  activePolicyVersions: number | null;
+  retentionPendingReview: number | null;
 }
 
 export interface PendingDurationOption {
@@ -730,6 +805,7 @@ export interface LegalArtifactVersion {
 }
 
 export interface LegalAssessmentRecord {
+  officeView?: OfficeView;
   caseId: string;
   revision: number;
   status: 'PENDING' | 'DRAFT' | 'SUBMITTED';
@@ -769,6 +845,7 @@ export interface TranslationArtifactVersion {
 }
 
 export interface TranslationRecord {
+  officeView?: OfficeView;
   caseId: string;
   revision: number;
   status: 'PENDING' | 'DRAFT' | 'SUBMITTED';

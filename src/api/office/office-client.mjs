@@ -95,7 +95,6 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
    const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/queue/'+role+'?'+q);
   },
   clockNotices:()=>json('/office/clock-notices'),
-  clockNotices:()=>json('/office/clock-notices'),
   escalations:mode=>json('/office/escalations?mode='+choice(mode,['ADMIN','LEAD'])),
   designateEscalation:(task,body)=>json('/office/escalations/'+id(task)+'/designate',body),
   acknowledgeEscalation:(task,body)=>json('/office/escalations/'+id(task)+'/ack',body),
@@ -106,6 +105,9 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
   },
   assignmentDirectory:(caseId,duty)=>json('/office/cases/'+id(caseId)+'/assignments/'+choice(duty,['RS_INSPECTION','RS_LEGAL','RS_DECISION','BD_TRANSLATOR','BD_GOV_RECORDER','RS_RELEASE'])),
   changeAssignment:(caseId,duty,body)=>json('/office/cases/'+id(caseId)+'/assignments/'+choice(duty,['RS_INSPECTION','RS_LEGAL','RS_DECISION','BD_TRANSLATOR','BD_GOV_RECORDER','RS_RELEASE']),body),
+  evidenceContext:(caseId,role,after)=>json('/office/cases/'+id(caseId)+'/evidence-requests/'+choice(role,['RS_LEAD','RS_INSPECTOR','RS_DECIDER'])+(after?'?after='+id(after):'')),
+  evidenceCommand:(caseId,role,body)=>json('/office/cases/'+id(caseId)+'/evidence-requests/'+choice(role,['RS_LEAD','RS_INSPECTOR','RS_DECIDER']),body),
+  evidenceFile:async(caseId,role,fileId)=>(await send('/office/cases/'+id(caseId)+'/evidence-requests/'+choice(role,['RS_LEAD','RS_INSPECTOR','RS_DECIDER'])+'/files/'+id(fileId))).blob(),
   holdView:caseId=>json('/office/cases/'+id(caseId)+'/hold'),
   holdCommand:(caseId,release,body)=>json('/office/cases/'+id(caseId)+'/hold'+(release?'/release':''),body),
   pendingNotices:()=>json('/office/pending-notices'),
@@ -126,6 +128,63 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
    if(file?.type!=='application/pdf')invalid();
    return upload('/office/cases/'+id(caseId)+'/versions/'+id(version)+'/inspections/'+id(inspection)+'/files/'+choice(category,categories)+'/'+id(key),file,headers);
   },
+  agencyLicenses:(caseId,agency)=>json('/office/cases/'+id(caseId)+'/agency-licenses/'+id(agency)),
+  linkAgencyLicense:(caseId,body)=>json('/office/cases/'+id(caseId)+'/agency-license',body),
+  policyQueue:(kind,{after,search='',role}={})=>{
+   choice(kind,['physical','government','release','referral','transfer']);if(after!==undefined)id(after);
+   if(typeof search!=='string'||search.length>128)invalid();
+   const paths={transfer:'transfer-queue',physical:'physical-queue',government:'government-corrections',release:'release-queue',referral:'referral-exceptions'};
+   const q=new URLSearchParams({search,...(after?{after}:{})});
+   if(kind==='referral')q.set('role',choice(role,['RS_LEAD','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDER']));
+   return json('/office/'+paths[kind]+'?'+q);
+  },
+  receiveTransfer:(transferId,body)=>json('/handoff/'+id(transferId)+'/receive',body),
+  physical:caseId=>json('/office/cases/'+id(caseId)+'/physical'),
+  startPhysical:(caseId,body)=>json('/office/cases/'+id(caseId)+'/physical/start',body),
+  attestPhysical:(caseId,body)=>json('/office/cases/'+id(caseId)+'/physical/attest',body),
+  saveInspection:(inspection,body)=>patch('/inspections/'+id(inspection),body),
+  recordAccess:(inspection,body)=>json('/inspections/'+id(inspection)+'/access',body),
+  lockInspection:(inspection,body)=>json('/inspections/'+id(inspection)+'/lock',body),
+  uploadInspection:async(inspection,revision,field,file,stageKey,attachKey,scope={})=>{
+   id(inspection);rev(revision);id(stageKey);id(attachKey);
+   choice(field,['F-0276','F-0277','F-0279','F-0281','F-0282','CRITERION_EVIDENCE']);
+   if(!(file instanceof Blob)||!mime.includes(file.type)||file.size<1||file.size>10485760||
+     typeof file.name!=='string'||!file.name||file.name.length>255||/[\x00-\x1f/\\]/.test(file.name))invalid();
+   if(field==='F-0279'&&file.type!=='application/pdf')invalid();
+   if(['F-0276','F-0277'].includes(field)&&(!file.type.startsWith('image/')||file.size>8388608))invalid();
+   if(field==='CRITERION_EVIDENCE'){if(typeof scope.criterionId!=='string'||!['EMPLOYER','WORKPLACE','ACCOMMODATION'].includes(scope.area))invalid();}
+   else if(Object.keys(scope).length)invalid();
+   const sha256=await hash(file);
+   const stage=(await json('/uploads/stage',{parentType:'INSPECTION',parentId:inspection,expectedVersion:revision,
+     fieldId:field,filename:file.name,mimeType:file.type,sizeBytes:file.size,sha256,requestKey:stageKey,...scope})).data;
+   if(!stage||!uuid.test(stage.stageId)||stage.uploadUrl!==base+'/uploads/'+stage.stageId+'/bytes'||stage.maxBytes<file.size)throw Error('INVALID_RESPONSE');
+   await send('/uploads/'+stage.stageId+'/bytes',{method:'PUT',headers:{'Content-Type':file.type},body:file});
+   const attached=await json('/uploads/'+stage.stageId+'/attach',{expectedVersion:revision,requestKey:attachKey});
+   const a=attached.data;
+   if(!a||!uuid.test(a.fileId)||!uuid.test(a.linkId)||a.fieldId!==field||a.sha256!==sha256||
+      a.sizeBytes!==file.size||a.mimeType!==file.type||a.parentVersion!==revision+1)throw Error('INVALID_RESPONSE');
+   return attached;
+  },
+  referralException:(caseId,role)=>json('/office/cases/'+id(caseId)+'/referral-exception?role='+choice(role,['RS_LEAD','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDER'])),
+  reviewReferral:(caseId,role,body)=>json('/office/cases/'+id(caseId)+'/referral-exception?role='+choice(role,['RS_LEAD','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDER']),body),
+  serbiaPreparation:caseId=>json('/office/cases/'+id(caseId)+'/serbia-preparation'),
+  verifyEmployer:(caseId,body)=>json('/office/cases/'+id(caseId)+'/serbia-preparation/employer',body),
+  addSite:(caseId,body)=>json('/office/cases/'+id(caseId)+'/serbia-preparation/sites',body),
+  governmentCorrection:caseId=>json('/office/cases/'+id(caseId)+'/government-correction'),
+  correctGovernment:(caseId,body)=>json('/office/cases/'+id(caseId)+'/government-correction',body),
+  publicSummary:caseId=>json('/office/cases/'+id(caseId)+'/public-summary'),
+  approveSummary:(caseId,body)=>json('/office/cases/'+id(caseId)+'/public-summary',body),
+  policyFile:async(caseId,kind,file,role)=>{
+   id(caseId);choice(kind,['physical','referral-exception','serbia-preparation','public-summary']);
+   const tail=kind==='public-summary'?choice(file.language,['EN','SR']):id(file.fileId);
+   const q=kind==='referral-exception'?'?role='+choice(role,['RS_LEAD','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDER']):'';
+   const blob=await (await send('/office/cases/'+caseId+'/'+kind+'/files/'+tail+q)).blob();
+   if(blob.size!==file.sizeBytes||await hash(blob)!==file.sha256)throw Error('INVALID_RESPONSE');
+   return blob;
+  },
+  renderReport:body=>json('/reports/render',body),
+  reportPreview:(report,locale)=>json('/reports/'+id(report)+'/preview'+localeQuery(locale)),
+  releaseReport:(report,body)=>json('/reports/'+id(report)+'/release',body),
   download:async(fileId,role)=>(await send('/office/files/'+id(fileId)+'?role='+choice(role,roles))).blob(),
  };
 }

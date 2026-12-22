@@ -317,6 +317,27 @@ export async function refreshSupabaseSession(
   return parseManagedProviderTokenPayload(rawJson, 'A78');
 }
 
+/** Fetch the verified managed subject on reload, never trust a browser-stored profile. */
+export async function readManagedProviderIdentity(params: ManagedProviderLogoutParams): Promise<Pick<ManagedProviderTokenResult, 'providerUserId' | 'providerEmail'>> {
+  const endpoint = `${params.supabaseUrl.replace(/\/+$/, '')}/auth/v1/user`;
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'GET', redirect: 'error', signal: params.signal,
+      headers: { Accept: 'application/json', apikey: params.supabaseAnonKey, Authorization: `Bearer ${params.accessToken.trim()}`, 'x-client-info': 'owbd-admin-web/2.0' },
+    });
+  } catch (err) {
+    throw new OwbdApiError({ operationId: 'A78', code: err instanceof Error && err.name === 'AbortError' ? 'ABORTED' : 'NETWORK_UNAVAILABLE', message: 'Unable to verify managed staff identity.' });
+  }
+  assertAuthResponseOrigin(response, params.supabaseUrl, 'A78');
+  const raw: unknown = await response.json().catch(() => null);
+  if (!response.ok) throw mapProviderAuthError(response.status, raw, 'A78');
+  if (!isPlainRecord(raw) || raw.is_anonymous === true || !isNonEmptyString(raw.id) || !isNonEmptyString(raw.email)) {
+    throw new OwbdApiError({ operationId: 'A78', status: 401, code: 'INVALID_TOKEN_RESPONSE', message: 'Managed provider identity is missing.' });
+  }
+  return { providerUserId: raw.id.trim(), providerEmail: raw.email.trim().toLowerCase() };
+}
+
 /**
  * Revokes the managed provider session (scope=local) on logout.
  * Always attempted during sign-out even if A77 file-grant revocation fails (Task 06).

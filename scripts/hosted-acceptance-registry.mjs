@@ -8,7 +8,6 @@
  * Every release certification MUST account for all 16 unique mandatory journey IDs
  * with explicit PASS status and actual execution evidence.
  */
-
 export const MANDATORY_HOSTED_JOURNEYS = Object.freeze([
   Object.freeze({
     id: 'J01_MANAGED_STAFF_SIGN_IN',
@@ -72,8 +71,8 @@ export const MANDATORY_HOSTED_JOURNEYS = Object.freeze([
   }),
   Object.freeze({
     id: 'J11_CROSS_OFFICE_TRANSFER',
-    name: 'Bangladesh-to-Serbia transfer handoff and Serbia receipt acknowledgement',
-    operations: ['A29', 'A30'],
+    name: 'Automatic paid transfer and Serbia receipt acknowledgement',
+    operations: ['A30'],
     automatedByRunner: false,
   }),
   Object.freeze({

@@ -39,7 +39,7 @@ export async function exerciseOfficeIntake({
   const file = (slot, suffix='') => new File([
     makePdf(['OWBD synthetic acceptance',marker,slot,suffix])
   ],`synthetic-${marker}-${slot}${suffix}.pdf`,{type:'application/pdf'});
-  let view, ctx, company, receipt, lastDocument;
+  let view, ctx, company, agency, receipt, lastDocument;
   const refresh = async () => {
     const next = data(await client.readIntake(view.caseId,'EN'));
     ensure(next.caseId === view.caseId && UUID.test(next.applicationVersionId ?? '') &&
@@ -79,6 +79,15 @@ export async function exerciseOfficeIntake({
       'Registry evidence was not distinct.');
     data(await client.confirmProfile(company.companyId,{profileId:company.profileId,registrationId:reg.fileId,
       representativeId:rep.fileId,consentVersion:ctx.consent.version,requestKey:newId()}));
+    // The submitting company and licensed recruiting agency are independent
+    // synthetic registry entries, with independently verified evidence.
+    agency=data(await client.saveProfile({fields:{...fields,'OW13-F02':`Synthetic agency ${marker}`,
+      'OW13-F04':`AGENCY-${marker}`},consentVersion:ctx.consent.version,accepted:true,requestKey:newId()}));
+    ensure(UUID.test(agency.companyId??'')&&agency.companyId!==company.companyId,'Agency identity was not distinct.');
+    const agencyReg=data(await client.uploadRegistry(agency.companyId,agency.profileId,'REGISTRATION',newId(),file('AGENCY-REG')));
+    const agencyRep=data(await client.uploadRegistry(agency.companyId,agency.profileId,'REP_AUTH',newId(),file('AGENCY-REP')));
+    data(await client.confirmProfile(agency.companyId,{profileId:agency.profileId,registrationId:agencyReg.fileId,
+      representativeId:agencyRep.fileId,consentVersion:ctx.consent.version,requestKey:newId()}));
     const intakeBody = {profileId:company.profileId,authorityAccepted:true,requestKey:newId()};
     view = data(await client.createIntake(company.companyId,intakeBody));
     const repeated = data(await client.createIntake(company.companyId,intakeBody));
@@ -131,8 +140,22 @@ export async function exerciseOfficeIntake({
     return {results,state:{caseId:view.caseId,lastDocument}};
   }
   const submitted = await check('J07_ASSISTED_APPLICATION',async () => {
-    // Each omission must fail independently before the complete draft is finalized.
-    for (const slot of SLOTS) {
+    // An unlinked license cannot satisfy the sixth required category.
+    let missingLicenseRejected=false;
+    try { await client.finalizeIntake(view.caseId,{expectedVersion:view.revision,
+      consentVersion:ctx.consent.version,consentAccepted:true,requestKey:newId()}); }
+    catch(e){missingLicenseRejected=e instanceof Error&&e.message==='VALIDATION_FAILED';}
+    ensure(missingLicenseRejected,'An unverified agency license was accepted.');
+    const license=view.documents.find(d=>d.fieldId==='OW14-F02'&&d.status==='VERIFIED');
+    ensure(license,'Agency license evidence missing.');
+    data(await client.linkAgencyLicense(view.caseId,{expectedVersion:view.revision,requestKey:newId(),
+      agencyId:agency.companyId,profileId:agency.profileId,verified:true,documentId:license.fileId,
+      number:'SYNTH-LIC-'+marker,issuer:'Synthetic authority',validFrom:'2020-01-01',validUntil:'2099-12-31'}));
+    await refresh();
+    ensure(view.officeAgencyLicense?.agencyId===agency.companyId,'Verified agency link did not persist.');
+    // Each applicant-specific omission must fail independently. A verified
+    // agency license can be reused through its explicit link.
+    for (const slot of SLOTS.filter(s=>s!=='OW14-F02')) {
       const doc = view.documents.find(d => d.fieldId===slot && d.status==='VERIFIED');
       ensure(doc, 'Required document missing before omission check.');
       data(await client.removeIntakeFile(doc.linkId,view.revision,newId()));
@@ -151,7 +174,7 @@ export async function exerciseOfficeIntake({
     await refresh();
     lastDocument = view.documents.find(d => d.fieldId===SLOTS[0] && d.status==='VERIFIED');
     ensure(lastDocument, 'Finalized document was not returned.');
-    return `Case ${view.caseId} finalized after all six omission checks.`;
+    return `Case ${view.caseId} finalized after five document omissions and the independent license-link check.`;
   });
   if (!submitted) {
     blocked('J09_SIMULATED_PAYMENTS','The synthetic intake did not finalize.');
@@ -195,5 +218,5 @@ export async function exerciseOfficeIntake({
       reread.receiptId===receipt.receiptId && receipt.caseId===view.caseId, 'Receipt did not reconcile.');
     return `Simulated order ${order.orderId} and receipt ${receipt.receiptId} reconciled.`;
   });
-  return {results,state:{caseId:view.caseId,receiptId:receipt?.receiptId,lastDocument}};
+  return {results,state:{caseId:view.caseId,versionId:view.applicationVersionId,receiptId:receipt?.receiptId,lastDocument}};
 }

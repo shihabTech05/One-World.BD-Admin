@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { downloadOfficeFile } from '../../api/office/officeWorkflows';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type { GovernmentDecisionOutcome } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
@@ -18,6 +19,7 @@ import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
+import { OwDateField } from '../../shared/forms/OwDateField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { useAuth } from '../authentication/AuthContext';
 import { formatDateTime12h, formatStatusLabel } from '../../utilities/formatters';
@@ -36,33 +38,43 @@ export const GovernmentDecisionPage: React.FC = () => {
   const [outcome, setOutcome] = useState<GovernmentDecisionOutcome>('GOV_APPROVED');
   const [provenanceReference, setProvenanceReference] = useState('');
   const [evidenceNote, setEvidenceNote] = useState('');
+  const [sourceDecisionDate, setSourceDecisionDate] = useState('');
   const [evidenceFileName, setEvidenceFileName] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const caseQuery = useQuery({
     queryKey: createScopedQueryKey(session, 'bangladesh', 'bd-gov-case-detail', { caseId }),
     queryFn: () => adminApi.getSerbiaCase(caseId),
-    enabled: Boolean(session && caseId),
+    enabled: Boolean(session && caseId && !adminApi.isOfficeConnected()),
   });
 
   const caseRec = caseQuery.data?.data ?? null;
-
+  const officeQuery = useQuery({
+    queryKey: createScopedQueryKey(session, 'bangladesh', 'bd-gov-office-view', { caseId }),
+    queryFn: () => adminApi.getOfficeReviewView(caseId, 'BD_GOV_RECORDER'),
+    enabled: Boolean(session && caseId && adminApi.isOfficeConnected()),
+  });
+  const office = officeQuery.data?.data;
+  const summary = office?.caseSummary;
+  
   const recordMutation = useMutation({
     mutationFn: () =>
       adminApi.recordGovernmentDecision({
         caseId,
-        expectedRevision: caseRec?.revision ?? 0,
+        expectedRevision: office?.revision ?? caseRec?.revision ?? 0,
+        view: office,
         outcome,
         provenanceReference,
         evidenceNote,
+        sourceDecisionDate: sourceDecisionDate || undefined,
         evidenceFileName: evidenceFileName.trim() || undefined,
         actor: session!,
       }),
     onSuccess: () => {
       setConfirmOpen(false);
       notify(t('ow14GovRecordAction'), 'success');
-      void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-gov-case-detail') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-gov-queue') });
+      navigate('/bangladesh/referrals');
     },
     onError: (err) => {
       setConfirmOpen(false);
@@ -76,7 +88,8 @@ export const GovernmentDecisionPage: React.FC = () => {
     <Box>
       <OwPageHeader
         title={t('ow14GovDetailTitle')}
-        subtitle={caseRec ? `${caseRec.clientReference} · ${caseRec.applicantName}` : t('ow14GovDetailSubtitle')}
+        subtitle={summary ? `${summary.clientReference} · ${summary.applicantName}` :
+          caseRec ? `${caseRec.clientReference} · ${caseRec.applicantName}` : t('ow14GovDetailSubtitle')}
         actions={
           <OwButton intent="secondary" onClick={() => navigate('/bangladesh/referrals')}>
             {t('ow14GovQueueTitle')}
@@ -88,33 +101,38 @@ export const GovernmentDecisionPage: React.FC = () => {
         {t('ow14GovSimulatedNotice')}
       </Alert>
 
-      {caseQuery.isError && (
+      {(caseQuery.isError || officeQuery.isError) && (
         <Alert severity="warning" sx={{ mb: 4 }}>
           <Typography variant="subtitle2">{t('ow14BackendPendingTitle')}</Typography>
-          <Typography variant="body2">{resolveLocalizedErrorMessage(caseQuery.error, t)}</Typography>
+          <Typography variant="body2">{resolveLocalizedErrorMessage(caseQuery.error ?? officeQuery.error, t)}</Typography>
         </Alert>
       )}
 
-      {caseRec && (
+      {(caseRec || office) && (
         <Stack spacing={4}>
           <OwSurfaceCard>
             <Typography variant="h6" sx={{ mb: 1.5 }}>
               {t('ow14ReferralTitle')}
             </Typography>
             <Typography variant="body2">
-              {caseRec.referralRecord?.reason || '—'}
+              {office?.referralReason || caseRec?.referralRecord?.reason || '—'}
             </Typography>
-            {caseRec.translationRecord?.banglaText && (
+            {(office?.banglaText || caseRec?.translationRecord?.banglaText) && (
               <Box sx={{ mt: 2 }}>
                 <Typography variant="subtitle2">{t('ow14TranslationBnSection')}</Typography>
                 <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
-                  {caseRec.translationRecord.banglaText}
+                  {office?.banglaText || caseRec?.translationRecord?.banglaText}
                 </Typography>
               </Box>
             )}
+            {office?.banglaFile && <OwButton intent="secondary" onClick={() => {
+              const file = office.banglaFile!;
+              void downloadOfficeFile(file.fileId, file.fileName, 'BD_GOV_RECORDER')
+                .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'));
+            }}>{t('officeDownloadPdf')}</OwButton>}
           </OwSurfaceCard>
 
-          {locked && caseRec.governmentDecision ? (
+          {locked && caseRec?.governmentDecision ? (
             <OwSurfaceCard>
               <Stack spacing={1.5}>
                 <Alert severity="success">{t('ow14GovAlreadyRecorded')}</Alert>
@@ -157,6 +175,15 @@ export const GovernmentDecisionPage: React.FC = () => {
                   onChange={(e) => setProvenanceReference(e.target.value)}
                   placeholder="e.g. MOE-SIM-2026-0441"
                 />
+                {adminApi.isOfficeConnected() && (
+                  <OwDateField
+                    id="sc59-gov-source-date"
+                    label={t('ow14GovSourceDateLabel')}
+                    required
+                    value={sourceDecisionDate}
+                    onChange={(e) => setSourceDecisionDate(e.target.value)}
+                  />
+                )}
                 <OwTextField
                   id="sc59-gov-note"
                   label={t('ow14GovEvidenceNoteLabel')}
@@ -179,7 +206,8 @@ export const GovernmentDecisionPage: React.FC = () => {
                     disabled={
                       provenanceReference.trim().length < 4 ||
                       evidenceNote.trim().length < 10 ||
-                      recordMutation.isPending
+                      (adminApi.isOfficeConnected() && !sourceDecisionDate) ||
+                      recordMutation.isPending || (adminApi.isOfficeConnected() && !office?.allowedActions.includes('N08'))
                     }
                     onClick={() => setConfirmOpen(true)}
                   >

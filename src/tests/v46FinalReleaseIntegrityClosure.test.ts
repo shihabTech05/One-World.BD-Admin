@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHostedAcceptanceMock, TEST_EMPLOYER_ID } from './helpers/hostedAcceptanceMock';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -268,7 +269,6 @@ test('V4.6 F02: Shared 16-journey release-evidence validator rejects incomplete,
 });
 
 test('V4.6 F03: Hosted acceptance runner validates authoritative envelopes/actor scopes and never emits passing file until all 16 journeys genuinely pass', async () => {
-  const futureExpiry = new Date(Date.now() + 60 * 60 * 1000).toISOString();
   const baseEnv = {
     VITE_OWBD_DATA_MODE: 'connected',
     VITE_OWBD_API_BASE_URL: PROD_API_URL,
@@ -283,6 +283,7 @@ test('V4.6 F03: Hosted acceptance runner validates authoritative envelopes/actor
     OWBD_TEST_RS_PASSWORD: 'synth-rs-password',
     OWBD_TEST_ADMIN_EMAIL: 'admin-synth@test.invalid',
     OWBD_TEST_ADMIN_PASSWORD: 'synth-admin-password',
+    OWBD_TEST_EMPLOYER_ID: TEST_EMPLOYER_ID,
   };
 
   // 1. Bare HTTP 200 with non-canonical body / wrong actor scope MUST FAIL J01 (not treat HTTP 200 as PASS)
@@ -290,6 +291,9 @@ test('V4.6 F03: Hosted acceptance runner validates authoritative envelopes/actor
     env: baseEnv,
     fetchImpl: async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url.includes('/help?locale=EN')) {
+        return Response.json({ data: { status: 'READY' }, meta: { backendVersion: 'owbd-api-r29-live' } });
+      }
       if (url.includes('/auth/v1/token')) {
         return new Response(
           JSON.stringify({ access_token: 'tok-x', user: { id: 'sub-x' } }),
@@ -308,116 +312,26 @@ test('V4.6 F03: Hosted acceptance runner validates authoritative envelopes/actor
   );
   assert.equal(j01Bare?.status, 'FAIL');
 
-  // Helper simulating valid live responses for the 7 runner-executed journeys
-  let bdRevoked = false;
-  const validLiveFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    const headers = new Headers(init?.headers);
-    const auth = headers.get('authorization') ?? '';
-    if (url.includes('/auth/v1/token')) {
-      const body = JSON.parse(String(init?.body ?? '{}'));
-      if (body.email.startsWith('bd-')) {
-        bdRevoked = false;
-        return new Response(JSON.stringify({ access_token: 'jwt-bd', user: { id: 'sub-bd' } }), { status: 200 });
-      }
-      if (body.email.startsWith('rs-')) {
-        return new Response(JSON.stringify({ access_token: 'jwt-rs', user: { id: 'sub-rs' } }), { status: 200 });
-      }
-      return new Response(JSON.stringify({ access_token: 'jwt-admin', user: { id: 'sub-admin' } }), { status: 200 });
-    }
-    if (url.endsWith('/session/access')) {
-      if (auth === 'Bearer jwt-bd') {
-        if (bdRevoked) {
-          return new Response(JSON.stringify({ error: { code: 'UNAUTHENTICATED', message: 'Revoked' } }), { status: 401 });
-        }
-        return new Response(
-          JSON.stringify(
-            makeEnvelope({
-              status: 'ACTIVE',
-              office: 'BD',
-              activeRole: 'BD_LEAD',
-              authorizedWorkspaces: ['bangladesh'],
-              expiresAt: futureExpiry,
-            }),
-          ),
-          { status: 200 },
-        );
-      }
-      if (auth === 'Bearer jwt-rs') {
-        return new Response(
-          JSON.stringify(
-            makeEnvelope({
-              status: 'ACTIVE',
-              office: 'RS',
-              activeRole: 'RS_LEAD',
-              authorizedWorkspaces: ['serbia'],
-              expiresAt: futureExpiry,
-            }),
-          ),
-          { status: 200 },
-        );
-      }
-      return new Response(
-        JSON.stringify(
-          makeEnvelope({
-            status: 'ACTIVE',
-            office: 'GLOBAL',
-            activeRole: 'SUPER_ADMIN',
-            authorizedWorkspaces: ['administration'],
-            expiresAt: futureExpiry,
-          }),
-        ),
-        { status: 200 },
-      );
-    }
-    if (url.endsWith('/bd/queue')) {
-      if (auth !== 'Bearer jwt-bd') {
-        return new Response(JSON.stringify({ error: { code: 'FORBIDDEN', message: 'Denied' } }), { status: 403 });
-      }
-      return new Response(JSON.stringify(makeEnvelope({ items: [] })), { status: 200 });
-    }
-    if (url.endsWith('/rs/queue')) {
-      if (auth !== 'Bearer jwt-rs') {
-        return new Response(JSON.stringify({ error: { code: 'FORBIDDEN', message: 'Denied' } }), { status: 403 });
-      }
-      return new Response(JSON.stringify(makeEnvelope({ items: [] })), { status: 200 });
-    }
-    if (url.endsWith('/admin/config/overview')) {
-      if (auth !== 'Bearer jwt-admin') {
-        return new Response(JSON.stringify({ error: { code: 'FORBIDDEN', message: 'Denied' } }), { status: 403 });
-      }
-      return new Response(JSON.stringify(makeEnvelope({ totalCases: 0 })), { status: 200 });
-    }
-    if (url.endsWith('/session/revoke-file-grants')) {
-      bdRevoked = true;
-      return new Response(JSON.stringify(makeEnvelope({ accepted: true })), { status: 200 });
-    }
-    if (url.includes('/auth/v1/logout?scope=local')) {
-      bdRevoked = true;
-      return new Response(null, { status: 204 });
-    }
-    return new Response(JSON.stringify({ error: { code: 'NOT_FOUND' } }), { status: 404 });
-  };
+  // Local-only transport exercises the canonical runner paths; it is not hosted release evidence.
+  const validLiveFetch = createHostedAcceptanceMock(PROD_API_URL, { backendVersion: 'owbd-api-r29-live' }).fetchImpl;
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'owbd-v46-handoff-'));
   try {
     const outFile = path.join(tmpDir, 'evidence.json');
 
-    // 2. Only the 7 runner journeys pass (9 non-runner journeys unexecuted) -> MUST remain BLOCKED and NOT write outFile
-    const partialRun = await runHostedAcceptanceHandoff({
+    // 2. All 16 journeys execute directly, while local test transport output must not be persisted as hosted evidence.
+    const directRun = await runHostedAcceptanceHandoff({
       env: baseEnv,
-      outputPath: outFile,
       fetchImpl: validLiveFetch,
     });
-    assert.equal(partialRun.passed, false);
-    assert.equal(partialRun.blocked, true);
+    assert.equal(directRun.passed, true, directRun.errors.join('; '));
     assert.equal(fs.existsSync(outFile), false);
-    const passedCount = partialRun.evidence?.testResults.filter(
+    const passedCount = directRun.evidence?.testResults.filter(
       (r: { status: string }) => r.status === 'PASS',
     ).length;
-    assert.equal(passedCount, 7);
+    assert.equal(passedCount, 16);
 
-    // 3. Fabricated/placeholder supplemental evidence for the 9 non-runner journeys MUST be rejected
+    // 3. Supplemental PASS entries cannot override any journey that the runner now executes directly.
     const fakeSupplemental = MANDATORY_HOSTED_JOURNEYS.filter(
       (j: { automatedByRunner: boolean }) => !j.automatedByRunner,
     ).map((j: { id: string }) => ({
@@ -428,38 +342,25 @@ test('V4.6 F03: Hosted acceptance runner validates authoritative envelopes/actor
     }));
     const fakeRun = await runHostedAcceptanceHandoff({
       env: baseEnv,
-      outputPath: outFile,
       supplementalJourneyResults: fakeSupplemental,
       fetchImpl: validLiveFetch,
     });
     assert.equal(fakeRun.passed, false);
+    assert.ok(fakeRun.errors.some((error) => typeof error === 'string' && error.includes('SUPPLEMENTAL_RUNNER_JOURNEY_FORBIDDEN')));
     assert.equal(fs.existsSync(outFile), false);
 
-    // 4. All 7 runner checks + all 9 separately verified non-runner supplemental journeys PASS -> writes valid release-gate evidence
-    const realSupplemental = MANDATORY_HOSTED_JOURNEYS.filter(
-      (j: { automatedByRunner: boolean }) => !j.automatedByRunner,
-    ).map((j: { id: string }) => ({
-      id: j.id,
-      status: 'PASS',
-      detail: `Live hosted backend verification passed for ${j.id} with SQL persistence check.`,
-      executedAt: new Date().toISOString(),
+    // 4. Even well-formed external PASS bundles remain unusable; current-run API calls are the only source.
+    const externalResults = MANDATORY_HOSTED_JOURNEYS.map((j: { id: string }) => ({
+      id: j.id, status: 'PASS', detail: `Local input claimed a result for ${j.id}.`, executedAt: new Date().toISOString(),
     }));
     const fullRun = await runHostedAcceptanceHandoff({
       env: baseEnv,
-      outputPath: outFile,
-      supplementalJourneyResults: realSupplemental,
+      supplementalJourneyResults: externalResults,
       fetchImpl: validLiveFetch,
     });
-    assert.equal(fullRun.passed, true, fullRun.errors.join('; '));
-    assert.equal(fs.existsSync(outFile), true);
-    const written = JSON.parse(fs.readFileSync(outFile, 'utf8'));
-    assert.equal(
-      validateHostedAcceptanceEvidence(written, PROD_API_URL, COMMIT_SHA, {
-        expectedFrontendVersion: 'v4.6.0',
-        expectedBackendVersion: 'owbd-api-r29-live',
-      }).ok,
-      true,
-    );
+    assert.equal(fullRun.passed, false);
+    assert.ok(fullRun.errors.some((error) => typeof error === 'string' && error.includes('SUPPLEMENTAL_RUNNER_JOURNEY_FORBIDDEN')));
+    assert.equal(fs.existsSync(outFile), false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -552,7 +453,11 @@ test('V4.6 F04/F05/F06: 68-op API-SQL handoff honesty, D10 reproducible evidence
 
   // F05: Workflow preserves D10 protection and supports reproducible hosted evidence + version handoff
   const workflow = readRepoFile('.github/workflows/admin-pages.yml');
-  assert.match(workflow, /hosted_acceptance_evidence_path:/);
+  assert.match(workflow, /hosted-acceptance:[\s\S]*?Run all 16 canonical journeys against production[\s\S]*?node scripts\/hosted-acceptance-handoff\.mjs/);
+  assert.match(workflow, /OWBD_HOSTED_ACCEPTANCE_OUTPUT_PATH:[^\n]*hosted-acceptance-evidence\.json/);
+  assert.match(workflow, /name: hosted-acceptance-evidence/);
+  assert.match(workflow, /Resolve and verify hosted acceptance evidence transport[\s\S]*?OWBD_HOSTED_ACCEPTANCE_ARTIFACT_DIR/);
+  assert.doesNotMatch(workflow, /OWBD_SUPPLEMENTAL_JOURNEY_EVIDENCE_PATH|hosted_acceptance_evidence_path:/);
   assert.match(workflow, /EXPECTED_FRONTEND_VERSION:/);
   assert.match(workflow, /EXPECTED_BACKEND_VERSION:/);
   assert.match(workflow, /actions\/download-artifact@v4/);

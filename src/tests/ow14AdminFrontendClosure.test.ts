@@ -301,8 +301,9 @@ describe('OW14 Admin Frontend Closure & Safety Invariants', () => {
       evidenceNote: 'Simulated Ministry verification approval recorded with reference letter.',
       actor: bdGovSession,
     });
-    assert.equal(recorded.data?.simulated, true);
-    assert.equal(recorded.data?.outcome, 'GOV_APPROVED');
+    assert.ok(recorded.data && 'simulated' in recorded.data);
+    assert.equal(recorded.data.simulated, true);
+    assert.equal(recorded.data.outcome, 'GOV_APPROVED');
     await assert.rejects(
       () =>
         adminApi.recordGovernmentDecision({

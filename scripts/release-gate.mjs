@@ -391,8 +391,9 @@ export async function runReleaseGate(options = {}) {
   const expectedBackendVersion = String(
     options.expectedBackendVersion ?? env.EXPECTED_BACKEND_VERSION ?? '',
   ).trim();
-  // D22: Never invent an unverified /health route by default; probe base URL directly unless a contract route is passed
-  const probePath = typeof options.probePath === 'string' ? options.probePath : '';
+  // D22: A61 (GET /help?locale=EN) is the canonical public read route.
+  // The bare Edge Function root and /health are not operations in the approved API.
+  const probePath = typeof options.probePath === 'string' ? options.probePath : '/help?locale=EN';
   /** @type {string[]} */
   const failures = [];
   /** @type {string[]} */
@@ -602,7 +603,9 @@ export async function runReleaseGate(options = {}) {
                 liveBackendVersion = trimmedVer;
               }
             }
-            if (
+            if (expectedBackendVersion && !liveBackendVersion) {
+              failures.push('BACKEND_VERSION_UNVERIFIED: The live API did not report a backend version.');
+            } else if (
               liveBackendVersion &&
               expectedBackendVersion &&
               liveBackendVersion !== expectedBackendVersion

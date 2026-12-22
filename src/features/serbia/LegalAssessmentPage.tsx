@@ -8,6 +8,7 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { downloadOfficeFile, officeLocaleFor } from '../../api/office/officeWorkflows';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
@@ -18,6 +19,7 @@ import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwTextField } from '../../shared/forms/OwTextField';
+import { OwPdfPicker } from '../../shared/forms/OwPdfPicker';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { useAuth } from '../authentication/AuthContext';
 import { formatDateTime12h, formatStatusLabel } from '../../utilities/formatters';
@@ -35,30 +37,30 @@ export const LegalAssessmentPage: React.FC = () => {
 
   const [enSummary, setEnSummary] = useState('');
   const [srSummary, setSrSummary] = useState('');
-  const [enFileName, setEnFileName] = useState('');
-  const [srFileName, setSrFileName] = useState('');
+  const [enFile, setEnFile] = useState<File>();
+  const [srFile, setSrFile] = useState<File>();
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
 
   const legalQuery = useQuery({
-    queryKey: createScopedQueryKey(session, 'serbia', 'rs-legal-detail', { caseId }),
-    queryFn: () => adminApi.getLegalAssessment(caseId),
+    queryKey: createScopedQueryKey(session, 'serbia', 'rs-legal-detail', { caseId, locale }),
+    queryFn: () => adminApi.getLegalAssessment(caseId, officeLocaleFor(locale)),
     enabled: Boolean(session && caseId),
   });
 
   const caseQuery = useQuery({
     queryKey: createScopedQueryKey(session, 'serbia', 'rs-case-for-legal', { caseId }),
     queryFn: () => adminApi.getSerbiaCase(caseId),
-    enabled: Boolean(session && caseId),
+    enabled: Boolean(session && caseId && !adminApi.isOfficeConnected()),
   });
 
   const legal = legalQuery.data?.data ?? null;
-  const caseRec = caseQuery.data?.data ?? null;
+  const caseRec = legalQuery.data?.data?.officeView?.caseSummary ?? caseQuery.data?.data ?? null;
 
   useEffect(() => {
     setEnSummary('');
     setSrSummary('');
-    setEnFileName('');
-    setSrFileName('');
+    setEnFile(undefined);
+    setSrFile(undefined);
   }, [caseId]);
 
   useEffect(() => {
@@ -75,13 +77,12 @@ export const LegalAssessmentPage: React.FC = () => {
         expectedRevision: legal?.revision ?? 0,
         enSummary,
         srSummary,
-        enFileName: enFileName.trim() || undefined,
-        srFileName: srFileName.trim() || undefined,
+        enFile, srFile, enFileName: enFile?.name, srFileName: srFile?.name, view: legal?.officeView,
         actor: session!,
       }),
     onSuccess: () => {
-      setEnFileName('');
-      setSrFileName('');
+      setEnFile(undefined);
+      setSrFile(undefined);
       notify(t('ow14LegalSaveDraft'), 'success');
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'rs-legal-detail') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'rs-legal-queue') });
@@ -96,14 +97,15 @@ export const LegalAssessmentPage: React.FC = () => {
       adminApi.submitLegalAssessment({
         caseId,
         expectedRevision: legal?.revision ?? 0,
+        view: legal?.officeView,
         actor: session!,
       }),
     onSuccess: () => {
       setConfirmSubmitOpen(false);
       notify(t('ow14LegalSubmitBoth'), 'success');
-      void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'rs-legal-detail') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'rs-legal-queue') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'rs-case-for-legal') });
+      navigate('/serbia/legal');
     },
     onError: (err) => {
       setConfirmSubmitOpen(false);
@@ -118,7 +120,7 @@ export const LegalAssessmentPage: React.FC = () => {
       enSummary.trim().length >= 10 &&
       srSummary.trim().length >= 10 &&
       legal.enFile &&
-      legal.srFile,
+      legal.srFile && !enFile && !srFile && enSummary === legal.enSummary && srSummary === legal.srSummary,
   );
 
   return (
@@ -156,6 +158,13 @@ export const LegalAssessmentPage: React.FC = () => {
                 <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, mt: 0.5 }}>
                   {legal.pinnedPhysicalReportFileName} · Source v{legal.sourceVersion}
                 </Typography>
+                  {legal.officeView?.physicalFile && (
+                    <OwButton intent="secondary" onClick={() => {
+                      const file = legal.officeView!.physicalFile!;
+                      void downloadOfficeFile(file.fileId, file.fileName, 'RS_LEGAL')
+                        .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'));
+                    }}>{t('officeDownloadPdf')}</OwButton>
+                  )}
                 <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                   {legal.pinnedPhysicalReportDigest}
                 </Typography>
@@ -173,7 +182,7 @@ export const LegalAssessmentPage: React.FC = () => {
                 </Typography>
                 <Typography variant="body2">
                   <strong>{t('labelVerifiedEmployer')}:</strong>{' '}
-                  {caseRec.verifiedEmployerName || caseRec.employerDeclaredName}
+                  {caseRec.verifiedEmployerName || caseQuery.data?.data?.employerDeclaredName || t('labelNotApplicable')}
                 </Typography>
               </Box>
             )}
@@ -197,19 +206,18 @@ export const LegalAssessmentPage: React.FC = () => {
                     disabled={isSubmitted}
                     onChange={(e) => setEnSummary(e.target.value)}
                   />
-                  <OwTextField
-                    id="sc55-en-file"
-                    label="EN PDF filename (OW14-F05)"
-                    value={enFileName}
-                    disabled={isSubmitted}
-                    placeholder={legal.enFile?.fileName || 'legal-assessment-en-v1.pdf'}
-                    onChange={(e) => setEnFileName(e.target.value)}
-                  />
+                  <OwPdfPicker label={t('officeLegalEnglishPdf')} file={enFile}
+                    disabled={isSubmitted} onChange={setEnFile} />
                   <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                     {legal.enFile
                       ? `${legal.enFile.fileName} (${legal.enFile.sha256})`
                       : 'No EN legal artifact attached yet.'}
                   </Typography>
+                  {legal.officeView && legal.enFile && <OwButton intent="secondary" onClick={() => {
+                    const file = legal.enFile!;
+                    void downloadOfficeFile(file.fileId, file.fileName, 'RS_LEGAL')
+                      .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'));
+                  }}>{t('officeDownloadPdf')}</OwButton>}
                   <Divider />
                   <Typography variant="subtitle2">{t('ow14LegalVersionHistory')} (EN)</Typography>
                   {legal.enHistory.length === 0 ? (
@@ -242,19 +250,18 @@ export const LegalAssessmentPage: React.FC = () => {
                     disabled={isSubmitted}
                     onChange={(e) => setSrSummary(e.target.value)}
                   />
-                  <OwTextField
-                    id="sc55-sr-file"
-                    label="SR PDF filename (OW14-F06)"
-                    value={srFileName}
-                    disabled={isSubmitted}
-                    placeholder={legal.srFile?.fileName || 'legal-assessment-sr-v1.pdf'}
-                    onChange={(e) => setSrFileName(e.target.value)}
-                  />
+                  <OwPdfPicker label={t('officeLegalSerbianPdf')} file={srFile}
+                    disabled={isSubmitted} onChange={setSrFile} />
                   <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                     {legal.srFile
                       ? `${legal.srFile.fileName} (${legal.srFile.sha256})`
                       : 'No SR legal artifact attached yet.'}
                   </Typography>
+                  {legal.officeView && legal.srFile && <OwButton intent="secondary" onClick={() => {
+                    const file = legal.srFile!;
+                    void downloadOfficeFile(file.fileId, file.fileName, 'RS_LEGAL')
+                      .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'));
+                  }}>{t('officeDownloadPdf')}</OwButton>}
                   <Divider />
                   <Typography variant="subtitle2">{t('ow14LegalVersionHistory')} (SR)</Typography>
                   {legal.srHistory.length === 0 ? (

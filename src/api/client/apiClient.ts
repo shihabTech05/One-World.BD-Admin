@@ -1,4 +1,4 @@
-import { getAppEnvironment, isApprovedEndpointOrigin } from '../../app/configuration/env';
+import { APPROVED_SUPABASE_HOST, APPROVED_SUPABASE_FUNCTION_PATH, getAppEnvironment, isApprovedEndpointOrigin } from '../../app/configuration/env';
 import type { ApiEnvelope, ApiErrorDetail } from '../contracts/types';
 import {
   extractStructuredApiError,
@@ -103,6 +103,12 @@ function logDevDiagnostic(context: string, detail: unknown): void {
  */
 export function setAuthTokenProvider(provider: TokenProvider): void {
   registeredTokenProvider = provider;
+}
+
+/** Read the current managed session only when an authorized request is made. */
+export function getManagedAccessToken(): string | null {
+  const token = registeredTokenProvider();
+  return typeof token === 'string' && token.trim() ? token.trim() : null;
 }
 
 /**
@@ -326,14 +332,28 @@ async function performConnectedRequest<T>(options: ApiRequestOptions<T>): Promis
   if (env.supabaseAnonKey) {
     headers.apikey = env.supabaseAnonKey;
   }
-  if (wsHeader) {
+  // Canonical managed-session routes accept neither admin:<workspace> context nor
+  // legacy operation metadata. Keep local deduplication scope, but never send it
+  // as an authority claim to the R3 Edge handler.
+  const base = new URL(baseUrl);
+  const canonicalSessionWire = base.protocol === 'https:' && base.hostname === APPROVED_SUPABASE_HOST &&
+    (base.pathname === APPROVED_SUPABASE_FUNCTION_PATH || (!env.isProductionBuild && base.pathname === `${APPROVED_SUPABASE_FUNCTION_PATH}-candidate`)) &&
+    ((['A76', 'A78'].includes(options.operationId) && options.method === 'GET' && options.path === '/session/access') ||
+     (options.operationId === 'A77' && options.method === 'POST' && options.path === '/session/revoke-file-grants'));
+  const canonicalDeliveryWire = base.protocol === 'https:' && base.hostname === APPROVED_SUPABASE_HOST &&
+    (base.pathname === APPROVED_SUPABASE_FUNCTION_PATH || (!env.isProductionBuild && base.pathname === `${APPROVED_SUPABASE_FUNCTION_PATH}-candidate`)) &&
+    ((options.operationId === 'A51' && options.method === 'GET') || (options.operationId === 'A52' && options.method === 'POST'));
+  if (wsHeader && !canonicalSessionWire && !canonicalDeliveryWire) {
     headers['X-OWBD-Context'] = wsHeader;
   }
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  if (env.corsSafeHeaders) {
+  if (canonicalSessionWire || canonicalDeliveryWire) {
+    // A78 is bearer-only; A77 accepts an exact empty object.
+    requestBodyPayload = canonicalDeliveryWire ? options.body : options.operationId === 'A77' ? {} : undefined;
+  } else if (env.corsSafeHeaders) {
     // D04: Strict CORS-allowlisted header mode (authorization, apikey, content-type, x-client-info, x-owbd-context)
     if (
       requestBodyPayload !== undefined &&

@@ -42,6 +42,7 @@ test('V4.4 Batch A & B04 Connected Contracts: A77 canonical revoke-file-grants a
 
   const originalFetch = globalThis.fetch;
   let captured: { url: string; method: string; headers: Record<string, string>; body: string } | null = null;
+  const capturedCalls: Array<{ url: string; method: string; headers: Record<string, string>; body: string }> = [];
   let nextResponseData: unknown = null;
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -59,6 +60,7 @@ test('V4.4 Batch A & B04 Connected Contracts: A77 canonical revoke-file-grants a
       headers,
       body: typeof init?.body === 'string' ? init.body : '',
     };
+    capturedCalls.push(captured);
     return new Response(JSON.stringify(makeEnvelope(nextResponseData)), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
@@ -86,7 +88,12 @@ test('V4.4 Batch A & B04 Connected Contracts: A77 canonical revoke-file-grants a
     assert.equal(captured!.method, 'POST');
     assert.match(captured!.url, /\/session\/revoke-file-grants$/);
     assert.equal(captured!.body, '{}');
-    assert.equal(captured!.headers['x-owbd-operation-id'], 'A77');
+    // R3 A77 accepts the exact empty body and CORS-safe managed bearer headers.
+    assert.equal(captured!.headers['x-owbd-operation-id'], undefined);
+    assert.equal(captured!.headers['x-owbd-context'], undefined);
+    assert.equal(captured!.headers['x-owbd-expected-revision'], undefined);
+    assert.equal(captured!.headers['idempotency-key'], undefined);
+    assert.ok(captured!.headers['authorization']?.startsWith('Bearer '));
 
     nextResponseData = { unrelated: true };
     await assert.rejects(
@@ -97,9 +104,12 @@ test('V4.4 Batch A & B04 Connected Contracts: A77 canonical revoke-file-grants a
     type OpCase = {
       opId: string;
       method: string;
-      pathPattern: RegExp;
+      pathPattern?: RegExp;
       expectRevision?: string;
       expectIdempotency?: boolean;
+      expectedCallCount?: number;
+      expectedRequestOperations?: string[];
+      expectedFailureCode?: string;
       validData: unknown;
       malformedData: unknown;
       invoke: () => Promise<unknown>;
@@ -109,45 +119,37 @@ test('V4.4 Batch A & B04 Connected Contracts: A77 canonical revoke-file-grants a
       {
         opId: 'A67',
         method: 'GET',
-        pathPattern: /\/admin\/config\/overview$/,
-        validData: {
-          metrics: {
-            activeCases: 10,
-            pendingTasks: 4,
-            escalations: 1,
-            failedDeliveries: 0,
-            activePolicyVersions: 3,
-            retentionPendingReview: 1,
-          },
-          escalations: [],
-          recentAudit: [],
-          failedDeliveries: [],
-        },
-        malformedData: { metrics: 'bad' },
+        pathPattern: /\/(?:escalations\?|admin\/activity\?|admin\/config\/(?:fees|approval|settings|retention)\?)/,
+        expectedCallCount: 6,
+        expectedRequestOperations: ['A53', 'A60', 'A67'],
+        validData: { items: [], total: 0 },
+        malformedData: { invalid: true },
         invoke: () => adminApi.getSuperAdminOverview(),
       },
       {
         opId: 'A67',
         method: 'GET',
-        pathPattern: /\/admin\/config\/staff$/,
-        validData: { staff: [], companyReps: [] },
+        pathPattern: /\/admin\/config\/staff\?locale=EN/,
+        validData: { items: [], total: 0 },
         malformedData: { staff: 'not-array' },
         invoke: () => adminApi.getStaffAndCompanyAccess(),
       },
       {
-        opId: 'A67',
+        opId: 'A56',
         method: 'GET',
-        pathPattern: /\/admin\/config\/corrections$/,
-        validData: { lockedCases: [], history: [] },
-        malformedData: { lockedCases: null },
+        expectedCallCount: 0,
+        expectedFailureCode: 'UNAVAILABLE',
+        validData: null,
+        malformedData: null,
         invoke: () => adminApi.getCorrectionsWorkspace(),
       },
       {
         opId: 'A67',
         method: 'GET',
-        pathPattern: /\/admin\/config\/governance$/,
-        validData: { policies: [], calendars: [], referenceDatasets: [], contentArticles: [] },
-        malformedData: { policies: {} },
+        pathPattern: /\/admin\/config\/(?:fees|approval|calendar|reference|content|retention|settings)\?locale=EN/,
+        expectedCallCount: 7,
+        validData: { items: [], total: 0 },
+        malformedData: { invalid: true },
         invoke: () => adminApi.getGovernanceConfiguration(),
       },
       {
@@ -360,33 +362,44 @@ test('V4.4 Batch A & B04 Connected Contracts: A77 canonical revoke-file-grants a
       {
         opId: 'A60',
         method: 'GET',
-        pathPattern: /\/admin\/activity\?category=GOVERNANCE/,
-        validData: [
-          {
-            activityId: 'aud-1',
-            timestamp: new Date().toISOString(),
-            category: 'GOVERNANCE',
-            actorName: 'Nusrat Jahan',
-            actorRole: 'SUPER_ADMIN',
-            action: 'Updated policy',
-            targetReference: 'POL-1',
-            summary: 'Redacted governance activity.',
-          },
-        ],
-        malformedData: [{ activityId: '' }],
-        invoke: () => adminApi.getAuditActivity({ category: 'GOVERNANCE' }),
+        pathPattern: /\/admin\/activity\?locale=EN.*category=FEE_POLICY/,
+        validData: { items: [{
+          eventId: 'aud-1',
+          occurredAt: new Date().toISOString(),
+          actorRef: 'staff-ref-1',
+          action: 'PUBLISH',
+          entityType: 'FEE_POLICY',
+          entityRef: 'POL-1',
+          result: 'SUCCESS',
+          correlationId: 'corr-1',
+        }], total: 1 },
+        malformedData: { items: [{ eventId: '' }], total: 1 },
+        invoke: () => adminApi.getAuditActivity({ category: 'FEE_POLICY', locale: 'en-US' }),
       },
     ];
 
     for (const op of cases) {
       captured = null;
+      capturedCalls.length = 0;
       nextResponseData = op.validData;
+      if (op.expectedFailureCode) {
+        await assert.rejects(
+          () => op.invoke(),
+          (err: unknown) => err instanceof OwbdApiError && err.code === op.expectedFailureCode,
+          `${op.opId} must fail closed when the authoritative operation is unavailable`,
+        );
+        assert.equal(capturedCalls.length, op.expectedCallCount ?? 0);
+        continue;
+      }
       const result = (await op.invoke()) as { ok: boolean; operationId: string };
       assert.equal(result.ok, true, `${op.opId} valid DTO must succeed`);
       assert.equal(result.operationId, op.opId);
-      assert.equal(captured!.method, op.method);
-      assert.match(captured!.url, op.pathPattern);
-      assert.equal(captured!.headers['x-owbd-operation-id'], op.opId);
+      assert.equal(capturedCalls.length, op.expectedCallCount ?? 1);
+      for (const call of capturedCalls) {
+        assert.equal(call.method, op.method);
+        if (op.pathPattern) assert.match(call.url, op.pathPattern);
+        assert.ok((op.expectedRequestOperations ?? [op.opId]).includes(call.headers['x-owbd-operation-id']));
+      }
       if (op.expectRevision) {
         assert.equal(captured!.headers['x-owbd-expected-revision'], op.expectRevision);
       }
@@ -395,6 +408,7 @@ test('V4.4 Batch A & B04 Connected Contracts: A77 canonical revoke-file-grants a
       }
 
       nextResponseData = op.malformedData;
+      capturedCalls.length = 0;
       await assert.rejects(
         () => op.invoke(),
         (err: unknown) => err instanceof OwbdApiError && err.code === 'INVALID_RESPONSE_SCHEMA',
@@ -417,7 +431,7 @@ test('V4.4 B04 End-to-End Super Admin Business Journey (ADM-64 to ADM-86): overv
     // 1. A67 Super Admin overview
     const overview = await adminApi.getSuperAdminOverview();
     assert.equal(overview.ok, true);
-    assert.ok(overview.data!.metrics.activeCases > 0);
+    assert.ok((overview.data!.metrics.activeCases ?? 0) > 0);
 
     // 2. A58 Create staff starting PENDING, activate, and block self-escalation
     const createdStaff = await adminApi.createStaffAccount({
@@ -453,7 +467,8 @@ test('V4.4 B04 End-to-End Super Admin Business Journey (ADM-64 to ADM-86): overv
 
     // 3. OW13-A10 Company representative recovery and revocation
     const accessData = await adminApi.getStaffAndCompanyAccess();
-    const rep = accessData.data!.companyReps[0];
+    assert.ok(accessData.data!.companyReps);
+    const rep = accessData.data!.companyReps![0];
     const recovered = await adminApi.recoverCompanyRepresentative({
       membershipId: rep.membershipId,
       companyId: rep.companyId,

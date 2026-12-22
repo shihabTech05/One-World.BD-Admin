@@ -1,3 +1,4 @@
+import { OfficeEscalationsPanel } from '../office/OfficeEscalationsPanel';
 import React, { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -56,14 +57,16 @@ export const SuperAdminDashboardPage: React.FC = () => {
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: createScopedQueryKey(session, 'administration', 'overview'),
-    queryFn: () => adminApi.getSuperAdminOverview(),
+    queryFn: () => adminApi.getSuperAdminOverview(locale),
   });
 
   const payload = data?.data;
   const metrics = payload?.metrics;
   const escalations = payload?.escalations ?? [];
   const recentAudit = payload?.recentAudit ?? [];
-  const failedDeliveries: FailedDeliveryRow[] = payload?.failedDeliveries ?? [];
+  const failedDeliveries = payload?.failedDeliveries;
+  const metricValue = (value: number | null | undefined) =>
+    typeof value === 'number' ? formatNumber(value) : '—';
 
   const ackMutation = useMutation({
     mutationFn: (note: string) => {
@@ -119,7 +122,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
         render: (row) => (
           <Box>
             <Typography variant="subtitle1" className="tabular-nums">
-              {row.clientReference}
+              {row.caseRef ?? row.clientReference}
             </Typography>
             <Typography variant="body2" className="tabular-nums">
               {row.taskId} · {formatStatusLabel(row.office, locale)}
@@ -131,7 +134,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
         id: 'applicant',
         label: t('rsColApplicant'),
         minWidth: 160,
-        render: (row) => <Typography variant="body1">{row.applicantName}</Typography>,
+        render: (row) => <Typography variant="body1">{row.applicantName ?? '—'}</Typography>,
       },
       {
         id: 'aging',
@@ -171,9 +174,13 @@ export const SuperAdminDashboardPage: React.FC = () => {
               Rev {row.revision}
             </Typography>
           ) : (
-            <OwButton intent="secondary" onClick={() => setAckTarget(row)}>
-              Acknowledge (A54)
-            </OwButton>
+            row.allowedActions?.includes('A54') ? (
+              <OwButton intent="secondary" onClick={() => setAckTarget(row)}>
+                Acknowledge (A54)
+              </OwButton>
+            ) : (
+              <Typography variant="body2">No server action permitted</Typography>
+            )
           ),
       },
     ],
@@ -210,7 +217,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
         minWidth: 260,
         render: (row) => (
           <Typography variant="body2">
-            {row.failureReason ?? 'Transient recipient channel error — retry available in Serbia case.'}
+            {row.failureReason ?? '—'}
           </Typography>
         ),
       },
@@ -244,6 +251,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
         ]}
       />
 
+      {adminApi.isOfficeConnected()&&session?.activeRole==='SUPER_ADMIN'&&<OfficeEscalationsPanel mode="ADMIN"/>}
       <Box
         sx={{
           display: 'grid',
@@ -253,39 +261,39 @@ export const SuperAdminDashboardPage: React.FC = () => {
       >
         <OwMetricCard
           label={t('adminMetricCases')}
-          value={metrics ? formatNumber(metrics.activeCases) : '—'}
+          value={metricValue(metrics?.activeCases)}
           tone="primary"
           loading={isLoading}
         />
         <OwMetricCard
           label={t('adminMetricTasks')}
-          value={metrics ? formatNumber(metrics.pendingTasks) : '—'}
+          value={metricValue(metrics?.pendingTasks)}
           tone="default"
           loading={isLoading}
         />
         <OwMetricCard
           label={t('adminMetricEscalations')}
-          value={metrics ? formatNumber(metrics.escalations) : '—'}
+          value={metricValue(metrics?.escalations)}
           tone="danger"
           loading={isLoading}
         />
         <OwMetricCard
           label={t('adminMetricFailedDeliveries')}
-          value={metrics ? formatNumber(metrics.failedDeliveries) : '—'}
+          value={metricValue(metrics?.failedDeliveries)}
           tone="warning"
           loading={isLoading}
           onClick={() => navigate('/administration/audit')}
         />
         <OwMetricCard
           label={t('adminMetricPolicies')}
-          value={metrics ? formatNumber(metrics.activePolicyVersions) : '—'}
+          value={metricValue(metrics?.activePolicyVersions)}
           tone="success"
           loading={isLoading}
           onClick={() => navigate('/administration/policies')}
         />
         <OwMetricCard
           label="Retention policies staged"
-          value={metrics ? formatNumber(metrics.retentionPendingReview) : '—'}
+          value={metricValue(metrics?.retentionPendingReview)}
           tone="default"
           loading={isLoading}
           onClick={() => navigate('/administration/policies')}
@@ -315,7 +323,11 @@ export const SuperAdminDashboardPage: React.FC = () => {
         title="Failed report distribution oversight (ADM-86)"
         subtitle="Non-destructive operational visibility into failed report deliveries across all six recipient categories."
       >
-        {failedDeliveries.length === 0 ? (
+        {failedDeliveries == null ? (
+          <Alert severity="info">
+            Failed delivery records are not exposed by the current authorized Admin API register. The dashboard does not treat missing data as zero.
+          </Alert>
+        ) : failedDeliveries.length === 0 ? (
           <Alert severity="success">
             No failed report distribution deliveries are currently pending retry.
           </Alert>
@@ -341,11 +353,11 @@ export const SuperAdminDashboardPage: React.FC = () => {
           items={recentAudit.map((item) => ({
             id: item.activityId,
             timestamp: formatDateTime(item.timestamp, 'Asia/Dhaka'),
-            actor: item.actorName,
-            role: item.actorRole,
+            actor: item.actorName ?? item.actorRef ?? '—',
+            role: item.actorRole ?? '—',
             action: item.action,
             category: formatStatusLabel(item.category, locale),
-            summary: item.summary,
+            summary: item.summary ?? item.action,
             revisionLabel: item.revisionLabel,
           }))}
         />

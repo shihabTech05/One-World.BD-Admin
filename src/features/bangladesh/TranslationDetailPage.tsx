@@ -8,6 +8,7 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { downloadOfficeFile, officeLocaleFor } from '../../api/office/officeWorkflows';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
@@ -18,6 +19,7 @@ import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwTextField } from '../../shared/forms/OwTextField';
+import { OwPdfPicker } from '../../shared/forms/OwPdfPicker';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { useAuth } from '../authentication/AuthContext';
 import { formatDateTime12h, formatStatusLabel } from '../../utilities/formatters';
@@ -34,12 +36,12 @@ export const TranslationDetailPage: React.FC = () => {
   const queryClient = useQueryClient();
 
   const [banglaText, setBanglaText] = useState('');
-  const [banglaFileName, setBanglaFileName] = useState('');
+  const [banglaFile, setBanglaFile] = useState<File>();
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const trQuery = useQuery({
-    queryKey: createScopedQueryKey(session, 'bangladesh', 'bd-translation-detail', { caseId }),
-    queryFn: () => adminApi.getTranslation(caseId),
+    queryKey: createScopedQueryKey(session, 'bangladesh', 'bd-translation-detail', { caseId, locale }),
+    queryFn: () => adminApi.getTranslation(caseId, officeLocaleFor(locale)),
     enabled: Boolean(session && caseId),
   });
 
@@ -47,7 +49,7 @@ export const TranslationDetailPage: React.FC = () => {
 
   useEffect(() => {
     setBanglaText('');
-    setBanglaFileName('');
+    setBanglaFile(undefined);
   }, [caseId]);
 
   useEffect(() => {
@@ -62,11 +64,11 @@ export const TranslationDetailPage: React.FC = () => {
         caseId,
         expectedRevision: tr?.revision ?? 0,
         banglaText,
-        banglaFileName: banglaFileName.trim() || undefined,
+        banglaFile, banglaFileName: banglaFile?.name, view: tr?.officeView,
         actor: session!,
       }),
     onSuccess: () => {
-      setBanglaFileName('');
+      setBanglaFile(undefined);
       notify(t('ow14TranslationSaveDraft'), 'success');
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-translation-detail') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-translation-queue') });
@@ -83,14 +85,15 @@ export const TranslationDetailPage: React.FC = () => {
         expectedRevision: tr?.revision ?? 0,
         expectedSourceEnDigest: tr?.sourceLegalEnDigest ?? '',
         expectedSourceSrDigest: tr?.sourceLegalSrDigest ?? '',
+        view: tr?.officeView,
         actor: session!,
       }),
     onSuccess: () => {
       setConfirmOpen(false);
       notify(t('ow14TranslationSubmit'), 'success');
-      void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-translation-detail') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-translation-queue') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-gov-queue') });
+      navigate('/bangladesh/translation');
     },
     onError: (err) => {
       setConfirmOpen(false);
@@ -137,6 +140,10 @@ export const TranslationDetailPage: React.FC = () => {
                 <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                   {tr.sourceLegalEnFileName} · {tr.sourceLegalEnDigest}
                 </Typography>
+                {tr.officeView?.english && <OwButton intent="secondary" onClick={() =>
+                  void downloadOfficeFile(tr.officeView!.english!, tr.sourceLegalEnFileName, 'BD_TRANSLATOR')
+                    .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'))}>
+                  {t('officeDownloadPdf')}</OwButton>}
               </OwSurfaceCard>
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
@@ -150,6 +157,10 @@ export const TranslationDetailPage: React.FC = () => {
                 <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                   {tr.sourceLegalSrFileName} · {tr.sourceLegalSrDigest}
                 </Typography>
+                {tr.officeView?.serbian && <OwButton intent="secondary" onClick={() =>
+                  void downloadOfficeFile(tr.officeView!.serbian!, tr.sourceLegalSrFileName, 'BD_TRANSLATOR')
+                    .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'))}>
+                  {t('officeDownloadPdf')}</OwButton>}
               </OwSurfaceCard>
             </Grid>
           </Grid>
@@ -173,19 +184,18 @@ export const TranslationDetailPage: React.FC = () => {
                 disabled={isSubmitted}
                 onChange={(e) => setBanglaText(e.target.value)}
               />
-              <OwTextField
-                id="sc57-bn-file"
-                label="Bangla PDF filename (OW14-F11)"
-                value={banglaFileName}
-                disabled={isSubmitted}
-                placeholder={tr.banglaFile?.fileName || 'translation-bn-v1.pdf'}
-                onChange={(e) => setBanglaFileName(e.target.value)}
-              />
+              <OwPdfPicker label={t('officeBanglaPdf')} file={banglaFile}
+                disabled={isSubmitted} onChange={setBanglaFile} />
               <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                 {tr.banglaFile
                   ? `${tr.banglaFile.fileName} (${tr.banglaFile.sha256})`
                   : 'No Bangla PDF attached yet.'}
               </Typography>
+              {tr.officeView && tr.banglaFile && <OwButton intent="secondary" onClick={() => {
+                const file = tr.banglaFile!;
+                void downloadOfficeFile(file.fileId, file.fileName, 'BD_TRANSLATOR')
+                  .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'));
+              }}>{t('officeDownloadPdf')}</OwButton>}
 
               {!isSubmitted && (
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'flex-end' }}>
@@ -198,7 +208,7 @@ export const TranslationDetailPage: React.FC = () => {
                   </OwButton>
                   <OwButton
                     intent="primary"
-                    disabled={banglaText.trim().length < 10 || !tr.banglaFile || submitMutation.isPending}
+                    disabled={banglaText.trim().length < 10 || !tr.banglaFile || Boolean(banglaFile) || banglaText !== tr.banglaText || submitMutation.isPending}
                     loading={submitMutation.isPending}
                     onClick={() => setConfirmOpen(true)}
                   >

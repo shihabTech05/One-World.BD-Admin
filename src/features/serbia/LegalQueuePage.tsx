@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
 import { createScopedQueryKey } from '../../api/client/queryKeys';
-import type { SerbiaCaseRecord } from '../../api/contracts/types';
+import type { OfficeQueueRow } from '../../api/office/office-client.mjs';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
@@ -33,7 +33,7 @@ export const LegalQueuePage: React.FC = () => {
 
   const queueQuery = useQuery({
     queryKey: createScopedQueryKey(session, 'serbia', 'rs-legal-queue', { page, rowsPerPage }),
-    queryFn: () => adminApi.getLegalQueue(),
+    queryFn: () => adminApi.getOfficeQueue('RS_LEGAL'),
     enabled: Boolean(session),
   });
 
@@ -55,7 +55,7 @@ export const LegalQueuePage: React.FC = () => {
     [filtered, page, rowsPerPage],
   );
 
-  const columns = useMemo<OwTableColumn<SerbiaCaseRecord>[]>(
+  const columns = useMemo<OwTableColumn<OfficeQueueRow>[]>(
     () => [
       {
         id: 'ref',
@@ -96,7 +96,7 @@ export const LegalQueuePage: React.FC = () => {
         label: 'F-0279',
         render: (row) => (
           <Typography variant="body2" noWrap sx={{ maxWidth: 180 }}>
-            {row.inspectionEvidence.reportFile?.fileName || t('ow14F0279Required')}
+            {row.physicalReportFileName || t('ow14F0279Required')}
           </Typography>
         ),
       },
@@ -105,8 +105,8 @@ export const LegalQueuePage: React.FC = () => {
         label: t('bdColReviewStatus'),
         render: (row) => (
           <OwStatusChip
-            label={formatStatusLabel(row.legalAssessment?.status || row.status, locale)}
-            tone={row.legalAssessment?.status === 'SUBMITTED' ? 'success' : 'warning'}
+            label={formatStatusLabel(row.legalStatus || row.stage, locale)}
+            tone={row.legalStatus === 'SUBMITTED' ? 'success' : 'warning'}
           />
         ),
       },

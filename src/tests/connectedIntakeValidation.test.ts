@@ -21,7 +21,7 @@ const valid:ApplicationIntakeSnapshot={
 const docs=REQUIRED_DOCUMENT_SLOTS.map(fieldId=>({fieldId,status:'VERIFIED'} as OfficeIntakeDocument));
 
 test('a single-part name and six verified slots satisfy the intake checks',()=>{
-  assert.deepEqual(validateConnectedIntake(valid,'EMAIL',docs),[]);
+  assert.deepEqual(validateConnectedIntake(valid,'EMAIL',docs,true),[]);
 });
 test('dependent fields, representation and exact required document slots are checked',()=>{
   const issues=validateConnectedIntake({...valid,passportType:'OTHER',district:'',monthlySalary:'10',

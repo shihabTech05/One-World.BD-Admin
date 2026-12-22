@@ -428,7 +428,7 @@ test('V4.4 B03 Connected Contracts: all 26 Serbia operations validate canonical 
       {
         opId: 'A51',
         method: 'GET',
-        pathPattern: /\/cases\/case-rs-conn-1\/distribution$/,
+        pathPattern: /\/cases\/case-rs-conn-1\/distribution\?locale=EN&limit=50$/,
         validData: [
           {
             deliveryId: 'dlv-1',
@@ -447,32 +447,37 @@ test('V4.4 B03 Connected Contracts: all 26 Serbia operations validate canonical 
         method: 'POST',
         pathPattern: /\/distribution\/dlv-failed-1\/retry$/,
         expectIdempotency: true,
-        validData: validCase,
+        validData: { deliveryId: 'dlv-failed-1', recipient: 'BD_MINISTRY', status: 'QUEUED', revision: 2 },
         malformedData: { retried: true },
         invoke: () =>
           adminApi.retryReportDistribution({
             caseId: 'case-rs-conn-1',
             deliveryId: 'dlv-failed-1',
+            expectedRevision: 1,
             actor: multiLead,
           }),
       },
       {
         opId: 'A53',
         method: 'GET',
-        pathPattern: /\/escalations\?agingBand=OVERDUE_CRITICAL&acknowledged=OPEN$/,
-        validData: [
-          {
+        pathPattern: /\/escalations\?locale=EN.*ageBand=ORANGE.*acknowledged=false/,
+        validData: {
+          items: [{
             taskId: 'esc-1',
             caseId: 'case-rs-conn-1',
-            clientReference: 'OWBD-2026-00999',
-            ageDays: 14,
-            agingBand: 'OVERDUE_CRITICAL',
-            acknowledged: false,
+            caseRef: 'OWBD-2026-00999',
             revision: 1,
-          },
-        ],
-        malformedData: [{ taskId: '' }],
-        invoke: () => adminApi.getEscalations({ agingBand: 'OVERDUE_CRITICAL', acknowledged: 'OPEN' }),
+            firstReceivedAt: new Date().toISOString(),
+            ageDays: 14,
+            officeId: 'RS',
+            dueAt: new Date(Date.now() + 86_400_000).toISOString(),
+            status: 'OPEN',
+            allowedActions: ['A54'],
+          }],
+          total: 1,
+        },
+        malformedData: { items: [{ taskId: '' }], total: 1 },
+        invoke: () => adminApi.getEscalations({ agingBand: 'ORANGE_10_14', acknowledged: 'OPEN', locale: 'en-US' }),
       },
       {
         opId: 'A54',
@@ -512,7 +517,11 @@ test('V4.4 B03 Connected Contracts: all 26 Serbia operations validate canonical 
       const lastCall = capturedCalls[0];
       assert.equal(lastCall.method, op.method, `${op.opId} HTTP method`);
       assert.match(lastCall.url, op.pathPattern, `${op.opId} canonical path`);
-      assert.equal(lastCall.headers['x-owbd-operation-id'], op.opId, `${op.opId} X-OWBD-Operation-Id`);
+      if (op.opId === 'A51' || op.opId === 'A52') {
+        assert.equal(lastCall.headers['x-owbd-operation-id'], undefined);
+      } else {
+        assert.equal(lastCall.headers['x-owbd-operation-id'], op.opId, `${op.opId} X-OWBD-Operation-Id`);
+      }
       if (op.expectRevision) {
         assert.equal(
           lastCall.headers['x-owbd-expected-revision'],
@@ -521,7 +530,13 @@ test('V4.4 B03 Connected Contracts: all 26 Serbia operations validate canonical 
         );
       }
       if (op.expectIdempotency) {
-        assert.ok(lastCall.headers['idempotency-key'], `${op.opId} Idempotency-Key`);
+        if (op.opId === 'A52') {
+          const body = JSON.parse(lastCall.body);
+          assert.equal(body.expectedVersion, 1);
+          assert.match(body.requestKey, /^[0-9a-f-]{36}$/);
+        } else {
+          assert.ok(lastCall.headers['idempotency-key'], `${op.opId} Idempotency-Key`);
+        }
       }
 
       // Negative path: malformed DTO fails closed with INVALID_RESPONSE_SCHEMA
