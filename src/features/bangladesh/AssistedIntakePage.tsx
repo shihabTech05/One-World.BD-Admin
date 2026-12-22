@@ -1469,7 +1469,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
         </OwSurfaceCard>
       )}
 
-      {/* Steps 1–5: Equal-Width 2-Column Split Workspace for Company mode on lg+, centered single column for Individual */}
+      {/* Steps 1–5: 40:60 2-Column Split Workspace for Company mode on lg+, centered single column for Individual */}
       {activeStep >= 1 && (
         <Box
           data-testid={isTwoColumnActive ? 'intake-two-column-layout' : 'intake-single-column-layout'}
@@ -1477,13 +1477,13 @@ const LegacyAssistedIntakePage: React.FC = () => {
             display: isTwoColumnActive ? { xs: 'block', lg: 'grid' } : 'block',
             gridTemplateColumns:
               isTwoColumnActive && !rosterCollapsed
-                ? { lg: 'repeat(2, minmax(0, 1fr))' }
+                ? { lg: 'minmax(0, 2fr) minmax(0, 3fr)' }
                 : { lg: 'minmax(0, 1fr)' },
             gap: OW09_SPACE.sectionGap,
             alignItems: 'start',
           }}
         >
-          {/* Left Equal Column (50%): Inline Full-Featured Collapsible Company Applicants Roster */}
+          {/* Left Column (40%): Inline Full-Featured Collapsible Company Applicants Roster */}
           {isTwoColumnActive && !rosterCollapsed && (
             <Box
               sx={{
@@ -1506,7 +1506,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
             </Box>
           )}
 
-          {/* Right Equal Column (50%, expands to 100% if left collapsed): Active Applicant Form */}
+          {/* Right Column (60%, expands to 100% if left collapsed): Active Applicant Form */}
           <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
             {isTwoColumnActive && !rosterCollapsed && (
               <Box
