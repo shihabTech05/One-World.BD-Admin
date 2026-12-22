@@ -54,21 +54,21 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 1.5,
-          px: 2,
-          py: 1.25,
+          gap: '12px',
+          px: '14px',
+          py: '12px',
+          minHeight: 44,
           borderRadius: '10px',
-          border: `1px solid ${OW09_COLORS.studioHairline}`,
-          backgroundColor: OW09_COLORS.surface,
+          border: 'none',
+          backgroundColor: 'transparent',
           color: OW09_COLORS.mainText,
           fontFamily: 'inherit',
           fontSize: '0.875rem',
           fontWeight: 500,
           cursor: 'pointer',
-          transition: 'background-color 140ms ease, border-color 140ms ease',
+          transition: 'background-color 140ms ease',
           '&:hover': {
             backgroundColor: OW09_COLORS.studioTintedSurface,
-            borderColor: '#C5DDD9',
           },
           '&:focus-visible': {
             outline: `2px solid ${OW09_COLORS.primary}`,
@@ -76,22 +76,22 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
           },
         }}
       >
-        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
-          <LanguageIcon sx={{ fontSize: 18, color: OW09_COLORS.secondaryText, flexShrink: 0 }} />
+        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+          <LanguageIcon sx={{ fontSize: 19, color: OW09_COLORS.secondaryText, flexShrink: 0 }} />
           <span>{t('languageLabel')}</span>
         </Box>
         <Box
           component="span"
           sx={{
-            px: 1.1,
-            py: 0.25,
+            px: '8px',
+            py: '3px',
             borderRadius: '6px',
             backgroundColor: OW09_COLORS.studioTintedSurface,
             border: `1px solid ${OW09_COLORS.studioHairline}`,
             fontSize: '0.75rem',
             fontWeight: 600,
             color: OW09_COLORS.mainText,
-            lineHeight: 1.35,
+            lineHeight: 1.3,
             whiteSpace: 'nowrap',
             flexShrink: 0,
           }}
@@ -142,7 +142,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
         endIcon={<KeyboardArrowDownIcon fontSize="small" />}
         sx={{
           minWidth: compact ? 84 : 112,
-          px: compact ? 2 : 3,
+          px: compact ? '12px' : '16px',
         }}
       >
         {compact ? activeEntry.shortLabel : activeEntry.displayName}
@@ -175,6 +175,17 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
         slotProps={{
           list: {
             'aria-label': t('languageLabel'),
+            sx: { py: '6px' },
+          },
+          paper: {
+            sx: {
+              ml: variant === 'default' ? 0 : '14px',
+              mt: variant === 'default' ? '8px' : 0,
+              minWidth: 168,
+              borderRadius: '14px',
+              border: `1px solid ${OW09_COLORS.studioHairline}`,
+              boxShadow: '0 14px 34px rgba(15, 42, 41, 0.14)',
+            },
           },
         }}
       >

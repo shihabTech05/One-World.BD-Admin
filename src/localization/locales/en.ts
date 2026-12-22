@@ -615,7 +615,8 @@ export const EN_TRANSLATIONS = {
   batchShowingRange: 'Showing {start}–{end} of {total}',
   batchPrevPage: 'Previous page',
   batchNextPage: 'Next page',
-  batchApplicantsCount: '{count} applicant(s)',
+  batchApplicantsCount: '{count} applicants',
+  batchApplicantOne: '{count} applicant',
   batchPaidCount: '{count} paid',
   batchNotSavedYet: 'Not saved yet',
   batchPaidStatus: 'Paid · Receipt issued',
@@ -643,6 +644,16 @@ export const EN_TRANSLATIONS = {
   tableEscalationsTitle: 'Priority escalations',
   tableFailedDeliveriesTitle: 'Failed deliveries',
   tableTranslationTitle: 'Translation assignments',
+  intakeSelectedPathLabel: 'Selected submission type',
+  intakeEditPathAction: 'Change',
+  intakeEditingApplicantLabel: 'Editing: {label}',
+  intakeCollapseRoster: 'Collapse applicants',
+  intakeExpandRoster: 'Show applicants ({count})',
+  intakeCompanySummaryTitle: 'Selected company details',
+  intakeCompanyRegLabel: 'Registration',
+  intakeCompanyContactLabel: 'Primary contact',
+  intakeCollapseSection: 'Collapse section',
+  intakeExpandSection: 'Expand section',
 } as const;
 
 export type TranslationKey = keyof typeof EN_TRANSLATIONS;

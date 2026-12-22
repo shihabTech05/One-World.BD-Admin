@@ -333,12 +333,22 @@ test('CompanyApplicantBar pins Add applicant first, removes summary sidebar, and
   assert.doesNotMatch(panelSrc, /CompanyBatchSummaryPanel|batchSummaryTitle|batchTotalLabel/);
   assert.doesNotMatch(intakeSrc, /CompanyBatchSummaryPanel/);
 
-  // Full-screen studio workspace with separated Apply as (Step 0) and Applicant management (Steps 1–4)
+  // Full-screen studio workspace with separated Apply as (Step 0) and Applicant management (Steps 1–5)
   assert.match(intakeSrc, /data-testid="assisted-intake-fullscreen"/);
+  assert.match(intakeSrc, /data-testid="apply-as-readonly-summary"/);
+  assert.match(intakeSrc, /data-testid="apply-as-edit-mode-btn"/);
+  assert.match(intakeSrc, /data-testid=\{isTwoColumnActive \? 'intake-two-column-layout' : 'intake-single-column-layout'\}/);
+  assert.match(intakeSrc, /const isTwoColumnActive = showCompanyBatchWorkspace && activeStep >= 1;/);
   assert.match(
     intakeSrc,
-    /showCompanyBatchWorkspace && activeStep >= 1 && activeStep <= 4 && \(\s*<Box[\s\S]*?<CompanyApplicantBar/,
+    /isTwoColumnActive && \(\s*<Box[\s\S]*?<CompanyApplicantBar/,
   );
+  assert.match(
+    intakeSrc,
+    /isTwoColumnActive && !rosterCollapsed && \(\s*<Box[\s\S]*?<CompanyApplicantRosterPanel/,
+  );
+  assert.match(panelSrc, /data-testid="company-roster-panel"/);
+  assert.match(panelSrc, /data-testid="roster-collapse-toggle"/);
 
   // "+ Add applicant" must appear BEFORE the tablist / pager in JSX order
   const addIdx = panelSrc.indexOf('data-testid="company-add-applicant-tab"');
@@ -378,6 +388,7 @@ test('Company batch and studio localization keys exist in EN, BN, and SR locales
     'batchPrevPage',
     'batchNextPage',
     'batchApplicantsCount',
+    'batchApplicantOne',
     'batchPaidCount',
     'batchNotSavedYet',
     'batchPaidStatus',
@@ -393,6 +404,16 @@ test('Company batch and studio localization keys exist in EN, BN, and SR locales
     'intakeChangeCompanyMode',
     'intakeModeIndividualMeta',
     'intakeModeCompanyMeta',
+    'intakeSelectedPathLabel',
+    'intakeEditPathAction',
+    'intakeEditingApplicantLabel',
+    'intakeCollapseRoster',
+    'intakeExpandRoster',
+    'intakeCompanySummaryTitle',
+    'intakeCompanyRegLabel',
+    'intakeCompanyContactLabel',
+    'intakeCollapseSection',
+    'intakeExpandSection',
   ];
 
   for (const localeFile of [
