@@ -11,7 +11,7 @@ export function createAdminOfficeAdapter(client){
   if(!envelope?.data?.[key])throw Error('INVALID_OFFICE_RESPONSE');
   return {...envelope,data:envelope.data[key]};
  };
- async function save({caseId,view,requestKey,uploadKeys={},files={},text={}},kind){
+ async function save({caseId,view,requestKey,uploadKeys={},files={},references={},text={}},kind){
   const v=requireView(view,caseId),fields={};
   if(kind==='legal'){
    if(typeof text.enSummary==='string')fields.enSummary=text.enSummary;
@@ -23,6 +23,15 @@ export function createAdminOfficeAdapter(client){
   }
   if(kind==='translation'&&files.bangla&&!v.referralId)throw Error('REFERRAL_REQUIRED');
   for(const [slot,category] of slots){
+   if(typeof references[slot]==='string'&&references[slot].trim()){
+    const refKey=uploadKeys[slot]||requestKey;
+    const rec=await client.recordSimulatedReviewReference(caseId,{
+     inspectionId:v.inspectionId,expectedVersion:v.revision,category,reference:references[slot].trim(),requestKey:refKey,
+    });
+    if(!rec?.data?.fileId)throw Error('INVALID_UPLOAD_RESPONSE');
+    fields[slot]=rec.data.fileId;
+    continue;
+   }
    if(!files[slot])continue;
    const uploaded=await client.uploadReport(caseId,v.applicationVersionId,v.inspectionId,category,
     uploadKeys[slot],v.revision,kind==='translation'?v.referralId:null,files[slot]);

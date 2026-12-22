@@ -17,6 +17,8 @@ export interface AppEnvironmentConfig {
   supabaseUrl: string;
   supabaseAnonKey: string;
   dataMode: ApiDataMode;
+  officeApiSlug: 'owbd-api' | 'owbd-api-candidate';
+  simulationMode: boolean;
   enableStaffDirectory?: boolean;
   corsSafeHeaders: boolean;
   isProductionBuild: boolean;
@@ -37,6 +39,10 @@ export const APPROVED_PRODUCTION_HOSTS: readonly string[] = [
   'oneworld.bd',
 ];
 
+export const APPROVED_CANDIDATE_FUNCTION_PATH = '/functions/v1/owbd-api-candidate';
+export const APPROVED_CANDIDATE_API_URL =
+  `https://${APPROVED_SUPABASE_HOST}${APPROVED_CANDIDATE_FUNCTION_PATH}`;
+
 const FORBIDDEN_NON_PRODUCTION_SLUGS =
   /owbd-api-(candidate|acceptance|staging|dev|test)\b/i;
 
@@ -47,6 +53,7 @@ export interface RawEnvInput {
   VITE_OWBD_SUPABASE_URL?: string;
   VITE_OWBD_SUPABASE_ANON_KEY?: string;
   VITE_OWBD_DATA_MODE?: string;
+  VITE_OWBD_OFFICE_CANDIDATE_MODE?: string;
   VITE_OWBD_ENABLE_STAFF_DIRECTORY?: string;
   VITE_OWBD_CORS_SAFE_HEADERS?: string;
 }
@@ -340,6 +347,8 @@ export function resolveAppEnvironment(raw: RawEnvInput): AppEnvironmentConfig {
   const configuredSupabaseUrl = (raw.VITE_OWBD_SUPABASE_URL ?? '').trim();
   const validatedAnonKey = validatePublicSupabaseKey(raw.VITE_OWBD_SUPABASE_ANON_KEY ?? '');
   const rawMode = (raw.VITE_OWBD_DATA_MODE ?? 'fixtures').trim();
+  const requestedCandidateMode =
+    (raw.VITE_OWBD_OFFICE_CANDIDATE_MODE ?? '').trim().toLowerCase() === 'true';
   const enableStaffDirectory =
     (raw.VITE_OWBD_ENABLE_STAFF_DIRECTORY ?? '').trim().toLowerCase() === 'true';
   const corsSafeHeaders = (raw.VITE_OWBD_CORS_SAFE_HEADERS ?? '').trim().toLowerCase() === 'true';
@@ -359,6 +368,8 @@ export function resolveAppEnvironment(raw: RawEnvInput): AppEnvironmentConfig {
         supabaseUrl: resolvedAuth.url,
         supabaseAnonKey: validatedAnonKey.key,
         dataMode: 'fixtures',
+        officeApiSlug: 'owbd-api',
+        simulationMode: false,
         enableStaffDirectory: true,
         corsSafeHeaders,
         isProductionBuild: true,
@@ -374,6 +385,8 @@ export function resolveAppEnvironment(raw: RawEnvInput): AppEnvironmentConfig {
       supabaseUrl: resolvedAuth.url,
       supabaseAnonKey: validatedAnonKey.key,
       dataMode: 'connected',
+      officeApiSlug: 'owbd-api',
+      simulationMode: false,
       enableStaffDirectory: false,
       corsSafeHeaders,
       isProductionBuild: true,
@@ -393,6 +406,10 @@ export function resolveAppEnvironment(raw: RawEnvInput): AppEnvironmentConfig {
     validatedDev.url,
     false,
   );
+  const cleanDevBase = validatedDev.url.replace(/\/+$/, '');
+  const isExactCandidate =
+    cleanDevBase === APPROVED_CANDIDATE_API_URL ||
+    (requestedCandidateMode && cleanDevBase === `https://${DEV_PROJECT_REF}.supabase.co${APPROVED_CANDIDATE_FUNCTION_PATH}`);
   const devError = validatedDev.error ?? resolvedAuth.error ?? validatedAnonKey.error;
   const devCode = validatedDev.code ?? resolvedAuth.code ?? validatedAnonKey.code;
 
@@ -402,12 +419,42 @@ export function resolveAppEnvironment(raw: RawEnvInput): AppEnvironmentConfig {
     supabaseUrl: resolvedAuth.url,
     supabaseAnonKey: validatedAnonKey.key,
     dataMode,
+    officeApiSlug: isExactCandidate ? 'owbd-api-candidate' : 'owbd-api',
+    simulationMode: isExactCandidate,
     enableStaffDirectory,
     corsSafeHeaders,
     isProductionBuild: false,
     configurationError: dataMode === 'connected' ? devError : validatedAnonKey.error,
     configurationErrorCode: dataMode === 'connected' ? devCode : validatedAnonKey.code,
   };
+}
+
+/**
+ * Resolves the exact authorized Office API target from environment config.
+ * Production builds can NEVER select owbd-api-candidate.
+ */
+export function resolveOfficeApiTarget(env: AppEnvironmentConfig): {
+  url: string;
+  slug: 'owbd-api' | 'owbd-api-candidate';
+  simulationMode: boolean;
+} | null {
+  if (env.configurationError || !env.supabaseUrl || !env.supabaseAnonKey) {
+    return null;
+  }
+  const cleanSupabase = env.supabaseUrl.replace(/\/+$/, '');
+  const cleanApi = env.apiBaseUrl.replace(/\/+$/, '');
+  if (cleanApi === `${cleanSupabase}${APPROVED_SUPABASE_FUNCTION_PATH}`) {
+    return { url: cleanSupabase, slug: 'owbd-api', simulationMode: false };
+  }
+  if (
+    !env.isProductionBuild &&
+    cleanSupabase === `https://${APPROVED_SUPABASE_HOST}` &&
+    cleanApi === APPROVED_CANDIDATE_API_URL &&
+    env.officeApiSlug === 'owbd-api-candidate'
+  ) {
+    return { url: cleanSupabase, slug: 'owbd-api-candidate', simulationMode: true };
+  }
+  return null;
 }
 
 let runtimeEnvOverrideForTests: AppEnvironmentConfig | null = null;
@@ -436,6 +483,9 @@ export function getAppEnvironment(): AppEnvironmentConfig {
       | string
       | undefined,
     VITE_OWBD_DATA_MODE: import.meta.env?.VITE_OWBD_DATA_MODE as string | undefined,
+    VITE_OWBD_OFFICE_CANDIDATE_MODE: import.meta.env?.VITE_OWBD_OFFICE_CANDIDATE_MODE as
+      | string
+      | undefined,
     VITE_OWBD_ENABLE_STAFF_DIRECTORY: import.meta.env?.VITE_OWBD_ENABLE_STAFF_DIRECTORY as
       | string
       | undefined,

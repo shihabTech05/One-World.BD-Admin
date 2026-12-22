@@ -4,10 +4,23 @@ const roles=['BD_INTAKE','RS_LEGAL','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDE
 const slots=['REGISTRATION','REP_AUTH'];
 const categories=['LEGAL_EN','LEGAL_SR','TRANSLATION_BN'];
 const mime=['application/pdf','image/jpeg','image/png'];
+const intakeSlots=['F-0260','F-0261','F-0262','F-0263','F-0264','OW14-F01','OW14-F02','OW14-F03'];
+const intakeOperations=['A02','A03','A07','A08','A09','A10','A11','A12','A14','A17','A83'];
+const reviewCategories=[
+ 'INSPECTION_REPORT','WORKPLACE_PHOTO','ACCOMMODATION_PHOTO',
+ ...Array.from({length:10},(_,i)=>'EM'+String(i+1).padStart(2,'0')),
+ ...Array.from({length:10},(_,i)=>'WO'+String(i+1).padStart(2,'0')),
+ ...Array.from({length:10},(_,i)=>'AC'+String(i+1).padStart(2,'0')),
+ 'LEGAL_EN','LEGAL_SR','TRANSLATION_BN',
+];
+const sixDigitCode=/^\d{6}$/;
 const invalid=()=>{throw Error('VALIDATION_FAILED');};
 const id=x=>typeof x==='string'&&uuid.test(x)?x:invalid();
 const choice=(x,options)=>options.includes(x)?x:invalid();
 const rev=x=>Number.isSafeInteger(x)&&x>=0?String(x):invalid();
+const cleanRef=x=>typeof x==='string'&&x.trim().length>=1&&x.trim().length<=255&&!/[\x00-\x1f]/.test(x)?x.trim():invalid();
+const makeError=(code,status)=>{const err=Error(typeof code==='string'&&/^[A-Z_]+$/.test(code)?code:'TEMPORARILY_UNAVAILABLE');err.code=err.message;if(typeof status==='number')err.status=status;return err;};
+const assertEnvelope=payload=>{if(!payload||typeof payload!=='object'||!('data' in payload))throw makeError('INVALID_RESPONSE');return payload;};
 const hash=async file=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),v=>v.toString(16).padStart(2,'0')).join('');
 export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-api',fetchImpl=fetch}){
  const origin=new URL(url);
@@ -15,9 +28,10 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
   !['owbd-api','owbd-api-candidate'].includes(slug)||!publicKey||typeof getAccessToken!=='function')invalid();
  const base=origin.origin+'/functions/v1/'+slug;
  async function send(path,{method='GET',body,headers={}}={}){
-  const token=await getAccessToken();if(typeof token!=='string'||!token||/\s/.test(token))throw Error('UNAUTHENTICATED');
-  const response=await fetchImpl(base+path,{method,headers:{apikey:publicKey,Authorization:'Bearer '+token,...headers},...(body===undefined?{}:{body})});
-  if(!response.ok){const payload=await response.json().catch(()=>null);throw Error(payload?.error?.code??'TEMPORARILY_UNAVAILABLE');}
+  const token=await getAccessToken();if(typeof token!=='string'||!token||/\s/.test(token))throw makeError('UNAUTHENTICATED',401);
+  const safeHeaders={...headers};delete safeHeaders['X-OWBD-Context'];delete safeHeaders['x-owbd-context'];
+  const response=await fetchImpl(base+path,{method,headers:{apikey:publicKey,Authorization:'Bearer '+token,...safeHeaders},...(body===undefined?{}:{body})});
+  if(!response.ok){const payload=await response.json().catch(()=>null);throw makeError(payload?.error?.code??(response.status===401?'UNAUTHENTICATED':response.status===403?'FORBIDDEN':response.status===409?'STALE_VERSION':response.status===422?'VALIDATION_FAILED':response.status===429?'RATE_LIMITED':'TEMPORARILY_UNAVAILABLE'),response.status);}
   return response;
  }
  const json=async(path,body)=>(await send(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
@@ -186,5 +200,79 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
   reportPreview:(report,locale)=>json('/reports/'+id(report)+'/preview'+localeQuery(locale)),
   releaseReport:(report,body)=>json('/reports/'+id(report)+'/release',body),
   download:async(fileId,role)=>(await send('/office/files/'+id(fileId)+'?role='+choice(role,roles))).blob(),
+  // v50 candidate restricted-simulation endpoints (isolated to owbd-api-candidate)
+  createIndividualIntake:async body=>{
+   if(body?.authorityAccepted!==true)invalid();
+   const requestKey=id(body.requestKey);
+   const env=assertEnvelope(await json('/office/individual/intake',{authorityAccepted:true,requestKey}));
+   const d=env.data;
+   if(!d||!uuid.test(d.caseId)||!uuid.test(d.applicationVersionId)||!Number.isSafeInteger(d.revision))throw makeError('INVALID_RESPONSE');
+   return env;
+  },
+  intakeCommand:async(caseId,body)=>{
+   id(caseId);
+   const operation=choice(body?.operation,intakeOperations);
+   if(!body?.args||typeof body.args!=='object'||Array.isArray(body.args))invalid();
+   const payload={operation,args:body.args,...(body.resourceId!==undefined?{resourceId:id(body.resourceId)}:{})};
+   return assertEnvelope(await json('/office/cases/'+caseId+'/intake-command',payload));
+  },
+  recordSimulatedReference:async(caseId,body)=>{
+   id(caseId);
+   const expectedVersion=Number(rev(body?.expectedVersion));
+   const fieldId=choice(body?.fieldId,intakeSlots);
+   const reference=cleanRef(body?.reference);
+   const result=choice(body?.result,['ACCEPTED','REJECTED']);
+   const requestKey=id(body?.requestKey);
+   const previousFileId=body?.previousFileId!==undefined?id(body.previousFileId):undefined;
+   const env=assertEnvelope(await json('/office/cases/'+caseId+'/simulated-reference',{
+    expectedVersion,fieldId,reference,result,requestKey,
+    ...(previousFileId?{previousFileId}:{}),
+   }));
+   const d=env.data;
+   if(!d||typeof d!=='object')throw makeError('INVALID_RESPONSE');
+   if(d.parentVersion!==undefined&&(!Number.isSafeInteger(d.parentVersion)||d.parentVersion<=expectedVersion))throw makeError('INVALID_RESPONSE');
+   return env;
+  },
+  simulatedReferences:async caseId=>{
+   id(caseId);
+   const env=assertEnvelope(await json('/office/cases/'+caseId+'/simulated-references'));
+   const d=env.data;
+   if(!d||!Array.isArray(d.references)||!Number.isSafeInteger(d.parentVersion))throw makeError('INVALID_RESPONSE');
+   return env;
+  },
+  issueSimulatedAccess:async(caseId,body)=>{
+   id(caseId);
+   const requestKey=id(body?.requestKey);
+   const env=assertEnvelope(await json('/office/cases/'+caseId+'/simulated-access',{requestKey}));
+   const d=env.data;
+   const receipt=d?.receipt??d?.receiptRef??d?.receiptReference;
+   if(!d||d.caseId!==caseId||!sixDigitCode.test(String(d.loginCode??''))||
+      typeof receipt!=='string'||!receipt.trim()||
+      typeof d.expiresAt!=='string'||Number.isNaN(Date.parse(d.expiresAt)))throw makeError('INVALID_RESPONSE');
+   return env;
+  },
+  recordSimulatedReviewReference:async(caseId,body)=>{
+   id(caseId);
+   const inspectionId=id(body?.inspectionId);
+   const expectedVersion=Number(rev(body?.expectedVersion));
+   const category=choice(body?.category,reviewCategories);
+   const reference=cleanRef(body?.reference);
+   const requestKey=id(body?.requestKey);
+   const env=assertEnvelope(await json('/office/cases/'+caseId+'/simulated-review-reference',{
+    inspectionId,expectedVersion,category,reference,requestKey,
+   }));
+   const d=env.data;
+   if(!d||!uuid.test(d.fileId)||typeof d.simulatedReference!=='string'||!d.simulatedReference.trim())throw makeError('INVALID_RESPONSE');
+   return env;
+  },
+  prepareSimulatedReport:async(caseId,body)=>{
+   id(caseId);
+   const decisionId=id(body?.decisionId);
+   const expectedVersion=Number(rev(body?.expectedVersion));
+   const requestKey=id(body?.requestKey);
+   return assertEnvelope(await json('/office/cases/'+caseId+'/simulated-report/prepare',{
+    decisionId,expectedVersion,requestKey,
+   }));
+  },
  };
 }

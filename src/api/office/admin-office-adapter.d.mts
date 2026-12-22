@@ -2,6 +2,7 @@ import type {OfficeApiClient,OfficeView,OfficeEnvelope,LegalAssessment,Translati
 type Context={caseId:string;view:OfficeView;requestKey:string};
 type Draft=Context&{uploadKeys?:Partial<Record<'english'|'serbian'|'bangla',string>>;
  files?:Partial<Record<'english'|'serbian'|'bangla',Blob>>;
+ references?:Partial<Record<'english'|'serbian'|'bangla',string>>;
  text?:{enSummary?:string;srSummary?:string;banglaText?:string}};
 export interface AdminOfficeAdapter{
  getLegalAssessment(caseId:string,locale:'EN'|'BN'):Promise<OfficeEnvelope<LegalAssessment>>;

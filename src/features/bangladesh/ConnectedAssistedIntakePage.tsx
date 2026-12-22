@@ -12,7 +12,16 @@ import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { createConnectedOfficeWorkflow, runOffice } from '../../api/office/officeWorkflow';
-import type { OfficeCompany, OfficeIntakeDocument, OfficeIntakeResult, OfficePaymentView } from '../../api/office/office-client.mjs';
+import type {
+  OfficeCompany,
+  OfficeIntakeDocument,
+  OfficeIntakeResult,
+  OfficePaymentView,
+  SimulatedAccessResponse,
+  SimulatedIntakeSlot,
+  SimulatedReferenceRecord,
+  SimulatedReferenceResult,
+} from '../../api/office/office-client.mjs';
 import type { ApplicationIntakeSnapshot } from '../../api/contracts/types';
 import { createScopedQueryKey } from '../../api/client/queryKeys';
 import { OwButton } from '../../design-system/components/OwButton';
@@ -148,7 +157,9 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const allowed = canUseConnectedIntake(session);
   const navigate = useNavigate();
   const location = useLocation();
-  const client = useMemo(() => createConnectedOfficeWorkflow().client, []);
+  const workflow = useMemo(() => createConnectedOfficeWorkflow(), []);
+  const client = workflow.client;
+  const isCandidateSim = workflow.target.simulationMode;
   const keys = useRef(new Map<string,string>());
   const fileKeys = useRef(new WeakMap<File,string>());
   const running = useRef(false);
@@ -192,7 +203,21 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const [paymentGroup,setPaymentGroup] = useState<'MOBILE'|'BANKING'|'CARD'|'BRANCH'>('MOBILE');
   const [paymentMethod,setPaymentMethod] = useState('');
   const [receipt,setReceipt] = useState<{receiptRef:string;total:string;currency:string} | null>(null);
+  const [simRefs,setSimRefs] = useState<SimulatedReferenceRecord[]>([]);
+  const [refDrafts,setRefDrafts] = useState<Record<string,{reference:string;result:SimulatedReferenceResult}>>({});
+  const [simAccess,setSimAccess] = useState<SimulatedAccessResponse | null>(null);
+  const [accessKeyNonce,setAccessKeyNonce] = useState(0);
   const loaded = useRef<string | null>(null);
+  const isIndividualCase = view?.entryChannel === 'INDIVIDUAL' || view?.entryChannel === 'SELF' || (!view && walkInMode);
+
+  // Clear ephemeral simulated access code from memory on case switch, session change, or unmount.
+  useEffect(() => {
+    setSimAccess(null);
+    setAccessKeyNonce(0);
+    return () => {
+      setSimAccess(null);
+    };
+  }, [caseId, session?.sessionId]);
 
   const context = useQuery({
     queryKey:createScopedQueryKey(session,'bangladesh','office-intake-context',lang),
@@ -210,9 +235,22 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   });
   const draft = useQuery({
     queryKey:createScopedQueryKey(session,'bangladesh','office-intake',caseId,lang),
-    queryFn:()=>runOffice('OFFICE_READ',()=>client.readIntake(caseId!,lang)),
+    queryFn:()=>runOffice('OFFICE_READ',()=>
+      isCandidateSim
+        ? client.intakeCommand<OfficeIntakeResult>(caseId!,{operation:'A17',args:{locale:lang}})
+        : client.readIntake(caseId!,lang)),
     enabled:!!session && allowed && !!caseId,
   });
+  const simRefsQuery = useQuery({
+    queryKey:createScopedQueryKey(session,'bangladesh','office-sim-refs',caseId),
+    queryFn:()=>runOffice('SIM_REFS',()=>client.simulatedReferences(caseId!)),
+    enabled:!!session && allowed && !!caseId && isCandidateSim,
+  });
+  useEffect(() => {
+    if (simRefsQuery.data?.data?.references) {
+      setSimRefs(simRefsQuery.data.data.references);
+    }
+  }, [simRefsQuery.data]);
   const methods = useQuery({
     queryKey:createScopedQueryKey(session,'bangladesh','office-payment-methods',paymentGroup,lang),
     queryFn:()=>runOffice('PAYMENT_METHODS',()=>client.paymentMethods(paymentGroup,lang)),
@@ -221,7 +259,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const hydrate = (v: OfficeIntakeResult) => {
     setView(v); setSnapshot(snapshotFrom(v)); setContact(v.contactRoute ?? '');
     setDirty(false);
-    setConsent(false);setAttempted(false);setPayment(null);setReceipt(null);
+    setConsent(false);setAttempted(false);setPayment(null);setReceipt(null);setSimAccess(null);
     setStep(v.status==='DRAFT' ? 1 : 5);
   };
   useEffect(() => {
@@ -257,7 +295,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const refs=context.data?.context.references ?? [];
   const agencyDocument=view?.documents.find(d=>d.fieldId==='OW14-F02');
   const licenseReady=!!view?.officeAgencyLicense&&(!agencyDocument||agencyDocument.fileId===view.officeAgencyLicense.documentId);
-  const issues=validateConnectedIntake(snapshot,contact,view?.documents??[],licenseReady);
+  const issues=validateConnectedIntake(snapshot,contact,view?.documents??[],licenseReady,{isIndividual:isIndividualCase});
   const issueText=(field:string) => {
     const issue=attempted ? issues.find(i=>i.field===field) : undefined;
     return issue ? issue.code==='REQUIRED' ? tr('Required','আবশ্যক') : tr('Invalid value','অবৈধ মান') : undefined;
@@ -325,6 +363,16 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   async function startCase() {
     const ctx=context.data?.context;
     if (!ctx || !authority) throw Error('VALIDATION_FAILED');
+    if (walkInMode) {
+      if (!isCandidateSim) throw Error('VALIDATION_FAILED');
+      const result=validView((await client.createIndividualIntake({
+        authorityAccepted:true,
+        requestKey:key('create-individual-intake',ctx.consent.version),
+      })).data);
+      keys.current.clear();
+      navigate('/bangladesh/assisted-intake/'+result.caseId,{replace:true});
+      return;
+    }
     let company=selected;
     if(createNew) {
       if(!consent || !registryFiles.REGISTRATION || !registryFiles.REP_AUTH ||
@@ -368,7 +416,11 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       const body={formId:f.formId,fields,expectedVersion:current.revision,
         requestKey:key('save-'+f.formId,[current.caseId,current.revision,fields,contact]),
         ...(f.formId==='FM03'&&contact?{contactRoute:contact}:{})};
-      const next=validView((await client.saveIntakeForm(current.caseId,body)).data,current.caseId);
+      const next=validView((await (
+        isCandidateSim
+          ? client.intakeCommand<OfficeIntakeResult>(current.caseId,{operation:'A02',args:body})
+          : client.saveIntakeForm(current.caseId,body)
+      )).data,current.caseId);
       if(next.revision<=current.revision) throw Error('INVALID_RESPONSE');
       current=next;setView(current);
     }
@@ -383,6 +435,27 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     const refreshed=validView((await client.readIntake(current.caseId,lang)).data,current.caseId);
     setView(refreshed);setNotice(tr('Document attached.','নথি সংযুক্ত হয়েছে।'));
   }
+  async function recordSimRef(fieldId:SimulatedIntakeSlot,previousFileId?:string) {
+    const draftRef=refDrafts[fieldId];
+    if(!draftRef||!draftRef.reference.trim()) throw Error('VALIDATION_FAILED');
+    const current=await saveAll();
+    const res=await client.recordSimulatedReference(current.caseId,{
+      expectedVersion:current.revision,
+      fieldId,
+      reference:draftRef.reference.trim(),
+      result:draftRef.result,
+      requestKey:key('sim-ref',[current.caseId,current.revision,fieldId,draftRef.reference.trim(),draftRef.result,previousFileId??null]),
+      ...(previousFileId?{previousFileId}:{}),
+    });
+    const refreshedRefs=await client.simulatedReferences(current.caseId);
+    setSimRefs(refreshedRefs.data.references);
+    const refreshed=validView((await client.intakeCommand<OfficeIntakeResult>(current.caseId,{operation:'A17',args:{locale:lang}})).data,current.caseId);
+    setView(refreshed);
+    setRefDrafts(prev=>({...prev,[fieldId]:{reference:'',result:'ACCEPTED'}}));
+    setNotice(res.data.result==='ACCEPTED'
+      ? tr('Simulated reference recorded (accepted).','অনুকরণভিত্তিক রেফারেন্স গৃহীত হয়েছে।')
+      : tr('Simulated reference recorded (rejected).','অনুকরণভিত্তিক রেফারেন্স প্রত্যাখ্যাত হয়েছে।'));
+  }
   async function linkLicense(choice:LicenseChoice) {
     const current=await saveAll();
     await client.linkAgencyLicense(current.caseId,{...choice,expectedVersion:current.revision,
@@ -395,14 +468,26 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     const ctx=context.data?.context;
     setAttempted(true);
     if(issues.length) {setStep(issues[0].step);throw Error('VALIDATION_FAILED');}
-    if(!ctx||!consent||!view||!contact||!snapshot.representativeActing) throw Error('VALIDATION_FAILED');
+    if(!ctx||!consent||!view||!contact||(!isIndividualCase&&!snapshot.representativeActing)) throw Error('VALIDATION_FAILED');
     const current=await saveAll();
-    if(!current.officeAgencyLicense||slots.filter(x=>x[3]&&x[0]!=='OW14-F02').some(([id])=>!current.documents.some(d=>d.fieldId===id && d.status==='VERIFIED')))
-      throw Error('VALIDATION_FAILED');
-    const result=validView((await client.finalizeIntake(current.caseId,{
-      expectedVersion:current.revision,consentVersion:ctx.consent.version,consentAccepted:true,
+    const requiredSlotsReady=isCandidateSim
+      ? slots.filter(x=>x[3]&&!(isIndividualCase&&(x[0]==='OW14-F02'||(x[0]==='F-0264'&&!snapshot.representativeActing))))
+          .every(([id])=>id==='OW14-F02'
+            ? Boolean(current.officeAgencyLicense)
+            : simRefs.some(r=>r.fieldId===id&&r.result==='ACCEPTED') || current.documents.some(d=>d.fieldId===id&&d.status==='VERIFIED'))
+      : (isIndividualCase||Boolean(current.officeAgencyLicense)) &&
+          slots.filter(x=>x[3]&&x[0]!=='OW14-F02'&&!(isIndividualCase&&x[0]==='F-0264'&&!snapshot.representativeActing))
+            .every(([id])=>current.documents.some(d=>d.fieldId===id&&d.status==='VERIFIED'));
+    if(!requiredSlotsReady) throw Error('VALIDATION_FAILED');
+    const finalizeArgs={
+      expectedVersion:current.revision,consentVersion:ctx.consent.version,consentAccepted:true as const,
       requestKey:key('finalize',[current.caseId,current.revision,ctx.consent.version]),
-    })).data,current.caseId);
+    };
+    const result=validView((await (
+      isCandidateSim
+        ? client.intakeCommand<OfficeIntakeResult>(current.caseId,{operation:'A08',args:finalizeArgs})
+        : client.finalizeIntake(current.caseId,finalizeArgs)
+    )).data,current.caseId);
     setView(result);setStep(5);setNotice(tr('Application submitted.','আবেদন জমা হয়েছে।'));
   }
   async function confirmedAction(reason:string) {
@@ -410,10 +495,16 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     const action=confirmAction;
     await run(async()=>{
       if(action.kind==='reload') {
-        hydrate(validView((await client.readIntake(view.caseId,lang)).data,view.caseId));
+        hydrate(validView((await (
+          isCandidateSim
+            ? client.intakeCommand<OfficeIntakeResult>(view.caseId,{operation:'A17',args:{locale:lang}})
+            : client.readIntake(view.caseId,lang)
+        )).data,view.caseId));
       } else if(action.kind==='cancel') {
-        await client.cancelIntake(view.caseId,{expectedVersion:view.revision,reason:reason||undefined,
-          requestKey:key('cancel',[view.caseId,view.revision,reason])});
+        const cancelArgs={expectedVersion:view.revision,reason:reason||undefined,
+          requestKey:key('cancel',[view.caseId,view.revision,reason])};
+        if(isCandidateSim) await client.intakeCommand(view.caseId,{operation:'A03',args:cancelArgs});
+        else await client.cancelIntake(view.caseId,cancelArgs);
         navigate('/bangladesh');
       } else if(action.doc) {
         if(dirty) throw Error('SAVE_DRAFT_FIRST');
@@ -431,27 +522,65 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   }
   async function startPayment() {
     if(!view) throw Error('INVALID_STATE');
-    const p=(await client.createPayment(view.caseId,{expectedVersion:view.revision,
-      requestKey:key('order',[view.caseId,view.revision])})).data;
+    const orderArgs={expectedVersion:view.revision,requestKey:key('order',[view.caseId,view.revision])};
+    const p=(await (
+      isCandidateSim
+        ? client.intakeCommand<OfficePaymentView>(view.caseId,{operation:'A09',args:orderArgs})
+        : client.createPayment(view.caseId,orderArgs)
+    )).data;
     if(!uuid.test(p.orderId)||!Number.isSafeInteger(p.revision)) throw Error('INVALID_RESPONSE');
     setPayment(p);
   }
   async function simulate() {
-    if(!payment||!paymentMethod) throw Error('VALIDATION_FAILED');
-    const channel=paymentGroup==='BRANCH'?'BRANCH':'ONLINE';
-    const p=(await client.simulatePayment(payment.orderId,{expectedVersion:payment.revision,
+    if(!payment||!paymentMethod||!view) throw Error('VALIDATION_FAILED');
+    const channel:'BRANCH'|'ONLINE'=paymentGroup==='BRANCH'?'BRANCH':'ONLINE';
+    const simArgs={expectedVersion:payment.revision,
       requestKey:key('simulate',[payment.orderId,payment.revision,paymentGroup,paymentMethod]),
-      channel,...(paymentGroup==='BRANCH'?{}:{group:paymentGroup}),method:paymentMethod})).data;
+      channel,...(paymentGroup==='BRANCH'?{}:{group:paymentGroup}),method:paymentMethod};
+    const p=(await (
+      isCandidateSim
+        ? client.intakeCommand<OfficePaymentView>(view.caseId,{operation:'A10',resourceId:payment.orderId,args:simArgs})
+        : client.simulatePayment(payment.orderId,simArgs)
+    )).data;
     setPayment(p);
     if(p.orderStatus==='PAID'&&p.receiptId&&view) {
-      try { setReceipt((await client.readReceipt(view.caseId,lang)).data); }
+      try {
+        setReceipt((await (
+          isCandidateSim
+            ? client.intakeCommand<{receiptRef:string;total:string;currency:string}>(view.caseId,{operation:'A14',args:{locale:lang}})
+            : client.readReceipt(view.caseId,lang)
+        )).data);
+      }
       catch { /* Keep paid state visible; user can fetch receipt explicitly via View receipt. */ }
     }
   }
   async function refreshPayment() {
     if(!payment||!view) throw Error('INVALID_STATE');
-    const p=(await client.paymentStatus(payment.orderId)).data;setPayment(p);
-    if(p.receiptId) setReceipt((await client.readReceipt(view.caseId,lang)).data);
+    const p=(await (
+      isCandidateSim
+        ? client.intakeCommand<OfficePaymentView>(view.caseId,{operation:'A12',resourceId:payment.orderId,args:{}})
+        : client.paymentStatus(payment.orderId)
+    )).data;
+    setPayment(p);
+    if(p.receiptId) {
+      setReceipt((await (
+        isCandidateSim
+          ? client.intakeCommand<{receiptRef:string;total:string;currency:string}>(view.caseId,{operation:'A14',args:{locale:lang}})
+          : client.readReceipt(view.caseId,lang)
+      )).data);
+    }
+  }
+  async function requestSimulatedAccess(replace=false) {
+    if(!view||!isCandidateSim) throw Error('INVALID_STATE');
+    const nextNonce=replace?accessKeyNonce+1:accessKeyNonce;
+    if(replace) setAccessKeyNonce(nextNonce);
+    const res=await client.issueSimulatedAccess(view.caseId,{
+      requestKey:key('sim-access',[view.caseId,nextNonce]),
+    });
+    setSimAccess(res.data);
+    setNotice(replace
+      ? tr('Replacement simulation access code issued.','প্রতিস্থাপিত অনুকরণ কোড ইস্যু হয়েছে।')
+      : tr('Simulation access code retrieved for staff handoff.','স্টাফ হস্তান্তরের জন্য অনুকরণ কোড পাওয়া গেছে।'));
   }
 
   if(!allowed) return <OwEmptyState variant="error" title={t('bdAssistedRestrictedTitle')}
@@ -533,8 +662,14 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
               else{setWalkInMode(false);setAuthority(false);setConsent(false);}
             }}
           />
-          {walkInMode && <Alert severity="warning">
+          {walkInMode && !isCandidateSim && <Alert severity="warning">
             {t('connectedWalkInBackendPendingNotice')}
+          </Alert>}
+          {walkInMode && isCandidateSim && <Alert severity="info">
+            {tr(
+              'Self-application intake uses POST /office/individual/intake without requiring a submitting company, agency license, or power of attorney.',
+              'ব্যক্তিগত আবেদন কোম্পানি, এজেন্সি লাইসেন্স বা ক্ষমতাপত্র ছাড়াই POST /office/individual/intake ব্যবহার করে তৈরি হবে।',
+            )}
           </Alert>}
           {!walkInMode && <Box sx={{p:{xs:3,sm:3.5},borderRadius:`${OW09_RADIUS.control}px`,backgroundColor:OW09_COLORS.surfaceSubtle,display:'flex',flexDirection:'column',gap:2.5}}>
             <Box sx={{display:'flex',flexWrap:'wrap',gap:1.5}}>
@@ -572,9 +707,13 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           </Box>}
           <Divider sx={{borderColor:OW09_COLORS.borderSubtle}}/>
           <Box sx={{display:'flex',flexWrap:'wrap',justifyContent:'space-between',alignItems:'center',gap:2}}>
-            <OwCheckboxField id="authority" label={tr('Representation is authorized for this individual application','এই ব্যক্তির আবেদনের প্রতিনিধিত্বের অনুমতি আছে')}
-              checked={authority} onChange={setAuthority} disabled={busy || walkInMode}/>
-            <OwButton loading={busy} disabled={walkInMode || !authority || !context.data || (!createNew&&!selected)} onClick={()=>run(startCase)}>
+            <OwCheckboxField id="authority" label={walkInMode
+              ? tr('Applicant confirmed direct self-application authority','আবেদনকারী সরাসরি ব্যক্তিগত আবেদনের সম্মতি দিয়েছেন')
+              : tr('Representation is authorized for this individual application','এই ব্যক্তির আবেদনের প্রতিনিধিত্বের অনুমতি আছে')}
+              checked={authority} onChange={setAuthority} disabled={busy || (walkInMode && !isCandidateSim)}/>
+            <OwButton data-testid="connected-create-intake-btn" loading={busy}
+              disabled={(walkInMode && !isCandidateSim) || !authority || !context.data || (!walkInMode && !createNew && !selected)}
+              onClick={()=>run(startCase)}>
               {tr('Create individual draft','ব্যক্তিগত খসড়া তৈরি করুন')}</OwButton>
           </Box>
         </Stack>
@@ -594,36 +733,91 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           }} disabled={busy} errorText={issueText('representativeActing')}/>
       </OwSurfaceCard>}
       {step===3 && <OwSurfaceCard title={labels[3]} subtitle={t('intakeDocsSubtitle')}>
+        {isCandidateSim && <Alert severity="info" sx={{mb:3}}>
+          {tr(
+            'Simulation mode records manual review references (no byte uploads, automated scanning, or fabricated file IDs).',
+            'অনুকরণ মোডে ম্যানুয়াল যাচাই রেফারেন্স সংরক্ষণ করা হয় (কোনো ফাইল আপলোড, স্বয়ংক্রিয় স্ক্যান বা বানানো ফাইল আইডি নেই)।',
+          )}
+        </Alert>}
         <Typography variant="subtitle1" sx={{fontWeight:700,mb:2}}>{t('intakeRequiredDocsHeading')}</Typography>
         {slots.filter(s=>s[3]).map(([id,en,bn])=>{
           const doc=view?.documents.find(d=>d.fieldId===id);
+          const recorded=simRefs.filter(r=>r.fieldId===id);
+          const lastRef=recorded.at(-1);
+          const draftRef=refDrafts[id]??{reference:'',result:'ACCEPTED' as SimulatedReferenceResult};
+          const optionalForSelf=isIndividualCase&&(id==='OW14-F02'||(id==='F-0264'&&!snapshot.representativeActing));
           return <Box key={id} sx={{mb:4}}>
-            <Typography variant="subtitle2">{tr(en,bn)} *</Typography>
+            <Typography variant="subtitle2">{tr(en,bn)}{optionalForSelf?'':' *'}</Typography>
             {issueText(id) && <Typography color="error" variant="body2">{issueText(id)}</Typography>}
-            {doc && <Box sx={{display:'flex',alignItems:'center',gap:2,flexWrap:'wrap'}}>
-              <Typography>{doc.filename}</Typography>
-              <OwButton intent="text" disabled={busy} onClick={()=>run(()=>openDocument(doc))}>{tr('Download','ডাউনলোড')}</OwButton>
-              <OwButton intent="text" disabled={busy} onClick={()=>setConfirmAction({kind:'remove',doc})}>{tr('Remove','সরান')}</OwButton>
-            </Box>}
-            <input aria-label={tr(en,bn)} type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy}
-              onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void run(()=>attach(id,f));}}/>
+            {isCandidateSim ? <Stack spacing={1.5} sx={{mt:1}}>
+              {recorded.map(r=><Typography key={r.fileId+r.reference} variant="body2" sx={{color:r.result==='ACCEPTED'?OW09_COLORS.primary:'error.main'}}>
+                {r.result} · {r.reference}
+              </Typography>)}
+              <Box sx={{display:'flex',flexWrap:'wrap',gap:1.5,alignItems:'flex-end'}}>
+                <Box sx={{flex:1,minWidth:220}}>
+                  <OwTextField id={'sim-ref-'+id} label={tr('Manual reference','ম্যানুয়াল রেফারেন্স')}
+                    value={draftRef.reference} disabled={busy}
+                    onChange={e=>setRefDrafts(prev=>({...prev,[id]:{...draftRef,reference:e.target.value}}))}/>
+                </Box>
+                <OwSelectField id={'sim-result-'+id} label={tr('Review result','যাচাই ফলাফল')}
+                  value={draftRef.result} disabled={busy}
+                  options={[{value:'ACCEPTED',label:'ACCEPTED'},{value:'REJECTED',label:'REJECTED'}]}
+                  onChange={v=>setRefDrafts(prev=>({...prev,[id]:{...draftRef,result:v as SimulatedReferenceResult}}))}/>
+                <OwButton intent="secondary" disabled={busy||!draftRef.reference.trim()}
+                  onClick={()=>void run(()=>recordSimRef(id as SimulatedIntakeSlot,lastRef?.fileId))}>
+                  {lastRef?tr('Replace reference','রেফারেন্স প্রতিস্থাপন'):tr('Record reference','রেফারেন্স সংরক্ষণ')}
+                </OwButton>
+              </Box>
+            </Stack> : <>
+              {doc && <Box sx={{display:'flex',alignItems:'center',gap:2,flexWrap:'wrap'}}>
+                <Typography>{doc.filename}</Typography>
+                <OwButton intent="text" disabled={busy} onClick={()=>run(()=>openDocument(doc))}>{tr('Download','ডাউনলোড')}</OwButton>
+                <OwButton intent="text" disabled={busy} onClick={()=>setConfirmAction({kind:'remove',doc})}>{tr('Remove','সরান')}</OwButton>
+              </Box>}
+              <input aria-label={tr(en,bn)} type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy}
+                onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void run(()=>attach(id,f));}}/>
+            </>}
           </Box>;
         })}
         <Typography variant="subtitle1" sx={{fontWeight:700,mt:3,mb:2}}>{t('intakeOptionalDocsHeading')}</Typography>
         {slots.filter(s=>!s[3]).map(([id,en,bn])=>{
           const doc=view?.documents.find(d=>d.fieldId===id);
+          const recorded=simRefs.filter(r=>r.fieldId===id);
+          const lastRef=recorded.at(-1);
+          const draftRef=refDrafts[id]??{reference:'',result:'ACCEPTED' as SimulatedReferenceResult};
           return <Box key={id} sx={{mb:4}}>
             <Typography variant="subtitle2">{tr(en,bn)}</Typography>
-            {doc && <Box sx={{display:'flex',alignItems:'center',gap:2,flexWrap:'wrap'}}>
-              <Typography>{doc.filename}</Typography>
-              <OwButton intent="text" disabled={busy} onClick={()=>run(()=>openDocument(doc))}>{tr('Download','ডাউনলোড')}</OwButton>
-              <OwButton intent="text" disabled={busy} onClick={()=>setConfirmAction({kind:'remove',doc})}>{tr('Remove','সরান')}</OwButton>
-            </Box>}
-            <input aria-label={tr(en,bn)} type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy}
-              onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void run(()=>attach(id,f));}}/>
+            {isCandidateSim ? <Stack spacing={1.5} sx={{mt:1}}>
+              {recorded.map(r=><Typography key={r.fileId+r.reference} variant="body2" sx={{color:r.result==='ACCEPTED'?OW09_COLORS.primary:'error.main'}}>
+                {r.result} · {r.reference}
+              </Typography>)}
+              <Box sx={{display:'flex',flexWrap:'wrap',gap:1.5,alignItems:'flex-end'}}>
+                <Box sx={{flex:1,minWidth:220}}>
+                  <OwTextField id={'sim-ref-'+id} label={tr('Manual reference','ম্যানুয়াল রেফারেন্স')}
+                    value={draftRef.reference} disabled={busy}
+                    onChange={e=>setRefDrafts(prev=>({...prev,[id]:{...draftRef,reference:e.target.value}}))}/>
+                </Box>
+                <OwSelectField id={'sim-result-'+id} label={tr('Review result','যাচাই ফলাফল')}
+                  value={draftRef.result} disabled={busy}
+                  options={[{value:'ACCEPTED',label:'ACCEPTED'},{value:'REJECTED',label:'REJECTED'}]}
+                  onChange={v=>setRefDrafts(prev=>({...prev,[id]:{...draftRef,result:v as SimulatedReferenceResult}}))}/>
+                <OwButton intent="secondary" disabled={busy||!draftRef.reference.trim()}
+                  onClick={()=>void run(()=>recordSimRef(id as SimulatedIntakeSlot,lastRef?.fileId))}>
+                  {lastRef?tr('Replace reference','রেফারেন্স প্রতিস্থাপন'):tr('Record reference','রেফারেন্স সংরক্ষণ')}
+                </OwButton>
+              </Box>
+            </Stack> : <>
+              {doc && <Box sx={{display:'flex',alignItems:'center',gap:2,flexWrap:'wrap'}}>
+                <Typography>{doc.filename}</Typography>
+                <OwButton intent="text" disabled={busy} onClick={()=>run(()=>openDocument(doc))}>{tr('Download','ডাউনলোড')}</OwButton>
+                <OwButton intent="text" disabled={busy} onClick={()=>setConfirmAction({kind:'remove',doc})}>{tr('Remove','সরান')}</OwButton>
+              </Box>}
+              <input aria-label={tr(en,bn)} type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy}
+                onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void run(()=>attach(id,f));}}/>
+            </>}
           </Box>;
         })}
-        {view&&<AgencyLicensePanel key={view.caseId+'-'+(view.officeAgencyLicense?.linkId??'new')+'-'+(agencyDocument?.fileId??'reuse')}
+        {view&&!isIndividualCase&&<AgencyLicensePanel key={view.caseId+'-'+(view.officeAgencyLicense?.linkId??'new')+'-'+(agencyDocument?.fileId??'reuse')}
           view={view} busy={busy} onLink={choice=>void run(()=>linkLicense(choice))}/>}
       </OwSurfaceCard>}
       {step===4 && <OwSurfaceCard title={labels[4]}>
@@ -646,9 +840,37 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         <Alert severity="info" sx={{mb:3}}>{t('feeSimulationDisclaimer')}</Alert>
         {receipt || view?.receiptId || payment?.orderStatus==='PAID' ? <>
           <Alert severity="success" sx={{mb:2}}>{receipt?receipt.receiptRef+' · '+receipt.total+' '+receipt.currency:tr('Payment receipt issued.','পেমেন্ট রসিদ ইস্যু হয়েছে।')}</Alert>
-          <Alert severity="warning" sx={{mb:2}}>{t('connectedSimulationCodeBackendNotice')}</Alert>
+          {isCandidateSim ? <Stack spacing={2} sx={{mb:2}} data-testid="connected-simulated-access-handoff">
+            {simAccess && view && simAccess.caseId===view.caseId && <Box sx={{p:2.5,borderRadius:`${OW09_RADIUS.control}px`,backgroundColor:OW09_COLORS.studioGuideBg,border:`1px solid ${OW09_COLORS.primary}`}}>
+              <Typography variant="caption" sx={{color:OW09_COLORS.secondaryText,display:'block'}}>
+                {tr('Authorized single-case simulated access (expires in 24h, cleared on navigation/logout)','অনুমোদিত একক-আবেদনের অনুকরণ অ্যাক্সেস (২৪ ঘণ্টা মেয়াদ, প্রস্থান বা লগআউটে মুছে যাবে)')}
+              </Typography>
+              <Typography variant="body2" sx={{mt:0.5}}>
+                <strong>{tr('Receipt','রসিদ')}:</strong> {simAccess.receipt??simAccess.receiptRef??simAccess.receiptReference}
+              </Typography>
+              <Typography data-testid="connected-simulated-login-code" variant="h4" className="tabular-nums" sx={{fontWeight:800,letterSpacing:4,color:OW09_COLORS.primary,mt:0.5}}>
+                {simAccess.loginCode}
+              </Typography>
+              <Typography variant="caption" sx={{color:OW09_COLORS.secondaryText}}>
+                {tr('Expires','মেয়াদ শেষ')}: {simAccess.expiresAt}
+              </Typography>
+            </Box>}
+            <Box sx={{display:'flex',flexWrap:'wrap',gap:1.5}}>
+              <OwButton intent="primary" disabled={busy} onClick={()=>run(()=>requestSimulatedAccess(false))}>
+                {simAccess?tr('Retry code lookup','কোড পুনরায় আনুন'):tr('Get access code','অ্যাক্সেস কোড আনুন')}
+              </OwButton>
+              {simAccess && <OwButton intent="secondary" disabled={busy} onClick={()=>run(()=>requestSimulatedAccess(true))}>
+                {tr('Issue replacement code','নতুন প্রতিস্থাপিত কোড ইস্যু করুন')}
+              </OwButton>}
+            </Box>
+            <Alert severity="info">{tr('No SMS/email is sent. Staff hand the receipt and 6-digit code directly to the applicant.','কোনো SMS/ইমেইল পাঠানো হয় না। স্টাফ সরাসরি আবেদনকারীকে রসিদ ও ৬-সংখ্যার কোড হস্তান্তর করবেন।')}</Alert>
+          </Stack> : <Alert severity="warning" sx={{mb:2}}>{t('connectedSimulationCodeBackendNotice')}</Alert>}
           {!receipt && <OwButton intent="secondary" disabled={busy} onClick={()=>run(async()=>{
-            if(view)setReceipt((await client.readReceipt(view.caseId,lang)).data);
+            if(view)setReceipt((await (
+              isCandidateSim
+                ? client.intakeCommand<{receiptRef:string;total:string;currency:string}>(view.caseId,{operation:'A14',args:{locale:lang}})
+                : client.readReceipt(view.caseId,lang)
+            )).data);
           })}>{tr('View receipt','রসিদ দেখুন')}</OwButton>}
         </> : !payment && view?.allowedActions.includes('A09') ? <OwButton loading={busy} onClick={()=>run(startPayment)}>{tr('Create simulated order','অনুকরণভিত্তিক অর্ডার তৈরি করুন')}</OwButton>
           : !payment ? <Alert severity="info">{tr('No payment action is available for this status.','এই অবস্থায় পেমেন্ট কার্যক্রম উপলভ্য নেই।')}</Alert>
@@ -666,9 +888,14 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
             </>}
             <OwButton intent="secondary" disabled={busy} onClick={()=>run(refreshPayment)}>{tr('Refresh payment status','পেমেন্টের অবস্থা হালনাগাদ')}</OwButton>
             {payment.attempt && payment.allowedActions.includes('A11') && <OwButton intent="text" disabled={busy}
-              onClick={()=>run(async()=>{setPayment((await client.cancelPayment(payment.attempt!.attemptId,{
-                expectedVersion:payment.revision,requestKey:key('cancel-payment',[payment.orderId,payment.revision])
-              })).data);})}>{tr('Cancel pending attempt','অপেক্ষমাণ প্রচেষ্টা বাতিল করুন')}</OwButton>}
+              onClick={()=>run(async()=>{
+                const cancelArgs={expectedVersion:payment.revision,requestKey:key('cancel-payment',[payment.orderId,payment.revision])};
+                setPayment((await (
+                  isCandidateSim && view
+                    ? client.intakeCommand<OfficePaymentView>(view.caseId,{operation:'A11',resourceId:payment.attempt!.attemptId,args:cancelArgs})
+                    : client.cancelPayment(payment.attempt!.attemptId,cancelArgs)
+                )).data);
+              })}>{tr('Cancel pending attempt','অপেক্ষমাণ প্রচেষ্টা বাতিল করুন')}</OwButton>}
           </>}
       </OwSurfaceCard>}
       {step>0 && step<5 && view?.status==='DRAFT' && <Box sx={{display:'flex',gap:2,justifyContent:'space-between'}}>

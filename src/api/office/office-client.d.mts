@@ -167,3 +167,27 @@ export interface OfficeApiClient{
  evidenceCommand(caseId:string,role:OfficeEvidenceRole,body:OfficeEvidenceCommand):Promise<OfficeEnvelope<OfficeEvidenceRequest>>;
  evidenceFile(caseId:string,role:OfficeEvidenceRole,fileId:string):Promise<Blob>;
 }
+
+export type SimulatedIntakeSlot='F-0260'|'F-0261'|'F-0262'|'F-0263'|'F-0264'|'OW14-F01'|'OW14-F02'|'OW14-F03';
+export type SimulatedIntakeOperation='A02'|'A03'|'A07'|'A08'|'A09'|'A10'|'A11'|'A12'|'A14'|'A17'|'A83';
+export type SimulatedReferenceResult='ACCEPTED'|'REJECTED';
+export type SimulatedReferenceRecord={fileId:string;linkId?:string;fieldId:SimulatedIntakeSlot;reference:string;result:SimulatedReferenceResult;previousFileId?:string;recordedAt?:string;parentVersion?:number};
+export type SimulatedReferencesResponse={references:SimulatedReferenceRecord[];parentVersion:number};
+export type SimulatedAccessResponse={caseId:string;receipt?:string;receiptRef?:string;receiptReference?:string;receiptId?:string;loginCode:string;expiresAt:string;isSimulated?:boolean};
+export type SimulatedReviewCategory=
+ |'INSPECTION_REPORT'|'WORKPLACE_PHOTO'|'ACCOMMODATION_PHOTO'
+ |'EM01'|'EM02'|'EM03'|'EM04'|'EM05'|'EM06'|'EM07'|'EM08'|'EM09'|'EM10'
+ |'WO01'|'WO02'|'WO03'|'WO04'|'WO05'|'WO06'|'WO07'|'WO08'|'WO09'|'WO10'
+ |'AC01'|'AC02'|'AC03'|'AC04'|'AC05'|'AC06'|'AC07'|'AC08'|'AC09'|'AC10'
+ |'LEGAL_EN'|'LEGAL_SR'|'TRANSLATION_BN';
+export type SimulatedReviewReferenceResponse={fileId:string;simulatedReference:string;category?:SimulatedReviewCategory;parentVersion?:number};
+export type SimulatedReportPrepareResponse={reportId:string;revision?:number;status:string;decisionId?:string;isSimulated?:boolean};
+export interface OfficeApiClient{
+ createIndividualIntake(body:{authorityAccepted:true;requestKey:string}):Promise<OfficeEnvelope<OfficeIntakeResult>>;
+ intakeCommand<T=unknown>(caseId:string,body:{operation:SimulatedIntakeOperation;args:Record<string,unknown>;resourceId?:string}):Promise<OfficeEnvelope<T>>;
+ recordSimulatedReference(caseId:string,body:{expectedVersion:number;fieldId:SimulatedIntakeSlot;reference:string;result:SimulatedReferenceResult;requestKey:string;previousFileId?:string}):Promise<OfficeEnvelope<SimulatedReferenceRecord>>;
+ simulatedReferences(caseId:string):Promise<OfficeEnvelope<SimulatedReferencesResponse>>;
+ issueSimulatedAccess(caseId:string,body:{requestKey:string}):Promise<OfficeEnvelope<SimulatedAccessResponse>>;
+ recordSimulatedReviewReference(caseId:string,body:{inspectionId:string;expectedVersion:number;category:SimulatedReviewCategory;reference:string;requestKey:string}):Promise<OfficeEnvelope<SimulatedReviewReferenceResponse>>;
+ prepareSimulatedReport(caseId:string,body:{decisionId:string;expectedVersion:number;requestKey:string}):Promise<OfficeEnvelope<SimulatedReportPrepareResponse>>;
+}

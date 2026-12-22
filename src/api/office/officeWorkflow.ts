@@ -1,20 +1,27 @@
-import { getAppEnvironment } from '../../app/configuration/env';
+import { getAppEnvironment, resolveOfficeApiTarget } from '../../app/configuration/env';
 import { getManagedAccessToken, generateRequestKey, OwbdApiError } from '../client/apiClient';
 import type { ApiEnvelope } from '../contracts/types';
 import { createOfficeApiClient, type OfficeEnvelope, type OfficeView } from './office-client.mjs';
 import { createAdminOfficeAdapter } from './admin-office-adapter.mjs';
 
+export function isOfficeSimulationMode(): boolean {
+  const env = getAppEnvironment();
+  return resolveOfficeApiTarget(env)?.simulationMode === true;
+}
+
 export function createConnectedOfficeWorkflow() {
   const env = getAppEnvironment();
-  if (env.configurationError || !env.supabaseUrl || !env.supabaseAnonKey ||
-      env.apiBaseUrl.replace(/\/$/, '') !== env.supabaseUrl.replace(/\/$/, '') + '/functions/v1/owbd-api') {
+  const target = resolveOfficeApiTarget(env);
+  if (!target) {
     throw new OwbdApiError({ operationId: 'OFFICE', code: 'CONFIGURATION_ERROR', message: 'Office API configuration is unavailable.' });
   }
   const client = createOfficeApiClient({
-    url: env.supabaseUrl, publicKey: env.supabaseAnonKey,
+    url: target.url,
+    slug: target.slug,
+    publicKey: env.supabaseAnonKey,
     getAccessToken: async () => getManagedAccessToken(),
   });
-  return { client, adapter: createAdminOfficeAdapter(client) };
+  return { client, adapter: createAdminOfficeAdapter(client), target };
 }
 
 export function officeEnvelope<T>(operationId: string, envelope: OfficeEnvelope<unknown>, data: T): ApiEnvelope<T> {
@@ -51,8 +58,19 @@ export function officeCommandKey(sessionId: string, action: string, view: Office
 export function officeFailure(operationId: string, error: unknown): never {
   if (error instanceof OwbdApiError) throw error;
   const code = error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'TEMPORARILY_UNAVAILABLE';
-  const status = code === 'UNAUTHENTICATED' ? 401 : code === 'STALE_VERSION' ? 409 :
-    code === 'IDEMPOTENCY_CONFLICT' ? 409 : code === 'VALIDATION_FAILED' ? 422 : undefined;
+  const rawStatus =
+    error && typeof error === 'object' && 'status' in error && typeof (error as { status?: unknown }).status === 'number'
+      ? (error as { status: number }).status
+      : undefined;
+  const status = rawStatus ?? (
+    code === 'UNAUTHENTICATED' ? 401 :
+    code === 'FORBIDDEN' || code === 'ACCESS_DENIED' || code === 'ROLE_NOT_ALLOWED' ? 403 :
+    code === 'STALE_VERSION' || code === 'VERSION_CONFLICT' || code === 'CONFLICT' || code === 'IDEMPOTENCY_CONFLICT' ? 409 :
+    code === 'VALIDATION_FAILED' ? 422 :
+    code === 'RATE_LIMITED' ? 429 :
+    code === 'TEMPORARILY_UNAVAILABLE' ? 503 :
+    undefined
+  );
   throw new OwbdApiError({ operationId, code, status, message: 'The office request could not be completed. Reload and retry.' });
 }
 
