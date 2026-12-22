@@ -11,7 +11,7 @@ import { exerciseOfficeDecision, checkOfficePersistence } from './office-hosted-
 import { openOfficeSessions, missingOfficeCredentials } from './office-hosted-sessions.mjs';
 const ORIGIN = 'https://kxnwyeqyutuedowmrjll.supabase.co';
 const BASE = ORIGIN+'/functions/v1/owbd-api-candidate';
-const VERSION = 'owbd-api-office-candidate-v20';
+const VERSION = 'owbd-api-office-candidate-v21';
 const roles = ['BD','RS','ADMIN'];
 export async function runOfficeCandidatePreflight({env=process.env,fetchImpl=globalThis.fetch}={}) {
   const blocked = reason => ({passed:false,scope:'candidate',reason});

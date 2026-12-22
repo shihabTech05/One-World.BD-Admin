@@ -53,6 +53,7 @@ export interface OfficeApiClient{
  intakeOptions(set:'passport_type'|'salary_currency',locale:OfficeLocale):Promise<OfficeEnvelope<{items:{code:string;label:string;enabled:boolean}[];nextCursor?:string}>>;
  paymentMethods(group:'MOBILE'|'BANKING'|'CARD'|'BRANCH',locale:OfficeLocale):Promise<OfficeEnvelope<{items:{code:string;label:string;enabled:boolean}[];nextCursor?:string}>>;
  readReceipt(caseId:string,locale:OfficeLocale):Promise<OfficeEnvelope<{receiptId:string;receiptRef:string;total:string;currency:string;issuedAt:string;isSimulated:boolean}>>;
+ simulatedCitizenAccess(caseId:string,requestKey:string):Promise<OfficeEnvelope<{state:'ISSUED'|'EXPIRED';caseId:string;receiptId:string;loginCode?:string;expiresAt?:string}>>;
  readIntake(caseId:string,locale:OfficeLocale):Promise<OfficeEnvelope<OfficeIntakeResult>>;
  saveIntakeForm(caseId:string,body:VersionedCommand&{formId:'FM03'|'FM04'|'FM05';fields:Record<string,unknown>;contactRoute?:'EMAIL'|'PHONE'}):Promise<OfficeEnvelope<OfficeIntakeResult>>;
  finalizeIntake(caseId:string,body:VersionedCommand&{consentVersion:string;consentAccepted:true}):Promise<OfficeEnvelope<OfficeIntakeResult>>;
