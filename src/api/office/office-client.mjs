@@ -36,6 +36,13 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
   paymentMethods:(group,locale)=>json('/reference/payment_method?'+new URLSearchParams({
    locale:choice(locale,['EN','BN']),parent:choice(group,['MOBILE','BANKING','CARD','BRANCH']),limit:'50'})),
   readReceipt:(caseId,locale)=>json('/cases/'+id(caseId)+'/receipt'+localeQuery(locale)),
+  simulatedCitizenAccess:async(caseId,requestKey)=>{
+   const result=await json('/office/cases/'+id(caseId)+'/simulated-access',{requestKey:id(requestKey)});
+   const d=result?.data;
+   if(d?.caseId!==caseId||!uuid.test(d.receiptId)||!['ISSUED','EXPIRED'].includes(d.state))throw Error('INVALID_RESPONSE');
+   if(d.state==='ISSUED'&&(!/^[0-9]{6}$/.test(d.loginCode??'')||!Number.isFinite(Date.parse(d.expiresAt))))throw Error('INVALID_RESPONSE');
+   return result;
+  },
   readIntake:(caseId,locale)=>json('/cases/'+id(caseId)+'?locale='+choice(locale,['EN','BN'])),
   saveIntakeForm:(caseId,body)=>patch('/cases/'+id(caseId)+'/draft',body),
   finalizeIntake:(caseId,body)=>json('/cases/'+id(caseId)+'/finalize',body),

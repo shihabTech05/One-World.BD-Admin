@@ -193,6 +193,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const [paymentGroup,setPaymentGroup] = useState<'MOBILE'|'BANKING'|'CARD'|'BRANCH'>('MOBILE');
   const [paymentMethod,setPaymentMethod] = useState('');
   const [receipt,setReceipt] = useState<{receiptRef:string;total:string;currency:string} | null>(null);
+  const [simulationCode,setSimulationCode] = useState<{code:string;expiresAt:string} | null>(null);
   const loaded = useRef<string | null>(null);
 
   const context = useQuery({
@@ -222,7 +223,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const hydrate = (v: OfficeIntakeResult) => {
     setView(v); setSnapshot(snapshotFrom(v)); setContact(v.contactRoute ?? '');
     setDirty(false);
-    setConsent(false);setAttempted(false);setPayment(null);setReceipt(null);
+    setConsent(false);setAttempted(false);setPayment(null);setReceipt(null);setSimulationCode(null);
     setStep(v.status==='DRAFT' ? 1 : 5);
   };
   useEffect(() => {
@@ -437,6 +438,13 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     if(!uuid.test(p.orderId)||!Number.isSafeInteger(p.revision)) throw Error('INVALID_RESPONSE');
     setPayment(p);
   }
+  async function loadSimulationAccess() {
+    if(!view) throw Error('INVALID_STATE');
+    const access=(await client.simulatedCitizenAccess(view.caseId,
+      key('simulation-access',[view.caseId,view.receiptId??payment?.receiptId]))).data;
+    setSimulationCode(access.state==='ISSUED' && access.loginCode && access.expiresAt
+      ? {code:access.loginCode,expiresAt:access.expiresAt} : null);
+  }
   async function simulate() {
     if(!payment||!paymentMethod) throw Error('VALIDATION_FAILED');
     const channel=paymentGroup==='BRANCH'?'BRANCH':'ONLINE';
@@ -602,7 +610,11 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         <Alert severity="info" sx={{mb:3}}>{t('feeSimulationDisclaimer')}</Alert>
         {receipt || view?.receiptId || payment?.orderStatus==='PAID' ? <>
           <Alert severity="success" sx={{mb:2}}>{receipt?receipt.receiptRef+' · '+receipt.total+' '+receipt.currency:tr('Payment receipt issued.','পেমেন্ট রসিদ ইস্যু হয়েছে।')}</Alert>
-          <Alert severity="warning" sx={{mb:2}}>{t('connectedSimulationCodeBackendNotice')}</Alert>
+          {simulationCode ? <Alert severity="success" sx={{mb:2}}>
+            {t('citizenSimCodeLabel')}: <strong data-testid="citizen-demo-login-code">{simulationCode.code}</strong>
+          </Alert> : <OwButton intent="secondary" disabled={busy} onClick={()=>run(loadSimulationAccess)}>
+            {t('citizenSimCodeLabel')}
+          </OwButton>}
           {!receipt && <OwButton intent="secondary" disabled={busy} onClick={()=>run(async()=>{
             if(view)setReceipt((await client.readReceipt(view.caseId,lang)).data);
           })}>{tr('View receipt','রসিদ দেখুন')}</OwButton>}

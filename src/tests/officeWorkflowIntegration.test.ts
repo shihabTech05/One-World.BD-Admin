@@ -88,3 +88,21 @@ test('escalation commands use the managed session and reject unsupported modes',
   assert.equal((calls[2].init?.headers as Record<string,string>).Authorization,'Bearer managed-token');
   assert.throws(()=>client.escalations('SUPER_ADMIN' as never));
 });
+
+test('paid simulation access uses the exact case-scoped backend handoff and validates its response', async () => {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  let caseId=id(1);
+  const fetchImpl: typeof fetch = async (input,init) => {
+    calls.push({url:String(input),init});
+    return Response.json({data:{state:'ISSUED',caseId,receiptId:id(2),loginCode:'123456',
+      expiresAt:'2027-01-01T00:00:00Z'},meta});
+  };
+  const client=createOfficeApiClient({url:'https://example.invalid',publicKey:'public',
+    getAccessToken:async()=> 'managed-token',fetchImpl});
+  const response=await client.simulatedCitizenAccess(id(1),id(3));
+  assert.equal(response.data.loginCode,'123456');
+  assert.equal(calls[0].url,'https://example.invalid/functions/v1/owbd-api/office/cases/'+id(1)+'/simulated-access');
+  assert.deepEqual(JSON.parse(String(calls[0].init?.body)),{requestKey:id(3)});
+  caseId=id(9);
+  await assert.rejects(()=>client.simulatedCitizenAccess(id(1),id(3)),/INVALID_RESPONSE/);
+});

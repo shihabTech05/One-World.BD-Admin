@@ -677,7 +677,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signInWithFixtureProfile = useCallback(
     (profile: StaffSession): StaffSession => {
       const env = getAppEnvironment();
-      if (env.dataMode !== 'fixtures' || (env.isProductionBuild && !env.enableStaffDirectory)) {
+      if (env.isProductionBuild || env.dataMode !== 'fixtures') {
         throw new OwbdApiError({
           operationId: 'A74',
           status: 403,

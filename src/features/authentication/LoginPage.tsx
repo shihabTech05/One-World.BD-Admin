@@ -71,7 +71,7 @@ export const LoginPage: React.FC = () => {
   const env = getAppEnvironment();
 
   const showDevFixtures =
-    env.dataMode === 'fixtures' && (!env.isProductionBuild || Boolean(env.enableStaffDirectory));
+    !env.isProductionBuild && env.dataMode === 'fixtures';
 
   const [devProfiles, setDevProfiles] = useState<DevLoginProfileOption[]>([]);
   const [draft, setDraft] = useState<LoginCredentialsDraftState>(INITIAL_DRAFT_STATE);
@@ -80,7 +80,7 @@ export const LoginPage: React.FC = () => {
   const [errorState, setErrorState] = useState<LocalizedAuthErrorState | null>(null);
 
   useEffect(() => {
-    if ((import.meta.env.DEV || env.enableStaffDirectory) && showDevFixtures) {
+    if (import.meta.env.DEV && showDevFixtures) {
       let active = true;
       void import('./devLoginProfiles').then((mod) => {
         if (active) {
@@ -93,7 +93,7 @@ export const LoginPage: React.FC = () => {
     }
     setDevProfiles([]);
     return undefined;
-  }, [env.enableStaffDirectory, showDevFixtures]);
+  }, [showDevFixtures]);
 
   const error = errorState ? t(errorState.key) : null;
   const localizedConfigError = env.configurationError

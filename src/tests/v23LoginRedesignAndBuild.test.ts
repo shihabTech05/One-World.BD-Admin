@@ -99,8 +99,8 @@ test('V2.3 P01/P02: LoginPage removes old profile card box, uses dev-only dynami
   assert.equal(loginSrc.includes('loginDevProfileTitle'), false, 'Visible synthetic profile card heading must be removed');
   assert.equal(loginSrc.includes('handleQuickProfile'), false, 'Instant quick-profile login bypass must be removed');
   assert.ok(
-    loginSrc.includes('(import.meta.env.DEV || env.enableStaffDirectory) && showDevFixtures'),
-    'Dev profile loader must be gated behind import.meta.env.DEV or explicit enableStaffDirectory opt-in',
+    loginSrc.includes('import.meta.env.DEV && showDevFixtures'),
+    'Dev profile loader must be gated behind import.meta.env.DEV only',
   );
   assert.ok(loginSrc.includes("showPasswordLabel={t('showPassword')}"));
   assert.ok(loginSrc.includes("hidePasswordLabel={t('hidePassword')}"));
@@ -113,9 +113,9 @@ test('V2.3 P01/P02: LoginPage removes old profile card box, uses dev-only dynami
     VITE_OWBD_DATA_MODE: 'fixtures',
     VITE_OWBD_ENABLE_STAFF_DIRECTORY: 'true',
   });
-  assert.equal(previewProdEnv.dataMode, 'fixtures');
-  assert.equal(previewProdEnv.enableStaffDirectory, true);
-  assert.equal(previewProdEnv.configurationError, null);
+  assert.equal(previewProdEnv.dataMode, 'connected');
+  assert.equal(previewProdEnv.enableStaffDirectory, false);
+  assert.ok(previewProdEnv.configurationError);
 
   // Fixture loginStaff validates synthetic dev passwords and rejects wrong passwords
   try {

@@ -49,8 +49,6 @@ export default defineConfig(() => {
     process.env.OWBD_PAGES_BASE === 'false'
       ? false
       : process.env.GITHUB_ACTIONS === 'true' || process.env.OWBD_PAGES_BASE === 'true';
-  const enableStaffDirectory =
-    (process.env.VITE_OWBD_ENABLE_STAFF_DIRECTORY ?? '').trim().toLowerCase() === 'true';
   return {
     base: usePagesBase ? '/One-World.BD-Admin/' : '/',
     plugins: [
@@ -66,7 +64,6 @@ export default defineConfig(() => {
         apply: 'build',
         load(id: string): string | null {
           if (
-            !enableStaffDirectory &&
             id.replace(/\\/g, '/').endsWith('/src/features/authentication/devLoginProfiles.ts')
           ) {
             return 'export const DEV_STAFF_SYNTHETIC_PASSWORDS = {}; export function getDevLoginProfileOptions() { return []; }\n';
