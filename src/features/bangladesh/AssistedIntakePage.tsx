@@ -17,13 +17,13 @@ import type {
   SubmissionMode,
   UploadedFileSlotRecord,
 } from '../../api/contracts/types';
+import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
-import AssignmentRoundedIcon from '@mui/icons-material/AssignmentRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
+import PersonAddAlt1RoundedIcon from '@mui/icons-material/PersonAddAlt1Rounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import { OwButton } from '../../design-system/components/OwButton';
-import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
@@ -54,6 +54,7 @@ import {
   buildPerApplicantFeeBreakdown,
   summarizeDocumentSlots,
 } from './intakePaymentRules';
+import { ApplyAsSelector } from './ApplyAsSelector';
 import {
   PerApplicantFeeBreakdownCard,
   SimulationCitizenAccessCard,
@@ -152,6 +153,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
   const [consentAccepted, setConsentAccepted] = useState(false); // K01 default unchecked
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [cancelDraftOpen, setCancelDraftOpen] = useState(false);
+  const [showIndividualAgency, setShowIndividualAgency] = useState(false);
+  const [sessionAddedCount, setSessionAddedCount] = useState(0);
 
   // FM07 Simulated Payment controls & idempotency guard
   const [paymentChannel, setPaymentChannel] = useState<'ONLINE' | 'BRANCH'>('ONLINE');
@@ -177,6 +180,12 @@ const LegacyAssistedIntakePage: React.FC = () => {
       setRecruitingAgencyLicenseNumber(selectedCompanyRecord.recruitingLicenseNumber);
     }
   }, [submissionMode, selectedCompanyRecord, recruitingAgencyName]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [activeStep]);
 
   // D15 + D16: Load published Bangladesh intake reference data (divisions/districts & FM05 slots) via A62
   const {
@@ -433,13 +442,30 @@ const LegacyAssistedIntakePage: React.FC = () => {
   });
 
   const stepLabels = [
-    t('bdAssistedStep1'),
-    t('bdAssistedStep2'),
-    t('bdAssistedStep3'),
-    t('bdAssistedStep4'),
-    t('bdAssistedStep5'),
-    t('bdAssistedStep6'),
+    t('applyAsStepShort'),
+    t('applicantStepShort'),
+    t('employerStepShort'),
+    t('docsStepShort'),
+    t('reviewFeeStepShort'),
+    t('paymentStepShort'),
   ];
+
+  const handleAddNextApplicantForCompany = () => {
+    const cid = draftRecord?.submittingCompanyId ?? selectedCompanyId;
+    if (!cid) return;
+    setSessionAddedCount((count) => count + 1);
+    setDraftCaseId(undefined);
+    setDraftRecord(null);
+    setSnapshot(DEFAULT_SNAPSHOT);
+    setDocuments([]);
+    setConsentAccepted(false);
+    setErrors({});
+    paymentAttemptKeyRef.current = null;
+    setSubmissionMode('COMPANY_REPRESENTATIVE');
+    setSelectedCompanyId(cid);
+    setActiveStep(1);
+    navigate(`/bangladesh/assisted-intake?companyId=${cid}`, { replace: true });
+  };
 
   const handleNextStep = () => {
     if (activeStep === 0 && submissionMode === 'COMPANY_REPRESENTATIVE' && !selectedCompanyId) {
@@ -577,14 +603,6 @@ const LegacyAssistedIntakePage: React.FC = () => {
         }
       />
 
-      <OwNextActionBanner
-        eyebrow={`${t('guideProgress')}: ${activeStep + 1} / ${stepLabels.length}`}
-        title={t('wfIntakeBannerTitle')}
-        description={t('wfIntakeBannerDesc')}
-        tone={draftRecord?.paidStatus === 'PAID' ? 'success' : 'primary'}
-        icon={<AssignmentRoundedIcon sx={{ fontSize: 22 }} />}
-      />
-
       {routeCaseId && loadedDraftError && (
         <Alert
           severity="error"
@@ -604,16 +622,25 @@ const LegacyAssistedIntakePage: React.FC = () => {
         </Alert>
       )}
 
-      <Box sx={{ mb: 5 }}>
+      <Box sx={{ mb: 4 }}>
         <OwSurfaceCard>
           <Box sx={{ overflowX: 'auto', pb: { xs: 1, md: 0 } }}>
             <Stepper
               activeStep={activeStep}
               alternativeLabel
-              sx={{ minWidth: { xs: 680, md: '100%' } }}
+              sx={{
+                minWidth: { xs: 560, md: '100%' },
+                '& .MuiStepLabel-label': {
+                  fontSize: '0.8125rem',
+                  whiteSpace: 'nowrap',
+                },
+              }}
             >
               {stepLabels.map((label, idx) => (
-                <Step key={label} completed={idx < activeStep || (idx === 5 && draftRecord?.paidStatus === 'PAID')}>
+                <Step
+                  key={label}
+                  completed={idx < activeStep || (idx === 5 && draftRecord?.paidStatus === 'PAID')}
+                >
                   <StepLabel>{label}</StepLabel>
                 </Step>
               ))}
@@ -622,21 +649,66 @@ const LegacyAssistedIntakePage: React.FC = () => {
         </OwSurfaceCard>
       </Box>
 
-      {/* Step 0: Submission Type (Walk-In vs Company Group), Service Selection & Role Distinctions */}
+      {/* Quiet Company Context Bar while entering applicants one by one */}
+      {activeStep >= 1 &&
+        activeStep <= 4 &&
+        submissionMode === 'COMPANY_REPRESENTATIVE' &&
+        selectedCompanyRecord && (
+          <Box
+            data-testid="company-intake-context-bar"
+            sx={{
+              mb: 3.5,
+              px: 3,
+              py: 1.75,
+              borderRadius: `${OW09_RADIUS.control}px`,
+              backgroundColor: OW09_COLORS.studioGuideBg,
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 1.5,
+            }}
+          >
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.25 }}>
+              <ApartmentRoundedIcon sx={{ fontSize: 18, color: OW09_COLORS.primary }} />
+              <Typography variant="body2" sx={{ fontWeight: 600, color: OW09_COLORS.mainText }}>
+                {t('companyContextAddingLabel', { company: selectedCompanyRecord.legalName })}
+              </Typography>
+              <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText }}>
+                {selectedCompanyRecord.recruitingLicenseNumber} ·{' '}
+                {t('companyContextLinkedCount', {
+                  count: formatNumber(selectedCompanyRecord.linkedApplicationCount),
+                })}
+                {sessionAddedCount > 0
+                  ? ` · ${t('companyContextSessionAdded', { count: formatNumber(sessionAddedCount) })}`
+                  : ''}
+              </Typography>
+            </Box>
+            {!isLocked && (
+              <OwButton
+                intent="text"
+                size="small"
+                onClick={() => setActiveStep(0)}
+                sx={{ whiteSpace: 'nowrap' }}
+              >
+                {t('companyContextChangeAction')}
+              </OwButton>
+            )}
+          </Box>
+        )}
+
+      {/* Step 0: Apply as (1. Individual / 2. Company) — payment deferred to Review & fee */}
       {activeStep === 0 && (
         <OwSurfaceCard
-          title={t('bdAssistedStep1')}
-          subtitle={t('intakeStep0Subtitle')}
+          title={t('applyAsHeading')}
+          subtitle={t('applyAsSubtitle')}
         >
-          <Stack spacing={4}>
-            <Box>
-              <OwRadioGroupField
-                id="fm02-submission-mode"
-                label={t('submissionModeLabel')}
-                row
+          <Stack spacing={3.5}>
+            <Box id="fm02-submission-mode">
+              <ApplyAsSelector
                 value={submissionMode}
-                onChange={(val) => {
-                  const mode = val as SubmissionMode;
+                labelId="fm02-submission-mode"
+                onChange={(mode) => {
                   setSubmissionMode(mode);
                   if (mode === 'INDIVIDUAL_WALK_IN') {
                     setSelectedCompanyId('');
@@ -647,133 +719,133 @@ const LegacyAssistedIntakePage: React.FC = () => {
                     });
                   }
                 }}
-                options={[
-                  { value: 'INDIVIDUAL_WALK_IN', label: t('submissionModeIndividual') },
-                  { value: 'COMPANY_REPRESENTATIVE', label: t('submissionModeCompany') },
-                ]}
               />
-              <Typography variant="caption" sx={{ display: 'block', mt: 1, color: OW09_COLORS.secondaryText }}>
-                {t('intakeIndependentCaseClarification')}
-              </Typography>
             </Box>
 
             {submissionMode === 'COMPANY_REPRESENTATIVE' && (
               <Box
                 sx={{
-                  p: 3.5,
+                  p: { xs: 3, sm: 3.5 },
                   borderRadius: `${OW09_RADIUS.control}px`,
-                  border: `1px solid ${OW09_COLORS.border}`,
                   backgroundColor: OW09_COLORS.surfaceSubtle,
-                  display: 'grid',
-                  gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' },
-                  gap: 3,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 2.5,
                 }}
               >
-                <Box sx={{ gridColumn: { xs: 'auto', md: 'span 2' } }}>
-                  <OwSelectField
-                    id="fm02-submitting-company"
-                    label={t('labelSubmittingCompany')}
-                    value={selectedCompanyId}
-                    onChange={(val) => {
-                      setSelectedCompanyId(val);
-                      const comp = companyOptions.find((c) => c.companyId === val);
-                      if (comp) {
-                        setRecruitingAgencyName(comp.legalName);
-                        setRecruitingAgencyLicenseNumber(comp.recruitingLicenseNumber);
-                      }
-                      setErrors((prev) => {
-                        const copy = { ...prev };
-                        delete copy.submittingCompanyId;
-                        return copy;
-                      });
-                    }}
-                    required
-                    errorText={errors.submittingCompanyId}
-                    options={companyOptions.map((c) => ({
-                      value: c.companyId,
-                      label: `${c.legalName} · ${c.recruitingLicenseNumber} (${formatNumber(c.linkedApplicationCount)})`,
-                    }))}
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' },
+                    gap: 3,
+                  }}
+                >
+                  <Box sx={{ gridColumn: { xs: 'auto', md: 'span 2' } }}>
+                    <OwSelectField
+                      id="fm02-submitting-company"
+                      label={t('labelSubmittingCompany')}
+                      value={selectedCompanyId}
+                      onChange={(val) => {
+                        setSelectedCompanyId(val);
+                        const comp = companyOptions.find((c) => c.companyId === val);
+                        if (comp) {
+                          setRecruitingAgencyName(comp.legalName);
+                          setRecruitingAgencyLicenseNumber(comp.recruitingLicenseNumber);
+                        }
+                        setErrors((prev) => {
+                          const copy = { ...prev };
+                          delete copy.submittingCompanyId;
+                          return copy;
+                        });
+                      }}
+                      required
+                      errorText={errors.submittingCompanyId}
+                      options={companyOptions.map((c) => ({
+                        value: c.companyId,
+                        label: `${c.legalName} · ${c.recruitingLicenseNumber} (${formatNumber(c.linkedApplicationCount)})`,
+                      }))}
+                    />
+                  </Box>
+                  <OwTextField
+                    id="fm02-recruiting-agency-name"
+                    label={t('ow14RecruitingAgencyLabel')}
+                    value={recruitingAgencyName}
+                    onChange={(e) => setRecruitingAgencyName(e.target.value)}
+                    placeholder="Optional if distinct from submitting company"
+                  />
+                  <OwTextField
+                    id="fm02-recruiting-license"
+                    label={t('recruitingLicenseNumberLabel')}
+                    value={recruitingAgencyLicenseNumber}
+                    onChange={(e) => setRecruitingAgencyLicenseNumber(e.target.value)}
+                    placeholder="e.g. RL-2204"
                   />
                 </Box>
-                <OwTextField
-                  id="fm02-recruiting-agency-name"
-                  label={t('ow14RecruitingAgencyLabel')}
-                  value={recruitingAgencyName}
-                  onChange={(e) => setRecruitingAgencyName(e.target.value)}
-                  placeholder="Optional if distinct from submitting company"
-                />
-                <OwTextField
-                  id="fm02-recruiting-license"
-                  label={t('recruitingLicenseNumberLabel')}
-                  value={recruitingAgencyLicenseNumber}
-                  onChange={(e) => setRecruitingAgencyLicenseNumber(e.target.value)}
-                  placeholder="e.g. RL-2204"
-                />
+                <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                  {t('companySameFieldsNote')}
+                </Typography>
               </Box>
             )}
 
             {submissionMode === 'INDIVIDUAL_WALK_IN' && (
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 3 }}>
-                <OwTextField
-                  id="fm02-walkin-agency-name"
-                  label={`${t('ow14RecruitingAgencyLabel')} (${t('optionalLabel')})`}
-                  value={recruitingAgencyName}
-                  onChange={(e) => setRecruitingAgencyName(e.target.value)}
-                />
-                <OwTextField
-                  id="fm02-walkin-agency-license"
-                  label={`${t('recruitingLicenseNumberLabel')} (${t('optionalLabel')})`}
-                  value={recruitingAgencyLicenseNumber}
-                  onChange={(e) => setRecruitingAgencyLicenseNumber(e.target.value)}
-                />
+              <Box>
+                <OwButton
+                  intent="text"
+                  size="small"
+                  onClick={() => setShowIndividualAgency((open) => !open)}
+                  sx={{ px: 0 }}
+                >
+                  {showIndividualAgency || recruitingAgencyName || recruitingAgencyLicenseNumber
+                    ? t('optionalAgencyHideToggle')
+                    : `+ ${t('optionalAgencyAddToggle')}`}
+                </OwButton>
+                {(showIndividualAgency || recruitingAgencyName || recruitingAgencyLicenseNumber) && (
+                  <Box
+                    sx={{
+                      mt: 2,
+                      display: 'grid',
+                      gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' },
+                      gap: 3,
+                    }}
+                  >
+                    <OwTextField
+                      id="fm02-walkin-agency-name"
+                      label={`${t('ow14RecruitingAgencyLabel')} (${t('optionalLabel')})`}
+                      value={recruitingAgencyName}
+                      onChange={(e) => setRecruitingAgencyName(e.target.value)}
+                    />
+                    <OwTextField
+                      id="fm02-walkin-agency-license"
+                      label={`${t('recruitingLicenseNumberLabel')} (${t('optionalLabel')})`}
+                      value={recruitingAgencyLicenseNumber}
+                      onChange={(e) => setRecruitingAgencyLicenseNumber(e.target.value)}
+                    />
+                  </Box>
+                )}
               </Box>
             )}
 
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 4 }}>
-              <OwSelectField
-                id="fm02-country"
-                label="Destination country"
-                value={snapshot.destinationCountry}
-                onChange={(val) => updateField('destinationCountry', val)}
-                disabled
-                required
-                errorText={errors.destinationCountry}
-                options={[{ value: 'Serbia', label: 'Republic of Serbia' }]}
-              />
-              <OwSelectField
-                id="fm02-service-type"
-                label="Verification service"
-                value={snapshot.serviceType}
-                onChange={(val) => updateField('serviceType', val)}
-                disabled
-                required
-                errorText={errors.serviceType}
-                options={[
-                  { value: 'Serbia Employment Verification', label: 'Serbia Employment Verification' },
-                ]}
-              />
-              <Box sx={{ gridColumn: { xs: 'auto', md: 'span 2' } }}>
-                <OwRadioGroupField
-                  id="fm02-employment-basis"
-                  label="Employment basis"
-                  row
-                  value={snapshot.employmentBasis}
-                  onChange={(val) => updateField('employmentBasis', val)}
-                  disabled
-                  required
-                  errorText={errors.employmentBasis}
-                  options={[
-                    { value: 'Direct Employer Contract', label: 'Direct Employer Contract' },
-                  ]}
-                />
-              </Box>
+            <Divider sx={{ borderColor: OW09_COLORS.borderSubtle }} />
+
+            <Box
+              sx={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 1.5,
+              }}
+            >
+              <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                <Box component="span" sx={{ color: OW09_COLORS.mainText, fontWeight: 600 }}>
+                  {t('programScopeLabel')}:
+                </Box>{' '}
+                {t('programScopeSummary')}
+              </Typography>
+              <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText }}>
+                {t('intakeRoleDistinctionNotice')}
+              </Typography>
             </Box>
-
-            <Alert severity="info">
-              {t('intakeRoleDistinctionNotice')}
-            </Alert>
-
-            <PerApplicantFeeBreakdownCard breakdown={liveFeeBreakdown} />
           </Stack>
         </OwSurfaceCard>
       )}
@@ -1229,58 +1301,97 @@ const LegacyAssistedIntakePage: React.FC = () => {
         </OwSurfaceCard>
       )}
 
-      {/* Step 4: FM06 Canonical Read-Only Preview, Version History & Explicit K01 Consent */}
+      {/* Step 4: FM06 Canonical Read-Only Preview, Fee Summary, Version History & Explicit K01 Consent */}
       {activeStep === 4 && (
         <OwSurfaceCard
-          title={t('bdAssistedStep5')}
-          subtitle="Verify all applicant, employer, and document details carefully. Finalizing locks this application version for payment."
+          title={t('reviewFeeSectionTitle')}
+          subtitle={t('reviewFeeSectionSubtitle')}
         >
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4, mb: 5 }}>
-            <Box sx={{ p: 4, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
-              <Typography variant="subtitle2">Applicant & passport</Typography>
-              <Typography variant="body1" sx={{ mt: 1, fontWeight: 600 }}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
+              gap: 3.5,
+              pb: 4,
+              mb: 4,
+              borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+            }}
+          >
+            <Stack spacing={0.75}>
+              <Typography variant="caption" sx={{ fontWeight: 700, color: OW09_COLORS.secondaryText, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                Applicant & passport
+              </Typography>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                 {snapshot.givenNames} {snapshot.surname}
               </Typography>
-              <Typography variant="body2">
-                Passport: {snapshot.passportNumber} ({snapshot.passportType}) · DOB: {snapshot.dateOfBirth}
+              <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                {snapshot.passportNumber} ({snapshot.passportType}) · {snapshot.dateOfBirth}
+              </Typography>
+              <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                {snapshot.applicantMobile} {snapshot.applicantEmail ? `· ${snapshot.applicantEmail}` : ''}
+              </Typography>
+              <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                {snapshot.addressLine}, {snapshot.district}, {snapshot.division}
+              </Typography>
+            </Stack>
+            <Stack
+              spacing={0.75}
+              sx={{
+                pl: { xs: 0, md: 3.5 },
+                borderLeft: { xs: 'none', md: `1px solid ${OW09_COLORS.borderSubtle}` },
+              }}
+            >
+              <Typography variant="caption" sx={{ fontWeight: 700, color: OW09_COLORS.secondaryText, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                {t('intakePartyDistinctionTitle')}
               </Typography>
               <Typography variant="body2">
-                Contact: {snapshot.applicantMobile} {snapshot.applicantEmail ? `· ${snapshot.applicantEmail}` : ''}
+                <Box component="span" sx={{ color: OW09_COLORS.secondaryText }}>{t('labelSubmittingCompany')}:</Box>{' '}
+                <Box component="span" sx={{ fontWeight: 600 }}>
+                  {submissionMode === 'COMPANY_REPRESENTATIVE'
+                    ? selectedCompanyRecord?.legalName ?? t('labelNotApplicable')
+                    : t('applyAsIndividualTitle')}
+                </Box>
               </Typography>
               <Typography variant="body2">
-                Address: {snapshot.addressLine}, {snapshot.district}, {snapshot.division}, {snapshot.addressCountry}
-              </Typography>
-            </Box>
-            <Box sx={{ p: 4, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
-              <Typography variant="subtitle2">{t('intakePartyDistinctionTitle')}</Typography>
-              <Typography variant="body2" sx={{ mt: 1 }}>
-                <strong>{t('labelSubmittingCompany')}:</strong>{' '}
-                {submissionMode === 'COMPANY_REPRESENTATIVE'
-                  ? selectedCompanyRecord?.legalName ?? t('labelNotApplicable')
-                  : t('submissionDirectWalkInLabel')}
+                <Box component="span" sx={{ color: OW09_COLORS.secondaryText }}>{t('ow14RecruitingAgencyLabel')}:</Box>{' '}
+                <Box component="span" sx={{ fontWeight: 600 }}>
+                  {recruitingAgencyName.trim() || t('labelNotApplicable')}
+                  {recruitingAgencyLicenseNumber.trim() ? ` (${recruitingAgencyLicenseNumber.trim()})` : ''}
+                </Box>
               </Typography>
               <Typography variant="body2">
-                <strong>{t('ow14RecruitingAgencyLabel')}:</strong>{' '}
-                {recruitingAgencyName.trim() || t('labelNotApplicable')}
-                {recruitingAgencyLicenseNumber.trim() ? ` (${recruitingAgencyLicenseNumber.trim()})` : ''}
+                <Box component="span" sx={{ color: OW09_COLORS.secondaryText }}>{t('labelDeclaredEmployer')}:</Box>{' '}
+                <Box component="span" sx={{ fontWeight: 600 }}>{snapshot.employerLegalName}</Box>
               </Typography>
-              <Typography variant="body2">
-                <strong>{t('labelDeclaredEmployer')}:</strong> {snapshot.employerLegalName}
+            </Stack>
+            <Stack
+              spacing={0.75}
+              sx={{
+                pl: { xs: 0, md: 3.5 },
+                borderLeft: { xs: 'none', md: `1px solid ${OW09_COLORS.borderSubtle}` },
+              }}
+            >
+              <Typography variant="caption" sx={{ fontWeight: 700, color: OW09_COLORS.secondaryText, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                Employer & documents
               </Typography>
-            </Box>
-            <Box sx={{ p: 4, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.surfaceSubtle }}>
-              <Typography variant="subtitle2">Employer & offer</Typography>
-              <Typography variant="body1" sx={{ mt: 1, fontWeight: 600 }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                 {snapshot.employerLegalName}
               </Typography>
-              <Typography variant="body2">{snapshot.employerRegisteredAddress}</Typography>
-              <Typography variant="body2">
-                Role: {snapshot.jobTitle} · Salary: {snapshot.monthlySalary} {snapshot.salaryCurrency}/month
+              <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                {snapshot.employerRegisteredAddress}
               </Typography>
-              <Typography variant="body2">
+              <Typography variant="body2" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText }}>
+                {snapshot.jobTitle} · {snapshot.monthlySalary} {snapshot.salaryCurrency}/month
+              </Typography>
+              <Typography variant="body2" sx={{ fontWeight: 600, color: OW09_COLORS.primary }}>
                 {t('rosterDocStatusLabel')}: {docSummary.summaryText}
               </Typography>
-            </Box>
+            </Stack>
+          </Box>
+
+          {/* Deferred Per-Applicant Fee Summary (shown at Final Preview before Payment) */}
+          <Box sx={{ mb: 4 }}>
+            <PerApplicantFeeBreakdownCard breakdown={liveFeeBreakdown} />
           </Box>
 
           {/* Preserved Application Version History */}
@@ -1289,10 +1400,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
               data-testid="preserved-version-history"
               sx={{
                 mb: 4,
-                p: 3.5,
-                borderRadius: `${OW09_RADIUS.control}px`,
-                border: `1px solid ${OW09_COLORS.borderSubtle}`,
-                backgroundColor: OW09_COLORS.surfaceSubtle,
+                pb: 3,
+                borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
               }}
             >
               <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5 }}>
@@ -1316,11 +1425,9 @@ const LegacyAssistedIntakePage: React.FC = () => {
             </Box>
           )}
 
-          <Divider sx={{ my: 4 }} />
-
           <OwCheckboxField
             id="fm06-consent-k01"
-            label="I confirm that the applicant has reviewed these details and explicitly consented to private employment verification processing by One World.BD."
+            label="I confirm that the applicant has reviewed these details and the fee summary, and explicitly consented to private employment verification processing by One World.BD."
             checked={consentAccepted}
             onChange={(checked) => {
               setConsentAccepted(checked);
@@ -1337,18 +1444,14 @@ const LegacyAssistedIntakePage: React.FC = () => {
         </OwSurfaceCard>
       )}
 
-      {/* Step 5: FM07 Per-Applicant Fee Breakdown, Simulated Payment, Demo Citizen Access & Serbia Handoff */}
+      {/* Step 5: FM07 Simulated Payment, Demo Citizen Access & Serbia Handoff */}
       {activeStep === 5 && draftRecord && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <OwSurfaceCard
-            title={t('bdAssistedStep6')}
-            subtitle={`Locked case ${draftRecord.reference} · Fee schedule FEE-v2.1 · Amount ${formatBdt(draftRecord.amountBdt)}`}
+            title={t('paymentStepShort')}
+            subtitle={`${draftRecord.reference} · FEE-v2.1 · ${formatBdt(draftRecord.amountBdt)}`}
           >
-            <Stack spacing={4}>
-              <Alert severity="info">
-                Internal payment simulation flow per FINAL R3. Committed payment orders are authoritative and read-only after settlement.
-              </Alert>
-
+            <Stack spacing={3.5}>
               <PerApplicantFeeBreakdownCard breakdown={liveFeeBreakdown} />
 
               {draftRecord.provisioningStatus === 'PAID_PROVISIONING_PENDING' && (
@@ -1436,15 +1539,17 @@ const LegacyAssistedIntakePage: React.FC = () => {
               )}
 
               {draftRecord.paymentHistory.length > 0 && (
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-                  <Typography variant="subtitle1">Payment attempts & committed receipts</Typography>
-                  {draftRecord.paymentHistory.map((p) => (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                    Payment attempts & committed receipts
+                  </Typography>
+                  {draftRecord.paymentHistory.map((p, idx) => (
                     <Box
                       key={p.paymentOrderId}
                       sx={{
-                        p: 3.5,
-                        borderRadius: `${OW09_RADIUS.control}px`,
-                        border: `1px solid ${OW09_COLORS.border}`,
+                        py: 2,
+                        borderTop: idx === 0 ? `1px solid ${OW09_COLORS.borderSubtle}` : 'none',
+                        borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
                         display: 'flex',
                         flexWrap: 'wrap',
                         alignItems: 'center',
@@ -1525,22 +1630,15 @@ const LegacyAssistedIntakePage: React.FC = () => {
                 </Box>
               )}
 
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 2 }}>
-                {draftRecord.submittingCompanyId ? (
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 2, pt: 1 }}>
+                {draftRecord.submittingCompanyId || submissionMode === 'COMPANY_REPRESENTATIVE' ? (
                   <OwButton
+                    data-testid="add-next-company-applicant"
                     intent="secondary"
-                    onClick={() => {
-                      const cid = draftRecord.submittingCompanyId;
-                      setDraftCaseId(undefined);
-                      setDraftRecord(null);
-                      setSnapshot(DEFAULT_SNAPSHOT);
-                      setDocuments([]);
-                      setConsentAccepted(false);
-                      setActiveStep(0);
-                      navigate(`/bangladesh/assisted-intake?companyId=${cid}`);
-                    }}
+                    startIcon={<PersonAddAlt1RoundedIcon />}
+                    onClick={handleAddNextApplicantForCompany}
                   >
-                    {t('rosterAddApplicant')}
+                    {t('addAnotherApplicantForCompany')}
                   </OwButton>
                 ) : (
                   <span />

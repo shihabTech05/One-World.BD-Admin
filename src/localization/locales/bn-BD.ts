@@ -565,4 +565,33 @@ export const BN_BD_TRANSLATIONS: TranslationDictionary = {
     'জমাদানকারী কোম্পানি UUID ছাড়া সরাসরি ব্যক্তিগত ওয়াক-ইন আবেদনের জন্য হালনাগাদ ব্যাকএন্ড ইনটেক চুক্তি প্রয়োজন (সংযুক্ত মোডে BACKEND_PENDING)।',
   connectedSimulationCodeBackendNotice:
     'ডেমো নাগরিক লগইন কোড ও বিজ্ঞপ্তি প্রিভিউ শুধুমাত্র পরীক্ষামূলক সিমুলেশন মোডে সীমাবদ্ধ; সংযুক্ত মোডে স্থানীয়ভাবে কোনো কোড তৈরি করা হয় না।',
+  applyAsHeading: 'আবেদনের ধরন নির্বাচন করুন',
+  applyAsSubtitle:
+    'আজ কে আবেদন জমা দিচ্ছেন তা নির্বাচন করুন। উভয় ক্ষেত্রেই একই আবেদন ফর্ম ব্যবহৃত হয় — কোম্পানি এক এক করে আবেদনকারী যোগ করবে।',
+  applyAsIndividualTitle: 'ব্যক্তিগত',
+  applyAsIndividualDesc:
+    'একজন সরাসরি আবেদনকারী নিজেই আবেদন করছেন। একটি স্বতন্ত্র যাচাইকরণ কেস তৈরি হবে।',
+  applyAsCompanyTitle: 'কোম্পানি',
+  applyAsCompanyDesc:
+    'কোম্পানির প্রতিনিধি একই ব্যক্তিগত ফর্ম ব্যবহার করে এক এক করে আবেদনকারী যোগ করবেন।',
+  applyAsStepShort: 'ধরন',
+  applicantStepShort: 'আবেদনকারী',
+  employerStepShort: 'নিয়োগকর্তা',
+  docsStepShort: 'নথিপত্র',
+  reviewFeeStepShort: 'পর্যালোচনা ও ফি',
+  paymentStepShort: 'পেমেন্ট',
+  programScopeLabel: 'কার্যক্রমের আওতা',
+  programScopeSummary: 'সার্বিয়া প্রজাতন্ত্র · কর্মসংস্থান যাচাইকরণ · সরাসরি নিয়োগ চুক্তি',
+  optionalAgencyAddToggle: 'রিক্রুটিং এজেন্সির তথ্য যোগ করুন (ঐচ্ছিক)',
+  optionalAgencyHideToggle: 'রিক্রুটিং এজেন্সির তথ্য লুকান',
+  companySameFieldsNote:
+    'ব্যক্তিগত আবেদনের মতোই হুবহু একই ঘরগুলো পূরণ করতে হবে। সংরক্ষণ বা পেমেন্ট শেষে সাথে সাথেই এই কোম্পানির পরবর্তী আবেদনকারী যোগ করতে পারবেন।',
+  companyContextAddingLabel: '{company}-এর জন্য আবেদনকারী যোগ করা হচ্ছে',
+  companyContextLinkedCount: '{count} জন যুক্ত',
+  companyContextSessionAdded: 'এই সেশনে {count} জন যোগ হয়েছে',
+  companyContextChangeAction: 'পরিবর্তন',
+  addAnotherApplicantForCompany: 'এই কোম্পানির পরবর্তী আবেদনকারী যোগ করুন',
+  reviewFeeSectionTitle: 'ফি সারসংক্ষেপ (প্রতি আবেদনকারী)',
+  reviewFeeSectionSubtitle:
+    'সম্মতি নিশ্চিত করে পেমেন্টে যাওয়ার আগে নিচের সিমুলেটেড ফি তালিকা দেখে নিন।',
 };

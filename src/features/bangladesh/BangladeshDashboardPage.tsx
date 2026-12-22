@@ -625,10 +625,10 @@ const BangladeshDashboardLegacy: React.FC = () => {
                   onClick={() => navigate(`/bangladesh/cases/${paidCase.caseId}`)}
                   sx={{
                     textAlign: 'left',
-                    px: 2,
-                    py: 1.5,
+                    px: 2.25,
+                    py: 1.75,
                     borderRadius: `${OW09_RADIUS.control}px`,
-                    border: `1px solid ${OW09_COLORS.borderSubtle}`,
+                    border: `1px solid transparent`,
                     backgroundColor: OW09_COLORS.surfaceSubtle,
                     cursor: 'pointer',
                     color: 'inherit',
@@ -640,10 +640,10 @@ const BangladeshDashboardLegacy: React.FC = () => {
                     },
                   }}
                 >
-                  <Typography variant="caption" className="tabular-nums" sx={{ display: 'block', fontWeight: 700 }}>
+                  <Typography variant="caption" className="tabular-nums" sx={{ display: 'block', fontWeight: 700, color: OW09_COLORS.mainText }}>
                     {paidCase.reference}
                   </Typography>
-                  <Typography variant="body2" noWrap>
+                  <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>
                     {paidCase.applicantName}
                   </Typography>
                   <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText }}>
@@ -667,40 +667,43 @@ const BangladeshDashboardLegacy: React.FC = () => {
             borderRadius: `${OW09_RADIUS.card}px`,
             boxShadow: OW09_LAYOUT.cardShadow,
             display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
+            flexDirection: 'column',
             gap: 2,
           }}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mr: 1.5 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
             <Box
               sx={{
-                width: 30,
-                height: 30,
-                borderRadius: '9px',
+                width: 28,
+                height: 28,
+                borderRadius: '8px',
                 backgroundColor: OW09_COLORS.studioGuideBg,
                 color: OW09_COLORS.primary,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                flexShrink: 0,
               }}
             >
-              <BusinessRoundedIcon sx={{ fontSize: 18 }} />
+              <BusinessRoundedIcon sx={{ fontSize: 16 }} />
             </Box>
-            <Typography variant="subtitle2" sx={{ color: OW09_COLORS.mainText, fontWeight: 600 }}>
-              {t('labelSubmittingCompany')}:
+            <Typography variant="subtitle2" sx={{ color: OW09_COLORS.mainText, fontWeight: 700 }}>
+              {t('labelSubmittingCompany')}
             </Typography>
           </Box>
-          {companies.map((c) => (
-            <OwButton
-              key={c.id}
-              size="small"
-              intent={companyFilter === c.id ? 'primary' : 'secondary'}
-              onClick={() => setDrilldownCompany({ id: c.id, name: c.name })}
-            >
-              {c.name} ({c.count})
-            </OwButton>
-          ))}
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
+            {companies.map((c) => (
+              <OwButton
+                key={c.id}
+                size="small"
+                intent={companyFilter === c.id ? 'primary' : 'secondary'}
+                onClick={() => setDrilldownCompany({ id: c.id, name: c.name })}
+                sx={{ whiteSpace: 'nowrap' }}
+              >
+                {c.name} ({formatNumber(c.count)})
+              </OwButton>
+            ))}
+          </Box>
         </Box>
       )}
 
@@ -839,50 +842,51 @@ const BangladeshDashboardLegacy: React.FC = () => {
               {resolveLocalizedErrorMessage(companyCasesError, t)}
             </Alert>
           )}
-          {companyCases.map((item) => (
-            <Box
-              key={item.caseId}
-              sx={{
-                p: 4,
-                borderRadius: `${OW09_RADIUS.control}px`,
-                border: `1px solid ${OW09_COLORS.border}`,
-                backgroundColor: OW09_COLORS.surfaceSubtle,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 1.5,
-              }}
-            >
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
-                <Typography variant="subtitle1" className="tabular-nums">
-                  {item.reference}
+          <Box sx={{ borderTop: `1px solid ${OW09_COLORS.borderSubtle}` }}>
+            {companyCases.map((item) => (
+              <Box
+                key={item.caseId}
+                sx={{
+                  py: 2.5,
+                  borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 1.25,
+                }}
+              >
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
+                  <Typography variant="subtitle1" className="tabular-nums" sx={{ fontWeight: 700 }}>
+                    {item.reference}
+                  </Typography>
+                  <OwStatusChip
+                    label={formatStatusLabel(item.reviewStatus, locale)}
+                    tone={getReviewTone(item.reviewStatus)}
+                    size="compact"
+                  />
+                </Box>
+                <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                  {item.applicantName} · {item.employerDeclaredName}
                 </Typography>
-                <OwStatusChip
-                  label={formatStatusLabel(item.reviewStatus, locale)}
-                  tone={getReviewTone(item.reviewStatus)}
-                  size="compact"
-                />
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 0.5 }}>
+                  <OwStatusChip
+                    label={formatPaidLabel(item.paidStatus)}
+                    tone={getPaidTone(item.paidStatus)}
+                    size="compact"
+                  />
+                  <OwButton
+                    size="small"
+                    intent="secondary"
+                    onClick={() => {
+                      setDrilldownCompany(null);
+                      navigate(`/bangladesh/cases/${item.caseId}`);
+                    }}
+                  >
+                    {t('viewDetails')}
+                  </OwButton>
+                </Box>
               </Box>
-              <Typography variant="body2">
-                {item.applicantName} · {item.employerDeclaredName}
-              </Typography>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 1 }}>
-                <OwStatusChip
-                  label={formatPaidLabel(item.paidStatus)}
-                  tone={getPaidTone(item.paidStatus)}
-                  size="compact"
-                />
-                <OwButton
-                  intent="secondary"
-                  onClick={() => {
-                    setDrilldownCompany(null);
-                    navigate(`/bangladesh/cases/${item.caseId}`);
-                  }}
-                >
-                  {t('viewDetails')}
-                </OwButton>
-              </Box>
-            </Box>
-          ))}
+            ))}
+          </Box>
         </Box>
       </OwDrawer>
 
@@ -1041,39 +1045,38 @@ const BangladeshDashboardLegacy: React.FC = () => {
           {registryLoading ? (
             <Typography variant="body2">{t('loadingOptions')}</Typography>
           ) : (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <Box sx={{ borderTop: `1px solid ${OW09_COLORS.borderSubtle}` }}>
               {registryCompanies.map((comp) => (
                 <Box
                   key={comp.companyId}
                   sx={{
-                    p: 4,
-                    borderRadius: `${OW09_RADIUS.control}px`,
-                    border: `1px solid ${OW09_COLORS.border}`,
-                    backgroundColor: OW09_COLORS.surface,
+                    py: 2.5,
+                    borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: 1.5,
+                    gap: 1,
                   }}
                 >
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
-                    <Typography variant="subtitle1">{comp.legalName}</Typography>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{comp.legalName}</Typography>
                     <OwStatusChip
                       label={formatStatusLabel(comp.status, locale)}
                       tone={comp.status === 'ACTIVE' ? 'success' : 'warning'}
                       size="compact"
                     />
                   </Box>
-                  <Typography variant="body2" className="tabular-nums">
+                  <Typography variant="body2" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText }}>
                     Reg: {comp.registrationCode} · RL: {comp.recruitingLicenseNumber} · Trade: {comp.tradeLicenseNumber}
                   </Typography>
-                  <Typography variant="body2">
+                  <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
                     {comp.contactPerson} · {comp.contactPhone} · {comp.district}
                   </Typography>
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mt: 1 }}>
-                    <OwButton intent="secondary" onClick={() => openEditCompanyForm(comp)}>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mt: 0.75 }}>
+                    <OwButton size="small" intent="secondary" onClick={() => openEditCompanyForm(comp)}>
                       {t('ow14EditCompany')}
                     </OwButton>
                     <OwButton
+                      size="small"
                       intent={selectedRosterCompany?.companyId === comp.companyId ? 'primary' : 'secondary'}
                       onClick={() => {
                         setCompanyFormOpen(false);

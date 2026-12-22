@@ -196,21 +196,24 @@ export const CompanyRosterPanel: React.FC<CompanyRosterPanelProps> = ({
           {items.length === 0 ? t('noRecords') : t('noMatchingRecords')}
         </Typography>
       ) : (
-        <Stack spacing={2}>
+        <Stack spacing={0} sx={{ borderTop: `1px solid ${OW09_COLORS.borderSubtle}` }}>
           {paged.items.map((item) => (
             <Box
               key={item.caseId}
               data-testid={`roster-row-${item.caseId}`}
               sx={{
-                p: 3.5,
-                borderRadius: `${OW09_RADIUS.control}px`,
-                border: `1px solid ${OW09_COLORS.borderSubtle}`,
-                backgroundColor: OW09_COLORS.surfaceSubtle,
+                py: 2.25,
+                px: 1,
+                borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
                 display: 'flex',
                 flexWrap: 'wrap',
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 gap: 2,
+                transition: 'background-color 120ms ease',
+                '&:hover': {
+                  backgroundColor: OW09_COLORS.surfaceSubtle,
+                },
               }}
             >
               <Box sx={{ minWidth: 220, flex: 1 }}>
@@ -219,22 +222,27 @@ export const CompanyRosterPanel: React.FC<CompanyRosterPanelProps> = ({
                 </Typography>
                 <Typography variant="body2" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText }}>
                   {item.passportNumber}
-                  {item.employerDeclaredName ? ` · ${t('labelDeclaredEmployer')}: ${item.employerDeclaredName}` : ''}
+                  {item.employerDeclaredName ? ` · ${item.employerDeclaredName}` : ''}
                 </Typography>
-                <Typography variant="body2" sx={{ mt: 0.5 }}>
-                  <strong>{t('rosterDocStatusLabel')}:</strong>{' '}
+                <Typography variant="body2" sx={{ mt: 0.25 }}>
+                  <Box component="span" sx={{ color: OW09_COLORS.secondaryText }}>
+                    {t('rosterDocStatusLabel')}:
+                  </Box>{' '}
                   {item.documentStatusSummary ?? formatStatusLabel(item.reviewStatus, locale)}
                 </Typography>
                 {item.nextAction && (
                   <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
-                    <strong>{t('rosterNextActionLabel')}:</strong> {item.nextAction}
+                    <Box component="span" sx={{ color: OW09_COLORS.mainText, fontWeight: 600 }}>
+                      {t('rosterNextActionLabel')}:
+                    </Box>{' '}
+                    {item.nextAction}
                   </Typography>
                 )}
-                <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText }}>
+                <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText }}>
                   {formatDate(item.submittedAt, 'Asia/Dhaka')}
                 </Typography>
               </Box>
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }}>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25, alignItems: 'center' }}>
                 <OwStatusChip
                   label={formatStatusLabel(item.paidStatus, locale)}
                   tone={paymentChipTone(item.paidStatus)}
@@ -251,7 +259,12 @@ export const CompanyRosterPanel: React.FC<CompanyRosterPanelProps> = ({
                   }
                   size="compact"
                 />
-                <OwButton intent="secondary" onClick={() => onSelectCase(item)}>
+                <OwButton
+                  size="small"
+                  intent="secondary"
+                  sx={{ whiteSpace: 'nowrap' }}
+                  onClick={() => onSelectCase(item)}
+                >
                   {item.reviewStatus === 'DRAFT' ? t('resumeDraft') : t('viewDetails')}
                 </OwButton>
               </Box>

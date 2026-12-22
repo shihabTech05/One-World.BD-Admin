@@ -565,4 +565,33 @@ export const SR_CYRL_RS_TRANSLATIONS: TranslationDictionary = {
     'Појединачни лични пријем без UUID компаније подносиоца захтева ажурирани серверски уговор пријема (BACKEND_PENDING у повезаном режиму).',
   connectedSimulationCodeBackendNotice:
     'Демо кодови за грађане и прегледи обавештења строго су изоловани у тестном режиму и никада се не генеришу локално у повезаном режиму.',
+  applyAsHeading: 'Пријава као',
+  applyAsSubtitle:
+    'Изаберите ко подноси пријаву. Обе опције користе потпуно исти образац — компаније једноставно додају подносиоце једног по једног.',
+  applyAsIndividualTitle: 'Појединац',
+  applyAsIndividualDesc:
+    'Један подносилац који се пријављује лично. Креира се један независан предмет верификације.',
+  applyAsCompanyTitle: 'Компанија',
+  applyAsCompanyDesc:
+    'Представник компаније додаје подносиоце једног по једног користећи исти појединачни образац.',
+  applyAsStepShort: 'Тип',
+  applicantStepShort: 'Подносилац',
+  employerStepShort: 'Послодавац',
+  docsStepShort: 'Документа',
+  reviewFeeStepShort: 'Преглед и накнада',
+  paymentStepShort: 'Плаћање',
+  programScopeLabel: 'Опсег програма',
+  programScopeSummary: 'Република Србија · Верификација запослења · Директан уговор са послодавцем',
+  optionalAgencyAddToggle: 'Додај податке о агенцији за запошљавање (опционо)',
+  optionalAgencyHideToggle: 'Сакриј податке о агенцији',
+  companySameFieldsNote:
+    'Попуњавате потпуно иста поља као за појединачну пријаву. Након чувања или плаћања одмах можете додати следећег подносиоца за ову компанију.',
+  companyContextAddingLabel: 'Додавање подносиоца за {company}',
+  companyContextLinkedCount: '{count} повезано',
+  companyContextSessionAdded: '{count} додато у овој сесији',
+  companyContextChangeAction: 'Промени',
+  addAnotherApplicantForCompany: 'Додај следећег подносиоца за ову компанију',
+  reviewFeeSectionTitle: 'Преглед накнаде (по подносиоцу)',
+  reviewFeeSectionSubtitle:
+    'Прегледајте симулирани ценовник испод пре потврде сагласности и преласка на плаћање.',
 };

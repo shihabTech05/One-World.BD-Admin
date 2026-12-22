@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
+import Divider from '@mui/material/Divider';
+import Stack from '@mui/material/Stack';
 import Step from '@mui/material/Step';
 import StepLabel from '@mui/material/StepLabel';
 import Stepper from '@mui/material/Stepper';
@@ -28,6 +30,8 @@ import { useAuth } from '../authentication/AuthContext';
 import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { serializeAssistedIntakeSnapshot } from './assistedIntakeSerializer';
 import { validateConnectedIntake } from './connectedIntakeValidation';
+import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { ApplyAsSelector } from './ApplyAsSelector';
 import { AgencyLicensePanel,type LicenseChoice } from './AgencyLicensePanel';
 import { SERBIA_DOWNSTREAM_SEQUENCE } from './intakePaymentRules';
 
@@ -449,8 +453,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
 
   if(!allowed) return <OwEmptyState variant="error" title={t('bdAssistedRestrictedTitle')}
     description={t('bdAssistedRestrictedDesc')} actionLabel={t('back')} onAction={()=>navigate('/bangladesh')}/>;
-  const labels=[tr('Company','প্রতিষ্ঠান'),tr('Applicant','আবেদনকারী'),tr('Employer','নিয়োগকর্তা'),
-    tr('Documents','নথি'),tr('Review and consent','পর্যালোচনা ও সম্মতি'),tr('Simulated payment','অনুকরণভিত্তিক পেমেন্ট')];
+  const labels=[t('applyAsStepShort'),t('applicantStepShort'),t('employerStepShort'),
+    t('docsStepShort'),t('reviewFeeStepShort'),t('paymentStepShort')];
   const grid={display:'grid',gridTemplateColumns:{xs:'1fr',md:'repeat(2,minmax(0,1fr))'},gap:4};
   const loading=!!caseId && !view && draft.isLoading;
   const consentInfo=context.data?.context.consent;
@@ -475,44 +479,61 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         </Stepper>
       </OwSurfaceCard>
       <Box sx={{mt:4,display:'flex',flexDirection:'column',gap:4}}>
-      {step===0 && <OwSurfaceCard title={labels[0]}>
-        <Box sx={{display:'flex',flexWrap:'wrap',gap:2,mb:4}}>
-          <OwButton intent={!walkInMode&&!createNew?'primary':'secondary'} disabled={busy} onClick={()=>{setWalkInMode(false);setCreateNew(false);setAuthority(false);setConsent(false);}}>{tr('Existing company','বিদ্যমান প্রতিষ্ঠান')}</OwButton>
-          <OwButton intent={!walkInMode&&createNew?'primary':'secondary'} disabled={busy||!!profile} onClick={()=>{setWalkInMode(false);setCreateNew(true);setSelected(null);setAuthority(false);}}>{tr('Register company','প্রতিষ্ঠান নিবন্ধন')}</OwButton>
-          <OwButton intent={walkInMode?'primary':'secondary'} disabled={busy} onClick={()=>{setWalkInMode(true);setCreateNew(false);setSelected(null);setAuthority(false);}}>{t('submissionModeIndividual')}</OwButton>
-        </Box>
-        {walkInMode && <Alert severity="warning" sx={{mb:3}}>
-          {t('connectedWalkInBackendPendingNotice')}
-        </Alert>}
-        {!walkInMode && !createNew && <>
-          <Box sx={{display:'flex',gap:2,mb:3}}>
-            <OwTextField id="company-search" label={tr('Search company','প্রতিষ্ঠান খুঁজুন')} value={searchInput} onChange={e=>setSearchInput(e.target.value)}/>
-            <OwButton intent="secondary" onClick={()=>{setSearch(searchInput.trim().slice(0,128));setAfter(undefined);setSelected(null);}}>{tr('Search','অনুসন্ধান')}</OwButton>
-          </Box>
-          <OwSelectField id="company" label={labels[0]} value={selected?.id??''}
-            options={[...(selected&&!(companies.data?.data??[]).some(c=>c.id===selected.id)?[selected]:[]),...(companies.data?.data??[])]
-              .map(c=>({value:c.id,label:c.legalName+' · '+c.registrationNumber}))}
-            onChange={id=>{setSelected(companies.data?.data.find(c=>c.id===id)??(selected?.id===id?selected:null));setAuthority(false);}} disabled={busy||companies.isLoading}/>
-          {(companies.data?.data.length??0)>=20 && <OwButton intent="text" onClick={()=>{setAfter(companies.data?.data.at(-1)?.id);}}>{tr('Next page','পরের পৃষ্ঠা')}</OwButton>}
-        </>}
-        {!walkInMode && createNew && <>
-          <Box sx={grid}>{profileRows.map(profileControl)}</Box>
-          {(['REGISTRATION','REP_AUTH'] as const).map(slot=><Box key={slot} sx={{mt:3}}>
-            <Typography>{slot==='REGISTRATION'?tr('Registration document','নিবন্ধন নথি'):tr('Representative authorization','প্রতিনিধির অনুমোদন')}</Typography>
-            <input aria-label={slot} type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy}
-              onChange={e=>{const f=e.target.files?.[0];if(f)setRegistryFiles(p=>({...p,[slot]:f}));}}/>
-          </Box>)}
-          {consentInfo && <Box sx={{mt:3}}>
-            <Typography variant="subtitle1">{resolveLocalizedRecordLabel(locale,{en:consentInfo.titleEn,bn:consentInfo.titleBn})}</Typography>
-            <Typography variant="body2">{resolveLocalizedRecordLabel(locale,{en:consentInfo.bodyEn,bn:consentInfo.bodyBn})}</Typography>
-            <OwCheckboxField id="profile-consent" label={tr('Accept the published company consent','প্রকাশিত প্রতিষ্ঠানের সম্মতিতে সম্মতি দিন')}
-              checked={consent} onChange={setConsent} disabled={busy}/>
+      {step===0 && <OwSurfaceCard title={t('applyAsHeading')} subtitle={t('applyAsSubtitle')}>
+        <Stack spacing={3}>
+          <ApplyAsSelector
+            value={walkInMode?'INDIVIDUAL_WALK_IN':'COMPANY_REPRESENTATIVE'}
+            disabled={busy}
+            onChange={mode=>{
+              if(mode==='INDIVIDUAL_WALK_IN'){setWalkInMode(true);setCreateNew(false);setSelected(null);setAuthority(false);}
+              else{setWalkInMode(false);setAuthority(false);setConsent(false);}
+            }}
+          />
+          {walkInMode && <Alert severity="warning">
+            {t('connectedWalkInBackendPendingNotice')}
+          </Alert>}
+          {!walkInMode && <Box sx={{p:{xs:3,sm:3.5},borderRadius:`${OW09_RADIUS.control}px`,backgroundColor:OW09_COLORS.surfaceSubtle,display:'flex',flexDirection:'column',gap:2.5}}>
+            <Box sx={{display:'flex',flexWrap:'wrap',gap:1.5}}>
+              <OwButton size="small" intent={!createNew?'primary':'secondary'} disabled={busy} onClick={()=>{setCreateNew(false);setAuthority(false);setConsent(false);}}>{tr('Existing company','বিদ্যমান প্রতিষ্ঠান')}</OwButton>
+              <OwButton size="small" intent={createNew?'primary':'secondary'} disabled={busy||!!profile} onClick={()=>{setCreateNew(true);setSelected(null);setAuthority(false);}}>{tr('Register company','প্রতিষ্ঠান নিবন্ধন')}</OwButton>
+            </Box>
+            {!createNew && <>
+              <Box sx={{display:'flex',flexWrap:'wrap',gap:2,alignItems:'flex-end'}}>
+                <Box sx={{flex:1,minWidth:220}}>
+                  <OwTextField id="company-search" label={tr('Search company','প্রতিষ্ঠান খুঁজুন')} value={searchInput} onChange={e=>setSearchInput(e.target.value)}/>
+                </Box>
+                <OwButton intent="secondary" onClick={()=>{setSearch(searchInput.trim().slice(0,128));setAfter(undefined);setSelected(null);}}>{tr('Search','অনুসন্ধান')}</OwButton>
+              </Box>
+              <OwSelectField id="company" label={t('labelSubmittingCompany')} value={selected?.id??''}
+                options={[...(selected&&!(companies.data?.data??[]).some(c=>c.id===selected.id)?[selected]:[]),...(companies.data?.data??[])]
+                  .map(c=>({value:c.id,label:c.legalName+' · '+c.registrationNumber}))}
+                onChange={id=>{setSelected(companies.data?.data.find(c=>c.id===id)??(selected?.id===id?selected:null));setAuthority(false);}} disabled={busy||companies.isLoading}/>
+              {(companies.data?.data.length??0)>=20 && <OwButton intent="text" onClick={()=>{setAfter(companies.data?.data.at(-1)?.id);}}>{tr('Next page','পরের পৃষ্ঠা')}</OwButton>}
+            </>}
+            {createNew && <>
+              <Box sx={grid}>{profileRows.map(profileControl)}</Box>
+              {(['REGISTRATION','REP_AUTH'] as const).map(slot=><Box key={slot}>
+                <Typography variant="body2" sx={{fontWeight:600,mb:0.5}}>{slot==='REGISTRATION'?tr('Registration document','নিবন্ধন নথি'):tr('Representative authorization','প্রতিনিধির অনুমোদন')}</Typography>
+                <input aria-label={slot} type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy}
+                  onChange={e=>{const f=e.target.files?.[0];if(f)setRegistryFiles(p=>({...p,[slot]:f}));}}/>
+              </Box>)}
+              {consentInfo && <Box>
+                <Typography variant="subtitle2" sx={{fontWeight:700}}>{resolveLocalizedRecordLabel(locale,{en:consentInfo.titleEn,bn:consentInfo.titleBn})}</Typography>
+                <Typography variant="body2" sx={{mb:1}}>{resolveLocalizedRecordLabel(locale,{en:consentInfo.bodyEn,bn:consentInfo.bodyBn})}</Typography>
+                <OwCheckboxField id="profile-consent" label={tr('Accept the published company consent','প্রকাশিত প্রতিষ্ঠানের সম্মতিতে সম্মতি দিন')}
+                  checked={consent} onChange={setConsent} disabled={busy}/>
+              </Box>}
+            </>}
+            <Typography variant="body2" sx={{color:OW09_COLORS.secondaryText}}>{t('companySameFieldsNote')}</Typography>
           </Box>}
-        </>}
-        <OwCheckboxField id="authority" label={tr('Representation is authorized for this individual application','এই ব্যক্তির আবেদনের প্রতিনিধিত্বের অনুমতি আছে')}
-          checked={authority} onChange={setAuthority} disabled={busy || walkInMode}/>
-        <OwButton loading={busy} disabled={walkInMode || !authority || !context.data || (!createNew&&!selected)} onClick={()=>run(startCase)}>
-          {tr('Create individual draft','ব্যক্তিগত খসড়া তৈরি করুন')}</OwButton>
+          <Divider sx={{borderColor:OW09_COLORS.borderSubtle}}/>
+          <Box sx={{display:'flex',flexWrap:'wrap',justifyContent:'space-between',alignItems:'center',gap:2}}>
+            <OwCheckboxField id="authority" label={tr('Representation is authorized for this individual application','এই ব্যক্তির আবেদনের প্রতিনিধিত্বের অনুমতি আছে')}
+              checked={authority} onChange={setAuthority} disabled={busy || walkInMode}/>
+            <OwButton loading={busy} disabled={walkInMode || !authority || !context.data || (!createNew&&!selected)} onClick={()=>run(startCase)}>
+              {tr('Create individual draft','ব্যক্তিগত খসড়া তৈরি করুন')}</OwButton>
+          </Box>
+        </Stack>
       </OwSurfaceCard>}
       {step===1 && <OwSurfaceCard title={labels[1]}>
         <Box sx={grid}>{applicant.map(fieldControl)}

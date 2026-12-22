@@ -563,6 +563,35 @@ export const EN_TRANSLATIONS = {
     'Individual walk-in intake without a submitting company UUID requires the updated backend intake contract (BACKEND_PENDING in connected mode).',
   connectedSimulationCodeBackendNotice:
     'Demo Citizen login codes and notification previews are strictly isolated to synthetic test mode and are never fabricated locally in connected mode.',
+  applyAsHeading: 'Apply as',
+  applyAsSubtitle:
+    'Choose who is submitting today. Both paths use the exact same applicant form — companies simply add applicants one by one.',
+  applyAsIndividualTitle: 'Individual',
+  applyAsIndividualDesc:
+    'One walk-in applicant applying directly. Creates a single independent verification case.',
+  applyAsCompanyTitle: 'Company',
+  applyAsCompanyDesc:
+    'Company representative adding applicants one by one using the same individual form.',
+  applyAsStepShort: 'Apply as',
+  applicantStepShort: 'Applicant',
+  employerStepShort: 'Employer',
+  docsStepShort: 'Documents',
+  reviewFeeStepShort: 'Review & fee',
+  paymentStepShort: 'Payment',
+  programScopeLabel: 'Program scope',
+  programScopeSummary: 'Republic of Serbia · Employment Verification · Direct Employer Contract',
+  optionalAgencyAddToggle: 'Add recruiting agency details (optional)',
+  optionalAgencyHideToggle: 'Hide recruiting agency details',
+  companySameFieldsNote:
+    'You will complete the exact same fields as an individual application. After saving or completing payment, you can immediately add the next applicant for this company.',
+  companyContextAddingLabel: 'Adding applicant for {company}',
+  companyContextLinkedCount: '{count} linked',
+  companyContextSessionAdded: '{count} added this session',
+  companyContextChangeAction: 'Change',
+  addAnotherApplicantForCompany: 'Add next applicant for this company',
+  reviewFeeSectionTitle: 'Fee summary (per applicant)',
+  reviewFeeSectionSubtitle:
+    'Review the simulated fee schedule below before confirming consent and moving to payment.',
 } as const;
 
 export type TranslationKey = keyof typeof EN_TRANSLATIONS;
