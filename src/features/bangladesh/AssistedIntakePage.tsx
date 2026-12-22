@@ -624,12 +624,45 @@ const LegacyAssistedIntakePage: React.FC = () => {
 
       <Box sx={{ mb: 4 }}>
         <OwSurfaceCard>
-          <Box sx={{ overflowX: 'auto', pb: { xs: 1, md: 0 } }}>
+          <Box sx={{ display: { xs: 'flex', sm: 'none' }, flexDirection: 'column', gap: 1.25 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 2 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, color: OW09_COLORS.mainText }}>
+                {stepLabels[activeStep] ?? ''}
+              </Typography>
+              <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText, fontWeight: 600, flexShrink: 0 }}>
+                {activeStep + 1} / {stepLabels.length}
+              </Typography>
+            </Box>
+            <Box
+              role="progressbar"
+              aria-valuemin={1}
+              aria-valuemax={stepLabels.length}
+              aria-valuenow={activeStep + 1}
+              sx={{
+                width: '100%',
+                height: 6,
+                borderRadius: 999,
+                backgroundColor: OW09_COLORS.borderSubtle,
+                overflow: 'hidden',
+              }}
+            >
+              <Box
+                sx={{
+                  width: `${((activeStep + 1) / Math.max(1, stepLabels.length)) * 100}%`,
+                  height: '100%',
+                  borderRadius: 999,
+                  backgroundColor: OW09_COLORS.primary,
+                  transition: 'width 200ms ease',
+                }}
+              />
+            </Box>
+          </Box>
+          <Box sx={{ display: { xs: 'none', sm: 'block' }, overflowX: 'auto' }}>
             <Stepper
               activeStep={activeStep}
               alternativeLabel
               sx={{
-                minWidth: { xs: 560, md: '100%' },
+                minWidth: { sm: 540, md: '100%' },
                 '& .MuiStepLabel-label': {
                   fontSize: '0.8125rem',
                   whiteSpace: 'nowrap',

@@ -11,7 +11,6 @@ import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { useNotification } from '../../shared/feedback/NotificationContext';
-import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
@@ -227,36 +226,32 @@ export const SerbiaEscalationsPage: React.FC = () => {
           setAgingBand('ALL');
           setAckFilter('ALL');
         }}
-        filterSlot={
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
-            <OwSelectField
-              id="esc-filter-band"
-              label={t('rsColAgeBand')}
-              value={agingBand}
-              onChange={setAgingBand}
-              fullWidth={false}
-              minWidth={190}
-              options={[
-                { value: 'ALL', label: 'All escalation bands' },
-                { value: 'RED_15_30', label: 'Days 15–30 (Red)' },
-                { value: 'ESCALATED_31_PLUS', label: 'Day 31+ (Escalated)' },
-              ]}
-            />
-            <OwSelectField
-              id="esc-filter-ack"
-              label="Acknowledgement state"
-              value={ackFilter}
-              onChange={(val) => setAckFilter(val as 'ALL' | 'OPEN' | 'ACKNOWLEDGED')}
-              fullWidth={false}
-              minWidth={190}
-              options={[
-                { value: 'ALL', label: 'All tasks' },
-                { value: 'OPEN', label: 'Open (unacknowledged)' },
-                { value: 'ACKNOWLEDGED', label: 'Acknowledged' },
-              ]}
-            />
-          </Box>
-        }
+        filters={[
+          {
+            id: 'esc-filter-band',
+            label: t('rsColAgeBand'),
+            value: agingBand,
+            onChange: setAgingBand,
+            minWidth: 190,
+            options: [
+              { value: 'ALL', label: 'All escalation bands' },
+              { value: 'RED_15_30', label: 'Days 15–30 (Red)' },
+              { value: 'ESCALATED_31_PLUS', label: 'Day 31+ (Escalated)' },
+            ],
+          },
+          {
+            id: 'esc-filter-ack',
+            label: 'Acknowledgement state',
+            value: ackFilter,
+            onChange: (val) => setAckFilter(val as 'ALL' | 'OPEN' | 'ACKNOWLEDGED'),
+            minWidth: 190,
+            options: [
+              { value: 'ALL', label: 'All tasks' },
+              { value: 'OPEN', label: 'Open (unacknowledged)' },
+              { value: 'ACKNOWLEDGED', label: 'Acknowledged' },
+            ],
+          },
+        ]}
       />
 
       <OwConfirmDialog

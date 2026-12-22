@@ -33,7 +33,6 @@ import { validateConnectedIntake } from './connectedIntakeValidation';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { ApplyAsSelector } from './ApplyAsSelector';
 import { AgencyLicensePanel,type LicenseChoice } from './AgencyLicensePanel';
-import { SERBIA_DOWNSTREAM_SEQUENCE } from './intakePaymentRules';
 
 type Field = Exclude<keyof ApplicationIntakeSnapshot, 'representativeActing' | 'contactRoute'>;
 type Kind = 'text' | 'date' | 'country' | 'division' | 'district' | 'nationalities' | 'passport' | 'currency' | 'multiline';
@@ -474,9 +473,44 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     {(loading||context.isLoading) && <Alert severity="info">{t('loadingOptions')}</Alert>}
     {(!caseId||view) && <>
       <OwSurfaceCard>
-        <Stepper activeStep={step} alternativeLabel sx={{mb:3}}>
-          {labels.map(label=><Step key={label}><StepLabel>{label}</StepLabel></Step>)}
-        </Stepper>
+        <Box sx={{ display: { xs: 'flex', sm: 'none' }, flexDirection: 'column', gap: 1.25 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 2 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, color: OW09_COLORS.mainText }}>
+              {labels[step] ?? ''}
+            </Typography>
+            <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText, fontWeight: 600, flexShrink: 0 }}>
+              {step + 1} / {labels.length}
+            </Typography>
+          </Box>
+          <Box
+            role="progressbar"
+            aria-valuemin={1}
+            aria-valuemax={labels.length}
+            aria-valuenow={step + 1}
+            sx={{
+              width: '100%',
+              height: 6,
+              borderRadius: 999,
+              backgroundColor: OW09_COLORS.borderSubtle,
+              overflow: 'hidden',
+            }}
+          >
+            <Box
+              sx={{
+                width: `${((step + 1) / Math.max(1, labels.length)) * 100}%`,
+                height: '100%',
+                borderRadius: 999,
+                backgroundColor: OW09_COLORS.primary,
+                transition: 'width 200ms ease',
+              }}
+            />
+          </Box>
+        </Box>
+        <Box sx={{ display: { xs: 'none', sm: 'block' }, overflowX: 'auto' }}>
+          <Stepper activeStep={step} alternativeLabel sx={{ minWidth: { sm: 540, md: '100%' } }}>
+            {labels.map(label=><Step key={label}><StepLabel>{label}</StepLabel></Step>)}
+          </Stepper>
+        </Box>
       </OwSurfaceCard>
       <Box sx={{mt:4,display:'flex',flexDirection:'column',gap:4}}>
       {step===0 && <OwSurfaceCard title={t('applyAsHeading')} subtitle={t('applyAsSubtitle')}>
@@ -626,12 +660,6 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                 expectedVersion:payment.revision,requestKey:key('cancel-payment',[payment.orderId,payment.revision])
               })).data);})}>{tr('Cancel pending attempt','অপেক্ষমাণ প্রচেষ্টা বাতিল করুন')}</OwButton>}
           </>}
-        <Box sx={{mt:3}}>
-          <Typography variant="caption" sx={{display:'block'}}>
-            <strong>{t('serbiaHandoffCardTitle')}:</strong>{' '}
-            {SERBIA_DOWNSTREAM_SEQUENCE.map(s=>resolveLocalizedRecordLabel(locale,{en:s.labelEn,bn:s.labelBn,sr:s.labelSr})).join(' → ')}
-          </Typography>
-        </Box>
       </OwSurfaceCard>}
       {step>0 && step<5 && view?.status==='DRAFT' && <Box sx={{display:'flex',gap:2,justifyContent:'space-between'}}>
         <OwButton intent="secondary" disabled={busy||step===1} onClick={()=>setStep(s=>s-1)}>{t('back')}</OwButton>

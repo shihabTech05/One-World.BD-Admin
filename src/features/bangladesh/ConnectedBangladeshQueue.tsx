@@ -143,7 +143,7 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     {role==='BD_LEAD'&&<><OfficeEscalationsPanel mode="LEAD"/><OfficePolicyQueue kind="government"/></>}
     <OwPageHeader title={t('bdPageTitle')} subtitle={t('bdPageSubtitle')}
       breadcrumbs={[{label:t('workspaceBangladesh')},{label:t('navBdDashboard')}]}
-      actions={canCreate&&<Stack direction="row" spacing={1.5}>
+      actions={canCreate&&<Stack direction="row" spacing={1.5} useFlexGap sx={{flexWrap:'wrap'}}>
         <OwButton intent="secondary" startIcon={<BusinessRoundedIcon/>} onClick={()=>{setSelectedCompany(null);setRegistry(true);}}>{t('ow14OpenCompanyRegistry')}</OwButton>
         <OwButton intent="primary" startIcon={<AddRoundedIcon/>} onClick={()=>navigate('/bangladesh/assisted-intake')}>{t('bdStartAssistedIntake')}</OwButton>
       </Stack>}/>

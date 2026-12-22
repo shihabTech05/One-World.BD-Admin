@@ -338,7 +338,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
                   });
                 }}
                 sx={{
-                  textAlign: 'left',
+                  textAlign: { xs: 'right', md: 'left' },
                   color: OW09_COLORS.primary,
                   fontWeight: 500,
                   fontSize: '0.8125rem',
@@ -576,40 +576,43 @@ const SerbiaDashboardLegacy: React.FC = () => {
             borderRadius: `${OW09_RADIUS.card}px`,
             boxShadow: OW09_LAYOUT.cardShadow,
             display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
+            flexDirection: 'column',
             gap: 2,
           }}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mr: 1.5 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
             <Box
               sx={{
-                width: 30,
-                height: 30,
-                borderRadius: '9px',
+                width: 28,
+                height: 28,
+                borderRadius: '8px',
                 backgroundColor: OW09_COLORS.studioGuideBg,
                 color: OW09_COLORS.primary,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                flexShrink: 0,
               }}
             >
-              <BusinessRoundedIcon sx={{ fontSize: 18 }} />
+              <BusinessRoundedIcon sx={{ fontSize: 16 }} />
             </Box>
-            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-              {t('labelSubmittingCompany')} {t('rsSeparateFromEmployersHint')}:
+            <Typography variant="subtitle2" sx={{ color: OW09_COLORS.mainText, fontWeight: 700 }}>
+              {t('labelSubmittingCompany')} {t('rsSeparateFromEmployersHint')}
             </Typography>
           </Box>
-          {companies.map((c) => (
-            <OwButton
-              key={c.id}
-              size="small"
-              intent={companyFilter === c.id ? 'primary' : 'secondary'}
-              onClick={() => setDrilldownCompany({ id: c.id, name: c.name })}
-            >
-              {c.name} ({c.count})
-            </OwButton>
-          ))}
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
+            {companies.map((c) => (
+              <OwButton
+                key={c.id}
+                size="small"
+                intent={companyFilter === c.id ? 'primary' : 'secondary'}
+                onClick={() => setDrilldownCompany({ id: c.id, name: c.name })}
+                sx={{ whiteSpace: 'nowrap' }}
+              >
+                {c.name} ({formatNumber(c.count)})
+              </OwButton>
+            ))}
+          </Box>
         </Box>
       )}
 
@@ -644,59 +647,54 @@ const SerbiaDashboardLegacy: React.FC = () => {
         hasActiveFilters={hasActiveFilters}
         onResetFilters={resetFilters}
         onRowClick={(row) => navigate(`/serbia/cases/${row.caseId}`)}
-        filterSlot={
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2.5 }}>
-            <OwSelectField
-              id="rs-filter-aging"
-              label={t('rsColAgeBand')}
-              value={agingFilter}
-              onChange={(val) => {
-                setAgingFilter(val);
-                setPage(0);
-              }}
-              fullWidth={false}
-              minWidth={160}
-              options={[
-                { value: 'ALL', label: t('rsFilterAllAgeBands') },
-                { value: 'YELLOW_1_9', label: t('rsAgeBandYellow') },
-                { value: 'ORANGE_10_14', label: t('rsAgeBandOrange') },
-                { value: 'RED_15_30', label: t('rsAgeBandRed') },
-                { value: 'ESCALATED_31_PLUS', label: t('rsAgeBandEscalated') },
-              ]}
-            />
-            <OwSelectField
-              id="rs-filter-employer"
-              label={t('rsColEmployerGroup')}
-              value={employerFilter ?? 'ALL'}
-              onChange={(val) => {
-                setEmployerFilter(val as SerbiaQueueQuery['employerFilter']);
-                setPage(0);
-              }}
-              fullWidth={false}
-              minWidth={165}
-              options={[
-                { value: 'ALL', label: t('rsFilterAllCases') },
-                { value: 'LINKED', label: t('rsFilterEmployerLinked') },
-                { value: 'UNLINKED', label: t('rsFilterEmployerUnlinked') },
-              ]}
-            />
-            <OwSelectField
-              id="rs-filter-company"
-              label={t('labelSubmittingCompany')}
-              value={companyFilter}
-              onChange={(val) => {
-                setCompanyFilter(val);
-                setPage(0);
-              }}
-              fullWidth={false}
-              minWidth={195}
-              options={[
-                { value: 'ALL', label: t('bdFilterAllCompanies') },
-                ...companies.map((c) => ({ value: c.id, label: c.name })),
-              ]}
-            />
-          </Box>
-        }
+        filters={[
+          {
+            id: 'rs-filter-aging',
+            label: t('rsColAgeBand'),
+            value: agingFilter,
+            onChange: (val) => {
+              setAgingFilter(val);
+              setPage(0);
+            },
+            minWidth: 160,
+            options: [
+              { value: 'ALL', label: t('rsFilterAllAgeBands') },
+              { value: 'YELLOW_1_9', label: t('rsAgeBandYellow') },
+              { value: 'ORANGE_10_14', label: t('rsAgeBandOrange') },
+              { value: 'RED_15_30', label: t('rsAgeBandRed') },
+              { value: 'ESCALATED_31_PLUS', label: t('rsAgeBandEscalated') },
+            ],
+          },
+          {
+            id: 'rs-filter-employer',
+            label: t('rsColEmployerGroup'),
+            value: employerFilter ?? 'ALL',
+            onChange: (val) => {
+              setEmployerFilter(val as SerbiaQueueQuery['employerFilter']);
+              setPage(0);
+            },
+            minWidth: 165,
+            options: [
+              { value: 'ALL', label: t('rsFilterAllCases') },
+              { value: 'LINKED', label: t('rsFilterEmployerLinked') },
+              { value: 'UNLINKED', label: t('rsFilterEmployerUnlinked') },
+            ],
+          },
+          {
+            id: 'rs-filter-company',
+            label: t('labelSubmittingCompany'),
+            value: companyFilter,
+            onChange: (val) => {
+              setCompanyFilter(val);
+              setPage(0);
+            },
+            minWidth: 195,
+            options: [
+              { value: 'ALL', label: t('bdFilterAllCompanies') },
+              ...companies.map((c) => ({ value: c.id, label: c.name })),
+            ],
+          },
+        ]}
       />
 
       {/* Link Verified Employer Dialog (A32 / ADM-37) */}

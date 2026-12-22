@@ -32,11 +32,10 @@ import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
-import { formatStatusLabel, resolveLocalizedRecordLabel } from '../../utilities/formatters';
+import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
 import { canPerformAction } from '../authentication/permissions';
 import { CompanyRosterPanel } from './CompanyRosterPanel';
-import { buildSerbiaHandoffProjection, SERBIA_DOWNSTREAM_SEQUENCE } from './intakePaymentRules';
 
 function getPaidTone(status: BangladeshApplicationRecord['paidStatus']): OwStatusTone {
   if (status === 'PAID') return 'success';
@@ -314,7 +313,14 @@ const BangladeshDashboardLegacy: React.FC = () => {
         label: t('bdColReviewStatus'),
         minWidth: 132,
         render: (row) => (
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.75 }}>
+          <Box
+            sx={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: { xs: 'flex-end', md: 'flex-start' },
+              gap: 0.75,
+            }}
+          >
             <OwStatusChip
               label={formatStatusLabel(row.reviewStatus, locale)}
               tone={getReviewTone(row.reviewStatus)}
@@ -344,7 +350,7 @@ const BangladeshDashboardLegacy: React.FC = () => {
                   });
                 }}
                 sx={{
-                  textAlign: 'left',
+                  textAlign: { xs: 'right', md: 'left' },
                   color: OW09_COLORS.primary,
                   fontWeight: 500,
                   fontSize: '0.875rem',
@@ -568,93 +574,6 @@ const BangladeshDashboardLegacy: React.FC = () => {
         />
       </Box>
 
-      {/* Paid Cases Queued for Serbia Handoff (independent applicant status + preserved workflow sequence) */}
-      {rows.some((r) => buildSerbiaHandoffProjection(r).eligibleForSerbiaQueue) && (
-        <Box
-          data-testid="bd-serbia-queued-summary"
-          sx={{
-            mb: 4,
-            px: 4,
-            py: 3,
-            backgroundColor: OW09_COLORS.surface,
-            border: `1px solid ${OW09_COLORS.studioHairline}`,
-            borderRadius: `${OW09_RADIUS.card}px`,
-            boxShadow: OW09_LAYOUT.cardShadow,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 2,
-          }}
-        >
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
-            <Box sx={{ flex: 1, minWidth: 260 }}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                {t('serbiaQueuedSummaryTitle')} ({formatNumber(rows.filter((r) => r.paidStatus === 'PAID').length)})
-              </Typography>
-              <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: OW09_COLORS.secondaryText }}>
-                {SERBIA_DOWNSTREAM_SEQUENCE.map((s) =>
-                  resolveLocalizedRecordLabel(locale, { en: s.labelEn, bn: s.labelBn, sr: s.labelSr }),
-                ).join(' → ')}
-              </Typography>
-            </Box>
-            <OwButton
-              size="small"
-              intent="secondary"
-              onClick={() => {
-                setMetricFilter('READY_TRANSFERRED');
-                setPage(0);
-              }}
-            >
-              {t('bdMetricReadyTransferred')}
-            </OwButton>
-          </Box>
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' },
-              gap: 1.5,
-            }}
-          >
-            {rows
-              .filter((r) => r.paidStatus === 'PAID')
-              .slice(0, 8)
-              .map((paidCase) => (
-                <Box
-                  component="button"
-                  key={paidCase.caseId}
-                  type="button"
-                  onClick={() => navigate(`/bangladesh/cases/${paidCase.caseId}`)}
-                  sx={{
-                    textAlign: 'left',
-                    px: 2.25,
-                    py: 1.75,
-                    borderRadius: `${OW09_RADIUS.control}px`,
-                    border: `1px solid transparent`,
-                    backgroundColor: OW09_COLORS.surfaceSubtle,
-                    cursor: 'pointer',
-                    color: 'inherit',
-                    font: 'inherit',
-                    transition: 'border-color 140ms ease, background-color 140ms ease',
-                    '&:hover': {
-                      borderColor: OW09_COLORS.primary,
-                      backgroundColor: OW09_COLORS.studioGuideBg,
-                    },
-                  }}
-                >
-                  <Typography variant="caption" className="tabular-nums" sx={{ display: 'block', fontWeight: 700, color: OW09_COLORS.mainText }}>
-                    {paidCase.reference}
-                  </Typography>
-                  <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>
-                    {paidCase.applicantName}
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText }}>
-                    {formatStatusLabel(paidCase.reviewStatus, locale)}
-                  </Typography>
-                </Box>
-              ))}
-          </Box>
-        </Box>
-      )}
-
       {/* Submitting Company quick-access strip (OW13-S10 / ADM-12) */}
       {companies.length > 0 && (
         <Box
@@ -738,63 +657,58 @@ const BangladeshDashboardLegacy: React.FC = () => {
         hasActiveFilters={hasActiveFilters}
         onResetFilters={resetFilters}
         onRowClick={(row) => navigate(`/bangladesh/cases/${row.caseId}`)}
-        filterSlot={
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2.5, alignItems: 'flex-end' }}>
-            <OwSelectField
-              id="bd-filter-source"
-              label={t('bdColSource')}
-              value={sourceFilter}
-              onChange={(val) => {
-                setSourceFilter(val);
-                setPage(0);
-              }}
-              fullWidth={false}
-              minWidth={155}
-              options={[
-                { value: 'ALL', label: t('bdFilterAllSources') },
-                { value: 'SELF_SERVICE', label: t('sourceSelfService') },
-                { value: 'BD_ASSISTED', label: t('sourceBdAssisted') },
-                { value: 'COMPANY_ASSISTED', label: t('sourceCompanyAssisted') },
-              ]}
-            />
-            <OwSelectField
-              id="bd-filter-company"
-              label={t('labelSubmittingCompany')}
-              value={companyFilter}
-              onChange={(val) => {
-                setCompanyFilter(val);
-                setPage(0);
-              }}
-              fullWidth={false}
-              minWidth={195}
-              options={[
-                { value: 'ALL', label: t('bdFilterAllCompanies') },
-                ...companies.map((c) => ({ value: c.id, label: c.name })),
-              ]}
-            />
-            <OwSelectField
-              id="bd-filter-status"
-              label={t('bdColReviewStatus')}
-              value={statusFilter}
-              onChange={(val) => {
-                setStatusFilter(val);
-                setPage(0);
-              }}
-              fullWidth={false}
-              minWidth={165}
-              options={[
-                { value: 'ALL', label: t('bdFilterAllStatuses') },
-                { value: 'DRAFT', label: formatStatusLabel('DRAFT', locale) },
-                { value: 'AWAITING_PAYMENT', label: formatStatusLabel('AWAITING_PAYMENT', locale) },
-                { value: 'IN_REVIEW', label: formatStatusLabel('IN_REVIEW', locale) },
-                { value: 'EVIDENCE_REQUESTED', label: formatStatusLabel('EVIDENCE_REQUESTED', locale) },
-                { value: 'READY_FOR_TRANSFER', label: formatStatusLabel('READY_FOR_TRANSFER', locale) },
-                { value: 'TRANSFERRED', label: formatStatusLabel('TRANSFERRED', locale) },
-                { value: 'CANCELLED_DRAFT', label: formatStatusLabel('CANCELLED_DRAFT', locale) },
-              ]}
-            />
-          </Box>
-        }
+        filters={[
+          {
+            id: 'bd-filter-source',
+            label: t('bdColSource'),
+            value: sourceFilter,
+            onChange: (val) => {
+              setSourceFilter(val);
+              setPage(0);
+            },
+            minWidth: 155,
+            options: [
+              { value: 'ALL', label: t('bdFilterAllSources') },
+              { value: 'SELF_SERVICE', label: t('sourceSelfService') },
+              { value: 'BD_ASSISTED', label: t('sourceBdAssisted') },
+              { value: 'COMPANY_ASSISTED', label: t('sourceCompanyAssisted') },
+            ],
+          },
+          {
+            id: 'bd-filter-company',
+            label: t('labelSubmittingCompany'),
+            value: companyFilter,
+            onChange: (val) => {
+              setCompanyFilter(val);
+              setPage(0);
+            },
+            minWidth: 195,
+            options: [
+              { value: 'ALL', label: t('bdFilterAllCompanies') },
+              ...companies.map((c) => ({ value: c.id, label: c.name })),
+            ],
+          },
+          {
+            id: 'bd-filter-status',
+            label: t('bdColReviewStatus'),
+            value: statusFilter,
+            onChange: (val) => {
+              setStatusFilter(val);
+              setPage(0);
+            },
+            minWidth: 165,
+            options: [
+              { value: 'ALL', label: t('bdFilterAllStatuses') },
+              { value: 'DRAFT', label: formatStatusLabel('DRAFT', locale) },
+              { value: 'AWAITING_PAYMENT', label: formatStatusLabel('AWAITING_PAYMENT', locale) },
+              { value: 'IN_REVIEW', label: formatStatusLabel('IN_REVIEW', locale) },
+              { value: 'EVIDENCE_REQUESTED', label: formatStatusLabel('EVIDENCE_REQUESTED', locale) },
+              { value: 'READY_FOR_TRANSFER', label: formatStatusLabel('READY_FOR_TRANSFER', locale) },
+              { value: 'TRANSFERRED', label: formatStatusLabel('TRANSFERRED', locale) },
+              { value: 'CANCELLED_DRAFT', label: formatStatusLabel('CANCELLED_DRAFT', locale) },
+            ],
+          },
+        ]}
       />
 
       {/* Submitting Company Drill-Down Drawer (OW13-S10 / ADM-12) */}

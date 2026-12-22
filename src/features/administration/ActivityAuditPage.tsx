@@ -15,7 +15,6 @@ import { OwNextActionBanner } from '../../design-system/components/OwNextActionB
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OW09_COLORS } from '../../design-system/tokens/ow09Tokens';
-import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
@@ -79,7 +78,7 @@ export const ActivityAuditPage: React.FC = () => {
         label: 'Category & purpose',
         minWidth: 165,
         render: (row) => (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, alignItems: 'flex-start' }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, alignItems: { xs: 'flex-end', md: 'flex-start' } }}>
             <OwStatusChip
               label={formatStatusLabel(row.category, locale)}
               tone="neutral"
@@ -185,83 +184,85 @@ export const ActivityAuditPage: React.FC = () => {
           setPurpose('ALL');
           setPage(0);
         }}
-        filterSlot={
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
-            <OwSelectField
-              id="audit-category-filter"
-              label="Activity category"
-              value={category}
-              onChange={(val) => {
-                setCategory(val);
-                setPage(0);
-              }}
-              fullWidth={false}
-              minWidth={175}
-              options={connectedApi ? [
-                { value: 'ALL', label: 'All entity types' },
-                { value: 'CASE', label: 'Case' },
-                { value: 'DOCUMENT', label: 'Document' },
-                { value: 'EMPLOYER', label: 'Employer' },
-                { value: 'SITE', label: 'Work site' },
-                { value: 'INSPECTION', label: 'Inspection' },
-                { value: 'DECISION', label: 'Decision' },
-                { value: 'REPORT_RELEASE', label: 'Report release' },
-                { value: 'STAFF_ACCESS', label: 'Staff access' },
-                { value: 'CMS', label: 'Content' },
-                { value: 'FEE_POLICY', label: 'Fee policy' },
-                { value: 'APPROVAL_POLICY', label: 'Approval policy' },
-                { value: 'WORKING_CALENDAR', label: 'Working calendar' },
-                { value: 'REFERENCE_DATASET', label: 'Reference data' },
-              ] : [
-                { value: 'ALL', label: 'All categories' },
-                { value: 'AUTH', label: 'Authentication' },
-                { value: 'REVIEW', label: 'Evidence review' },
-                { value: 'TRANSFER', label: 'Transfer' },
-                { value: 'INSPECTION', label: 'Inspection' },
-                { value: 'DECISION', label: 'Decision' },
-                { value: 'REPORT', label: 'Report & distribution' },
-                { value: 'GOVERNANCE', label: 'Governance' },
-              ]}
-            />
-            {!connectedApi && <OwSelectField
-              id="audit-purpose-filter"
-              label="Purpose scope (A60)"
-              value={purpose}
-              onChange={(val) => {
-                setPurpose(val);
-                setPage(0);
-              }}
-              fullWidth={false}
-              minWidth={200}
-              options={[
-                { value: 'ALL', label: 'All purposes' },
-                { value: 'OPERATIONAL_OVERSIGHT', label: 'Operational oversight' },
-                { value: 'CASE_INTAKE', label: 'Assisted intake' },
-                { value: 'CASE_REVIEW', label: 'Case review' },
-                { value: 'CASE_QUALITY_REVIEW', label: 'Case quality review' },
-                { value: 'PAYMENT_SIMULATION', label: 'Payment simulation' },
-                { value: 'EVIDENCE_REQUEST', label: 'Evidence request' },
-                { value: 'HANDOFF_AUDIT', label: 'Transfer & handoff' },
-                { value: 'EMPLOYER_VERIFICATION', label: 'Employer verification' },
-                { value: 'QUEUE_ASSIGNMENT', label: 'Queue assignment' },
-                { value: 'CASE_PROCESSING', label: 'Case processing' },
-                { value: 'SITE_VERSIONING', label: 'Site versioning' },
-                { value: 'FIELD_INSPECTION', label: 'Field inspection' },
-                { value: 'CASE_DECISION', label: 'Case decision' },
-                { value: 'REPORT_RELEASE', label: 'Report release' },
-                { value: 'DELIVERY_MONITORING', label: 'Delivery monitoring' },
-                { value: 'ESCALATION_OVERSIGHT', label: 'Escalation oversight' },
-                { value: 'ACCESS_GOVERNANCE', label: 'Access governance' },
-                { value: 'COMPANY_MEMBERSHIP', label: 'Company membership' },
-                { value: 'LOCKED_CORRECTION', label: 'Locked correction' },
-                { value: 'POLICY_GOVERNANCE', label: 'Policy governance' },
-                { value: 'CALENDAR_GOVERNANCE', label: 'Calendar governance' },
-                { value: 'REFERENCE_DATA', label: 'Reference data' },
-                { value: 'CMS_PUBLISHING', label: 'CMS publishing' },
-              ]}
-            />}
-          </Box>
-        }
+        filters={[
+          {
+            id: 'audit-category-filter',
+            label: 'Activity category',
+            value: category,
+            onChange: (val) => {
+              setCategory(val);
+              setPage(0);
+            },
+            minWidth: 175,
+            options: connectedApi
+              ? [
+                  { value: 'ALL', label: 'All entity types' },
+                  { value: 'CASE', label: 'Case' },
+                  { value: 'DOCUMENT', label: 'Document' },
+                  { value: 'EMPLOYER', label: 'Employer' },
+                  { value: 'SITE', label: 'Work site' },
+                  { value: 'INSPECTION', label: 'Inspection' },
+                  { value: 'DECISION', label: 'Decision' },
+                  { value: 'REPORT_RELEASE', label: 'Report release' },
+                  { value: 'STAFF_ACCESS', label: 'Staff access' },
+                  { value: 'CMS', label: 'Content' },
+                  { value: 'FEE_POLICY', label: 'Fee policy' },
+                  { value: 'APPROVAL_POLICY', label: 'Approval policy' },
+                  { value: 'WORKING_CALENDAR', label: 'Working calendar' },
+                  { value: 'REFERENCE_DATASET', label: 'Reference data' },
+                ]
+              : [
+                  { value: 'ALL', label: 'All categories' },
+                  { value: 'AUTH', label: 'Authentication' },
+                  { value: 'REVIEW', label: 'Evidence review' },
+                  { value: 'TRANSFER', label: 'Transfer' },
+                  { value: 'INSPECTION', label: 'Inspection' },
+                  { value: 'DECISION', label: 'Decision' },
+                  { value: 'REPORT', label: 'Report & distribution' },
+                  { value: 'GOVERNANCE', label: 'Governance' },
+                ],
+          },
+          ...(!connectedApi
+            ? [
+                {
+                  id: 'audit-purpose-filter',
+                  label: 'Purpose scope (A60)',
+                  value: purpose,
+                  onChange: (val: string) => {
+                    setPurpose(val);
+                    setPage(0);
+                  },
+                  minWidth: 200,
+                  options: [
+                    { value: 'ALL', label: 'All purposes' },
+                    { value: 'OPERATIONAL_OVERSIGHT', label: 'Operational oversight' },
+                    { value: 'CASE_INTAKE', label: 'Assisted intake' },
+                    { value: 'CASE_REVIEW', label: 'Case review' },
+                    { value: 'CASE_QUALITY_REVIEW', label: 'Case quality review' },
+                    { value: 'PAYMENT_SIMULATION', label: 'Payment simulation' },
+                    { value: 'EVIDENCE_REQUEST', label: 'Evidence request' },
+                    { value: 'HANDOFF_AUDIT', label: 'Transfer & handoff' },
+                    { value: 'EMPLOYER_VERIFICATION', label: 'Employer verification' },
+                    { value: 'QUEUE_ASSIGNMENT', label: 'Queue assignment' },
+                    { value: 'CASE_PROCESSING', label: 'Case processing' },
+                    { value: 'SITE_VERSIONING', label: 'Site versioning' },
+                    { value: 'FIELD_INSPECTION', label: 'Field inspection' },
+                    { value: 'CASE_DECISION', label: 'Case decision' },
+                    { value: 'REPORT_RELEASE', label: 'Report release' },
+                    { value: 'DELIVERY_MONITORING', label: 'Delivery monitoring' },
+                    { value: 'ESCALATION_OVERSIGHT', label: 'Escalation oversight' },
+                    { value: 'ACCESS_GOVERNANCE', label: 'Access governance' },
+                    { value: 'COMPANY_MEMBERSHIP', label: 'Company membership' },
+                    { value: 'LOCKED_CORRECTION', label: 'Locked correction' },
+                    { value: 'POLICY_GOVERNANCE', label: 'Policy governance' },
+                    { value: 'CALENDAR_GOVERNANCE', label: 'Calendar governance' },
+                    { value: 'REFERENCE_DATA', label: 'Reference data' },
+                    { value: 'CMS_PUBLISHING', label: 'CMS publishing' },
+                  ],
+                },
+              ]
+            : []),
+        ]}
       />
 
       <OwDrawer

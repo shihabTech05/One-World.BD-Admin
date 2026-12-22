@@ -51,8 +51,8 @@ export const OwDrawer: React.FC<OwDrawerProps> = ({
     >
       <Box
         sx={{
-          px: 6,
-          py: 4,
+          px: { xs: 3.5, sm: 6 },
+          py: { xs: 3, sm: 4 },
           borderBottom: `1px solid ${OW09_COLORS.border}`,
           display: 'flex',
           alignItems: 'flex-start',
@@ -75,15 +75,18 @@ export const OwDrawer: React.FC<OwDrawerProps> = ({
         </IconButton>
       </Box>
 
-      <Box sx={{ flex: 1, overflowY: 'auto', px: 6, py: 5 }}>{children}</Box>
+      <Box sx={{ flex: 1, overflowY: 'auto', px: { xs: 3.5, sm: 6 }, py: { xs: 3.5, sm: 5 } }}>
+        {children}
+      </Box>
 
       {footer && (
         <Box
           sx={{
-            px: 6,
-            py: 4,
+            px: { xs: 3.5, sm: 6 },
+            py: { xs: 3, sm: 4 },
             borderTop: `1px solid ${OW09_COLORS.border}`,
             display: 'flex',
+            flexWrap: 'wrap',
             justifyContent: 'flex-end',
             gap: 2,
           }}

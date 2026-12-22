@@ -5,6 +5,7 @@ import FormLabel from '@mui/material/FormLabel';
 import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
 import Skeleton from '@mui/material/Skeleton';
+import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
@@ -15,6 +16,8 @@ import TableRow from '@mui/material/TableRow';
 import TableSortLabel from '@mui/material/TableSortLabel';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import { useTheme } from '@mui/material/styles';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
@@ -23,6 +26,9 @@ import {
   DEFAULT_SEARCH_DEBOUNCE_MS,
   createSearchDebounceController,
 } from './searchDebounce';
+import { OwTableFilterBar, type OwTableFilterDefinition } from './OwTableFilterBar';
+
+export type { OwTableFilterDefinition };
 
 export interface OwTableColumn<T> {
   id: string;
@@ -49,6 +55,9 @@ export interface OwDataTableProps<T> {
   searchLabel?: string;
   searchPlaceholder?: string;
   searchAriaLabel?: string;
+  /** Declarative reusable filters rendered inline on desktop and behind a toggle on mobile. */
+  filters?: OwTableFilterDefinition[];
+  filtersToggleLabel?: string;
   filterSlot?: React.ReactNode;
   bulkActionsSlot?: React.ReactNode;
   sortBy?: string;
@@ -75,8 +84,8 @@ export interface OwDataTableProps<T> {
 
 /**
  * Unified MUI Table Architecture (CMP-TBL-01).
- * Generous search field width so placeholders never clip, clean tonal header bar,
- * and spacious row legibility.
+ * Uses desktop data grid on md+ and automatically converts rows into clean, scannable
+ * cards on mobile viewports (< md), paired with the reusable OwTableFilterBar.
  */
 export function OwDataTable<T>({
   rows,
@@ -93,6 +102,8 @@ export function OwDataTable<T>({
   searchLabel = 'Search',
   searchPlaceholder = 'Search records',
   searchAriaLabel = 'Search table records',
+  filters,
+  filtersToggleLabel,
   filterSlot,
   bulkActionsSlot,
   sortBy,
@@ -116,6 +127,8 @@ export function OwDataTable<T>({
   rowsPerPageLabel = 'Rows per page',
   'data-testid': testId,
 }: OwDataTableProps<T>) {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const [localSearch, setLocalSearch] = React.useState(searchValue ?? '');
   const searchControllerRef = React.useRef<ReturnType<typeof createSearchDebounceController> | null>(
     null,
@@ -176,7 +189,62 @@ export function OwDataTable<T>({
     }
   };
 
-  const showToolbar = Boolean(onSearchChange || filterSlot || (selectedIds.length > 0 && bulkActionsSlot));
+  const showToolbar = Boolean(
+    onSearchChange ||
+      (filters && filters.length > 0) ||
+      filterSlot ||
+      (selectedIds.length > 0 && bulkActionsSlot),
+  );
+
+  // Partition columns cleanly for mobile cards: primary header, metadata rows, and action footer.
+  const actionColumn = columns.find((c) => c.id === 'action' || c.id === 'actions');
+  const dataColumns = columns.filter((c) => c.id !== 'action' && c.id !== 'actions');
+  const primaryColumn = dataColumns[0];
+  const detailColumns = dataColumns.slice(1);
+
+  const searchInputNode = onSearchChange ? (
+    <>
+      <FormLabel
+        htmlFor={testId ? `${testId}-search` : undefined}
+        sx={{ display: 'block', mb: 1 }}
+      >
+        {searchLabel}
+      </FormLabel>
+      <TextField
+        id={testId ? `${testId}-search` : undefined}
+        variant="outlined"
+        hiddenLabel
+        fullWidth
+        value={localSearch}
+        onChange={(e) => handleSearchInputChange(e.target.value)}
+        placeholder={searchPlaceholder}
+        slotProps={{
+          htmlInput: { 'aria-label': searchAriaLabel },
+          input: {
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchRoundedIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />
+              </InputAdornment>
+            ),
+            endAdornment: localSearch ? (
+              <InputAdornment position="end">
+                <IconButton
+                  type="button"
+                  size="small"
+                  edge="end"
+                  aria-label={resetFiltersLabel}
+                  onClick={handleSearchClear}
+                  sx={{ minWidth: 32, minHeight: 32, color: OW09_COLORS.secondaryText }}
+                >
+                  <CloseRoundedIcon fontSize="small" />
+                </IconButton>
+              </InputAdornment>
+            ) : undefined,
+          },
+        }}
+      />
+    </>
+  ) : undefined;
 
   return (
     <Box
@@ -190,98 +258,17 @@ export function OwDataTable<T>({
       }}
     >
       {showToolbar && (
-        <Box
-          sx={{
-            p: { xs: 3.5, md: 4.5 },
-            borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'flex-end',
-            justifyContent: 'space-between',
-            gap: 3,
-          }}
-        >
-          <Box
-            sx={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'flex-end',
-              gap: 2.5,
-              flex: 1,
-              minWidth: { xs: '100%', md: 280 },
-            }}
-          >
-            {onSearchChange && (
-              <Box
-                sx={{
-                  width: { xs: '100%', sm: 320, md: 360 },
-                  minWidth: { xs: '100%', sm: 300, md: 340 },
-                  flexShrink: 0,
-                }}
-              >
-                <FormLabel
-                  htmlFor={testId ? `${testId}-search` : undefined}
-                  sx={{ display: 'block', mb: 1.25 }}
-                >
-                  {searchLabel}
-                </FormLabel>
-                <TextField
-                  id={testId ? `${testId}-search` : undefined}
-                  variant="outlined"
-                  hiddenLabel
-                  fullWidth
-                  value={localSearch}
-                  onChange={(e) => handleSearchInputChange(e.target.value)}
-                  placeholder={searchPlaceholder}
-                  slotProps={{
-                    htmlInput: { 'aria-label': searchAriaLabel },
-                    input: {
-                      startAdornment: (
-                        <InputAdornment position="start">
-                          <SearchRoundedIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />
-                        </InputAdornment>
-                      ),
-                      endAdornment: localSearch ? (
-                        <InputAdornment position="end">
-                          <IconButton
-                            type="button"
-                            size="small"
-                            edge="end"
-                            aria-label={resetFiltersLabel}
-                            onClick={handleSearchClear}
-                            sx={{ minWidth: 32, minHeight: 32, color: OW09_COLORS.secondaryText }}
-                          >
-                            <CloseRoundedIcon fontSize="small" />
-                          </IconButton>
-                        </InputAdornment>
-                      ) : undefined,
-                    },
-                  }}
-                />
-              </Box>
-            )}
-            {filterSlot}
-          </Box>
-
-          {selectedIds.length > 0 && bulkActionsSlot && (
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 2,
-                px: 3,
-                py: 1,
-                borderRadius: `${OW09_RADIUS.control}px`,
-                backgroundColor: OW09_COLORS.primarySoft,
-              }}
-            >
-              <Typography variant="subtitle2" className="tabular-nums" sx={{ color: OW09_COLORS.primary }}>
-                {selectedIds.length} selected
-              </Typography>
-              {bulkActionsSlot}
-            </Box>
-          )}
-        </Box>
+        <OwTableFilterBar
+          searchInputNode={searchInputNode}
+          filters={filters}
+          filterSlot={filterSlot}
+          bulkActionsSlot={bulkActionsSlot}
+          selectedCount={selectedIds.length}
+          hasActiveFilters={hasActiveFilters}
+          onResetFilters={onResetFilters}
+          resetFiltersLabel={resetFiltersLabel}
+          filtersToggleLabel={filtersToggleLabel}
+        />
       )}
 
       {error ? (
@@ -293,157 +280,343 @@ export function OwDataTable<T>({
         />
       ) : (
         <>
-          <TableContainer sx={{ width: '100%', overflowX: 'auto' }}>
-            <Table
-              aria-label={testId ?? 'Data register'}
-              sx={{
-                '& .MuiTableCell-root:not(.MuiTableCell-paddingCheckbox)': {
-                  padding: '12px 8px',
-                },
-                '& .MuiTableCell-root:first-of-type': {
-                  paddingLeft: '14px',
-                },
-                '& .MuiTableCell-root:last-of-type': {
-                  paddingRight: '14px',
-                },
-              }}
-            >
-              <TableHead>
-                <TableRow>
-                  {selectable && (
-                    <TableCell padding="checkbox" sx={{ width: 52 }}>
+          {isMobile ? (
+            <Box data-testid={testId ? `${testId}-mobile-cards` : undefined}>
+              {loading ? (
+                <Stack spacing={0}>
+                  {Array.from({ length: Math.min(rowsPerPage, 4) }).map((_, rowIndex) => (
+                    <Box
+                      key={`mob-sk-${rowIndex}`}
+                      sx={{
+                        p: 2.5,
+                        borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 1.5,
+                      }}
+                    >
+                      <Skeleton variant="text" width="55%" height={24} />
+                      <Skeleton variant="text" width="85%" height={18} />
+                      <Skeleton variant="text" width="40%" height={18} />
+                    </Box>
+                  ))}
+                </Stack>
+              ) : rows.length === 0 ? (
+                <OwEmptyState
+                  variant={hasActiveFilters || Boolean(searchValue) ? 'no-results' : 'empty'}
+                  title={hasActiveFilters || Boolean(searchValue) ? noResultsTitle : emptyTitle}
+                  description={
+                    hasActiveFilters || Boolean(searchValue) ? noResultsDescription : emptyDescription
+                  }
+                  actionLabel={
+                    (hasActiveFilters || Boolean(searchValue)) && onResetFilters
+                      ? resetFiltersLabel
+                      : undefined
+                  }
+                  onAction={onResetFilters}
+                />
+              ) : (
+                <Stack spacing={0}>
+                  {selectable && rows.length > 0 && (
+                    <Box
+                      sx={{
+                        px: 2,
+                        py: 1,
+                        borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+                        backgroundColor: OW09_COLORS.surfaceSubtle,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 1,
+                      }}
+                    >
                       <Checkbox
+                        size="small"
                         indeterminate={someVisibleSelected}
                         checked={allVisibleSelected}
                         onChange={(e) => handleToggleAll(e.target.checked)}
                         slotProps={{ input: { 'aria-label': 'Select all rows on page' } }}
                       />
-                    </TableCell>
+                      <Typography variant="caption" sx={{ fontWeight: 600, color: OW09_COLORS.secondaryText }}>
+                        {selectedIds.length > 0 ? `${selectedIds.length} selected` : 'Select all'}
+                      </Typography>
+                    </Box>
                   )}
-                  {columns.map((column) => (
-                    <TableCell
-                      key={column.id}
-                      align={column.align ?? 'left'}
-                      sx={{
-                        minWidth: column.minWidth,
-                        display: column.hideOnMobile ? { xs: 'none', md: 'table-cell' } : undefined,
-                      }}
-                    >
-                      {column.sortable && onSortChange ? (
-                        <TableSortLabel
-                          active={sortBy === column.id}
-                          direction={sortBy === column.id ? sortDirection : 'asc'}
-                          onClick={() => onSortChange(column.id)}
-                        >
-                          {column.label}
-                        </TableSortLabel>
-                      ) : (
-                        column.label
-                      )}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              </TableHead>
 
-              <TableBody>
-                {loading ? (
-                  Array.from({ length: Math.min(rowsPerPage, 5) }).map((_, rowIndex) => (
-                    <TableRow key={`skeleton-${rowIndex}`}>
-                      {selectable && (
-                        <TableCell padding="checkbox">
-                          <Skeleton variant="rectangular" width={20} height={20} />
-                        </TableCell>
-                      )}
-                      {columns.map((column) => (
-                        <TableCell
-                          key={`sk-${rowIndex}-${column.id}`}
-                          sx={{
-                            display: column.hideOnMobile ? { xs: 'none', md: 'table-cell' } : undefined,
-                          }}
-                        >
-                          <Skeleton variant="text" width="80%" height={24} />
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))
-                ) : rows.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={columns.length + (selectable ? 1 : 0)}
-                      sx={{ p: 0, borderBottom: 'none' }}
-                    >
-                      <OwEmptyState
-                        variant={hasActiveFilters || Boolean(searchValue) ? 'no-results' : 'empty'}
-                        title={
-                          hasActiveFilters || Boolean(searchValue) ? noResultsTitle : emptyTitle
-                        }
-                        description={
-                          hasActiveFilters || Boolean(searchValue)
-                            ? noResultsDescription
-                            : emptyDescription
-                        }
-                        actionLabel={
-                          (hasActiveFilters || Boolean(searchValue)) && onResetFilters
-                            ? resetFiltersLabel
-                            : undefined
-                        }
-                        onAction={onResetFilters}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  rows.map((row) => {
+                  {rows.map((row, idx) => {
                     const rowId = getRowId(row);
                     const isSelected = selectedIds.includes(rowId);
                     return (
-                      <TableRow
+                      <Box
                         key={rowId}
-                        hover
-                        selected={isSelected}
+                        data-testid={testId ? `${testId}-card-${rowId}` : undefined}
                         onClick={onRowClick ? () => onRowClick(row) : undefined}
                         sx={{
+                          p: 2.5,
+                          borderBottom:
+                            idx < rows.length - 1 ? `1px solid ${OW09_COLORS.borderSubtle}` : 'none',
+                          backgroundColor: isSelected
+                            ? OW09_COLORS.primarySoft
+                            : OW09_COLORS.surface,
                           cursor: onRowClick ? 'pointer' : 'default',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 1.5,
                           transition: 'background-color 120ms ease',
-                          '&:hover': {
-                            backgroundColor: '#F4F9F8',
-                          },
-                          '&.Mui-selected': {
-                            backgroundColor: OW09_COLORS.primarySoft,
-                          },
+                          '&:active': onRowClick
+                            ? { backgroundColor: '#F4F9F8' }
+                            : undefined,
                         }}
                       >
-                        {selectable && (
-                          <TableCell
-                            padding="checkbox"
-                            onClick={(e) => e.stopPropagation()}
+                        <Box
+                          sx={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            justifyContent: 'space-between',
+                            gap: 1.5,
+                          }}
+                        >
+                          <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, minWidth: 0, flex: 1 }}>
+                            {selectable && (
+                              <Checkbox
+                                size="small"
+                                checked={isSelected}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={() => handleToggleOne(rowId)}
+                                sx={{ mt: -0.5, ml: -1 }}
+                                slotProps={{ input: { 'aria-label': `Select row ${rowId}` } }}
+                              />
+                            )}
+                            {primaryColumn && (
+                              <Box sx={{ minWidth: 0, flex: 1, overflowWrap: 'anywhere' }}>
+                                {primaryColumn.render(row)}
+                              </Box>
+                            )}
+                          </Box>
+                        </Box>
+
+                        {detailColumns.length > 0 && (
+                          <Box
+                            sx={{
+                              display: 'grid',
+                              gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
+                              gap: 1.25,
+                              pl: selectable ? 4 : 0,
+                            }}
                           >
-                            <Checkbox
-                              checked={isSelected}
-                              onChange={() => handleToggleOne(rowId)}
-                              slotProps={{ input: { 'aria-label': `Select row ${rowId}` } }}
-                            />
+                            {detailColumns.map((column) => (
+                              <Box
+                                key={`${rowId}-${column.id}`}
+                                sx={{
+                                  display: 'flex',
+                                  alignItems: 'flex-start',
+                                  justifyContent: 'space-between',
+                                  gap: 1.5,
+                                  minWidth: 0,
+                                }}
+                              >
+                                <Typography
+                                  variant="caption"
+                                  sx={{
+                                    color: OW09_COLORS.secondaryText,
+                                    fontWeight: 500,
+                                    flexShrink: 0,
+                                    pt: 0.25,
+                                  }}
+                                >
+                                  {column.label}
+                                </Typography>
+                                <Box
+                                  sx={{
+                                    minWidth: 0,
+                                    maxWidth: '68%',
+                                    textAlign: 'right',
+                                    overflowWrap: 'anywhere',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'flex-end',
+                                  }}
+                                >
+                                  {column.render(row)}
+                                </Box>
+                              </Box>
+                            ))}
+                          </Box>
+                        )}
+
+                        {actionColumn && (
+                          <Box
+                            onClick={(e) => e.stopPropagation()}
+                            sx={{
+                              pt: 1,
+                              display: 'flex',
+                              flexWrap: 'wrap',
+                              justifyContent: 'flex-end',
+                              gap: 1,
+                              borderTop: `1px solid ${OW09_COLORS.borderSubtle}`,
+                            }}
+                          >
+                            {actionColumn.render(row)}
+                          </Box>
+                        )}
+                      </Box>
+                    );
+                  })}
+                </Stack>
+              )}
+            </Box>
+          ) : (
+            <TableContainer sx={{ width: '100%', overflowX: 'auto' }}>
+              <Table
+                aria-label={testId ?? 'Data register'}
+                sx={{
+                  '& .MuiTableCell-root:not(.MuiTableCell-paddingCheckbox)': {
+                    padding: '12px 8px',
+                  },
+                  '& .MuiTableCell-root:first-of-type': {
+                    paddingLeft: '14px',
+                  },
+                  '& .MuiTableCell-root:last-of-type': {
+                    paddingRight: '14px',
+                  },
+                }}
+              >
+                <TableHead>
+                  <TableRow>
+                    {selectable && (
+                      <TableCell padding="checkbox" sx={{ width: 52 }}>
+                        <Checkbox
+                          indeterminate={someVisibleSelected}
+                          checked={allVisibleSelected}
+                          onChange={(e) => handleToggleAll(e.target.checked)}
+                          slotProps={{ input: { 'aria-label': 'Select all rows on page' } }}
+                        />
+                      </TableCell>
+                    )}
+                    {columns.map((column) => (
+                      <TableCell
+                        key={column.id}
+                        align={column.align ?? 'left'}
+                        sx={{
+                          minWidth: column.minWidth,
+                          display: column.hideOnMobile ? { xs: 'none', md: 'table-cell' } : undefined,
+                        }}
+                      >
+                        {column.sortable && onSortChange ? (
+                          <TableSortLabel
+                            active={sortBy === column.id}
+                            direction={sortBy === column.id ? sortDirection : 'asc'}
+                            onClick={() => onSortChange(column.id)}
+                          >
+                            {column.label}
+                          </TableSortLabel>
+                        ) : (
+                          column.label
+                        )}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                </TableHead>
+
+                <TableBody>
+                  {loading ? (
+                    Array.from({ length: Math.min(rowsPerPage, 5) }).map((_, rowIndex) => (
+                      <TableRow key={`skeleton-${rowIndex}`}>
+                        {selectable && (
+                          <TableCell padding="checkbox">
+                            <Skeleton variant="rectangular" width={20} height={20} />
                           </TableCell>
                         )}
                         {columns.map((column) => (
                           <TableCell
-                            key={`${rowId}-${column.id}`}
-                            align={column.align ?? 'left'}
+                            key={`sk-${rowIndex}-${column.id}`}
                             sx={{
-                              display: column.hideOnMobile
-                                ? { xs: 'none', md: 'table-cell' }
-                                : undefined,
+                              display: column.hideOnMobile ? { xs: 'none', md: 'table-cell' } : undefined,
                             }}
                           >
-                            {column.render(row)}
+                            <Skeleton variant="text" width="80%" height={24} />
                           </TableCell>
                         ))}
                       </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                    ))
+                  ) : rows.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={columns.length + (selectable ? 1 : 0)}
+                        sx={{ p: 0, borderBottom: 'none' }}
+                      >
+                        <OwEmptyState
+                          variant={hasActiveFilters || Boolean(searchValue) ? 'no-results' : 'empty'}
+                          title={
+                            hasActiveFilters || Boolean(searchValue) ? noResultsTitle : emptyTitle
+                          }
+                          description={
+                            hasActiveFilters || Boolean(searchValue)
+                              ? noResultsDescription
+                              : emptyDescription
+                          }
+                          actionLabel={
+                            (hasActiveFilters || Boolean(searchValue)) && onResetFilters
+                              ? resetFiltersLabel
+                              : undefined
+                          }
+                          onAction={onResetFilters}
+                        />
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    rows.map((row) => {
+                      const rowId = getRowId(row);
+                      const isSelected = selectedIds.includes(rowId);
+                      return (
+                        <TableRow
+                          key={rowId}
+                          hover
+                          selected={isSelected}
+                          onClick={onRowClick ? () => onRowClick(row) : undefined}
+                          sx={{
+                            cursor: onRowClick ? 'pointer' : 'default',
+                            transition: 'background-color 120ms ease',
+                            '&:hover': {
+                              backgroundColor: '#F4F9F8',
+                            },
+                            '&.Mui-selected': {
+                              backgroundColor: OW09_COLORS.primarySoft,
+                            },
+                          }}
+                        >
+                          {selectable && (
+                            <TableCell
+                              padding="checkbox"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Checkbox
+                                checked={isSelected}
+                                onChange={() => handleToggleOne(rowId)}
+                                slotProps={{ input: { 'aria-label': `Select row ${rowId}` } }}
+                              />
+                            </TableCell>
+                          )}
+                          {columns.map((column) => (
+                            <TableCell
+                              key={`${rowId}-${column.id}`}
+                              align={column.align ?? 'left'}
+                              sx={{
+                                display: column.hideOnMobile
+                                  ? { xs: 'none', md: 'table-cell' }
+                                  : undefined,
+                              }}
+                            >
+                              {column.render(row)}
+                            </TableCell>
+                          ))}
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
 
           {!loading && totalCount > 0 && (
             <TablePagination
@@ -458,9 +631,18 @@ export function OwDataTable<T>({
                   : undefined
               }
               rowsPerPageOptions={onRowsPerPageChange ? [10, 20, 50] : [rowsPerPage]}
-              labelRowsPerPage={rowsPerPageLabel}
+              labelRowsPerPage={isMobile ? '' : rowsPerPageLabel}
               sx={{
                 borderTop: `1px solid ${OW09_COLORS.studioHairline}`,
+                '& .MuiTablePagination-toolbar': {
+                  flexWrap: 'wrap',
+                  justifyContent: { xs: 'center', sm: 'flex-end' },
+                  px: { xs: 1.5, sm: 2 },
+                  gap: { xs: 0.5, sm: 0 },
+                },
+                '& .MuiTablePagination-spacer': {
+                  display: { xs: 'none', sm: 'block' },
+                },
                 '& .MuiTablePagination-selectLabel, & .MuiTablePagination-displayedRows': {
                   fontSize: '0.84375rem',
                   fontVariantNumeric: 'tabular-nums',

@@ -9,9 +9,8 @@ import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
-import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
-import { OwSelectField } from '../../shared/forms/OwSelectField';
-import { OwTextField } from '../../shared/forms/OwTextField';
+import { OW09_COLORS } from '../../design-system/tokens/ow09Tokens';
+import { OwTableFilterBar } from '../../shared/tables/OwTableFilterBar';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { formatStatusLabel } from '../../utilities/formatters';
 import type { BangladeshCompanyRosterItem, PaymentStatus } from '../../api/contracts/types';
@@ -110,69 +109,78 @@ export const CompanyRosterPanel: React.FC<CompanyRosterPanelProps> = ({
         )}
       </Box>
 
-      {/* Search & filter controls */}
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: { xs: '1fr', sm: '1.5fr 1fr 1fr 0.8fr' },
-          gap: 2,
+      {/* Reusable search & filter bar */}
+      <OwTableFilterBar
+        variant="inline"
+        searchId="roster-applicant-search"
+        searchLabel={t('rosterSearchLabel')}
+        searchPlaceholder={t('rosterSearchPlaceholder')}
+        searchValue={search}
+        onSearchChange={(val) => {
+          setSearch(val);
+          setPage(0);
         }}
-      >
-        <OwTextField
-          id="roster-applicant-search"
-          label={t('rosterSearchLabel')}
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(0);
-          }}
-          placeholder={t('rosterSearchPlaceholder')}
-        />
-        <OwSelectField
-          id="roster-payment-filter"
-          label={t('bdColPaidStatus')}
-          value={paymentFilter}
-          onChange={(val) => {
-            setPaymentFilter(val as 'ALL' | PaymentStatus);
-            setPage(0);
-          }}
-          options={[
-            { value: 'ALL', label: t('bdFilterAllStatuses') },
-            { value: 'PAID', label: formatStatusLabel('PAID', locale) },
-            { value: 'FAILED', label: formatStatusLabel('FAILED', locale) },
-            { value: 'PENDING', label: formatStatusLabel('PENDING', locale) },
-            { value: 'UNPAID', label: formatStatusLabel('UNPAID', locale) },
-          ]}
-        />
-        <OwSelectField
-          id="roster-doc-filter"
-          label={t('rosterDocStatusLabel')}
-          value={docFilter}
-          onChange={(val) => {
-            setDocFilter(val as 'ALL' | 'COMPLETE' | 'INCOMPLETE');
-            setPage(0);
-          }}
-          options={[
-            { value: 'ALL', label: t('rosterDocAll') },
-            { value: 'COMPLETE', label: t('rosterDocComplete') },
-            { value: 'INCOMPLETE', label: t('rosterDocIncomplete') },
-          ]}
-        />
-        <OwSelectField
-          id="roster-page-size"
-          label={t('rowsPerPage')}
-          value={String(pageSize)}
-          onChange={(val) => {
-            setPageSize(Number(val));
-            setPage(0);
-          }}
-          options={[
-            { value: '10', label: formatNumber(10) },
-            { value: '20', label: formatNumber(20) },
-            { value: '50', label: formatNumber(50) },
-          ]}
-        />
-      </Box>
+        hasActiveFilters={
+          search.trim().length > 0 || paymentFilter !== 'ALL' || docFilter !== 'ALL'
+        }
+        onResetFilters={() => {
+          setSearch('');
+          setPaymentFilter('ALL');
+          setDocFilter('ALL');
+          setPage(0);
+        }}
+        resetFiltersLabel={t('clearFilters')}
+        filters={[
+          {
+            id: 'roster-payment-filter',
+            label: t('bdColPaidStatus'),
+            value: paymentFilter,
+            minWidth: 145,
+            onChange: (val) => {
+              setPaymentFilter(val as 'ALL' | PaymentStatus);
+              setPage(0);
+            },
+            options: [
+              { value: 'ALL', label: t('bdFilterAllStatuses') },
+              { value: 'PAID', label: formatStatusLabel('PAID', locale) },
+              { value: 'FAILED', label: formatStatusLabel('FAILED', locale) },
+              { value: 'PENDING', label: formatStatusLabel('PENDING', locale) },
+              { value: 'UNPAID', label: formatStatusLabel('UNPAID', locale) },
+            ],
+          },
+          {
+            id: 'roster-doc-filter',
+            label: t('rosterDocStatusLabel'),
+            value: docFilter,
+            minWidth: 145,
+            onChange: (val) => {
+              setDocFilter(val as 'ALL' | 'COMPLETE' | 'INCOMPLETE');
+              setPage(0);
+            },
+            options: [
+              { value: 'ALL', label: t('rosterDocAll') },
+              { value: 'COMPLETE', label: t('rosterDocComplete') },
+              { value: 'INCOMPLETE', label: t('rosterDocIncomplete') },
+            ],
+          },
+          {
+            id: 'roster-page-size',
+            label: t('rowsPerPage'),
+            value: String(pageSize),
+            defaultValue: '10',
+            minWidth: 100,
+            onChange: (val) => {
+              setPageSize(Number(val));
+              setPage(0);
+            },
+            options: [
+              { value: '10', label: formatNumber(10) },
+              { value: '20', label: formatNumber(20) },
+              { value: '50', label: formatNumber(50) },
+            ],
+          },
+        ]}
+      />
 
       {errorMessage && (
         <Alert
