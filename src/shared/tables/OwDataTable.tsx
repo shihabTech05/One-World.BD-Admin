@@ -470,13 +470,13 @@ export function OwDataTable<T>({
                 aria-label={testId ?? 'Data register'}
                 sx={{
                   '& .MuiTableCell-root:not(.MuiTableCell-paddingCheckbox)': {
-                    padding: '12px 8px',
+                    padding: '12px 6px',
                   },
                   '& .MuiTableCell-root:first-of-type': {
-                    paddingLeft: '14px',
+                    paddingLeft: '12px',
                   },
                   '& .MuiTableCell-root:last-of-type': {
-                    paddingRight: '14px',
+                    paddingRight: '12px',
                   },
                 }}
               >

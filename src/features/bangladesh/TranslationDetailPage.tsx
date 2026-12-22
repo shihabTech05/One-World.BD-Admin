@@ -96,6 +96,7 @@ export const TranslationDetailPage: React.FC = () => {
     onSuccess: () => {
       setConfirmOpen(false);
       notify(t('ow14TranslationSubmit'), 'success');
+      void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-translation-detail') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-translation-queue') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-gov-queue') });
       navigate('/bangladesh/translation');
@@ -223,7 +224,14 @@ export const TranslationDetailPage: React.FC = () => {
                   <OwButton
                     intent="primary"
                     startIcon={<SendRoundedIcon />}
-                    disabled={banglaText.trim().length < 10 || !tr.banglaFile || Boolean(banglaFile) || banglaText !== tr.banglaText || submitMutation.isPending}
+                    disabled={
+                      Boolean(tr.staleSourceDetected) ||
+                      banglaText.trim().length < 10 ||
+                      !tr.banglaFile ||
+                      Boolean(banglaFile) ||
+                      banglaText !== tr.banglaText ||
+                      submitMutation.isPending
+                    }
                     loading={submitMutation.isPending}
                     onClick={() => setConfirmOpen(true)}
                   >

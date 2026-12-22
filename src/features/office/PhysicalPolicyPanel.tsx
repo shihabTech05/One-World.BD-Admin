@@ -7,6 +7,9 @@ import Typography from '@mui/material/Typography';
 import {OwButton} from '../../design-system/components/OwButton';
 import {OwCheckboxField} from '../../shared/forms/OwCheckboxField';
 import type {PhysicalContext,InspectionView} from '../../api/office/office-client.mjs';
+import {useQueryClient} from '@tanstack/react-query';
+import {createScopedQueryPrefix} from '../../api/client/queryKeys';
+import {useAuth} from '../authentication/AuthContext';
 import {PolicyField,PolicyFiles,PolicyQueryState,PolicySelect,PolicyUpload,usePolicyClient,
  usePolicyCommand,usePolicyQuery,usePolicyWords,validReason} from './PolicyTools';
 
@@ -50,7 +53,15 @@ export function PhysicalPolicyPanel({caseId}:{caseId:string}){
  </Stack>;}
 
 function PhysicalEditor({caseId,context,inspection,refresh}:{caseId:string;context:PhysicalContext;inspection:InspectionView;refresh:()=>void}){
- const tr=usePolicyWords();const client=usePolicyClient();const command=usePolicyCommand(refresh);
+ const tr=usePolicyWords();const client=usePolicyClient();const queryClient=useQueryClient();const {session}=useAuth();
+ const command=usePolicyCommand(refresh);
+ const lockCommand=usePolicyCommand(()=>{
+  refresh();
+  void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'serbia','rs-legal-queue')});
+  void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'serbia','queue')});
+  void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'serbia','office-policy-queue')});
+  void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'serbia','office-policy')});
+ });
  const editable=inspection.allowedActions.includes('A37')&&inspection.status!=='LOCKED';
  const [header,setHeader]=useState<Record<string,string>>(()=>Object.fromEntries(
   ['F-0445','F-0446','F-0449','F-0275'].map(k=>[k,inspection.fields[k]??''])));
@@ -156,7 +167,8 @@ function PhysicalEditor({caseId,context,inspection,refresh}:{caseId:string;conte
     <Typography variant="subtitle2">{tr('Before locking','লক করার আগে','Пре закључавања')}</Typography>
     {issues.map(issue=><Typography key={issue} variant="body2">• {tr(...issueLabels[issue])}</Typography>)}
    </Alert>}
-   <OwButton disabled={command.busy||issues.length>0} onClick={()=>void command.run('PHYSICAL_LOCK',inspection.revision,
+   {lockCommand.notice}
+   <OwButton disabled={command.busy||lockCommand.busy||issues.length>0} onClick={()=>void lockCommand.run('PHYSICAL_LOCK',inspection.revision,
     key=>client.lockInspection(inspection.inspectionId,{expectedVersion:inspection.revision,requestKey:key}))}>
     {tr('Complete and lock inspection','পরিদর্শন সম্পন্ন ও লক করুন','Заврши и закључај преглед')}</OwButton>
   </>}

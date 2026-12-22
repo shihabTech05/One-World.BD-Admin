@@ -1,5 +1,5 @@
 import {OfficeEvidenceRequests} from '../office/OfficeEvidenceRequests';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
@@ -21,6 +21,13 @@ import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { useAuth } from '../authentication/AuthContext';
+
+export function formatPendingDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '—';
+  if (seconds >= 3600 && seconds % 3600 === 0) return `${seconds / 3600} h`;
+  if (seconds >= 60 && seconds % 60 === 0) return `${seconds / 60} min`;
+  return `${seconds} s`;
+}
 
 export function OfficeFinalQueue() {
   const { session } = useAuth();
@@ -48,7 +55,7 @@ export function OfficeFinalQueue() {
     { id: 'employer', label: t('labelVerifiedEmployer'), hideOnMobile: true,
       render: row => row.verifiedEmployerName || t('labelNotApplicable') },
     { id: 'action', label: t('bdColAction'), align: 'right', render: row =>
-      <OwButton size="small" intent="secondary" onClick={() => navigate('/serbia/cases/' + row.caseId)}>
+      <OwButton size="small" intent="secondary" onClick={e => { e.stopPropagation(); navigate('/serbia/cases/' + row.caseId); }}>
         {t('ow14FinalCheckerTitle')}</OwButton> },
   ], [t, navigate, locale]);
   return <Box>
@@ -73,6 +80,12 @@ export function OfficeFinalReview() {
   const [comment, setComment] = useState('');
   const [policy, setPolicy] = useState('');
   const [reason, setReason] = useState('');
+  useEffect(() => {
+    setAction('ACCEPT');
+    setComment('');
+    setPolicy('');
+    setReason('');
+  }, [caseId]);
   const query = useQuery({
     queryKey: createScopedQueryKey(session, 'serbia', 'office-final-view', { caseId }),
     queryFn: () => adminApi.getOfficeReviewView(caseId, 'RS_DECIDER'), enabled: Boolean(session && caseId),
@@ -81,6 +94,8 @@ export function OfficeFinalReview() {
   const finish = () => {
     void cache.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'office-final-queue') });
     void cache.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'office-final-view') });
+    void cache.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'office-pending-notices') });
+    void cache.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'clock-notices') });
     navigate('/serbia');
   };
   const decide = useMutation({
@@ -108,7 +123,9 @@ export function OfficeFinalReview() {
     <OwPageHeader title={t('ow14FinalCheckerTitle')}
       subtitle={view?.caseSummary ? view.caseSummary.clientReference + ' · ' + view.caseSummary.applicantName : undefined}
       actions={<OwButton intent="secondary" onClick={() => navigate('/serbia')}>{t('navRsDashboard')}</OwButton>} />
-    {query.isError && <Alert severity="error">{resolveLocalizedErrorMessage(query.error, t)}</Alert>}
+    {query.isError && <Alert severity="error" action={<OwButton intent="text" onClick={() => void query.refetch()}>{t('retry')}</OwButton>}>
+      {resolveLocalizedErrorMessage(query.error, t)}
+    </Alert>}
     {view && <Stack spacing={3}>
       <OwSurfaceCard title={t('ow14LegalDetailTitle')}>
         <Stack spacing={2}>
@@ -120,7 +137,7 @@ export function OfficeFinalReview() {
         </Stack>
       </OwSurfaceCard>
       <OfficeEvidenceRequests caseId={caseId} role="RS_DECIDER"/>
-      {view.dueAt && <Alert severity="info">{formatDateTime(view.dueAt, 'Europe/Belgrade')}</Alert>}
+      {view.dueAt && <Alert severity="info">{t('ow14FinalCheckerPendingDeadlineLabel')}: {formatDateTime(view.dueAt, 'Europe/Belgrade')}</Alert>}
       {view.allowedActions.includes('A42') && <OwSurfaceCard title={t('ow14FinalCheckerTitle')}>
         <Stack spacing={2}>
           <OwSelectField id="office-final-action" label={t('ow14FinalCheckerTitle')} value={action}
@@ -131,7 +148,7 @@ export function OfficeFinalReview() {
             ]} />
           {action === 'PENDING' && <OwSelectField id="office-pending-policy"
             label={t('ow14FinalCheckerPendingOptionLabel')} value={policy} onChange={setPolicy}
-            options={(view.options ?? []).map(o => ({ value: o.id, label: o.code + ' · ' + o.seconds + ' s' }))} />}
+            options={(view.options ?? []).map(o => ({ value: o.id, label: `${o.code} · ${formatPendingDuration(o.seconds)}` }))} />}
           <OwTextField id="office-final-comment" label={t('ow14FinalCheckerCommentLabel')}
             required={action === 'REJECT'} multiline minRows={3} value={comment} onChange={e => setComment(e.target.value)} />
           <OwButton loading={decide.isPending} disabled={(action === 'REJECT' && !comment.trim()) ||

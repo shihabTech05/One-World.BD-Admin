@@ -14,6 +14,7 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { OwSelectField, type OwSelectOption } from '../forms/OwSelectField';
+import { useLocalization } from '../../localization/LocalizationContext';
 
 export interface OwTableFilterDefinition {
   id: string;
@@ -68,11 +69,13 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
   hasActiveFilters = false,
   onResetFilters,
   resetFiltersLabel = 'Clear filters',
-  filtersToggleLabel = 'Filters',
+  filtersToggleLabel,
   clearSearchAriaLabel = 'Clear search',
   onClearSearch,
   variant = 'toolbar',
 }) => {
+  const { t } = useLocalization();
+  const effectiveFiltersToggleLabel = filtersToggleLabel ?? t('filtersLabel');
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const [mobileFiltersOpen, setMobileFiltersOpen] = React.useState(false);
@@ -224,8 +227,8 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
                   sx={{ whiteSpace: 'nowrap', flexShrink: 0, minHeight: 40 }}
                 >
                   {activeFilterCount > 0
-                    ? `${filtersToggleLabel} (${activeFilterCount})`
-                    : filtersToggleLabel}
+                    ? `${effectiveFiltersToggleLabel} (${activeFilterCount})`
+                    : effectiveFiltersToggleLabel}
                 </OwButton>
               )}
             </Box>

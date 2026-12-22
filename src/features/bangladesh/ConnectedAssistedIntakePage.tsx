@@ -424,7 +424,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     });
   }
   async function openDocument(doc:OfficeIntakeDocument) {
-    const blob=await client.downloadIntake(doc,key('download',[doc.fileId,crypto.randomUUID()]));
+    const blob=await client.downloadIntake(doc,crypto.randomUUID());
     const url=URL.createObjectURL(blob);
     const a=document.createElement('a');a.href=url;a.download=doc.filename;a.click();
     window.setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -443,6 +443,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       requestKey:key('simulate',[payment.orderId,payment.revision,paymentGroup,paymentMethod]),
       channel,...(paymentGroup==='BRANCH'?{}:{group:paymentGroup}),method:paymentMethod})).data;
     setPayment(p);
+    if(p.orderStatus==='PAID'&&p.receiptId&&view) {
+      try { setReceipt((await client.readReceipt(view.caseId,lang)).data); }
+      catch { /* Keep paid state visible; user can fetch receipt explicitly via View receipt. */ }
+    }
   }
   async function refreshPayment() {
     if(!payment||!view) throw Error('INVALID_STATE');
@@ -457,6 +461,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const grid={display:'grid',gridTemplateColumns:{xs:'1fr',md:'repeat(2,minmax(0,1fr))'},gap:4};
   const loading=!!caseId && !view && draft.isLoading;
   const consentInfo=context.data?.context.consent;
+  const isVersionConflict=['VERSION_CONFLICT','CONFLICT','STALE_VERSION'].includes(error);
   return <Box>
     <OwPageHeader title={t('navBdAssistedIntake')+(view?' — '+view.reference:'')}
       subtitle={t('bdPageSubtitle')} backLabel={t('back')} onBack={()=>navigate('/bangladesh')}
@@ -466,9 +471,14 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         <OwButton intent="text" disabled={busy} onClick={()=>setConfirmAction({kind:'reload'})}>{tr('Reload saved draft','সংরক্ষিত খসড়া খুলুন')}</OwButton>
         <OwButton intent="text" disabled={busy} onClick={()=>setConfirmAction({kind:'cancel'})}>{t('bdAssistedCancelDraft')}</OwButton>
       </Box>:undefined}/>
-    {(error||draft.error||context.error||companies.error||methods.error) && <Alert severity="error" sx={{mb:4}}
-      action={<OwButton intent="text" onClick={()=>{setError('');void context.refetch();if(caseId)void draft.refetch();else void companies.refetch();}}>{t('retry')}</OwButton>}>
-      {tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। সংরক্ষিত সংস্করণ যাচাই করে আবার চেষ্টা করুন।')} {error}</Alert>}
+    {(error||draft.error||context.error||companies.error||methods.error) && <Alert severity={isVersionConflict?'warning':'error'} sx={{mb:4}}
+      action={<Box sx={{display:'flex',gap:1,flexWrap:'wrap'}}>
+        {isVersionConflict&&view?.status==='DRAFT'&&<OwButton intent="secondary" size="small" onClick={()=>setConfirmAction({kind:'reload'})}>{tr('Reload saved draft','সংরক্ষিত খসড়া খুলুন')}</OwButton>}
+        <OwButton intent="text" onClick={()=>{setError('');void context.refetch();if(caseId)void draft.refetch();else void companies.refetch();}}>{t('retry')}</OwButton>
+      </Box>}>
+      {isVersionConflict
+        ? t('connectedVersionConflictNotice')
+        : tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। সংরক্ষিত সংস্করণ যাচাই করে আবার চেষ্টা করুন।')}{' '}{error}</Alert>}
     {notice && <Alert severity="success" sx={{mb:4}}>{notice}</Alert>}
     {(loading||context.isLoading) && <Alert severity="info">{t('loadingOptions')}</Alert>}
     {(!caseId||view) && <>

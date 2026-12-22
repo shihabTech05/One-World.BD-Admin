@@ -76,6 +76,7 @@ export const GovernmentDecisionPage: React.FC = () => {
     onSuccess: () => {
       setConfirmOpen(false);
       notify(t('ow14GovRecordAction'), 'success');
+      void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-gov-office-view') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-gov-queue') });
       navigate('/bangladesh/referrals');
     },
@@ -85,7 +86,10 @@ export const GovernmentDecisionPage: React.FC = () => {
     },
   });
 
+  const connected = adminApi.isOfficeConnected();
   const locked = Boolean(caseRec?.governmentDecision);
+  const officeReadOnly = connected && Boolean(office && !office.allowedActions.includes('N08'));
+  const isDoneOrLocked = locked || officeReadOnly;
 
   return (
     <Box>
@@ -101,7 +105,15 @@ export const GovernmentDecisionPage: React.FC = () => {
       />
 
       {(caseQuery.isError || officeQuery.isError) && (
-        <Alert severity="warning" sx={{ mb: 4 }}>
+        <Alert
+          severity="warning"
+          sx={{ mb: 4 }}
+          action={
+            <OwButton intent="text" onClick={() => void (connected ? officeQuery.refetch() : caseQuery.refetch())}>
+              {t('retry')}
+            </OwButton>
+          }
+        >
           <Typography variant="subtitle2">{t('ow14BackendPendingTitle')}</Typography>
           <Typography variant="body2">{resolveLocalizedErrorMessage(caseQuery.error ?? officeQuery.error, t)}</Typography>
         </Alert>
@@ -111,9 +123,9 @@ export const GovernmentDecisionPage: React.FC = () => {
         <Stack spacing={4}>
           <OwNextActionBanner
             eyebrow={t('guideNextActionEyebrow')}
-            title={locked ? t('wfGovDoneTitle') : t('wfGovBannerTitle')}
-            description={locked ? t('wfGovDoneDesc') : t('wfGovBannerDesc')}
-            tone={locked ? 'success' : 'primary'}
+            title={isDoneOrLocked ? t('wfGovDoneTitle') : t('wfGovBannerTitle')}
+            description={isDoneOrLocked ? t('wfGovDoneDesc') : t('wfGovBannerDesc')}
+            tone={isDoneOrLocked ? 'success' : 'primary'}
             icon={<GavelRoundedIcon sx={{ fontSize: 22 }} />}
           />
 
@@ -160,6 +172,10 @@ export const GovernmentDecisionPage: React.FC = () => {
                   {formatDateTime12h(caseRec.governmentDecision.recordedAt, locale, 'Asia/Dhaka')}
                 </Typography>
               </Stack>
+            </OwSurfaceCard>
+          ) : officeReadOnly ? (
+            <OwSurfaceCard>
+              <Alert severity="info">{t('ow14GovConnectedReadOnly')}</Alert>
             </OwSurfaceCard>
           ) : (
             <OwSurfaceCard>
