@@ -47,6 +47,7 @@ jobs:
           OWBD_RUN_CANDIDATE_SYNTHETIC: 'YES'
           VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY || 'sb_publishable_IuJdJVxfH8_zoGgcw_hO5A_0GX7LQX-' }}
           OWBD_TEST_BD_EMAIL: ${{ secrets.OWBD_TEST_BD_EMAIL }}
+          OWBD_SYNTHETIC_TEST_CONFIG: ${{ secrets.OWBD_SYNTHETIC_TEST_CONFIG }}
           OWBD_TEST_BD_PASSWORD: ${{ secrets.OWBD_TEST_BD_PASSWORD }}
           OWBD_TEST_RS_EMAIL: ${{ secrets.OWBD_TEST_RS_EMAIL }}
           OWBD_TEST_RS_PASSWORD: ${{ secrets.OWBD_TEST_RS_PASSWORD }}
@@ -68,7 +69,7 @@ jobs:
           OWBD_TEST_RS_DECIDER_PASSWORD: ${{ secrets.OWBD_TEST_RS_DECIDER_PASSWORD }}
           OWBD_TEST_RS_RELEASER_EMAIL: ${{ secrets.OWBD_TEST_RS_RELEASER_EMAIL }}
           OWBD_TEST_RS_RELEASER_PASSWORD: ${{ secrets.OWBD_TEST_RS_RELEASER_PASSWORD }}
-        run: node scripts/office-candidate-preflight.mjs
+        run: node scripts/with-synthetic-credentials.mjs node scripts/office-candidate-preflight.mjs
   build:
     runs-on: ubuntu-latest
     steps:
@@ -203,7 +204,7 @@ jobs:
           if-no-files-found: ignore
   hosted-acceptance:
     name: ADM-121 hosted synthetic acceptance (16 journeys)
-    if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || vars.OWBD_HOSTED_ACCEPTANCE_ENABLED == 'true' }}
+    if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || vars.OWBD_HOSTED_ACCEPTANCE_ENABLED == 'true' }}
     needs: [build]
     runs-on: ubuntu-latest
     permissions:
@@ -230,6 +231,7 @@ jobs:
           OWBD_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION || format('v4.8.0-{0}', github.sha) }}
           OWBD_BACKEND_VERSION: ${{ inputs.expected_backend_version || vars.EXPECTED_BACKEND_VERSION || 'owbd-api-login-v4' }}
           OWBD_TEST_BD_EMAIL: ${{ secrets.OWBD_TEST_BD_EMAIL }}
+          OWBD_SYNTHETIC_TEST_CONFIG: ${{ secrets.OWBD_SYNTHETIC_TEST_CONFIG }}
           OWBD_TEST_BD_PASSWORD: ${{ secrets.OWBD_TEST_BD_PASSWORD }}
           OWBD_TEST_RS_EMAIL: ${{ secrets.OWBD_TEST_RS_EMAIL }}
           OWBD_TEST_RS_PASSWORD: ${{ secrets.OWBD_TEST_RS_PASSWORD }}
@@ -255,7 +257,7 @@ jobs:
           OWBD_TEST_CLIENT_PASSWORD: ${{ secrets.OWBD_TEST_CLIENT_PASSWORD }}
           OWBD_TEST_FOREIGN_CLIENT_EMAIL: ${{ secrets.OWBD_TEST_FOREIGN_CLIENT_EMAIL }}
           OWBD_TEST_FOREIGN_CLIENT_PASSWORD: ${{ secrets.OWBD_TEST_FOREIGN_CLIENT_PASSWORD }}
-        run: node scripts/hosted-acceptance-handoff.mjs
+        run: node scripts/with-synthetic-credentials.mjs node scripts/hosted-acceptance-handoff.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: hosted-acceptance-evidence
@@ -264,7 +266,7 @@ jobs:
           retention-days: 7
   release-gate:
     name: Mandatory hosted production release gate (D10)
-    if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || vars.OWBD_HOSTED_ACCEPTANCE_ENABLED == 'true' }}
+    if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || vars.OWBD_HOSTED_ACCEPTANCE_ENABLED == 'true' }}
     needs: [build, browser-dev-login, browser-prod-compiled, hosted-acceptance]
     runs-on: ubuntu-latest
     permissions:
@@ -335,21 +337,20 @@ jobs:
           VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY || 'sb_publishable_IuJdJVxfH8_zoGgcw_hO5A_0GX7LQX-' }}
           OWBD_BACKEND_VERSION: ${{ inputs.expected_backend_version || vars.EXPECTED_BACKEND_VERSION || 'owbd-api-login-v4' }}
           OWBD_TEST_BD_EMAIL: ${{ secrets.OWBD_TEST_BD_EMAIL }}
+          OWBD_SYNTHETIC_TEST_CONFIG: ${{ secrets.OWBD_SYNTHETIC_TEST_CONFIG }}
           OWBD_TEST_BD_PASSWORD: ${{ secrets.OWBD_TEST_BD_PASSWORD }}
           OWBD_TEST_RS_EMAIL: ${{ secrets.OWBD_TEST_RS_EMAIL }}
           OWBD_TEST_RS_PASSWORD: ${{ secrets.OWBD_TEST_RS_PASSWORD }}
           OWBD_RUN_QUEUE_SYNTHETIC: 'YES'
         run: |
-          if [ -n "$OWBD_TEST_BD_EMAIL" ] && [ -n "$OWBD_TEST_BD_PASSWORD" ]; then
+          node scripts/with-synthetic-credentials.mjs bash -c '
+            set -euo pipefail
             if [ "${{ github.event_name }}" = "pull_request" ]; then
               node scripts/connected-queue-acceptance.mjs --exercise
             else
               node scripts/connected-queue-acceptance.mjs
             fi
-          else
-            echo "::notice::Authenticated queue exercise was not run because synthetic staff credentials are unavailable."
-            node scripts/connected-queue-acceptance.mjs --public
-          fi
+          '
   deploy:
     if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.result == 'success' && needs.browser-dev-login.result == 'success' && needs.browser-prod-compiled.result == 'success' && needs.hosted-queue.result == 'success' && needs.hosted-acceptance.result == 'success' && needs.release-gate.result == 'success' }}
     needs: [build, browser-dev-login, browser-prod-compiled, hosted-acceptance, release-gate, hosted-queue]
