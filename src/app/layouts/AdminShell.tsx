@@ -866,15 +866,39 @@ export const AdminShell: React.FC = () => {
                 <BrandIdentity variant="compact" data-testid="mobile-header-brand-identity" />
               </Box>
 
-              <Box
-                sx={{
-                  backgroundColor: OW09_COLORS.surface,
-                  borderRadius: '10px',
-                  border: `1px solid ${OW09_COLORS.studioHairline}`,
-                  flexShrink: 0,
-                }}
-              >
-                <LanguageSelector compact />
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+                <Box
+                  sx={{
+                    backgroundColor: OW09_COLORS.surface,
+                    borderRadius: '10px',
+                    border: `1px solid ${OW09_COLORS.studioHairline}`,
+                    flexShrink: 0,
+                  }}
+                >
+                  <LanguageSelector compact />
+                </Box>
+                {session && (
+                  <IconButton
+                    onClick={(e) => setAccountAnchor(e.currentTarget)}
+                    aria-label={t('accountMenu')}
+                    aria-haspopup="menu"
+                    aria-expanded={Boolean(accountAnchor)}
+                    data-testid="mobile-account-menu-btn"
+                    sx={{ width: 40, height: 40, p: 0, flexShrink: 0 }}
+                  >
+                    <Avatar
+                      sx={{
+                        width: 34,
+                        height: 34,
+                        backgroundColor: OW09_COLORS.primary,
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {initials}
+                    </Avatar>
+                  </IconButton>
+                )}
               </Box>
             </Toolbar>
           </AppBar>
@@ -903,14 +927,24 @@ export const AdminShell: React.FC = () => {
           anchorEl={accountAnchor}
           open={Boolean(accountAnchor)}
           onClose={() => setAccountAnchor(null)}
-          anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
-          transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+          anchorOrigin={
+            isDesktop
+              ? { vertical: 'top', horizontal: 'right' }
+              : { vertical: 'bottom', horizontal: 'right' }
+          }
+          transformOrigin={
+            isDesktop
+              ? { vertical: 'bottom', horizontal: 'left' }
+              : { vertical: 'top', horizontal: 'right' }
+          }
           slotProps={{
             list: { sx: { py: 0 } },
             paper: {
               sx: {
-                ml: '16px',
+                ml: isDesktop ? '16px' : 0,
+                mt: isDesktop ? 0 : '8px',
                 minWidth: 264,
+                maxWidth: 'calc(100vw - 24px)',
                 borderRadius: '14px',
                 border: `1px solid ${OW09_COLORS.studioHairline}`,
                 boxShadow: '0 16px 36px rgba(15, 42, 41, 0.14)',
