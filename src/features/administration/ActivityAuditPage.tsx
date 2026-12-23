@@ -9,12 +9,10 @@ import { adminApi } from '../../api/endpoints/adminApi';
 import { createScopedQueryKey } from '../../api/client/queryKeys';
 import type { AuditActivityRecord } from '../../api/contracts/types';
 import { getAppEnvironment } from '../../app/configuration/env';
-import ManageSearchRoundedIcon from '@mui/icons-material/ManageSearchRounded';
 import { OwButton } from '../../design-system/components/OwButton';
-import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
-import { OW09_COLORS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
@@ -27,7 +25,7 @@ import { useAuth } from '../authentication/AuthContext';
  * Strictly read-only, purpose-limited redacted projection with zero audit deletion controls.
  */
 export const ActivityAuditPage: React.FC = () => {
-  const { t, locale, formatDateTime } = useLocalization();
+  const { t, locale, formatDateTime, formatNumber } = useLocalization();
   const { session } = useAuth();
   const navigate = useNavigate();
   const env = getAppEnvironment();
@@ -66,9 +64,9 @@ export const ActivityAuditPage: React.FC = () => {
       {
         id: 'timestamp',
         label: 'Timestamp',
-        minWidth: 185,
+        minWidth: 195,
         render: (row) => (
-          <Typography variant="body2" className="tabular-nums">
+          <Typography variant="body2" className="tabular-nums" sx={{ whiteSpace: 'nowrap' }}>
             {formatDateTime(row.timestamp, 'Asia/Dhaka')}
           </Typography>
         ),
@@ -104,10 +102,10 @@ export const ActivityAuditPage: React.FC = () => {
       {
         id: 'target',
         label: 'Target reference',
-        minWidth: 155,
+        minWidth: 185,
         hideOnMobile: true,
         render: (row) => (
-          <Typography variant="body1" className="tabular-nums">
+          <Typography variant="body1" className="tabular-nums" sx={{ whiteSpace: 'nowrap' }}>
             {row.targetReference}
           </Typography>
         ),
@@ -115,12 +113,12 @@ export const ActivityAuditPage: React.FC = () => {
       {
         id: 'actor',
         label: 'Actor & role',
-        minWidth: 180,
+        minWidth: 200,
         hideOnMobile: true,
         render: (row) => (
           <Box>
             <Typography variant="body1">{row.actorName ?? row.actorRef ?? '—'}</Typography>
-            <Typography variant="body2">{row.actorRole ?? '—'}</Typography>
+            <Typography variant="body2">{row.actorRole ? formatStatusLabel(row.actorRole, locale) : '—'}</Typography>
           </Box>
         ),
       },
@@ -129,7 +127,7 @@ export const ActivityAuditPage: React.FC = () => {
   );
 
   return (
-    <Box>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
       <OwPageHeader
         title={t('adminAuditTitle')}
         subtitle={t('adminAuditSubtitle')}
@@ -137,24 +135,23 @@ export const ActivityAuditPage: React.FC = () => {
           { label: t('workspaceAdministration'), to: '/administration' },
           { label: t('navAdminAudit') },
         ]}
-      />
-
-      <OwNextActionBanner
-        eyebrow={t('navSectionWorkspace')}
-        title={t('wfAuditBannerTitle')}
-        description={t('wfAuditBannerDesc')}
-        tone="neutral"
-        icon={<ManageSearchRoundedIcon sx={{ fontSize: 22 }} />}
+        disableBottomMargin
       />
 
       {connectedApi && (
-        <Alert severity="info" sx={{ mb: '20px' }}>
+        <Alert severity="info">
           This view is opened for the fixed purpose “Admin activity review.” Event purpose is not exposed by the authorized audit projection.
         </Alert>
       )}
 
       <OwDataTable
         data-testid="audit-activity-table"
+        title="Audit events"
+        countLabel={
+          locale === 'en' && totalCount === 1
+            ? '1 event'
+            : `${formatNumber(totalCount)} events`
+        }
         rows={pagedRows}
         columns={columns}
         getRowId={(r) => r.activityId}
@@ -173,7 +170,7 @@ export const ActivityAuditPage: React.FC = () => {
           setPage(0);
         }}
         searchLabel={t('searchLabel')}
-        searchPlaceholder="Search actor, target reference, or operation"
+        searchPlaceholder="Search actor, ref, or action"
         loading={isLoading}
         error={error ? resolveLocalizedErrorMessage(error, t) : null}
         onRetry={() => refetch()}
@@ -305,7 +302,7 @@ export const ActivityAuditPage: React.FC = () => {
                   Actor
                 </Typography>
                 <Typography variant="body1">{selectedEvent.actorName ?? selectedEvent.actorRef ?? '—'}</Typography>
-                <Typography variant="body2">{selectedEvent.actorRole ?? '—'}</Typography>
+                <Typography variant="body2">{selectedEvent.actorRole ? formatStatusLabel(selectedEvent.actorRole, locale) : '—'}</Typography>
               </Box>
               <Box>
                 <Typography variant="subtitle2" sx={{ color: OW09_COLORS.secondaryText }}>

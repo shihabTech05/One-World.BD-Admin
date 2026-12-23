@@ -4,8 +4,6 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
-import BadgeRoundedIcon from '@mui/icons-material/BadgeRounded';
-import EditNoteRoundedIcon from '@mui/icons-material/EditNoteRounded';
 import FolderSharedRoundedIcon from '@mui/icons-material/FolderSharedRounded';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import NotificationImportantRoundedIcon from '@mui/icons-material/NotificationImportantRounded';
@@ -23,7 +21,6 @@ import { OwMetricCard } from '../../design-system/components/OwMetricCard';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
-import { OwWorkflowJourneyBar } from '../../design-system/components/OwWorkflowJourneyBar';
 import { OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { OwAuditTimeline } from '../../shared/case-components/OwAuditTimeline';
 import { useNotification } from '../../shared/feedback/NotificationContext';
@@ -260,44 +257,10 @@ export const SuperAdminDashboardPage: React.FC = () => {
           { label: t('workspaceAdministration') },
           { label: t('navAdminOverview') },
         ]}
+        disableBottomMargin
       />
 
       {adminApi.isOfficeConnected()&&session?.activeRole==='SUPER_ADMIN'&&<OfficeEscalationsPanel mode="ADMIN"/>}
-
-      <OwWorkflowJourneyBar
-        data-testid="admin-governance-studio"
-        title={t('wfAdminStudioTitle')}
-        steps={[
-          {
-            id: 'gov-staff',
-            label: t('wfAdminStep1'),
-            status: 'active',
-            icon: <BadgeRoundedIcon sx={{ fontSize: 16 }} />,
-            onSelect: () => navigate('/administration/staff'),
-          },
-          {
-            id: 'gov-corrections',
-            label: t('wfAdminStep2'),
-            status: 'pending',
-            icon: <EditNoteRoundedIcon sx={{ fontSize: 16 }} />,
-            onSelect: () => navigate('/administration/corrections'),
-          },
-          {
-            id: 'gov-policies',
-            label: t('wfAdminStep3'),
-            status: 'pending',
-            icon: <RuleFolderRoundedIcon sx={{ fontSize: 16 }} />,
-            onSelect: () => navigate('/administration/policies'),
-          },
-          {
-            id: 'gov-audit',
-            label: t('wfAdminStep4'),
-            status: 'completed',
-            icon: <HistoryRoundedIcon sx={{ fontSize: 16 }} />,
-            onSelect: () => navigate('/administration/audit'),
-          },
-        ]}
-      />
 
       <Box
         sx={{
@@ -357,7 +320,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
         <OwDataTable
           data-testid="super-admin-escalations-table"
           title={t('tableEscalationsTitle')}
-          countLabel={`${formatNumber(escalations.length)} ${t('casesCountLabel')}`}
+          countLabel={locale === 'en' && escalations.length === 1 ? '1 case' : `${formatNumber(escalations.length)} ${t('casesCountLabel')}`}
           rows={escalations}
           columns={escalationColumns}
           getRowId={(r) => r.taskId}
@@ -383,7 +346,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
         ) : (
           <OwDataTable
             title={t('tableFailedDeliveriesTitle')}
-            countLabel={`${formatNumber(failedDeliveries.length)} ${t('casesCountLabel')}`}
+            countLabel={locale === 'en' && failedDeliveries.length === 1 ? '1 case' : `${formatNumber(failedDeliveries.length)} ${t('casesCountLabel')}`}
             rows={failedDeliveries}
             columns={deliveryColumns}
             getRowId={(r) => r.deliveryId}
@@ -406,7 +369,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
             id: item.activityId,
             timestamp: formatDateTime(item.timestamp, 'Asia/Dhaka'),
             actor: item.actorName ?? item.actorRef ?? '—',
-            role: item.actorRole ?? '—',
+            role: item.actorRole ? formatStatusLabel(item.actorRole, locale) : '—',
             action: item.action,
             category: formatStatusLabel(item.category, locale),
             summary: item.summary ?? item.action,

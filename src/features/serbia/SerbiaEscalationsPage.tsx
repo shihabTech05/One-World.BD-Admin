@@ -10,6 +10,7 @@ import type { EscalationTaskRecord } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
+import { OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
@@ -196,7 +197,7 @@ export const SerbiaEscalationsPage: React.FC = () => {
   );
 
   return (
-    <Box>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
       <OwPageHeader
         title={t('rsEscalationsTitle')}
         subtitle={t('rsEscalationsSubtitle')}
@@ -204,13 +205,16 @@ export const SerbiaEscalationsPage: React.FC = () => {
           { label: t('workspaceSerbia'), to: '/serbia' },
           { label: t('navRsEscalations') },
         ]}
+        disableBottomMargin
       />
 
-      <Alert severity="info" sx={{ mb: 5 }}>
+      <Alert severity="info">
         Server-derived policy bands (Europe/Belgrade calendar): Days 1–9 yellow warning · Days 10–14 orange working-day reminder · Days 15–30 red 3-working-hour reminder · Day 31+ Admin escalation. Reminders stop upon committed decision.
       </Alert>
 
       <OwDataTable
+        title={t('tableEscalationsTitle')}
+        countLabel={locale === 'en' && rows.length === 1 ? '1 case' : `${rows.length} ${t('casesCountLabel')}`}
         rows={rows}
         columns={columns}
         getRowId={(row) => row.taskId}

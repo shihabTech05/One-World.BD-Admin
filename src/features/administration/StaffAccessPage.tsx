@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import GroupRoundedIcon from '@mui/icons-material/GroupRounded';
 import PersonAddRoundedIcon from '@mui/icons-material/PersonAddRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/endpoints/adminApi';
@@ -15,9 +14,9 @@ import type {
   StaffRole,
 } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
-import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
+import { OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
@@ -37,19 +36,19 @@ function getStaffTone(status: StaffAccountRecord['status']): OwStatusTone {
 
 const ROLE_OPTIONS_BY_OFFICE: Record<OfficeCode, Array<{ value: StaffRole; label: string }>> = {
   BD: [
-    { value: 'BD_INTAKE', label: 'BD_INTAKE — Bangladesh Intake Officer' },
-    { value: 'BD_REVIEWER', label: 'BD_REVIEWER — Bangladesh Reviewer' },
-    { value: 'BD_LEAD', label: 'BD_LEAD — Bangladesh Office Lead' },
+    { value: 'BD_INTAKE', label: 'Bangladesh Intake Officer' },
+    { value: 'BD_REVIEWER', label: 'Bangladesh Reviewer' },
+    { value: 'BD_LEAD', label: 'Bangladesh Office Lead' },
   ],
   RS: [
-    { value: 'RS_INTAKE', label: 'RS_INTAKE — Serbia Queue Intake Officer' },
-    { value: 'RS_INSPECTOR', label: 'RS_INSPECTOR — Serbia Field Inspector' },
-    { value: 'RS_DECIDER', label: 'RS_DECIDER — Serbia Decision Officer' },
-    { value: 'RS_RELEASER', label: 'RS_RELEASER — Serbia Report Releaser' },
-    { value: 'RS_LEAD', label: 'RS_LEAD — Serbia Office Lead' },
+    { value: 'RS_INTAKE', label: 'Serbia Queue Intake Officer' },
+    { value: 'RS_INSPECTOR', label: 'Serbia Field Inspector' },
+    { value: 'RS_DECIDER', label: 'Serbia Decision Officer' },
+    { value: 'RS_RELEASER', label: 'Serbia Report Releaser' },
+    { value: 'RS_LEAD', label: 'Serbia Office Lead' },
   ],
   GLOBAL: [
-    { value: 'SUPER_ADMIN', label: 'SUPER_ADMIN — Governance Super Admin' },
+    { value: 'SUPER_ADMIN', label: 'Governance Super Admin' },
   ],
 };
 
@@ -356,7 +355,7 @@ export const StaffAccessPage: React.FC = () => {
   );
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
       <OwPageHeader
         title={t('adminStaffTitle')}
         subtitle={t('adminStaffSubtitle')}
@@ -376,44 +375,31 @@ export const StaffAccessPage: React.FC = () => {
             Add staff assignment
           </OwButton>
         }
+        disableBottomMargin
       />
 
-      <OwNextActionBanner
-        eyebrow={t('navSectionWorkspace')}
-        title={t('wfStaffBannerTitle')}
-        description={t('wfStaffBannerDesc')}
-        tone="primary"
-        icon={<GroupRoundedIcon sx={{ fontSize: 22 }} />}
+      <OwDataTable
+        data-testid="staff-access-table"
+        title="Staff accounts"
+        countLabel={staffRows.length === 1 ? '1 account' : `${staffRows.length} accounts`}
+        rows={staffRows}
+        columns={staffColumns}
+        getRowId={(r) => r.staffId}
+        totalCount={staffRows.length}
+        page={0}
+        rowsPerPage={10}
+        onPageChange={() => undefined}
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchLabel={t('searchLabel')}
+        searchPlaceholder="Search ID, name, email, or role"
+        loading={isLoading}
+        error={error ? resolveLocalizedErrorMessage(error, t) : null}
+        onRetry={() => refetch()}
       />
 
-      <Box>
-        <Typography variant="h2" sx={{ mb: '20px' }}>
-          Staff accounts and office roles
-        </Typography>
-        <OwDataTable
-          data-testid="staff-access-table"
-          rows={staffRows}
-          columns={staffColumns}
-          getRowId={(r) => r.staffId}
-          totalCount={staffRows.length}
-          page={0}
-          rowsPerPage={10}
-          onPageChange={() => undefined}
-          searchValue={search}
-          onSearchChange={setSearch}
-          searchLabel={t('searchLabel')}
-          searchPlaceholder="Search employee ID, name, email, or role"
-          loading={isLoading}
-          error={error ? resolveLocalizedErrorMessage(error, t) : null}
-          onRetry={() => refetch()}
-        />
-      </Box>
-
-      <Box>
-        <Typography variant="h2" sx={{ mb: '14px' }}>
-          Authorized company representative recovery
-        </Typography>
-        <Alert severity="info" sx={{ mb: '20px' }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.controlGap }}>
+        <Alert severity="info">
           Preserves one active representative at launch and requires verified authority evidence and mandatory audit reason. Previously revoked citizen delegations are never silently restored.
         </Alert>
         {data?.data?.companyReps === null ? (
@@ -422,6 +408,8 @@ export const StaffAccessPage: React.FC = () => {
           </Alert>
         ) : (
           <OwDataTable
+            title="Company representatives"
+            countLabel={companyReps.length === 1 ? '1 representative' : `${companyReps.length} representatives`}
             rows={companyReps}
             columns={companyColumns}
             getRowId={(r) => r.membershipId}

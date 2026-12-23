@@ -268,9 +268,9 @@ export const BangladeshCaseDetailPage: React.FC = () => {
   });
 
   const BD_REVIEWERS = [
-    { id: 'stf-bd-lead-01', name: 'Farhana Rahman (BD_LEAD)' },
-    { id: 'stf-bd-rev-05', name: 'Tariqul Islam (BD_REVIEWER)' },
-    { id: 'stf-bd-intake-02', name: 'Mahmudul Hasan (BD_INTAKE)' },
+    { id: 'stf-bd-lead-01', name: 'Farhana Rahman (Bangladesh office lead)' },
+    { id: 'stf-bd-rev-05', name: 'Tariqul Islam (Bangladesh reviewer)' },
+    { id: 'stf-bd-intake-02', name: 'Mahmudul Hasan (Bangladesh intake officer)' },
   ];
 
   const assignMutation = useMutation({

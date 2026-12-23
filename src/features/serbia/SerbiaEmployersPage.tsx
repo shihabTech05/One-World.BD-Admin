@@ -11,7 +11,7 @@ import type { VerifiedEmployerGroup } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
-import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
@@ -140,18 +140,21 @@ export const SerbiaEmployersPage: React.FC = () => {
   );
 
   return (
-    <Box>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
       <OwPageHeader
         title={t('rsEmployersTitle')}
         subtitle={t('rsEmployersSubtitle')}
         breadcrumbs={[{ label: t('workspaceSerbia'), to: '/serbia' }, { label: t('navRsEmployers') }]}
+        disableBottomMargin
       />
 
-      <Alert severity="info" sx={{ mb: 5 }}>
+      <Alert severity="info">
         Employer groups organize field work only. Every Citizen case remains independent—no blanket case approval or shared decisions are permitted.
       </Alert>
 
       <OwDataTable
+        title="Verified employers"
+        countLabel={filtered.length === 1 ? '1 employer' : `${formatNumber(filtered.length)} employers`}
         rows={filtered.slice(page * 10, page * 10 + 10)}
         columns={columns}
         getRowId={(r) => r.employerId}

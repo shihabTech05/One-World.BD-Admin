@@ -132,6 +132,10 @@ const LegacyQueue: React.FC = () => {
       <OwPageHeader
         title={t('ow14TranslationQueueTitle')}
         subtitle={t('ow14TranslationQueueSubtitle')}
+        breadcrumbs={[
+          { label: t('workspaceBangladesh'), to: '/bangladesh' },
+          { label: t('navBdTranslationQueue') },
+        ]}
         actions={
           <OwButton intent="secondary" onClick={() => navigate('/bangladesh')}>
             {t('navBdDashboard')}
@@ -148,7 +152,7 @@ const LegacyQueue: React.FC = () => {
 
       <OwDataTable
         title={t('tableTranslationTitle')}
-        countLabel={`${filtered.length} ${t('casesCountLabel')}`}
+        countLabel={locale === 'en' && filtered.length === 1 ? '1 case' : `${filtered.length} ${t('casesCountLabel')}`}
         rows={paginated}
         columns={columns}
         getRowId={(row) => row.caseId}

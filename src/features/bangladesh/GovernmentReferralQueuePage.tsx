@@ -122,6 +122,10 @@ const LegacyQueue: React.FC = () => {
       <OwPageHeader
         title={t('ow14GovQueueTitle')}
         subtitle={t('ow14GovQueueSubtitle')}
+        breadcrumbs={[
+          { label: t('workspaceBangladesh'), to: '/bangladesh' },
+          { label: t('navBdReferralsQueue') },
+        ]}
         actions={
           <OwButton intent="secondary" onClick={() => navigate('/bangladesh')}>
             {t('navBdDashboard')}
@@ -130,13 +134,15 @@ const LegacyQueue: React.FC = () => {
       />
 
       {queueQuery.isError && (
-        <Alert severity="warning" sx={{ mb: 4 }}>
+        <Alert severity="warning" sx={{ mb: '24px' }}>
           <Typography variant="subtitle2">{t('ow14BackendPendingTitle')}</Typography>
           <Typography variant="body2">{resolveLocalizedErrorMessage(queueQuery.error, t)}</Typography>
         </Alert>
       )}
 
       <OwDataTable
+        title={t('navBdReferralsQueue')}
+        countLabel={locale === 'en' && filtered.length === 1 ? '1 case' : `${filtered.length} ${t('casesCountLabel')}`}
         rows={paginated}
         columns={columns}
         getRowId={(row) => row.caseId}

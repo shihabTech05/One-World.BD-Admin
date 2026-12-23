@@ -2389,7 +2389,7 @@ export function createInitialAuditActivities(): AuditActivityRecord[] {
       actorRole: 'SUPER_ADMIN',
       action: 'Updated staff authorization',
       targetReference: 'stf-rs-insp-03',
-      summary: 'Granted RS_INSPECTOR office scope for Belgrade and Novi Sad field operations.',
+      summary: 'Granted Serbia field inspector office scope for Belgrade and Novi Sad field operations.',
       revisionLabel: 'Rev 4',
       purposeScope: 'ACCESS_GOVERNANCE',
     },

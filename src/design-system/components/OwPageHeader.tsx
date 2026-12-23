@@ -21,6 +21,7 @@ export interface OwPageHeaderProps {
   backLabel?: string;
   onBack?: () => void;
   actions?: React.ReactNode;
+  disableBottomMargin?: boolean;
 }
 
 /**
@@ -34,9 +35,10 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
   backLabel,
   onBack,
   actions,
+  disableBottomMargin = false,
 }) => {
   return (
-    <Box component="section" sx={{ mb: '28px' }}>
+    <Box component="section" sx={{ mb: disableBottomMargin ? 0 : OW09_SPACE.sectionGap }}>
       {(onBack || (breadcrumbs && breadcrumbs.length > 0)) && (
         <Box
           sx={{

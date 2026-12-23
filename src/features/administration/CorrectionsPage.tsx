@@ -3,7 +3,6 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
-import EditNoteRoundedIcon from '@mui/icons-material/EditNoteRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/endpoints/adminApi';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
@@ -12,11 +11,10 @@ import type {
   CorrectionPreviewResult,
 } from '../../api/contracts/types';
 import { OwButton } from '../../design-system/components/OwButton';
-import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
-import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
@@ -180,7 +178,7 @@ export const CorrectionsPage: React.FC = () => {
   );
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
       <OwPageHeader
         title={t('adminCorrectionsTitle')}
         subtitle={t('adminCorrectionsSubtitle')}
@@ -188,14 +186,7 @@ export const CorrectionsPage: React.FC = () => {
           { label: t('workspaceAdministration'), to: '/administration' },
           { label: t('navAdminCorrections') },
         ]}
-      />
-
-      <OwNextActionBanner
-        eyebrow={t('navSectionWorkspace')}
-        title={t('wfCorrectionsBannerTitle')}
-        description={t('wfCorrectionsBannerDesc')}
-        tone={preview ? 'warning' : 'primary'}
-        icon={<EditNoteRoundedIcon sx={{ fontSize: 22 }} />}
+        disableBottomMargin
       />
 
       <OwSurfaceCard
@@ -352,16 +343,14 @@ export const CorrectionsPage: React.FC = () => {
         </OwSurfaceCard>
       )}
 
-      <Box>
-        <Typography variant="h2" sx={{ mb: '20px' }}>
-          Committed correction revision history
-        </Typography>
-        <OwDataTable
-          data-testid="correction-history-table"
-          rows={history}
-          columns={historyColumns}
-          getRowId={(r) => r.correctionId}
-          totalCount={history.length}
+      <OwDataTable
+        data-testid="correction-history-table"
+        title="Correction history"
+        countLabel={history.length === 1 ? '1 revision' : `${history.length} revisions`}
+        rows={history}
+        columns={historyColumns}
+        getRowId={(r) => r.correctionId}
+        totalCount={history.length}
           page={0}
           rowsPerPage={10}
           onPageChange={() => undefined}
@@ -369,7 +358,6 @@ export const CorrectionsPage: React.FC = () => {
           error={error ? resolveLocalizedErrorMessage(error, t) : null}
           onRetry={() => refetch()}
         />
-      </Box>
     </Box>
   );
 };

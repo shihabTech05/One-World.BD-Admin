@@ -2,11 +2,8 @@ import React, { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
-import Tab from '@mui/material/Tab';
-import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
-import PolicyRoundedIcon from '@mui/icons-material/PolicyRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/endpoints/adminApi';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
@@ -22,11 +19,10 @@ import type {
 } from '../../api/contracts/types';
 import { getAppEnvironment } from '../../app/configuration/env';
 import { OwButton } from '../../design-system/components/OwButton';
-import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
-import { OW09_COLORS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwDateField } from '../../shared/forms/OwDateField';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
@@ -34,7 +30,7 @@ import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDialog } from '../../shared/overlays/OwDialog';
 import { OwDrawer } from '../../shared/overlays/OwDrawer';
-import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
+import { OwDataTable, type OwTableColumn, type OwTableTabDefinition } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel, resolveLocalizedRecordLabel } from '../../utilities/formatters';
@@ -372,14 +368,17 @@ export const PoliciesCalendarPage: React.FC = () => {
     {
       id: 'name',
       label: 'Policy',
-      minWidth: 240,
+      minWidth: 280,
       render: (row) => (
         <Box>
           <Typography variant="subtitle1">
             {resolveLocalizedRecordLabel(locale, { en: row.nameEn, bn: row.nameBn })}
           </Typography>
           <Typography variant="body2">
-            {formatStatusLabel(row.category, locale)} · {row.version} · Effective {row.effectiveDate}
+            {formatStatusLabel(row.category, locale)} · {row.version} ·{' '}
+            <Box component="span" sx={{ whiteSpace: 'nowrap' }}>
+              Effective {row.effectiveDate}
+            </Box>
           </Typography>
         </Box>
       ),
@@ -691,9 +690,32 @@ export const PoliciesCalendarPage: React.FC = () => {
   ];
 
   const primaryCalendar = payload?.calendars[0];
+  const sectionTabs: OwTableTabDefinition[] = [
+    {
+      value: '0',
+      label: 'Policies',
+      count: canonicalRegisters ? canonicalPolicyRows.length : payload?.policies.length ?? 0,
+    },
+    {
+      value: '1',
+      label: 'Working calendar',
+      count: canonicalRegisters ? (canonicalRegisters.calendar?.length ?? 0) : (payload?.calendars.length ?? 0),
+    },
+    {
+      value: '2',
+      label: 'Reference data',
+      count: canonicalRegisters ? (canonicalRegisters.reference?.length ?? 0) : (payload?.referenceDatasets.length ?? 0),
+    },
+    {
+      value: '3',
+      label: 'Content & wellbeing',
+      count: canonicalRegisters ? (canonicalRegisters.content?.length ?? 0) : (payload?.contentArticles.length ?? 0),
+    },
+  ];
+  const handleSectionTab = (val: string) => setTab(Number(val));
 
   return (
-    <Box>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
       <OwPageHeader
         title={t('adminPoliciesTitle')}
         subtitle={t('adminPoliciesSubtitle')}
@@ -734,33 +756,11 @@ export const PoliciesCalendarPage: React.FC = () => {
             </OwButton>
           ) : undefined
         }
+        disableBottomMargin
       />
-
-      <OwNextActionBanner
-        eyebrow={t('navSectionWorkspace')}
-        title={t('wfPoliciesBannerTitle')}
-        description={t('wfPoliciesBannerDesc')}
-        tone="primary"
-        icon={<PolicyRoundedIcon sx={{ fontSize: 22 }} />}
-      />
-
-      <Box sx={{ borderBottom: `1px solid ${OW09_COLORS.border}`, mb: 5 }}>
-        <Tabs
-          value={tab}
-          onChange={(_e, val) => setTab(val)}
-          variant="scrollable"
-          scrollButtons="auto"
-          aria-label="Governance sections"
-        >
-          <Tab label="Policies" />
-          <Tab label="Working calendar" />
-          <Tab label="Reference data" />
-          <Tab label="Content & wellbeing" />
-        </Tabs>
-      </Box>
 
       {tab === 0 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
           <Alert severity="info">
             Active historical policy snapshots are immutable. Retention settings configure policy only and never delete files from the browser.
           </Alert>
@@ -768,6 +768,11 @@ export const PoliciesCalendarPage: React.FC = () => {
             <>
               <Alert severity="info">Read-only view of active policy records. Editing is unavailable for this register.</Alert>
               <OwDataTable
+                title="Policies"
+                countLabel={canonicalPolicyRows.length === 1 ? '1 policy' : `${canonicalPolicyRows.length} policies`}
+                tabs={sectionTabs}
+                activeTab={String(tab)}
+                onTabChange={handleSectionTab}
                 rows={canonicalPolicyRows}
                 columns={canonicalRecordColumns}
                 getRowId={(row) => row.recordId}
@@ -782,6 +787,11 @@ export const PoliciesCalendarPage: React.FC = () => {
             </>
           ) : (
             <OwDataTable
+              title="Policies"
+              countLabel={(payload?.policies.length ?? 0) === 1 ? '1 policy' : `${payload?.policies.length ?? 0} policies`}
+              tabs={sectionTabs}
+              activeTab={String(tab)}
+              onTabChange={handleSectionTab}
               rows={payload?.policies ?? []}
               columns={policyColumns}
               getRowId={(r) => r.policyId}
@@ -798,11 +808,16 @@ export const PoliciesCalendarPage: React.FC = () => {
       )}
 
       {tab === 1 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
           {canonicalRegisters ? (
             <>
               <Alert severity="info">Read-only view of returned working calendar records.</Alert>
               <OwDataTable
+                title="Working calendar"
+                countLabel={(canonicalRegisters.calendar?.length ?? 0) === 1 ? '1 calendar' : `${canonicalRegisters.calendar?.length ?? 0} calendars`}
+                tabs={sectionTabs}
+                activeTab={String(tab)}
+                onTabChange={handleSectionTab}
                 rows={canonicalRegisters.calendar ?? []}
                 columns={canonicalRecordColumns}
                 getRowId={(row) => row.recordId}
@@ -817,6 +832,11 @@ export const PoliciesCalendarPage: React.FC = () => {
             </>
           ) : (
             <OwDataTable
+              title="Working calendar"
+              countLabel={(payload?.calendars.length ?? 0) === 1 ? '1 calendar' : `${payload?.calendars.length ?? 0} calendars`}
+              tabs={sectionTabs}
+              activeTab={String(tab)}
+              onTabChange={handleSectionTab}
               rows={payload?.calendars ?? []}
               columns={calendarColumns}
               getRowId={(r) => r.calendarId}
@@ -867,9 +887,14 @@ export const PoliciesCalendarPage: React.FC = () => {
 
       {tab === 2 && (
         canonicalRegisters ? (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.controlGap }}>
             <Alert severity="info">Read-only view of reference data rows.</Alert>
             <OwDataTable
+              title="Reference data"
+              countLabel={(canonicalRegisters.reference?.length ?? 0) === 1 ? '1 dataset' : `${canonicalRegisters.reference?.length ?? 0} datasets`}
+              tabs={sectionTabs}
+              activeTab={String(tab)}
+              onTabChange={handleSectionTab}
               rows={canonicalRegisters.reference ?? []}
               columns={canonicalRecordColumns}
               getRowId={(row) => row.recordId}
@@ -884,6 +909,11 @@ export const PoliciesCalendarPage: React.FC = () => {
           </Box>
         ) : (
           <OwDataTable
+            title="Reference data"
+            countLabel={(payload?.referenceDatasets.length ?? 0) === 1 ? '1 dataset' : `${payload?.referenceDatasets.length ?? 0} datasets`}
+            tabs={sectionTabs}
+            activeTab={String(tab)}
+            onTabChange={handleSectionTab}
             rows={payload?.referenceDatasets ?? []}
             columns={referenceColumns}
             getRowId={(r) => r.datasetId}
@@ -898,9 +928,14 @@ export const PoliciesCalendarPage: React.FC = () => {
 
       {tab === 3 && (
         canonicalRegisters ? (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.controlGap }}>
             <Alert severity="info">Read-only view of published content records.</Alert>
             <OwDataTable
+              title="Content & wellbeing"
+              countLabel={(canonicalRegisters.content?.length ?? 0) === 1 ? '1 article' : `${canonicalRegisters.content?.length ?? 0} articles`}
+              tabs={sectionTabs}
+              activeTab={String(tab)}
+              onTabChange={handleSectionTab}
               rows={canonicalRegisters.content ?? []}
               columns={canonicalRecordColumns}
               getRowId={(row) => row.recordId}
@@ -915,6 +950,11 @@ export const PoliciesCalendarPage: React.FC = () => {
           </Box>
         ) : (
           <OwDataTable
+            title="Content & wellbeing"
+            countLabel={(payload?.contentArticles.length ?? 0) === 1 ? '1 article' : `${payload?.contentArticles.length ?? 0} articles`}
+            tabs={sectionTabs}
+            activeTab={String(tab)}
+            onTabChange={handleSectionTab}
             rows={payload?.contentArticles ?? []}
             columns={contentColumns}
             getRowId={(r) => r.contentId}
@@ -929,7 +969,7 @@ export const PoliciesCalendarPage: React.FC = () => {
 
       {/* OW14 Pending Duration Policy Configuration (never invents active defaults) */}
       {tab === 0 && (
-        <Box sx={{ mt: 5 }}>
+        <Box>
           <OwSurfaceCard
             title={t('ow14PendingPoliciesTitle')}
             subtitle={t('ow14ExcludedFm24Notice')}
