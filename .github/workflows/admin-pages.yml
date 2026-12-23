@@ -203,7 +203,7 @@ jobs:
           if-no-files-found: ignore
   hosted-acceptance:
     name: ADM-121 hosted synthetic acceptance (16 journeys)
-    if: ${{ github.event_name == 'workflow_dispatch' || vars.OWBD_HOSTED_ACCEPTANCE_ENABLED == 'true' }}
+    if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || vars.OWBD_HOSTED_ACCEPTANCE_ENABLED == 'true' }}
     needs: [build]
     runs-on: ubuntu-latest
     permissions:
@@ -264,7 +264,7 @@ jobs:
           retention-days: 7
   release-gate:
     name: Mandatory hosted production release gate (D10)
-    if: ${{ github.event_name == 'workflow_dispatch' || vars.OWBD_HOSTED_ACCEPTANCE_ENABLED == 'true' }}
+    if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || vars.OWBD_HOSTED_ACCEPTANCE_ENABLED == 'true' }}
     needs: [build, browser-dev-login, browser-prod-compiled, hosted-acceptance]
     runs-on: ubuntu-latest
     permissions:
@@ -350,7 +350,7 @@ jobs:
             node scripts/connected-queue-acceptance.mjs --public
           fi
   deploy:
-    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.result == 'success' && needs.browser-dev-login.result == 'success' && needs.browser-prod-compiled.result == 'success' && needs.hosted-queue.result == 'success' && (needs.hosted-acceptance.result == 'success' || needs.hosted-acceptance.result == 'skipped') && (needs.release-gate.result == 'success' || needs.release-gate.result == 'skipped') }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.result == 'success' && needs.browser-dev-login.result == 'success' && needs.browser-prod-compiled.result == 'success' && needs.hosted-queue.result == 'success' && needs.hosted-acceptance.result == 'success' && needs.release-gate.result == 'success' }}
     needs: [build, browser-dev-login, browser-prod-compiled, hosted-acceptance, release-gate, hosted-queue]
     runs-on: ubuntu-latest
     permissions:
