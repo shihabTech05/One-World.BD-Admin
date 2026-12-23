@@ -25,9 +25,10 @@ test('V2.4 B06 (ADM-109): Retention worker A81 stays strictly backend-internal; 
   const policiesSrc = readRepoFile('src/features/administration/PoliciesCalendarPage.tsx');
   assert.ok(policiesSrc.includes('FM30'), 'FM30 retention policy domain must be exposed');
   assert.ok(
-    policiesSrc.includes('never deletes files directly from the browser (worker A81 remains backend-internal)'),
+    policiesSrc.includes('Retention settings configure policy only and never delete files from the browser.'),
     'Explicit retention boundary notice must be visible',
   );
+  assert.equal(/\(A81\)|worker A81/i.test(policiesSrc), false);
   assert.equal(/\/a81|purgeFiles|deleteDocumentFromBrowser/i.test(policiesSrc), false);
 
   // 3. Stage & transition FM30 policy in fixture store without touching case/document counts

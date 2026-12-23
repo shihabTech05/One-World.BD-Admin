@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Drawer from '@mui/material/Drawer';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
@@ -48,6 +47,7 @@ import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDialog } from '../../shared/overlays/OwDialog';
+import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
@@ -840,9 +840,9 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
         tone: 'primary' as const,
         title: f0279Attached
           ? 'Complete 30 criteria and lock inspection'
-          : 'Complete 30-point inspection and upload F-0279',
+          : 'Complete 30-point inspection and upload report',
         description:
-          'Evaluate Employer, Workplace, and Accommodation criteria, attach the individual F-0279 PDF, and lock the inspection.',
+          'Evaluate Employer, Workplace, and Accommodation criteria, attach the inspection report PDF, and lock the inspection.',
         actionLabel: activeTab === 2 ? undefined : t('rsTabInspection'),
         onAction: activeTab === 2 ? undefined : () => setActiveTab(2),
       };
@@ -852,7 +852,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
         tone: 'primary' as const,
         title: 'Submit English & Serbian legal reports',
         description:
-          'Inspection is locked with F-0279 attached. Open the Legal workspace to submit the EN and SR legal assessments.',
+          'Inspection is locked with the report attached. Open the Legal workspace to submit the EN and SR legal assessments.',
         actionLabel: t('ow14LegalDetailTitle'),
         onAction: () => navigate(`/serbia/cases/${record.caseId}/legal`),
       };
@@ -1012,8 +1012,8 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
           id: 'rs-c-3',
           title: t('wfRsStage3'),
           helper: inspectionDone
-            ? '30 criteria locked with F-0279 attached.'
-            : 'Complete Employer, Workplace, and Accommodation checks and upload F-0279.',
+            ? '30 criteria locked with report attached.'
+            : 'Complete Employer, Workplace, and Accommodation checks and attach the report.',
           state: inspectionDone
             ? 'done'
             : record.transferReceived
@@ -1494,7 +1494,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
 
           <OwSurfaceCard
             title={t('ow14ReferralTitle')}
-            subtitle="Separate explicit referral event to Bangladesh Ministry/Government review queue (N04)."
+            subtitle="Separate explicit referral event to Bangladesh Ministry/Government review queue."
           >
             {record.referralRecord ? (
               <Alert severity="success">
@@ -1758,20 +1758,17 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
         )}
       </Box>
 
-      <Drawer
-        anchor="right"
+      <OwDrawer
         open={mobileGuideOpen}
         onClose={() => setMobileGuideOpen(false)}
-        sx={{
-          '& .MuiDrawer-paper': {
-            width: { xs: '92vw', sm: 370 },
-            p: '20px',
-            backgroundColor: OW09_COLORS.studioCanvas,
-          },
-        }}
+        title={t('guideTitle')}
+        hideHeader
+        width={{ xs: '92vw', sm: 370 }}
+        surfaceColor={OW09_COLORS.studioCanvas}
+        bodyPadding="20px"
       >
         {buildSerbiaGuidePanel(true)}
-      </Drawer>
+      </OwDrawer>
 
       {/* Duty Assignment Dialog (A33) */}
       <OwDialog

@@ -111,7 +111,7 @@ export const CorrectionsPage: React.FC = () => {
         queryKey: createScopedQueryPrefix(session, 'administration', 'audit'),
       });
       notify(
-        `Correction committed to Rev ${res.data?.committedRevision ?? ''} (A57). Historical snapshot preserved.`,
+        `Correction committed to Rev ${res.data?.committedRevision ?? ''}. Historical snapshot preserved.`,
         'success',
       );
       setPreview(null);
@@ -199,7 +199,7 @@ export const CorrectionsPage: React.FC = () => {
       />
 
       <OwSurfaceCard
-        title="Step 1 — Select locked record and allowlisted field (A56)"
+        title="Step 1 — Select locked record and field"
         subtitle="Direct database editing and arbitrary JSON modifications are prohibited. Only allowlisted fields may be revised."
       >
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -227,9 +227,9 @@ export const CorrectionsPage: React.FC = () => {
                 setPreview(null);
               }}
               options={[
-                { value: 'passportNumber', label: 'Passport number (F-0018)' },
-                { value: 'applicantName', label: 'Applicant full name (FM03)' },
-                { value: 'employerDeclaredName', label: 'Declared employer name (FM04)' },
+                { value: 'passportNumber', label: 'Passport number' },
+                { value: 'applicantName', label: 'Applicant full name' },
+                { value: 'employerDeclaredName', label: 'Declared employer name' },
               ]}
             />
             <OwTextField
@@ -251,7 +251,7 @@ export const CorrectionsPage: React.FC = () => {
               loading={previewMutation.isPending}
               onClick={() => previewMutation.mutate()}
             >
-              Generate preview &amp; digest (A56)
+              Generate preview &amp; digest
             </OwButton>
           </Box>
         </Box>
@@ -259,7 +259,7 @@ export const CorrectionsPage: React.FC = () => {
 
       {preview && (
         <OwSurfaceCard
-          title="Step 2 — Verify before/after comparison and server-derived impact (A57)"
+          title="Step 2 — Verify before/after comparison and impact"
           subtitle={`Preview digest: ${preview.previewDigest} · Current revision: ${preview.currentRevision}`}
           data-testid="correction-preview-card"
         >
@@ -327,7 +327,7 @@ export const CorrectionsPage: React.FC = () => {
 
             <OwTextField
               id="fm22-mandatory-reason"
-              label="Mandatory correction reason (FM22)"
+              label="Mandatory correction reason"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               multiline
@@ -345,7 +345,7 @@ export const CorrectionsPage: React.FC = () => {
                 loading={commitMutation.isPending}
                 onClick={() => commitMutation.mutate()}
               >
-                Commit authorized revision (A57)
+                Commit authorized revision
               </OwButton>
             </Box>
           </Box>
@@ -354,7 +354,7 @@ export const CorrectionsPage: React.FC = () => {
 
       <Box>
         <Typography variant="h2" sx={{ mb: '20px' }}>
-          Committed correction revision history (FM22)
+          Committed correction revision history
         </Typography>
         <OwDataTable
           data-testid="correction-history-table"

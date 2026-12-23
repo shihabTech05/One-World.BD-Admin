@@ -135,7 +135,7 @@ export const StaffAccessPage: React.FC = () => {
       queryClient.invalidateQueries({
         queryKey: createScopedQueryPrefix(session, 'administration', 'staff-access'),
       });
-      notify('Staff assignment created in PENDING status (FM26 / A58).', 'success');
+      notify('Staff assignment created in PENDING status.', 'success');
     },
     onError: (err) => setCreateError(resolveLocalizedErrorMessage(err, t)),
   });
@@ -160,7 +160,7 @@ export const StaffAccessPage: React.FC = () => {
       queryClient.invalidateQueries({
         queryKey: createScopedQueryPrefix(session, 'administration', 'staff-access'),
       });
-      notify('Staff office, role, and lifecycle updated (A58 / FM26).', 'success');
+      notify('Staff office, role, and lifecycle updated.', 'success');
     },
     onError: (err) => setManageError(resolveLocalizedErrorMessage(err, t)),
   });
@@ -192,8 +192,8 @@ export const StaffAccessPage: React.FC = () => {
       });
       notify(
         recoveryAction === 'REVOKE'
-          ? 'Company representative membership revoked (OW13-A10).'
-          : 'Authorized company representative recovery committed (OW13-A10).',
+          ? 'Company representative membership revoked.'
+          : 'Authorized company representative recovery committed.',
         'success',
       );
     },
@@ -331,7 +331,7 @@ export const StaffAccessPage: React.FC = () => {
       },
       {
         id: 'recover',
-        label: 'Recovery (OW13-A10)',
+        label: 'Recovery',
         align: 'right',
         minWidth: 180,
         render: (row) => (
@@ -373,7 +373,7 @@ export const StaffAccessPage: React.FC = () => {
               setCreateError(null);
             }}
           >
-            Add staff assignment (FM26)
+            Add staff assignment
           </OwButton>
         }
       />
@@ -388,7 +388,7 @@ export const StaffAccessPage: React.FC = () => {
 
       <Box>
         <Typography variant="h2" sx={{ mb: '20px' }}>
-          Staff accounts and office roles (SC42 / FM26 / A58)
+          Staff accounts and office roles
         </Typography>
         <OwDataTable
           data-testid="staff-access-table"
@@ -411,7 +411,7 @@ export const StaffAccessPage: React.FC = () => {
 
       <Box>
         <Typography variant="h2" sx={{ mb: '14px' }}>
-          Authorized company representative recovery (OW13-A10)
+          Authorized company representative recovery
         </Typography>
         <Alert severity="info" sx={{ mb: '20px' }}>
           Preserves one active representative at launch and requires verified authority evidence and mandatory audit reason. Previously revoked citizen delegations are never silently restored.
@@ -438,7 +438,7 @@ export const StaffAccessPage: React.FC = () => {
       <OwDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Create staff assignment (FM26 / A58)"
+        title="Create staff assignment"
         subtitle="New staff assignments start in PENDING lifecycle status and are enforced server-side."
         size="standard"
         actions={
@@ -461,7 +461,7 @@ export const StaffAccessPage: React.FC = () => {
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: '20px' }}>
             <OwTextField
               id="fm26-emp-id"
-              label="Employee ID (F-0537)"
+              label="Employee ID"
               value={newEmployeeId}
               onChange={(e) => setNewEmployeeId(e.target.value)}
               placeholder="e.g. OWBD-BD-019"
@@ -469,7 +469,7 @@ export const StaffAccessPage: React.FC = () => {
             />
             <OwTextField
               id="fm26-full-name"
-              label="Staff full name (F-0538)"
+              label="Staff full name"
               value={newFullName}
               onChange={(e) => setNewFullName(e.target.value)}
               required
@@ -477,7 +477,7 @@ export const StaffAccessPage: React.FC = () => {
           </Box>
           <OwTextField
             id="fm26-email"
-            label="Work email (F-0539)"
+            label="Work email"
             type="email"
             value={newEmail}
             onChange={(e) => setNewEmail(e.target.value)}
@@ -486,7 +486,7 @@ export const StaffAccessPage: React.FC = () => {
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: '20px' }}>
             <OwSelectField
               id="fm26-office"
-              label="Assigned office (F-0540)"
+              label="Assigned office"
               value={newOffice}
               onChange={(val) => {
                 const next = val as OfficeCode;
@@ -501,7 +501,7 @@ export const StaffAccessPage: React.FC = () => {
             />
             <OwSelectField
               id="fm26-role"
-              label="Authorized role (F-0541)"
+              label="Authorized role"
               value={newRole}
               onChange={(val) => setNewRole(val as StaffRole)}
               options={ROLE_OPTIONS_BY_OFFICE[newOffice]}
@@ -523,7 +523,7 @@ export const StaffAccessPage: React.FC = () => {
       <OwDialog
         open={Boolean(manageTarget)}
         onClose={() => setManageTarget(null)}
-        title="Manage staff authorization (FM26 / A58)"
+        title="Manage staff authorization"
         subtitle={
           manageTarget
             ? `${manageTarget.fullName} (${manageTarget.employeeId}) · Expected Rev ${manageTarget.revision}`
@@ -598,7 +598,7 @@ export const StaffAccessPage: React.FC = () => {
       <OwDialog
         open={Boolean(recoveryTarget)}
         onClose={() => setRecoveryTarget(null)}
-        title="Company representative governance (OW13-A10)"
+        title="Company representative governance"
         subtitle={
           recoveryTarget
             ? `${recoveryTarget.companyName} · Rev ${recoveryTarget.revision}`

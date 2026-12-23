@@ -848,7 +848,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
               <Typography variant="body2" sx={{mt:0.5}}>
                 <strong>{tr('Receipt','রসিদ')}:</strong> {simAccess.receipt??simAccess.receiptRef??simAccess.receiptReference}
               </Typography>
-              <Typography data-testid="connected-simulated-login-code" variant="h4" className="tabular-nums" sx={{fontWeight:800,letterSpacing:4,color:OW09_COLORS.primary,mt:0.5}}>
+              <Typography data-testid="connected-simulated-login-code" variant="h1" component="div" className="tabular-nums" sx={{fontSize:'2rem',lineHeight:1.2,fontWeight:800,letterSpacing:4,color:OW09_COLORS.primary,mt:0.5}}>
                 {simAccess.loginCode}
               </Typography>
               <Typography variant="caption" sx={{color:OW09_COLORS.secondaryText}}>

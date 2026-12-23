@@ -550,13 +550,6 @@ test('V2.1 D13 & D18: 68-operation reconciliation metadata and 122-requirement m
     assert.equal(row.productionReleaseStatus, 'BLOCKED', `${row.itemId} must remain BLOCKED for production release`);
   }
 
-  const catSrc = readRepoFile('src/features/administration/ComponentCataloguePage.tsx');
-  assert.ok(catSrc.includes('localVerificationStatus'));
-  assert.ok(catSrc.includes('contractReconciliationStatus'));
-  assert.ok(catSrc.includes('hostedAcceptanceStatus'));
-  assert.ok(catSrc.includes('productionReleaseStatus'));
-  assert.ok(catSrc.includes('transportType'));
-
   const intakeSrc = readRepoFile('src/features/bangladesh/AssistedIntakePage.tsx');
   assert.ok(intakeSrc.includes("next.district = ''"));
   assert.equal(intakeSrc.includes('nextDistricts[0]'), false);

@@ -96,10 +96,9 @@ test('V4.0 P1-01 (ADM-87–98): MuiSwitch theme, OwDateField/OwDateRangeField ad
   const theme = createOwbdTheme('en');
   assert.ok(theme.components?.MuiSwitch, 'MuiSwitch must be configured in centralized OW09 theme');
 
-  const catalogueSrc = readRepoFile('src/features/administration/ComponentCataloguePage.tsx');
   assert.ok(
-    catalogueSrc.includes('CMP-FRM-02') && catalogueSrc.includes('OwDateField'),
-    'Component catalogue must document CMP-FRM-02 OwDateField / OwDateRangeField',
+    fs.existsSync(path.join(ROOT, 'src/shared/forms/OwDateField.tsx')),
+    'Shared OwDateField component must exist',
   );
 
   const featureFiles = collectFeatureFiles(path.join(ROOT, 'src/features'));

@@ -1953,7 +1953,7 @@ export function createInitialStaffAccounts(): StaffAccountRecord[] {
       status: 'ACTIVE',
       revision: 1,
       updatedAt: '2026-12-10T09:00:00Z',
-      lastActionReason: 'OW14 Legal Officer onboarding.',
+      lastActionReason: 'Legal Officer onboarding.',
     },
     {
       staffId: 'stf-rs-final-07',
@@ -1965,7 +1965,7 @@ export function createInitialStaffAccounts(): StaffAccountRecord[] {
       status: 'ACTIVE',
       revision: 1,
       updatedAt: '2026-12-10T09:15:00Z',
-      lastActionReason: 'OW14 Final Checker onboarding.',
+      lastActionReason: 'Final Checker onboarding.',
     },
     {
       staffId: 'stf-bd-trans-08',
@@ -1977,7 +1977,7 @@ export function createInitialStaffAccounts(): StaffAccountRecord[] {
       status: 'ACTIVE',
       revision: 1,
       updatedAt: '2026-12-10T09:30:00Z',
-      lastActionReason: 'OW14 Bangla Translator onboarding.',
+      lastActionReason: 'Bangla Translator onboarding.',
     },
     {
       staffId: 'stf-bd-gov-09',
@@ -1989,7 +1989,7 @@ export function createInitialStaffAccounts(): StaffAccountRecord[] {
       status: 'ACTIVE',
       revision: 1,
       updatedAt: '2026-12-10T09:45:00Z',
-      lastActionReason: 'OW14 Government Decision Recorder onboarding.',
+      lastActionReason: 'Government Decision Recorder onboarding.',
     },
     {
       staffId: 'stf-admin-04',

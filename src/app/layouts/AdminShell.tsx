@@ -36,7 +36,6 @@ import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import SpaceDashboardRoundedIcon from '@mui/icons-material/SpaceDashboardRounded';
 import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import ViewSidebarRoundedIcon from '@mui/icons-material/ViewSidebarRounded';
-import WidgetsRoundedIcon from '@mui/icons-material/WidgetsRounded';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { BrandIdentity } from '../../design-system/components/BrandIdentity';
@@ -243,12 +242,6 @@ export const AdminShell: React.FC = () => {
         label: t('navAdminAudit'),
         to: '/administration/audit',
         icon: <HistoryRoundedIcon />,
-      },
-      {
-        id: 'admin-catalogue',
-        label: t('navAdminCatalogue'),
-        to: '/administration/catalogue',
-        icon: <WidgetsRoundedIcon />,
       },
     ];
   }, [currentWorkspace, session, t]);
