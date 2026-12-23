@@ -101,7 +101,7 @@ export const AdminShell: React.FC = () => {
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up('lg'));
   const { t, locale } = useLocalization();
-  const { session, activeWorkspace, workspaceTransitioning, switchWorkspace, signOut } = useAuth();
+  const { session, activeWorkspace, workspaceTransitioning, signOut } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const env = getAppEnvironment();
@@ -252,13 +252,13 @@ export const AdminShell: React.FC = () => {
       : OW09_LAYOUT.sidebarDesktopWidth
     : OW09_LAYOUT.sidebarDesktopWidth;
 
-  const handleWorkspaceChange = async (event: SelectChangeEvent<string>) => {
+  const handleWorkspaceChange = (event: SelectChangeEvent<string>) => {
     const next = event.target.value as AdminWorkspaceId;
     setMobileDrawerOpen(false);
-    const authorized = await switchWorkspace(next);
-    if (authorized) {
-      navigate(`/${next}`);
+    if (next === currentWorkspace) {
+      return;
     }
+    navigate(`/${next}`);
   };
 
   const getWorkspaceLabel = (ws: AdminWorkspaceId) => {
@@ -519,9 +519,7 @@ export const AdminShell: React.FC = () => {
               size="small"
               value={currentWorkspace}
               disabled={workspaceTransitioning}
-              onChange={(e) => {
-                void handleWorkspaceChange(e);
-              }}
+              onChange={handleWorkspaceChange}
               sx={{
                 backgroundColor: OW09_COLORS.studioTintedSurface,
                 borderRadius: '10px',

@@ -133,6 +133,25 @@ function generateTabId(): string {
 }
 
 /**
+ * Resolves the workspace scope a tab should verify after receiving a cross-tab auth event.
+ * - `WORKSPACE_CHANGED` returns null so another tab's navigation never overwrites this tab's
+ *   URL-scoped workspace (which otherwise causes tabs to ping-pong WorkspaceGuard indefinitely).
+ * - `SESSION_UPDATED` preserves this tab's own active workspace.
+ */
+export function resolveCrossTabSyncWorkspace(
+  event: CrossTabAuthEvent,
+  currentTabWorkspace: AdminWorkspaceId,
+): AdminWorkspaceId | null {
+  if (event.type === 'WORKSPACE_CHANGED') {
+    return null;
+  }
+  if (event.type === 'SESSION_UPDATED') {
+    return currentTabWorkspace;
+  }
+  return null;
+}
+
+/**
  * Creates a non-secret cross-tab auth synchronization coordinator (Task 06).
  * Uses BroadcastChannel with a token-free localStorage storage-event fallback.
  */

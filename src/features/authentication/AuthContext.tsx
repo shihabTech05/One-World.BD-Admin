@@ -33,6 +33,7 @@ import {
 } from './sessionSecurity';
 import {
   createCrossTabAuthSync,
+  resolveCrossTabSyncWorkspace,
   type CrossTabAuthBroadcaster,
 } from './crossTabSync';
 import { revokeAllTrackedObjectUrls } from '../../utilities/documentCrypto';
@@ -146,6 +147,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const authGenerationRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const pendingSwitchRef = useRef<{
+    workspace: AdminWorkspaceId;
+    promise: Promise<boolean>;
+  } | null>(null);
 
   const startAuthGeneration = useCallback((): {
     generation: number;
@@ -161,6 +166,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const clearLocalSession = useCallback(
     (noticeKey?: TranslationKey, preserveStoredToken = false) => {
       authGenerationRef.current += 1;
+      pendingSwitchRef.current = null;
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
 
@@ -570,16 +576,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!current?.accessToken) {
           return;
         }
+        const currentTabWorkspace =
+          activeWorkspaceRef.current ?? getRoleWorkspace(current.activeRole);
+        const targetWorkspace = resolveCrossTabSyncWorkspace(event, currentTabWorkspace);
+        if (!targetWorkspace) {
+          return;
+        }
         const saved = readSessionDescriptor();
-        const nextWorkspace =
-          event.type === 'WORKSPACE_CHANGED'
-            ? event.workspace
-            : saved?.activeWorkspace ??
-              activeWorkspaceRef.current ??
-              getRoleWorkspace(current.activeRole);
         const descriptor: StoredSessionDescriptor = {
           accessToken: saved?.accessToken ?? current.accessToken,
-          activeWorkspace: nextWorkspace,
+          activeWorkspace: targetWorkspace,
           expiresAt: saved?.expiresAt ?? current.expiresAt,
         };
         void verifySavedSession(descriptor);
@@ -645,6 +651,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signIn = useCallback(
     async (email: string, password: string): Promise<StaffSession> => {
       const { generation, controller } = startAuthGeneration();
+      pendingSwitchRef.current = null;
       await queryClient.cancelQueries();
       queryClient.clear();
 
@@ -686,6 +693,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       }
       startAuthGeneration();
+      pendingSwitchRef.current = null;
       void queryClient.cancelQueries();
       queryClient.clear();
       const applied = applyValidatedSession({ ...profile });
@@ -699,95 +707,105 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const switchWorkspace = useCallback(
-    async (workspace: AdminWorkspaceId): Promise<boolean> => {
+    (workspace: AdminWorkspaceId): Promise<boolean> => {
       const current = sessionRef.current;
       if (!current || !canAccessWorkspace(current, workspace)) {
-        return false;
+        return Promise.resolve(false);
       }
 
       const targetRole = pickAuthorizedRoleForWorkspace(current, workspace);
       if (!targetRole) {
         notify(t('authWorkspaceDenied'), 'error');
-        return false;
+        return Promise.resolve(false);
       }
 
       if (
-        activeWorkspace === workspace &&
+        activeWorkspaceRef.current === workspace &&
         getRoleWorkspace(current.activeRole) === workspace
       ) {
-        return true;
+        return Promise.resolve(true);
+      }
+
+      if (pendingSwitchRef.current?.workspace === workspace) {
+        return pendingSwitchRef.current.promise;
       }
 
       const { generation, controller } = startAuthGeneration();
       setWorkspaceTransitioning(true);
-      await queryClient.cancelQueries();
-      queryClient.clear();
 
-      try {
-        const res = await adminApi.validateStaffSessionScope({
-          accessToken: current.accessToken ?? '',
-          workspace,
-          role: targetRole,
-          actor: current,
-          signal: controller.signal,
-        });
-        if (generation !== authGenerationRef.current || controller.signal.aborted) {
-          return false;
-        }
-        if (!res.data) {
-          notify(t('authWorkspaceDenied'), 'error');
-          return false;
-        }
-        const applied = applyValidatedSession(
-          {
-            ...res.data,
-            ...(current.refreshToken && !res.data.refreshToken
-              ? { refreshToken: current.refreshToken }
-              : {}),
-          },
-          workspace,
-        );
-        crossTabRef.current?.publish({
-          type: 'WORKSPACE_CHANGED',
-          staffId: applied.staffId,
-          workspace,
-        });
-        return true;
-      } catch (err) {
-        if (generation !== authGenerationRef.current || controller.signal.aborted) {
-          return false;
-        }
-        if (err instanceof OwbdApiError && err.code === 'ABORTED') {
-          return false;
-        }
-        const apiErr = err as { status?: number; code?: string };
-        if (
-          apiErr.status === 401 ||
-          apiErr.code === 'UNAUTHENTICATED' ||
-          apiErr.code === 'SESSION_REVOKED' ||
-          apiErr.code === 'SESSION_EXPIRED'
-        ) {
-          clearLocalSession(
-            apiErr.code === 'SESSION_REVOKED'
-              ? 'authSessionRevoked'
-              : 'authSessionExpired',
+      const promise = (async (): Promise<boolean> => {
+        await queryClient.cancelQueries();
+        queryClient.clear();
+
+        try {
+          const res = await adminApi.validateStaffSessionScope({
+            accessToken: current.accessToken ?? '',
+            workspace,
+            role: targetRole,
+            actor: current,
+            signal: controller.signal,
+          });
+          if (generation !== authGenerationRef.current || controller.signal.aborted) {
+            return false;
+          }
+          if (!res.data) {
+            notify(t('authWorkspaceDenied'), 'error');
+            return false;
+          }
+          const applied = applyValidatedSession(
+            {
+              ...res.data,
+              ...(current.refreshToken && !res.data.refreshToken
+                ? { refreshToken: current.refreshToken }
+                : {}),
+            },
+            workspace,
           );
           crossTabRef.current?.publish({
-            type: 'SESSION_INVALIDATED',
-            reason: apiErr.code === 'SESSION_REVOKED' ? 'SESSION_REVOKED' : 'SESSION_EXPIRED',
+            type: 'WORKSPACE_CHANGED',
+            staffId: applied.staffId,
+            workspace,
           });
+          return true;
+        } catch (err) {
+          if (generation !== authGenerationRef.current || controller.signal.aborted) {
+            return false;
+          }
+          if (err instanceof OwbdApiError && err.code === 'ABORTED') {
+            return false;
+          }
+          const apiErr = err as { status?: number; code?: string };
+          if (
+            apiErr.status === 401 ||
+            apiErr.code === 'UNAUTHENTICATED' ||
+            apiErr.code === 'SESSION_REVOKED' ||
+            apiErr.code === 'SESSION_EXPIRED'
+          ) {
+            clearLocalSession(
+              apiErr.code === 'SESSION_REVOKED'
+                ? 'authSessionRevoked'
+                : 'authSessionExpired',
+            );
+            crossTabRef.current?.publish({
+              type: 'SESSION_INVALIDATED',
+              reason: apiErr.code === 'SESSION_REVOKED' ? 'SESSION_REVOKED' : 'SESSION_EXPIRED',
+            });
+            return false;
+          }
+          notify(t('authWorkspaceDenied'), 'error');
           return false;
+        } finally {
+          if (generation === authGenerationRef.current) {
+            pendingSwitchRef.current = null;
+            setWorkspaceTransitioning(false);
+          }
         }
-        notify(t('authWorkspaceDenied'), 'error');
-        return false;
-      } finally {
-        if (generation === authGenerationRef.current) {
-          setWorkspaceTransitioning(false);
-        }
-      }
+      })();
+
+      pendingSwitchRef.current = { workspace, promise };
+      return promise;
     },
     [
-      activeWorkspace,
       applyValidatedSession,
       clearLocalSession,
       notify,
@@ -801,6 +819,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const current = sessionRef.current;
     const pendingToken = restorePendingDescriptor?.accessToken;
     startAuthGeneration();
+    pendingSwitchRef.current = null;
     await queryClient.cancelQueries();
 
     let serverRevoked = false;
