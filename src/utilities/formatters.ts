@@ -119,6 +119,13 @@ export function classifyAgingBand(ageDays: number): AgingBand {
 }
 
 const ENUM_LABELS: Record<string, Record<AppLocale, string>> = {
+  SUBMITTED: {en:'Submitted','bn-BD':'জমা হয়েছে','sr-Cyrl-RS':'Поднето'},
+  BD_REVIEW: {en:'Bangladesh review','bn-BD':'বাংলাদেশে পর্যালোচনা','sr-Cyrl-RS':'Преглед у Бангладешу'},
+  IN_TRANSFER: {en:'In transfer','bn-BD':'হস্তান্তর চলছে','sr-Cyrl-RS':'У преносу'},
+  RS_PENDING: {en:'Pending Serbia review','bn-BD':'সার্বিয়ায় পর্যালোচনা অপেক্ষমাণ','sr-Cyrl-RS':'Чека преглед у Србији'},
+  RS_PROCESSING: {en:'In Serbia review','bn-BD':'সার্বিয়ায় পর্যালোচনাধীন','sr-Cyrl-RS':'У прегледу у Србији'},
+  RELEASED: {en:'Released','bn-BD':'প্রকাশিত','sr-Cyrl-RS':'Објављено'},
+
   AWAITING_PAYMENT: {
     en: 'Awaiting payment',
     'bn-BD': 'পেমেন্ট অপেক্ষমাণ',

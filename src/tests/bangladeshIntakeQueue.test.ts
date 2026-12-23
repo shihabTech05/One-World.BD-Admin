@@ -24,3 +24,14 @@ test('Bangladesh queue rejects repeated cursors and malformed rows',async()=>{
   const invalid={bdIntakeQueue:async()=>envelope({items:[{...row(1),caseId:'bad'}],nextCursor:null})};
   await assert.rejects(()=>readBangladeshIntakeQueue(invalid,'BD_REVIEWER',''),/INVALID_RESPONSE/);
 });
+
+test('Bangladesh queue displays newly recorded paid cases first',async()=>{
+  const client={bdIntakeQueue:async()=>envelope({items:[
+    {...row(1),recordedAt:'2026-12-20T00:00:00Z'},
+    {...row(2),recordedAt:'2026-12-23T00:00:00Z',paid:true,status:'IN_TRANSFER'},
+  ],nextCursor:null})};
+  const rows=await readBangladeshIntakeQueue(client,'BD_INTAKE','');
+  assert.equal(rows[0].caseId,id(2));
+  assert.equal(rows[0].paid,true);
+  assert.equal(rows[0].status,'IN_TRANSFER');
+});

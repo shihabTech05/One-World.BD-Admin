@@ -20,5 +20,6 @@ export async function readBangladeshIntakeQueue(
     after = page.nextCursor ?? undefined;
     if (after) seen.add(after);
   } while (after);
-  return rows;
+  // The server cursor is ordered by ID. Present the complete result newest first.
+  return rows.sort((a,b)=>Date.parse(b.recordedAt)-Date.parse(a.recordedAt));
 }
