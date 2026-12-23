@@ -2177,6 +2177,13 @@ export const adminApi = {
     }
     target.locked = true;
     target.reviewStatus = 'AWAITING_PAYMENT';
+    // A resumed draft is a new submission when it is finalized. Show it at the top of the queue.
+    target.submittedAt = new Date().toISOString();
+    const queueIndex = devStore.bangladeshApps.indexOf(target);
+    if (queueIndex > 0) {
+      devStore.bangladeshApps.splice(queueIndex, 1);
+      devStore.bangladeshApps.unshift(target);
+    }
     target.documentReviews = target.documents.map((doc) => ({
       documentId: doc.fileId,
       fieldId: doc.fieldId,
@@ -6456,5 +6463,194 @@ export const adminApi = {
       'A58',
       devStore.pendingDurationOptions.map((o) => ({ ...o })),
     );
+  },
+};
+
+// The fixture store supports a transactional simulation of a company submission.
+// Connected mode requires the separately versioned server contract described in
+// docs/company-submission-contract.md. It must never fall back to case payments.
+import type { CompanyApplicantSlot } from '../../features/bangladesh/companyBatchState';
+import { reviewCompanySubmission } from '../../features/bangladesh/companySubmission';
+
+const companySubmissionLocks = new Set<string>();
+const companyPaymentRequests = new Map<string, string>();
+
+function requireCompanyFixture(actor: StaffSession) {
+  if (!isFixtureMode()) throw new OwbdApiError({
+    operationId: 'A08', code: 'COMPANY_SUBMISSION_UNAVAILABLE', status: 409,
+    message: 'Consolidated company payments require the company submission API.',
+  });
+  if (!canPerformAction({session: actor, action: 'BD_ASSISTED_CREATE', requiredOffice: 'BD'}))
+    throw new OwbdApiError({operationId: 'A08', code: 'FORBIDDEN', status: 403, message: 'Access denied.'});
+}
+
+async function companyFixtureTransaction<T>(submissionId: string, work: () => Promise<T>): Promise<T> {
+  if (companySubmissionLocks.size > 0) throw new Error('SUBMISSION_BUSY');
+  companySubmissionLocks.add(submissionId);
+  const backup = structuredClone({
+    apps: devStore.bangladeshApps, audit: devStore.auditActivities,
+    codes: devStore.syntheticSimulationCodeCounter,
+    keys: devStore.processedPaymentIdempotencyKeys, requests: companyPaymentRequests,
+  });
+  try { return await work(); }
+  catch (error) {
+    devStore.bangladeshApps = backup.apps;
+    devStore.auditActivities = backup.audit;
+    devStore.syntheticSimulationCodeCounter = backup.codes;
+    devStore.processedPaymentIdempotencyKeys = backup.keys;
+    companyPaymentRequests.clear();
+    for (const [key, value] of backup.requests) companyPaymentRequests.set(key, value);
+    throw error;
+  } finally { companySubmissionLocks.delete(submissionId); }
+}
+
+export const companySubmissionFixture = {
+  read(submissionId: string, actor: StaffSession): BangladeshApplicationRecord[] {
+    requireCompanyFixture(actor);
+    return devStore.bangladeshApps.filter(c => c.companySubmissionId === submissionId).map(c => cloneBangladeshCase(c));
+  },
+  async save(input: {
+    submissionId: string; companyId: string; companyName: string;
+    slots: readonly CompanyApplicantSlot[]; actor: StaffSession;
+  }): Promise<BangladeshApplicationRecord[]> {
+    requireCompanyFixture(input.actor);
+    const {submissionId,companyId,companyName,slots,actor}=input;
+    if (!submissionId || !companyId || !slots.length || new Set(slots.map(s=>s.slotId)).size!==slots.length)
+      throw new Error('VALIDATION_FAILED');
+    return companyFixtureTransaction(submissionId,async()=>{
+      const existing=devStore.bangladeshApps.filter(c=>c.companySubmissionId===submissionId);
+      if (existing.some(c=>c.locked || c.submittingCompanyId!==companyId)) throw new Error('SUBMISSION_CONFLICT');
+      for (const old of existing.filter(c=>!slots.some(s=>s.slotId===c.companyApplicantSlotId))) {
+        await adminApi.cancelAssistedDraft({caseId:old.caseId,expectedRevision:old.revision,
+          reason:'Applicant removed from company submission before finalization.',actor});
+        delete old.companySubmissionId;
+        delete old.companyApplicantSlotId;
+        delete old.companyConsentAccepted;
+      }
+      const result:BangladeshApplicationRecord[]=[];
+      for (const slot of slots) {
+        const prior=existing.find(c=>c.companyApplicantSlotId===slot.slotId);
+        const caseId=prior?.caseId ?? slot.draftCaseId;
+        const stored=caseId ? devStore.bangladeshApps.find(c=>c.caseId===caseId) : undefined;
+        if (caseId && (!stored || stored.locked || stored.submittingCompanyId!==companyId ||
+          (stored.companySubmissionId && stored.companySubmissionId!==submissionId) ||
+          (stored.companyApplicantSlotId && stored.companyApplicantSlotId!==slot.slotId) ||
+          (slot.draftRecord && stored.revision!==slot.draftRecord.revision))) throw new Error('SUBMISSION_CONFLICT');
+        const saved=await adminApi.saveAssistedDraft({caseId,expectedRevision:stored?.revision,
+          snapshot:slot.snapshot,documents:slot.documents,submissionMode:'COMPANY_REPRESENTATIVE',
+          submittingCompanyId:companyId,submittingCompanyName:companyName,
+          recruitingAgencyName:slot.recruitingAgencyName,recruitingAgencyLicenseNumber:slot.recruitingAgencyLicenseNumber,
+          syntheticSimulationCase:true,actor});
+        const record=devStore.bangladeshApps.find(c=>c.caseId===saved.data?.caseId);
+        if (!record) throw new Error('INVALID_RESPONSE');
+        record.companySubmissionId=submissionId;
+        record.companyApplicantSlotId=slot.slotId;
+        record.companyConsentAccepted=slot.consentAccepted;
+        result.push(cloneBangladeshCase(record));
+      }
+      return result;
+    });
+  },
+  async finalize(input: {
+    submissionId: string; companyId: string; companyName: string;
+    slots: readonly CompanyApplicantSlot[]; actor: StaffSession;
+  }): Promise<BangladeshApplicationRecord[]> {
+    requireCompanyFixture(input.actor);
+    const {submissionId, companyId, companyName, slots, actor} = input;
+    const review = reviewCompanySubmission(slots, slot =>
+      validateFullApplicationIntake(slot.snapshot, slot.documents, slot.consentAccepted).valid);
+    if (!submissionId || !companyId || !review.canFinalize ||
+        new Set(slots.map(s => s.slotId)).size !== slots.length)
+      throw new Error('VALIDATION_FAILED');
+    return companyFixtureTransaction(submissionId, async () => {
+      const existing = devStore.bangladeshApps.filter(c => c.companySubmissionId === submissionId);
+      if (existing.some(c => c.submittingCompanyId !== companyId)) throw new Error('SUBMISSION_CONFLICT');
+      if (!existing.some(c => c.locked)) {
+        for (const old of existing.filter(c => !slots.some(s => s.slotId === c.companyApplicantSlotId))) {
+          await adminApi.cancelAssistedDraft({caseId:old.caseId,expectedRevision:old.revision,
+            reason:'Applicant removed from company submission before finalization.',actor});
+          delete old.companySubmissionId;
+          delete old.companyApplicantSlotId;
+          delete old.companyConsentAccepted;
+        }
+      }
+      const retained = existing.filter(c => c.companySubmissionId === submissionId);
+      if (retained.some(c => c.locked)) {
+        if (retained.length !== slots.length || retained.some(c => !slots.some(s => s.slotId === c.companyApplicantSlotId)))
+          throw new Error('SUBMISSION_CONFLICT');
+        return retained.map(c => cloneBangladeshCase(c));
+      }
+      const result: BangladeshApplicationRecord[] = [];
+      for (const slot of slots) {
+        const prior = existing.find(c => c.companyApplicantSlotId === slot.slotId);
+        const caseId = prior?.caseId ?? slot.draftCaseId;
+        const stored = caseId ? devStore.bangladeshApps.find(c => c.caseId === caseId) : undefined;
+        if (caseId && (!stored || stored.locked || stored.submittingCompanyId !== companyId ||
+            (stored.companySubmissionId && stored.companySubmissionId !== submissionId) ||
+            (stored.companyApplicantSlotId && stored.companyApplicantSlotId !== slot.slotId) ||
+            (slot.draftRecord && stored.revision !== slot.draftRecord.revision)))
+          throw new Error('SUBMISSION_CONFLICT');
+        const saved = await adminApi.saveAssistedDraft({
+          caseId, expectedRevision: stored?.revision, snapshot: slot.snapshot, documents: slot.documents,
+          submissionMode: 'COMPANY_REPRESENTATIVE', submittingCompanyId: companyId,
+          submittingCompanyName: companyName, recruitingAgencyName: slot.recruitingAgencyName,
+          recruitingAgencyLicenseNumber: slot.recruitingAgencyLicenseNumber, syntheticSimulationCase: true, actor,
+        });
+        const record = devStore.bangladeshApps.find(c => c.caseId === saved.data?.caseId);
+        if (!record) throw new Error('INVALID_RESPONSE');
+        record.companySubmissionId = submissionId;
+        record.companyApplicantSlotId = slot.slotId;
+        record.companyConsentAccepted = true;
+        const finalized = await adminApi.finalizeAssistedApplication({
+          caseId: record.caseId, expectedRevision: record.revision, snapshot: slot.snapshot,
+          documents: slot.documents, consentAccepted: true, submissionMode: 'COMPANY_REPRESENTATIVE',
+          submittingCompanyId: companyId, submittingCompanyName: companyName,
+          recruitingAgencyName: slot.recruitingAgencyName,
+          recruitingAgencyLicenseNumber: slot.recruitingAgencyLicenseNumber, actor,
+        });
+        if (!finalized.data?.locked) throw new Error('INVALID_RESPONSE');
+        result.push(finalized.data);
+      }
+      return result;
+    });
+  },
+  async pay(input: {
+    submissionId: string; requestKey: string; outcome: 'PAID' | 'PENDING' | 'FAILED';
+    channel: 'ONLINE' | 'BRANCH'; methodGroup: 'MOBILE_BANKING' | 'CARD' | 'INTERNET_BANKING';
+    selectedMethod: string; actor: StaffSession;
+  }): Promise<BangladeshApplicationRecord[]> {
+    requireCompanyFixture(input.actor);
+    return companyFixtureTransaction(input.submissionId, async () => {
+      const cases = devStore.bangladeshApps.filter(c => c.companySubmissionId === input.submissionId);
+      if (!cases.length || cases.some(c => !c.locked || !c.companyApplicantSlotId ||
+          c.submittingCompanyId !== cases[0].submittingCompanyId)) throw new Error('INVALID_STATE');
+      const signature = JSON.stringify([input.submissionId,input.outcome,input.channel,input.methodGroup,input.selectedMethod]);
+      const previous = companyPaymentRequests.get(input.requestKey);
+      if (previous && previous !== signature) throw new Error('IDEMPOTENCY_CONFLICT');
+      if (previous || cases.every(c => c.paidStatus === 'PAID')) return cases.map(c => cloneBangladeshCase(c));
+      if (cases.some(c => c.paidStatus === 'PENDING')) throw new Error('PAYMENT_PENDING');
+      for (const c of cases) {
+        if (c.paidStatus === 'PAID') continue;
+        await adminApi.createAndSimulatePayment({
+          caseId: c.caseId, channel: input.channel, methodGroup: input.methodGroup,
+          selectedMethod: input.selectedMethod, outcome: input.outcome,
+          idempotencyKey: input.requestKey + ':' + c.caseId, actor: input.actor,
+        });
+      }
+      companyPaymentRequests.set(input.requestKey, signature);
+      return devStore.bangladeshApps.filter(c => c.companySubmissionId === input.submissionId).map(c => cloneBangladeshCase(c));
+    });
+  },
+  async cancelPending(submissionId: string, actor: StaffSession): Promise<BangladeshApplicationRecord[]> {
+    requireCompanyFixture(actor);
+    return companyFixtureTransaction(submissionId, async () => {
+      const cases = devStore.bangladeshApps.filter(c => c.companySubmissionId === submissionId);
+      if (!cases.length || cases.some(c => c.paidStatus === 'PAID')) throw new Error('INVALID_STATE');
+      for (const c of cases) {
+        const pending = c.paymentHistory.find(p => p.status === 'PENDING');
+        if (pending?.attemptId) await adminApi.cancelPaymentAttempt({caseId: c.caseId, attemptId: pending.attemptId, actor});
+      }
+      return devStore.bangladeshApps.filter(c => c.companySubmissionId === submissionId).map(c => cloneBangladeshCase(c));
+    });
   },
 };

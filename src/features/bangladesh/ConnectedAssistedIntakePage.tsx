@@ -9,7 +9,7 @@ import StepLabel from '@mui/material/StepLabel';
 import Stepper from '@mui/material/Stepper';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { createConnectedOfficeWorkflow, runOffice } from '../../api/office/officeWorkflow';
 import type {
@@ -23,7 +23,7 @@ import type {
   SimulatedReferenceResult,
 } from '../../api/office/office-client.mjs';
 import type { ApplicationIntakeSnapshot } from '../../api/contracts/types';
-import { createScopedQueryKey } from '../../api/client/queryKeys';
+import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwEmptyState } from '../../design-system/components/OwEmptyState';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
@@ -158,6 +158,11 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const workflow = useMemo(() => createConnectedOfficeWorkflow(), []);
+  const queryClient = useQueryClient();
+  const invalidateQueue = () => {
+    void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','connected-intake-queue')});
+    void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','connected-company-roster')});
+  };
   const client = workflow.client;
   const isCandidateSim = workflow.target.simulationMode;
   const keys = useRef(new Map<string,string>());
@@ -369,6 +374,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         authorityAccepted:true,
         requestKey:key('create-individual-intake',ctx.consent.version),
       })).data);
+      invalidateQueue();
       keys.current.clear();
       navigate('/bangladesh/assisted-intake/'+result.caseId,{replace:true});
       return;
@@ -403,6 +409,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     if(!company) throw Error('VALIDATION_FAILED');
     const result=validView((await client.createIntake(company.id,{profileId:company.profileId,authorityAccepted:true,
       requestKey:key('create-intake',[company.id,company.profileId])})).data);
+    invalidateQueue();
     keys.current.clear();
     navigate('/bangladesh/assisted-intake/'+result.caseId,{replace:true});
   }
@@ -425,6 +432,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       current=next;setView(current);
     }
     setDirty(false);
+    invalidateQueue();
     return current;
   }
   async function attach(field:string,file:File) {
@@ -488,6 +496,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         ? client.intakeCommand<OfficeIntakeResult>(current.caseId,{operation:'A08',args:finalizeArgs})
         : client.finalizeIntake(current.caseId,finalizeArgs)
     )).data,current.caseId);
+    invalidateQueue();
     setView(result);setStep(5);setNotice(tr('Application submitted.','আবেদন জমা হয়েছে।'));
   }
   async function confirmedAction(reason:string) {
@@ -505,6 +514,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           requestKey:key('cancel',[view.caseId,view.revision,reason])};
         if(isCandidateSim) await client.intakeCommand(view.caseId,{operation:'A03',args:cancelArgs});
         else await client.cancelIntake(view.caseId,cancelArgs);
+        invalidateQueue();
         navigate('/bangladesh');
       } else if(action.doc) {
         if(dirty) throw Error('SAVE_DRAFT_FIRST');
@@ -542,6 +552,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         ? client.intakeCommand<OfficePaymentView>(view.caseId,{operation:'A10',resourceId:payment.orderId,args:simArgs})
         : client.simulatePayment(payment.orderId,simArgs)
     )).data;
+    invalidateQueue();
     setPayment(p);
     if(p.orderStatus==='PAID'&&p.receiptId&&view) {
       try {
@@ -561,6 +572,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         ? client.intakeCommand<OfficePaymentView>(view.caseId,{operation:'A12',resourceId:payment.orderId,args:{}})
         : client.paymentStatus(payment.orderId)
     )).data;
+    invalidateQueue();
     setPayment(p);
     if(p.receiptId) {
       setReceipt((await (
@@ -821,6 +833,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           view={view} busy={busy} onLink={choice=>void run(()=>linkLicense(choice))}/>}
       </OwSurfaceCard>}
       {step===4 && <OwSurfaceCard title={labels[4]}>
+        {view?.officeIntakeKind==='COMPANY' && <Alert severity="info" sx={{mb:2}}>
+          {tr('This is an individual company case. Consolidated submission and payment require the company submission API.',
+            'এটি প্রতিষ্ঠানের একটি ব্যক্তিগত কেস। সম্মিলিত আবেদন ও পেমেন্টের জন্য প্রতিষ্ঠানের সাবমিশন API প্রয়োজন।')}
+        </Alert>}
         {view && <Alert severity="info" sx={{mb:3}}>
           {t('versionHistoryTitle')}: Rev {view.revision} ({view.applicationVersionId}) · {t('intakeRoleDistinctionNotice')}
         </Alert>}
@@ -837,6 +853,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         </Box>}
       </OwSurfaceCard>}
       {step===5 && <OwSurfaceCard title={labels[5]}>
+        {view?.officeIntakeKind==='COMPANY' && <Alert severity="info" sx={{mb:2}}>
+          {tr('This is an individual company case. Consolidated submission and payment require the company submission API.',
+            'এটি প্রতিষ্ঠানের একটি ব্যক্তিগত কেস। সম্মিলিত আবেদন ও পেমেন্টের জন্য প্রতিষ্ঠানের সাবমিশন API প্রয়োজন।')}
+        </Alert>}
         <Alert severity="info" sx={{mb:3}}>{t('feeSimulationDisclaimer')}</Alert>
         {receipt || view?.receiptId || payment?.orderStatus==='PAID' ? <>
           <Alert severity="success" sx={{mb:2}}>{receipt?receipt.receiptRef+' · '+receipt.total+' '+receipt.currency:tr('Payment receipt issued.','পেমেন্ট রসিদ ইস্যু হয়েছে।')}</Alert>

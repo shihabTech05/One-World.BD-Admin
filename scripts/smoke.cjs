@@ -104,6 +104,8 @@ async function runCompiledProductionSmoke(browser) {
       // Verify actual sign-in works end-to-end in the compiled Pages build
       await page.locator('button[type=submit]').click();
       await page.waitForURL(/\/bangladesh/, { timeout: 10000 });
+      // The preceding route checks leave the viewport at mobile width.
+      await page.getByRole('button', { name: /open navigation menu|নেভিগেশন মেনু খুলুন|отвори мени за навигацију/i }).click();
       await page.getByRole('button', { name: /account menu|অ্যাকাউন্ট মেনু|мени налога/i }).click();
       await page.getByRole('menuitem', { name: /sign out|সাইন আউট|одјави се/i }).click();
       await page.waitForURL(/\/login/, { timeout: 10000 });

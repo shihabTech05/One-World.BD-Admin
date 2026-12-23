@@ -57,6 +57,9 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
   const queue = useQuery({
     queryKey:createScopedQueryKey(session,'bangladesh','connected-intake-queue',role,search),
     enabled:!!session,
+    refetchOnMount:'always',
+    refetchOnWindowFocus:'always',
+    refetchInterval:60_000,
     queryFn:()=>runOffice('BD_INTAKE_QUEUE',()=>readBangladeshIntakeQueue(client,role,search)),
   });
   const detail = useQuery({

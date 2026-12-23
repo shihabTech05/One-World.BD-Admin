@@ -7,7 +7,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { adminApi } from '../../api/endpoints/adminApi';
+import { adminApi, companySubmissionFixture } from '../../api/endpoints/adminApi';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type {
   ApplicationIntakeSnapshot,
@@ -65,6 +65,8 @@ import {
   type CompanyApplicantSlot,
 } from './companyBatchState';
 import { CompanyApplicantBar, CompanyApplicantRosterPanel } from './CompanyBatchPanel';
+import { CompanySubmissionSummary } from './CompanySubmissionSummary';
+import { reviewCompanySubmission } from './companySubmission';
 
 const DEFAULT_SNAPSHOT: ApplicationIntakeSnapshot = {
   destinationCountry: 'Serbia',
@@ -129,6 +131,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const { t, locale, formatBdt, formatDateTime, formatNumber } = useLocalization();
+  const ct = (en:string,bn:string,sr:string) => resolveLocalizedRecordLabel(locale,{en,bn,sr});
   const { session } = useAuth();
   const { notify } = useNotification();
   const navigate = useNavigate();
@@ -184,6 +187,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
   const slotCounterRef = useRef(1);
   const initialSlotIdRef = useRef('slot-1');
   const [activeSlotId, setActiveSlotId] = useState<string>(initialSlotIdRef.current);
+  const [companySubmissionId, setCompanySubmissionId] = useState(() => 'SUB-' + crypto.randomUUID());
+  const companyPaymentKey = useRef<string | null>(null);
   const [companySlots, setCompanySlots] = useState<CompanyApplicantSlot[]>(() => [
     createEmptyApplicantSlot({
       slotId: initialSlotIdRef.current,
@@ -255,6 +260,22 @@ const LegacyAssistedIntakePage: React.FC = () => {
         setSnapshot((prev) => ({ ...prev, ...rec.intakeSnapshot }));
       }
       setDocuments(rec.documents ?? []);
+      if (rec.companySubmissionId && session) {
+        const records = companySubmissionFixture.read(rec.companySubmissionId, session);
+        setCompanySubmissionId(rec.companySubmissionId);
+        const slots = records.map(record => createEmptyApplicantSlot({
+          slotId: record.companyApplicantSlotId ?? record.caseId, draftCaseId: record.caseId,
+          draftRecord: record, snapshot: {...DEFAULT_SNAPSHOT, ...record.intakeSnapshot},
+          documents: record.documents, consentAccepted: record.companyConsentAccepted ?? record.locked, activeStep: record.locked ? 5 : 4,
+          recruitingAgencyName: record.recruitingAgencyName ?? '',
+          recruitingAgencyLicenseNumber: record.recruitingAgencyLicenseNumber ?? '',
+        }));
+        setCompanySlots(slots);
+        slotCounterRef.current = Math.max(slotCounterRef.current, ...slots.map(slot =>
+          Number(/^slot-(\d+)$/.exec(slot.slotId)?.[1] ?? 0)));
+        const current = slots.find(slot => slot.draftCaseId === rec.caseId);
+        if (current) applySlotToEditor(current);
+      }
       if (rec.locked) {
         setActiveStep(5);
       }
@@ -265,6 +286,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
     key: K,
     value: ApplicationIntakeSnapshot[K],
   ) => {
+    setConsentAccepted(false);
     setSnapshot((prev) => {
       const next = { ...prev, [key]: value };
       if (key === 'division' && typeof value === 'string') {
@@ -539,6 +561,94 @@ const LegacyAssistedIntakePage: React.FC = () => {
     paymentMethod,
   ]);
 
+  const companyReview = reviewCompanySubmission(liveCompanySlots, slot =>
+    validateFullApplicationIntake(slot.snapshot, slot.documents, true).valid);
+
+  const applyCompanyRecords = (records: BangladeshApplicationRecord[]) => {
+    const next = liveCompanySlots.map(slot => {
+      const record = records.find(r => r.companyApplicantSlotId === slot.slotId);
+      if (!record) throw new Error('INVALID_RESPONSE');
+      return {...slot, draftCaseId: record.caseId, draftRecord: record, consentAccepted: true, activeStep: 5};
+    });
+    setCompanySlots(next);
+    const active = next.find(slot => slot.slotId === activeSlotId) ?? next[0];
+    if (active) applySlotToEditor(active);
+    setActiveStep(5);
+  };
+  const companySaveMutation = useMutation({
+    mutationFn: async () => {
+      if (!session || !selectedCompanyId || !selectedCompanyRecord) throw new Error('VALIDATION_FAILED');
+      return companySubmissionFixture.save({submissionId:companySubmissionId,companyId:selectedCompanyId,
+        companyName:selectedCompanyRecord.legalName,slots:liveCompanySlots,actor:session});
+    },
+    onSuccess: records => {
+      const next=liveCompanySlots.map(slot=>{
+        const record=records.find(r=>r.companyApplicantSlotId===slot.slotId);
+        if(!record) throw new Error('INVALID_RESPONSE');
+        return {...slot,draftCaseId:record.caseId,draftRecord:record};
+      });
+      setCompanySlots(next);
+      const current=next.find(slot=>slot.slotId===activeSlotId);
+      if(current) {
+        setDraftCaseId(current.draftCaseId);
+        setDraftRecord(current.draftRecord);
+      }
+      queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','queue')});
+      notify(t('bdAssistedDraftSaved'),'success');
+    },
+    onError: err => notify(resolveLocalizedErrorMessage(err,t,'errorOperationSaveFailed'),'error'),
+  });
+  const saveCurrentDraft = () => {
+    if (submissionMode==='COMPANY_REPRESENTATIVE' && selectedCompanyId) companySaveMutation.mutate();
+    else saveDraftMutation.mutate();
+  };
+  const companyFinalizeMutation = useMutation({
+    mutationFn: async () => {
+      if (!session || !selectedCompanyId || !selectedCompanyRecord || !companyReview.canFinalize)
+        throw new Error('VALIDATION_FAILED');
+      return companySubmissionFixture.finalize({submissionId: companySubmissionId,
+        companyId: selectedCompanyId, companyName: selectedCompanyRecord.legalName,
+        slots: liveCompanySlots, actor: session});
+    },
+    onSuccess: records => {
+      applyCompanyRecords(records);
+      queryClient.invalidateQueries({queryKey: createScopedQueryPrefix(session, 'bangladesh', 'queue')});
+      notify(ct("Company submission locked. All applicant cases are ready for payment.","প্রতিষ্ঠানের আবেদন লক হয়েছে। সব আবেদনকারীর পেমেন্ট করা যাবে।","Пријава компаније је закључана. Сви предмети су спремни за плаћање."), 'success');
+    },
+    onError: err => notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error'),
+  });
+  const companyPaymentMutation = useMutation({
+    mutationFn: async (outcome: 'PAID' | 'PENDING' | 'FAILED') => {
+      if (!session) throw new Error('FORBIDDEN');
+      companyPaymentKey.current ??= crypto.randomUUID();
+      return companySubmissionFixture.pay({submissionId: companySubmissionId,
+        requestKey: companyPaymentKey.current, outcome, channel: paymentChannel,
+        methodGroup: paymentGroup, selectedMethod: paymentMethod, actor: session});
+    },
+    onSuccess: records => {
+      companyPaymentKey.current = null;
+      applyCompanyRecords(records);
+      queryClient.invalidateQueries({queryKey: createScopedQueryPrefix(session, 'bangladesh', 'queue')});
+    },
+    onError: err => notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error'),
+  });
+  const companyCancelMutation = useMutation({
+    mutationFn: async () => {
+      if (!session) throw new Error('FORBIDDEN');
+      return companySubmissionFixture.cancelPending(companySubmissionId, session);
+    },
+    onSuccess: records => {
+      companyPaymentKey.current = null;
+      applyCompanyRecords(records);
+      queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','queue')});
+    },
+    onError: err => notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error'),
+  });
+  const setSlotConsent = (slotId: string, checked: boolean) => {
+    if (slotId === activeSlotId) setConsentAccepted(checked);
+    else setCompanySlots(prev => prev.map(slot => slot.slotId === slotId ? {...slot, consentAccepted: checked} : slot));
+  };
+
   const handleSelectCompanySlot = (targetSlotId: string) => {
     if (targetSlotId === activeSlotId) return;
     const currentSnapshot = buildCurrentSlotState(activeSlotId);
@@ -641,12 +751,12 @@ const LegacyAssistedIntakePage: React.FC = () => {
   };
 
   const handleFinalize = () => {
-    if (submissionMode === 'COMPANY_REPRESENTATIVE' && !selectedCompanyId) {
-      setErrors((prev) => ({
-        ...prev,
-        submittingCompanyId: t('intakeSelectSubmittingCompanyRequired'),
-      }));
-      setActiveStep(0);
+    if (submissionMode === 'COMPANY_REPRESENTATIVE') {
+      if (!companyReview.canFinalize || !selectedCompanyId) {
+        notify(ct("Complete and consent to every applicant before finalizing.","চূড়ান্ত করার আগে প্রত্যেক আবেদনকারীর তথ্য ও সম্মতি সম্পন্ন করুন।","Пре закључавања довршите податке и прибавите сагласност сваког подносиоца."), 'warning');
+        return;
+      }
+      companyFinalizeMutation.mutate();
       return;
     }
     const check = validateFullApplicationIntake(snapshot, documents, consentAccepted);
@@ -662,6 +772,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
   const districts = divisionsDistricts[snapshot.division] ?? [];
 
   const handleAttachSlot = (record: UploadedFileSlotRecord) => {
+    setConsentAccepted(false);
     setDocuments((prev) => [
       ...prev.filter((d) => d.fieldId !== record.fieldId),
       record,
@@ -674,6 +785,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
   };
 
   const handleRemoveSlot = (linkId: string) => {
+    setConsentAccepted(false);
     setDocuments((prev) => prev.filter((d) => d.linkId !== linkId));
   };
 
@@ -900,8 +1012,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
               <>
                 <IconButton
                   aria-label={t('bdAssistedSaveDraft')}
-                  disabled={saveDraftMutation.isPending}
-                  onClick={() => saveDraftMutation.mutate()}
+                  disabled={saveDraftMutation.isPending || companySaveMutation.isPending}
+                  onClick={saveCurrentDraft}
                   size="small"
                   sx={{
                     display: { xs: 'inline-flex', sm: 'none' },
@@ -919,8 +1031,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
                   intent="secondary"
                   size="small"
                   startIcon={<SaveRoundedIcon />}
-                  loading={saveDraftMutation.isPending}
-                  onClick={() => saveDraftMutation.mutate()}
+                  loading={saveDraftMutation.isPending || companySaveMutation.isPending}
+                  onClick={saveCurrentDraft}
                   sx={{
                     display: { xs: 'none', sm: 'inline-flex' },
                     whiteSpace: 'nowrap',
@@ -1343,14 +1455,14 @@ const LegacyAssistedIntakePage: React.FC = () => {
                     id="fm02-recruiting-agency-name"
                     label={t('ow14RecruitingAgencyLabel')}
                     value={recruitingAgencyName}
-                    onChange={(e) => setRecruitingAgencyName(e.target.value)}
+                    onChange={(e) => {setConsentAccepted(false);setRecruitingAgencyName(e.target.value);}}
                     placeholder="Optional if distinct from submitting company"
                   />
                   <OwTextField
                     id="fm02-recruiting-license"
                     label={t('recruitingLicenseNumberLabel')}
                     value={recruitingAgencyLicenseNumber}
-                    onChange={(e) => setRecruitingAgencyLicenseNumber(e.target.value)}
+                    onChange={(e) => {setConsentAccepted(false);setRecruitingAgencyLicenseNumber(e.target.value);}}
                     placeholder="e.g. RL-2204"
                   />
                 </Box>
@@ -1431,13 +1543,13 @@ const LegacyAssistedIntakePage: React.FC = () => {
                       id="fm02-walkin-agency-name"
                       label={`${t('ow14RecruitingAgencyLabel')} (${t('optionalLabel')})`}
                       value={recruitingAgencyName}
-                      onChange={(e) => setRecruitingAgencyName(e.target.value)}
+                      onChange={(e) => {setConsentAccepted(false);setRecruitingAgencyName(e.target.value);}}
                     />
                     <OwTextField
                       id="fm02-walkin-agency-license"
                       label={`${t('recruitingLicenseNumberLabel')} (${t('optionalLabel')})`}
                       value={recruitingAgencyLicenseNumber}
-                      onChange={(e) => setRecruitingAgencyLicenseNumber(e.target.value)}
+                      onChange={(e) => {setConsentAccepted(false);setRecruitingAgencyLicenseNumber(e.target.value);}}
                     />
                   </Box>
                 )}
@@ -2025,8 +2137,13 @@ const LegacyAssistedIntakePage: React.FC = () => {
         </OwSurfaceCard>
       )}
 
+      {activeStep === 4 && submissionMode === 'COMPANY_REPRESENTATIVE' && <OwSurfaceCard title={t('reviewFeeSectionTitle')}>
+        <CompanySubmissionSummary review={companyReview} companyName={selectedCompanyRecord?.legalName ?? ''}
+          reference={companySubmissionId} disabled={companyFinalizeMutation.isPending}
+          onEdit={id => {handleSelectCompanySlot(id); setActiveStep(1);}} onConsent={setSlotConsent}/>
+      </OwSurfaceCard>}
       {/* Step 4: FM06 Canonical Read-Only Preview, Fee Summary, Version History & Explicit K01 Consent */}
-      {activeStep === 4 && (
+      {activeStep === 4 && submissionMode !== 'COMPANY_REPRESENTATIVE' && (
         <OwSurfaceCard
           title={t('reviewFeeSectionTitle')}
           subtitle={t('reviewFeeSectionSubtitle')}
@@ -2079,9 +2196,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
               <Typography variant="body2">
                 <Box component="span" sx={{ color: OW09_COLORS.secondaryText }}>{t('labelSubmittingCompany')}:</Box>{' '}
                 <Box component="span" sx={{ fontWeight: 600 }}>
-                  {submissionMode === 'COMPANY_REPRESENTATIVE'
-                    ? selectedCompanyRecord?.legalName ?? t('labelNotApplicable')
-                    : t('applyAsIndividualTitle')}
+                  {t('applyAsIndividualTitle')}
                 </Box>
               </Typography>
               <Typography variant="body2">
@@ -2176,8 +2291,35 @@ const LegacyAssistedIntakePage: React.FC = () => {
         </OwSurfaceCard>
       )}
 
+      {activeStep === 5 && submissionMode === 'COMPANY_REPRESENTATIVE' && <OwSurfaceCard title={t('paymentStepShort')}>
+        <Stack spacing={3}>
+          <CompanySubmissionSummary review={companyReview} companyName={selectedCompanyRecord?.legalName ?? ''}
+            reference={companySubmissionId} payment disabled onEdit={() => {}} onConsent={() => {}}/>
+          <Alert severity="info">{t('feeSimulationDisclaimer')}</Alert>
+          {liveCompanySlots.every(s => s.draftRecord?.paidStatus === 'PAID') ? <Alert severity="success">{ct("Payment settled for every applicant.","সব আবেদনকারীর পেমেন্ট সম্পন্ন হয়েছে।","Плаћање је завршено за све подносиоце.")}</Alert>
+            : liveCompanySlots.some(s => s.draftRecord?.paidStatus === 'PENDING') ?
+              <OwButton loading={companyCancelMutation.isPending} onClick={() => companyCancelMutation.mutate()}>{ct("Cancel pending payment","অপেক্ষমাণ পেমেন্ট বাতিল করুন","Откажи плаћање на чекању")}</OwButton>
+              : <>
+                <OwSelectField id="company-payment-channel" label="Payment channel" value={paymentChannel}
+                  options={[{value:'ONLINE',label:ct("Online payment","অনলাইন পেমেন্ট","Онлајн плаћање")},{value:'BRANCH',label:ct("Dhaka Office counter","ঢাকা অফিস কাউন্টার","Шалтер канцеларије у Даки")}]}
+                  onChange={v => setPaymentChannel(v as 'ONLINE' | 'BRANCH')}/>
+                <OwSelectField id="company-payment-group" label="Payment method group" value={paymentGroup}
+                  options={Object.keys(PAYMENT_METHODS).map(v => ({value:v,label:v}))}
+                  onChange={v => {const g=v as typeof paymentGroup;setPaymentGroup(g);setPaymentMethod(PAYMENT_METHODS[g][0]);}}/>
+                <OwSelectField id="company-payment-method" label="Payment method" value={paymentMethod}
+                  options={PAYMENT_METHODS[paymentGroup].map(v => ({value:v,label:v}))} onChange={setPaymentMethod}/>
+                <Box sx={{display:'flex',flexWrap:'wrap',gap:1}}>
+                  {(['PAID','PENDING','FAILED'] as const).map(outcome => <OwButton key={outcome}
+                    intent={outcome==='PAID'?'primary':'secondary'} loading={companyPaymentMutation.isPending}
+                    onClick={() => companyPaymentMutation.mutate(outcome)}>
+                    {outcome==='PAID'?ct("Simulate successful payment","সফল পেমেন্ট অনুকরণ করুন","Симулирај успешно плаћање"):outcome==='PENDING'?ct("Simulate pending attempt","অপেক্ষমাণ প্রচেষ্টা অনুকরণ করুন","Симулирај покушај на чекању"):ct("Simulate failed attempt","ব্যর্থ প্রচেষ্টা অনুকরণ করুন","Симулирај неуспешан покушај")}
+                  </OwButton>)}
+                </Box>
+              </>}
+        </Stack>
+      </OwSurfaceCard>}
       {/* Step 5: FM07 Simulated Payment, Demo Citizen Access & Serbia Handoff */}
-      {activeStep === 5 && draftRecord && (
+      {activeStep === 5 && submissionMode !== 'COMPANY_REPRESENTATIVE' && draftRecord && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
           <OwSurfaceCard
             title={t('paymentStepShort')}
@@ -2368,7 +2510,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
               )}
 
               <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 2, pt: 1 }}>
-                {draftRecord.submittingCompanyId || submissionMode === 'COMPANY_REPRESENTATIVE' ? (
+                {draftRecord.submittingCompanyId ? (
                   <OwButton
                     data-testid="add-next-company-applicant"
                     intent="secondary"
@@ -2480,7 +2622,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
                 <OwButton
                   intent="primary"
                   startIcon={<CheckCircleRoundedIcon />}
-                  loading={finalizeMutation.isPending}
+                  loading={finalizeMutation.isPending || companyFinalizeMutation.isPending}
+                  disabled={submissionMode === 'COMPANY_REPRESENTATIVE' && !companyReview.canFinalize}
                   onClick={handleFinalize}
                   sx={{ whiteSpace: 'nowrap', minHeight: 40 }}
                 >

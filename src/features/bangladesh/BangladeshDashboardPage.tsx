@@ -127,6 +127,7 @@ const BangladeshDashboardLegacy: React.FC = () => {
     queryKey: createScopedQueryKey(session, 'bangladesh', 'queue', queryParams),
     queryFn: () => adminApi.getBangladeshQueue(queryParams),
     enabled: Boolean(session),
+    refetchOnMount: 'always',
   });
 
   const {
