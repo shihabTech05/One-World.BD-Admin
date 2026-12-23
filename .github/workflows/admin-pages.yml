@@ -316,7 +316,7 @@ jobs:
           EXPECTED_SOURCE_COMMIT: ${{ github.sha }}
           EXPECTED_RUN_ID: ${{ github.run_id }}
           EXPECTED_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION || format('v4.8.0-{0}', github.sha) }}
-          EXPECTED_BACKEND_VERSION: owbd-api-office-v3
+          EXPECTED_BACKEND_VERSION: ${{ inputs.expected_backend_version || vars.EXPECTED_BACKEND_VERSION || 'owbd-api-login-v4' }}
   hosted-queue:
     name: Hosted Applications API compatibility
     needs: [build]
