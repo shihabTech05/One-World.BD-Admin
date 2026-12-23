@@ -247,13 +247,13 @@ export const CompanyRosterPanel: React.FC<CompanyRosterPanelProps> = ({
                   </Typography>
                 )}
                 <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText }}>
-                  {formatDate(item.submittedAt, 'Asia/Dhaka')}
+                  {item.submittedAtUnknown || !item.submittedAt ? '—' : formatDate(item.submittedAt, 'Asia/Dhaka')}
                 </Typography>
               </Box>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25, alignItems: 'center' }}>
                 <OwStatusChip
-                  label={formatStatusLabel(item.paidStatus, locale)}
-                  tone={paymentChipTone(item.paidStatus)}
+                  label={item.paymentUnknown ? '—' : formatStatusLabel(item.paidStatus, locale)}
+                  tone={item.paymentUnknown ? 'neutral' : paymentChipTone(item.paidStatus)}
                   size="compact"
                 />
                 <OwStatusChip

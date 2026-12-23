@@ -415,7 +415,7 @@ export function filterAndPaginateRoster(
         .toLowerCase();
       if (!hay.includes(needle)) return false;
     }
-    if (options.paymentFilter && options.paymentFilter !== 'ALL' && item.paidStatus !== options.paymentFilter) {
+    if (options.paymentFilter && options.paymentFilter !== 'ALL' && (item.paymentUnknown || item.paidStatus !== options.paymentFilter)) {
       return false;
     }
     if (options.docFilter && options.docFilter !== 'ALL') {

@@ -976,6 +976,7 @@ export interface BangladeshCompanyRosterItem {
   employerDeclaredName?: string;
   recruitingAgencyName?: string | null;
   paidStatus: PaymentStatus;
+  paymentUnknown?: boolean;
   reviewStatus: BangladeshReviewStatus;
   provisioningStatus?: ProvisioningStatus;
   requiredDocumentsAttached?: number;
@@ -985,5 +986,6 @@ export interface BangladeshCompanyRosterItem {
   nextAction?: string;
   serbiaQueueState?: 'NOT_QUEUED' | 'QUEUED_FOR_HANDOFF' | 'TRANSFERRED_TO_SERBIA';
   submittedAt: string;
+  submittedAtUnknown?: boolean;
 }
 

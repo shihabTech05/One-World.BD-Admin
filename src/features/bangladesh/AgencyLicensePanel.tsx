@@ -14,6 +14,7 @@ import {OwSelectField} from '../../shared/forms/OwSelectField';
 import {OwTextField} from '../../shared/forms/OwTextField';
 import {OwDateField} from '../../shared/forms/OwDateField';
 import {useLocalization} from '../../localization/LocalizationContext';
+import {intakeText} from '../../localization/connectedIntake';
 import {useAuth} from '../authentication/AuthContext';
 
 export type LicenseChoice={agencyId:string;profileId:string;verified:true;licenseId?:string;documentId?:string;
@@ -21,7 +22,7 @@ export type LicenseChoice={agencyId:string;profileId:string;verified:true;licens
 
 export function AgencyLicensePanel({view,busy,onLink}:{view:OfficeIntakeResult;busy:boolean;onLink:(choice:LicenseChoice)=>void}){
  const {session}=useAuth();const {locale,t}=useLocalization();
- const tr=(en:string,bn:string)=>locale==='bn-BD'?bn:en;
+ const tr=(en:string,bn:string)=>intakeText(locale,en,bn);
  const client=useMemo(()=>createConnectedOfficeWorkflow().client,[]);
  const [editing,setEditing]=useState(!view.officeAgencyLicense||!!view.documents.find(d=>d.fieldId==='OW14-F02'&&d.fileId!==view.officeAgencyLicense?.documentId));
  const [search,setSearch]=useState('');const [agency,setAgency]=useState<OfficeCompany|null>(null);

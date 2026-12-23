@@ -32,6 +32,7 @@ import { useAuth } from '../authentication/AuthContext';
 import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { connectedIntakeRows } from './ConnectedAssistedIntakePage';
 import { CompanyRosterPanel } from './CompanyRosterPanel';
+import { clampTablePage, mergeConnectedRosterItems } from './connectedQueueMappers';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -120,6 +121,12 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
       return rows;
     }),
   });
+  const rosterQueue=useQuery({
+    queryKey:createScopedQueryKey(session,'bangladesh','connected-intake-queue',role,''),
+    enabled:!!session&&registry&&canCreate&&!!selectedCompany,
+    refetchOnMount:'always',
+    queryFn:()=>runOffice('BD_INTAKE_QUEUE',()=>readBangladeshIntakeQueue(client,role,'')),
+  });
   const startCompany=(company:OfficeCompany)=>{
     setRegistry(false);navigate('/bangladesh/assisted-intake',{state:{selectedCompany:company}});
   };
@@ -127,7 +134,7 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     {id:'reference',label:t('bdColReference'),render:r=><Typography variant="subtitle2" className="tabular-nums">{r.reference}</Typography>},
     {id:'applicant',label:t('bdColApplicant'),render:r=><Box><Typography variant="body2" sx={{fontWeight:600}}>{r.applicantName||'—'}</Typography>{r.companyName&&<Typography variant="caption" color="text.secondary">{r.companyName}</Typography>}</Box>},
     {id:'date',label:t('bdColSubmitted'),hideOnMobile:true,render:r=><Typography variant="body2" className="tabular-nums">{formatDate(r.recordedAt,'Asia/Dhaka')}</Typography>},
-    {id:'paid',label:t('bdColPaidStatus'),render:r=><OwStatusChip size="compact" tone={r.paid?'success':'warning'} label={r.paid?tr('Paid','পরিশোধিত'):tr('Unpaid','অপরিশোধিত')}/>},
+    {id:'paid',label:t('bdColPaidStatus'),render:r=><OwStatusChip size="compact" tone={r.paid?'success':'warning'} label={formatStatusLabel(r.paid?'PAID':'UNPAID',locale)}/>},
     {id:'status',label:t('bdColReviewStatus'),render:r=><OwStatusChip size="compact" label={formatStatusLabel(r.status,locale)}/>},
     {id:'action',label:t('bdColAction'),align:'right',render:r=><OwButton size="small" intent={r.status==='DRAFT'&&canCreate?'primary':'secondary'}
       onClick={e=>{e.stopPropagation();if(r.status==='DRAFT'&&canCreate)navigate('/bangladesh/assisted-intake/'+r.caseId);
@@ -143,6 +150,25 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     () => (statusTab === 'ALL' ? rows : rows.filter((r) => r.status === statusTab)),
     [rows, statusTab],
   );
+  const safePage = clampTablePage(page, visibleRows.length, size);
+  const mergedRosterItems = useMemo(
+    () =>
+      mergeConnectedRosterItems({
+        rosterRows: roster.data ?? [],
+        queueRows: rosterQueue.data ?? rows,
+        fallbackApplicantLabel: tr('Company applicant', 'প্রতিষ্ঠানের আবেদনকারী'),
+        draftActionLabel: t('resumeDraft'),
+        viewActionLabel: t('viewDetails'),
+        formatStatus: (status) => formatStatusLabel(status, locale),
+      }),
+    [roster.data, rosterQueue.data, rows, locale, t],
+  );
+  React.useEffect(() => {
+    if (queue.data && statusTab !== 'ALL' && !rows.some((r) => r.status === statusTab)) {
+      setStatusTab('ALL');
+      setPage(0);
+    }
+  }, [queue.data, rows, statusTab]);
   const open=(r:BangladeshIntakeRow)=>{setDownloadError(false);setHoldReason('');holdRequest.current=null;holdCommand.reset();setSelected(r);};
   async function download(document:import('../../api/office/office-client.mjs').OfficeIntakeDocument) {
     setDownloadError(false);
@@ -178,8 +204,8 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
       ]}
       activeTab={statusTab}
       onTabChange={(val) => { setStatusTab(val); setPage(0); }}
-      rows={visibleRows.slice(page*size,(page+1)*size)} columns={columns} getRowId={r=>r.caseId}
-      totalCount={visibleRows.length} page={page} rowsPerPage={size} onPageChange={setPage}
+      rows={visibleRows.slice(safePage*size,(safePage+1)*size)} columns={columns} getRowId={r=>r.caseId}
+      totalCount={visibleRows.length} page={safePage} rowsPerPage={size} onPageChange={setPage}
       onRowsPerPageChange={n=>{setSize(n);setPage(0);}} searchValue={search}
       onSearchChange={q=>{setSearch(q);setPage(0);}} searchLabel={t('searchLabel')}
       searchPlaceholder={t('searchPlaceholder')} onRowClick={open} loading={queue.isLoading}
@@ -187,7 +213,7 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
       onRetry={()=>void queue.refetch()} emptyTitle={t('noRecords')} noResultsTitle={t('noMatchingRecords')}/>
     <OwDialog open={!!selected} onClose={()=>setSelected(null)} title={selected?.reference??t('viewDetails')} size="review" closeLabel={tr('Close','বন্ধ করুন')}>
       {detail.isLoading&&<Typography>{tr('Loading','লোড হচ্ছে')}</Typography>}
-      {(detail.isError||downloadError)&&<Alert severity="error">{tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।')}</Alert>}
+      {(detail.isError||downloadError)&&<Alert severity="error" action={detail.isError?<OwButton intent="text" onClick={()=>void detail.refetch()}>{t('retry')}</OwButton>:undefined}>{tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।')}</Alert>}
       {role==='BD_LEAD'&&selected&&<OfficeAssignmentPanel key={selected.caseId} caseId={selected.caseId} country="BD"/>}
       {role==='BD_LEAD'&&hold.data?.canHold&&<Stack spacing={2} sx={{mb:2}}>
         <Typography variant="h6">{hold.data.active?t('officeReleaseExceptionalHold'):t('officeExceptionalHold')}</Typography>
@@ -216,7 +242,7 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     <OwDialog open={registry} onClose={()=>setRegistry(false)} title={t('ow14OpenCompanyRegistry')} size="review" closeLabel={tr('Close','বন্ধ করুন')}>
       <Stack spacing={2}>
         <OwTextField id="connected-company-search" label={t('searchLabel')} value={companySearch} onChange={e=>setCompanySearch(e.target.value)}/>
-        {companies.isError&&<Alert severity="error">{tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।')}</Alert>}
+        {companies.isError&&<Alert severity="error" action={<OwButton intent="text" onClick={()=>void companies.refetch()}>{t('retry')}</OwButton>}>{tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।')}</Alert>}
         {!selectedCompany&&(companies.data??[]).map(c=><Box key={c.id}>
           <OwButton intent="secondary" onClick={()=>setSelectedCompany(c)}>{c.legalName} · {c.registrationNumber}</OwButton>
         </Box>)}
@@ -224,25 +250,14 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
           <CompanyRosterPanel
             companyName={selectedCompany.legalName}
             registrationCode={selectedCompany.registrationNumber}
-            items={(roster.data??[]).map(r=>({
-              caseId:r.caseId,
-              reference:r.caseId,
-              applicantName:tr('Company applicant','প্রতিষ্ঠানের আবেদনকারী'),
-              passportNumber:'—',
-              paidStatus:'UNPAID',
-              reviewStatus:(r.status as import('../../api/contracts/types').BangladeshReviewStatus) || 'DRAFT',
-              requiredDocumentsTotal:6,
-              documentStatusSummary:formatStatusLabel(r.status,locale),
-              nextAction:r.status==='DRAFT'?t('resumeDraft'):t('viewDetails'),
-              submittedAt:new Date(0).toISOString(),
-            }))}
-            loading={roster.isLoading}
-            errorMessage={roster.isError?tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।'):null}
-            onRetry={()=>void roster.refetch()}
+            items={mergedRosterItems}
+            loading={roster.isLoading || rosterQueue.isLoading}
+            errorMessage={(roster.isError||rosterQueue.isError)?tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।'):null}
+            onRetry={()=>{void roster.refetch();void rosterQueue.refetch();}}
             onSelectCase={item=>{
               setRegistry(false);
               if(item.reviewStatus==='DRAFT')navigate('/bangladesh/assisted-intake/'+item.caseId);
-              else {setDownloadError(false);setSelected({caseId:item.caseId,reference:item.caseId});}
+              else {setDownloadError(false);setHoldReason('');holdRequest.current=null;holdCommand.reset();setSelected({caseId:item.caseId,reference:item.reference});}
             }}
             onAddApplicant={()=>startCompany(selectedCompany)}
             addApplicantLabel={t('bdStartAssistedIntake')}

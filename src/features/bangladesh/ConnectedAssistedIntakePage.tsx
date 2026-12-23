@@ -42,6 +42,7 @@ import { validateConnectedIntake } from './connectedIntakeValidation';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { ApplyAsSelector } from './ApplyAsSelector';
 import { AgencyLicensePanel,type LicenseChoice } from './AgencyLicensePanel';
+import { canRunSimulatedPayment, extractValidReceipt } from './connectedQueueMappers';
 
 type Field = Exclude<keyof ApplicationIntakeSnapshot, 'representativeActing' | 'contactRoute'>;
 type Kind = 'text' | 'date' | 'country' | 'division' | 'district' | 'nationalities' | 'passport' | 'currency' | 'multiline';
@@ -216,10 +217,17 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const loaded = useRef<string | null>(null);
   const isIndividualCase = view?.officeIntakeKind === 'INDIVIDUAL' || view?.entryChannel === 'INDIVIDUAL' || view?.entryChannel === 'SELF' || (!view && walkInMode);
 
-  // Clear ephemeral simulated access code from memory on case switch, session change, or unmount.
+  // Clear case-scoped transient state from memory on case switch, session change, or unmount.
   useEffect(() => {
     setSimAccess(null);
     setAccessKeyNonce(0);
+    setSimRefs([]);
+    setRefDrafts({});
+    setPayment(null);
+    setReceipt(null);
+    setError('');
+    setNotice('');
+    setConsent(false);
     return () => {
       setSimAccess(null);
     };
@@ -268,8 +276,49 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     setConsent(false);setAttempted(false);setPayment(null);setReceipt(null);setSimAccess(null);
     setStep(v.status==='DRAFT' ? 1 : 5);
   };
+  const navState = location.state as { selectedCompany?: OfficeCompany | null; selectedCompanyId?: string | null } | null;
   useEffect(() => {
-    if (!caseId) { loaded.current=null; return; }
+    if (!caseId) {
+      if (loaded.current !== null) {
+        loaded.current = null;
+        setView(null);
+        setSnapshot({ ...empty });
+        setContact('');
+        setDirty(false);
+        setAuthority(false);
+        setConsent(false);
+        setAttempted(false);
+        setStep(0);
+        setPayment(null);
+        setReceipt(null);
+        setSimRefs([]);
+        setRefDrafts({});
+        setCreateNew(false);
+        setProfile(null);
+        setProfileFields({});
+        setRegistryFiles({});
+      }
+      const nextCompany = navState?.selectedCompany;
+      if (
+        nextCompany &&
+        uuid.test(nextCompany.id) &&
+        uuid.test(nextCompany.profileId) &&
+        typeof nextCompany.legalName === 'string' &&
+        typeof nextCompany.registrationNumber === 'string'
+      ) {
+        setSelected(nextCompany);
+        setWalkInMode(false);
+        setCreateNew(false);
+      } else if (navState?.selectedCompanyId && uuid.test(navState.selectedCompanyId)) {
+        const matched = (companies.data?.data ?? []).find((c) => c.id === navState.selectedCompanyId);
+        if (matched) {
+          setSelected(matched);
+          setWalkInMode(false);
+          setCreateNew(false);
+        }
+      }
+      return;
+    }
     const v=draft.data?.data;
     if (v && loaded.current!==caseId) {
       try { hydrate(validView(v,caseId)); loaded.current=caseId; }
@@ -277,7 +326,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     }
     // Preserve local edits when a background query refreshes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[caseId,draft.data]);
+  },[caseId,draft.data,navState?.selectedCompany,navState?.selectedCompanyId,companies.data]);
 
   async function run(work: () => Promise<void>) {
     if (running.current) return;
@@ -296,12 +345,14 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       if (field==='passportType' && value!=='OTHER') next.otherPassportType='';
       return next;
     });
+    setConsent(false);
     setDirty(true);
   };
   const refs=context.data?.context.references ?? [];
   const agencyDocument=view?.documents.find(d=>d.fieldId==='OW14-F02');
   const licenseReady=!!view?.officeAgencyLicense&&(!agencyDocument||agencyDocument.fileId===view.officeAgencyLicense.documentId);
-  const issues=validateConnectedIntake(snapshot,contact,view?.documents??[],licenseReady,{isIndividual:isIndividualCase});
+  const acceptedSimRefFields=useMemo(()=>simRefs.filter(r=>r.result==='ACCEPTED').map(r=>r.fieldId),[simRefs]);
+  const issues=validateConnectedIntake(snapshot,contact,view?.documents??[],licenseReady,{isIndividual:isIndividualCase,acceptedSimRefFields});
   const issueText=(field:string) => {
     const issue=attempted ? issues.find(i=>i.field===field) : undefined;
     return issue ? issue.code==='REQUIRED' ? tr('Required','আবশ্যক') : tr('Invalid value','অবৈধ মান') : undefined;
@@ -443,6 +494,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     await client.uploadIntake(current.applicationVersionId,current.revision,field,file,
       key('stage',identity),key('attach',identity));
     const refreshed=validView((await client.readIntake(current.caseId,lang)).data,current.caseId);
+    setConsent(false);
     setView(refreshed);setNotice(tr('Document attached.','নথি সংযুক্ত হয়েছে।'));
   }
   async function recordSimRef(fieldId:SimulatedIntakeSlot,previousFileId?:string) {
@@ -460,7 +512,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     const refreshedRefs=await client.simulatedReferences(current.caseId);
     setSimRefs(refreshedRefs.data.references);
     const refreshed=validView((await client.intakeCommand<OfficeIntakeResult>(current.caseId,{operation:'A17',args:{locale:lang}})).data,current.caseId);
+    setConsent(false);
     setView(refreshed);
+    void queryClient.invalidateQueries({queryKey:createScopedQueryKey(session,'bangladesh','office-sim-refs',current.caseId)});
+    invalidateQueue();
     setRefDrafts(prev=>({...prev,[fieldId]:{reference:'',result:'ACCEPTED'}}));
     setNotice(res.data.result==='ACCEPTED'
       ? tr('Simulated reference recorded (accepted).','অনুকরণভিত্তিক রেফারেন্স গৃহীত হয়েছে।')
@@ -472,6 +527,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       requestKey:key('agency-license',[current.caseId,current.revision,choice])});
     const refreshed=validView((await client.readIntake(current.caseId,lang)).data,current.caseId);
     if(!refreshed.officeAgencyLicense||refreshed.revision<=current.revision)throw Error('INVALID_RESPONSE');
+    setConsent(false);
+    invalidateQueue();
     setView(refreshed);setNotice(tr('Agency license linked.','এজেন্সির লাইসেন্স যুক্ত হয়েছে।'));
   }
   async function finalize() {
@@ -521,6 +578,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       } else if(action.doc) {
         if(dirty) throw Error('SAVE_DRAFT_FIRST');
         await client.removeIntakeFile(action.doc.linkId,view.revision,key('remove',[action.doc.linkId,view.revision]));
+        setConsent(false);
         setView(validView((await client.readIntake(view.caseId,lang)).data,view.caseId));
       }
       setConfirmAction(null);
@@ -541,10 +599,11 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         : client.createPayment(view.caseId,orderArgs)
     )).data;
     if(!uuid.test(p.orderId)||!Number.isSafeInteger(p.revision)) throw Error('INVALID_RESPONSE');
+    invalidateQueue();
     setPayment(p);
   }
   async function simulate() {
-    if(!payment||!paymentMethod||!view) throw Error('VALIDATION_FAILED');
+    if(!payment||!view||!canRunSimulatedPayment(payment,paymentMethod)) throw Error('VALIDATION_FAILED');
     const channel:'BRANCH'|'ONLINE'=paymentGroup==='BRANCH'?'BRANCH':'ONLINE';
     const simArgs={expectedVersion:payment.revision,
       requestKey:key('simulate',[payment.orderId,payment.revision,paymentGroup,paymentMethod]),
@@ -558,11 +617,13 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     setPayment(p);
     if(p.orderStatus==='PAID'&&p.receiptId&&view) {
       try {
-        setReceipt((await (
+        const res = (await (
           useOfficeIntake
             ? client.intakeCommand<{receiptRef:string;total:string;currency:string}>(view.caseId,{operation:'A14',args:{locale:lang}})
             : client.readReceipt(view.caseId,lang)
-        )).data);
+        )).data;
+        const valid = extractValidReceipt(res);
+        if (valid) setReceipt(valid);
       }
       catch { /* Keep paid state visible; user can fetch receipt explicitly via View receipt. */ }
     }
@@ -577,11 +638,15 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     invalidateQueue();
     setPayment(p);
     if(p.receiptId) {
-      setReceipt((await (
-        useOfficeIntake
-          ? client.intakeCommand<{receiptRef:string;total:string;currency:string}>(view.caseId,{operation:'A14',args:{locale:lang}})
-          : client.readReceipt(view.caseId,lang)
-      )).data);
+      try {
+        const res = (await (
+          useOfficeIntake
+            ? client.intakeCommand<{receiptRef:string;total:string;currency:string}>(view.caseId,{operation:'A14',args:{locale:lang}})
+            : client.readReceipt(view.caseId,lang)
+        )).data;
+        const valid = extractValidReceipt(res);
+        if (valid) setReceipt(valid);
+      } catch { /* Keep refreshed payment status visible; user can retry receipt lookup explicitly. */ }
     }
   }
   // Refresh a pending simulated order until the server settles it.
@@ -600,10 +665,11 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','connected-company-roster')});
           if(next.receiptId) {
             try {
-              const receipt=await client.intakeCommand<{receiptRef:string;total:string;currency:string}>(currentCase,{
+              const receiptRes=await client.intakeCommand<{receiptRef:string;total:string;currency:string}>(currentCase,{
                 operation:'A14',args:{locale:lang},
               });
-              if(!stopped) setReceipt(receipt.data);
+              const valid = extractValidReceipt(receiptRes.data);
+              if(!stopped && valid) setReceipt(valid);
             } catch { /* The explicit receipt action remains available. */ }
           }
         }
@@ -761,14 +827,14 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         <Box sx={grid}>{applicant.map(fieldControl)}
           <OwSelectField id="contact-route" label={tr('Preferred contact route','পছন্দের যোগাযোগ মাধ্যম')} value={contact}
             options={[{value:'EMAIL',label:tr('Email','ইমেইল')},{value:'PHONE',label:tr('Phone','ফোন')}]}
-            onChange={v=>{setContact(v as 'EMAIL'|'PHONE');setDirty(true);}} disabled={busy} required errorText={issueText('contactRoute')}/>
+            onChange={v=>{setContact(v as 'EMAIL'|'PHONE');setConsent(false);setDirty(true);}} disabled={busy} required errorText={issueText('contactRoute')}/>
         </Box>
       </OwSurfaceCard>}
       {step===2 && <OwSurfaceCard title={labels[2]}>
         <Box sx={grid}>{employer.map(fieldControl)}</Box>
         <OwCheckboxField id="representation" label={tr('Authorized representative is acting','অনুমোদিত প্রতিনিধি আবেদন করছেন')}
           checked={snapshot.representativeActing} onChange={checked=>{
-            setSnapshot(p=>({...p,representativeActing:checked}));setDirty(true);
+            setSnapshot(p=>({...p,representativeActing:checked}));setConsent(false);setDirty(true);
           }} disabled={busy} errorText={issueText('representativeActing')}/>
       </OwSurfaceCard>}
       {step===3 && <OwSurfaceCard title={labels[3]} subtitle={t('intakeDocsSubtitle')}>
@@ -870,8 +936,16 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         {rows.filter(([f,,, ,kind])=>!(f==='otherPassportType'&&snapshot.passportType!=='OTHER') &&
           !((kind==='division'||kind==='district')&&snapshot.addressCountry!=='BD')).map(([f,id,en,bn])=>
           <Typography key={id} variant="body2"><strong>{tr(en,bn)}</strong>{' — '+(snapshot[f]||'—')}</Typography>)}
-        {slots.map(([id,en,bn])=><Typography key={id} variant="body2">
-          {tr(en,bn)+' — '+(id==='OW14-F02'&&view?.officeAgencyLicense?view.officeAgencyLicense.licenseNumber:(view?.documents.find(d=>d.fieldId===id)?.filename??'—'))}</Typography>)}
+        {slots.map(([id,en,bn])=>{
+          const latestRef=simRefs.filter(r=>r.fieldId===id).at(-1);
+          const docName=view?.documents.find(d=>d.fieldId===id)?.filename;
+          const summary=id==='OW14-F02'&&view?.officeAgencyLicense
+            ? view.officeAgencyLicense.licenseNumber
+            : latestRef
+              ? `${latestRef.result} · ${latestRef.reference}`
+              : (docName??'—');
+          return <Typography key={id} variant="body2">{tr(en,bn)+' — '+summary}</Typography>;
+        })}
         {consentInfo && <Box sx={{mt:4}}>
           <Typography variant="subtitle1">{resolveLocalizedRecordLabel(locale,{en:consentInfo.titleEn,bn:consentInfo.titleBn})}</Typography>
           <Typography variant="body2">{resolveLocalizedRecordLabel(locale,{en:consentInfo.bodyEn,bn:consentInfo.bodyBn})}</Typography>
@@ -913,42 +987,48 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
             <Alert severity="info">{tr('No SMS/email is sent. Staff hand the receipt and 6-digit code directly to the applicant.','কোনো SMS/ইমেইল পাঠানো হয় না। স্টাফ সরাসরি আবেদনকারীকে রসিদ ও ৬-সংখ্যার কোড হস্তান্তর করবেন।')}</Alert>
           </Stack> : <Alert severity="warning" sx={{mb:2}}>{t('connectedSimulationCodeBackendNotice')}</Alert>}
           {view?.officeIntakeKind==='COMPANY' && <OwButton intent="secondary" disabled={busy}
-            onClick={()=>navigate('/bangladesh/assisted-intake',{state:{selectedCompany:selected}})}>
+            onClick={()=>navigate('/bangladesh/assisted-intake',{state:{selectedCompany:selected,selectedCompanyId:view.submittingCompanyId??selected?.id??null}})}>
             {tr('Add next applicant','পরবর্তী আবেদনকারী যোগ করুন')}
           </OwButton>}
           <OwButton intent="secondary" disabled={busy} onClick={()=>navigate('/bangladesh')}>
             {tr('Return to applications','আবেদনের তালিকায় ফিরুন')}
           </OwButton>
           {!receipt && <OwButton intent="secondary" disabled={busy} onClick={()=>run(async()=>{
-            if(view)setReceipt((await (
+            if(!view) return;
+            const res=(await (
               useOfficeIntake
                 ? client.intakeCommand<{receiptRef:string;total:string;currency:string}>(view.caseId,{operation:'A14',args:{locale:lang}})
                 : client.readReceipt(view.caseId,lang)
-            )).data);
+            )).data;
+            const valid=extractValidReceipt(res);
+            if(!valid) throw Error('INVALID_RESPONSE');
+            setReceipt(valid);
           })}>{tr('View receipt','রসিদ দেখুন')}</OwButton>}
         </> : !payment && view?.allowedActions.includes('A09') ? <OwButton loading={busy} onClick={()=>run(startPayment)}>{tr('Create simulated order','অনুকরণভিত্তিক অর্ডার তৈরি করুন')}</OwButton>
           : !payment ? <Alert severity="info">{tr('No payment action is available for this status.','এই অবস্থায় পেমেন্ট কার্যক্রম উপলভ্য নেই।')}</Alert>
           : <>
             <Typography sx={{mb:2}}><strong>{t('feeTotalPerApplicantLabel')}:</strong> {payment.total+' '+payment.currency+' · '+payment.orderStatus}</Typography>
             {payment.orderStatus==='FAILED' && <Alert severity="error" sx={{mb:2}}>{t('paymentFailedNoCodeNotice')}</Alert>}
-            {payment.allowedActions.includes('A10') && <>
+            {payment.allowedActions.includes('A10') && payment.orderStatus!=='PENDING' && payment.orderStatus!=='PAID' && <>
               <OwSelectField id="payment-group" label={tr('Payment group','পেমেন্টের ধরন')} value={paymentGroup}
                 options={['MOBILE','BANKING','CARD','BRANCH'].map(x=>({value:x,label:x}))}
                 onChange={v=>{setPaymentGroup(v as typeof paymentGroup);setPaymentMethod('');}} disabled={busy}/>
               <OwSelectField id="payment-method" label={tr('Simulated method','অনুকরণভিত্তিক পদ্ধতি')} value={paymentMethod}
                 options={(methods.data?.data.items??[]).filter(x=>x.enabled).map(x=>({value:x.code,label:x.label}))}
                 onChange={setPaymentMethod} disabled={busy||methods.isLoading}/>
-              <OwButton loading={busy} disabled={!paymentMethod} onClick={()=>run(simulate)}>{tr('Simulate payment','পেমেন্ট অনুকরণ করুন')}</OwButton>
+              <OwButton loading={busy} disabled={!canRunSimulatedPayment(payment,paymentMethod)} onClick={()=>run(simulate)}>{tr('Simulate payment','পেমেন্ট অনুকরণ করুন')}</OwButton>
             </>}
             <OwButton intent="secondary" disabled={busy} onClick={()=>run(refreshPayment)}>{tr('Refresh payment status','পেমেন্টের অবস্থা হালনাগাদ')}</OwButton>
             {payment.attempt && payment.allowedActions.includes('A11') && <OwButton intent="text" disabled={busy}
               onClick={()=>run(async()=>{
                 const cancelArgs={expectedVersion:payment.revision,requestKey:key('cancel-payment',[payment.orderId,payment.revision])};
-                setPayment((await (
+                const updated=(await (
                   isCandidateSim && view
                     ? client.intakeCommand<OfficePaymentView>(view.caseId,{operation:'A11',resourceId:payment.attempt!.attemptId,args:cancelArgs})
                     : client.cancelPayment(payment.attempt!.attemptId,cancelArgs)
-                )).data);
+                )).data;
+                invalidateQueue();
+                setPayment(updated);
               })}>{tr('Cancel pending attempt','অপেক্ষমাণ প্রচেষ্টা বাতিল করুন')}</OwButton>}
           </>}
       </OwSurfaceCard>}
