@@ -11,7 +11,7 @@ if(config){
     const values=JSON.parse(config);
     if(!values || Array.isArray(values) || typeof values!=='object' ||
       Object.keys(values).some(k=>!allowed.has(k)) ||
-      Object.entries(values).some(([k,v])=>typeof v!=='string'||!v||/[\\r\\n]/.test(v))){ throw Error(); }
+      Object.entries(values).some(([k,v])=>typeof v!=='string'||!v||/[\r\n]/.test(v))){ throw Error(); }
     for(const [key,value] of Object.entries(values)){
       if(process.env.GITHUB_ACTIONS==='true')console.log('::add-mask::'+value.replaceAll('%','%25'));
       if(!env[key])env[key]=value;
