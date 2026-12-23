@@ -60,9 +60,10 @@ test('V4.0 CI Recovery: admin-pages.yml separates independent Chrome jobs from m
   );
   assert.ok(ciSrc.includes('release-gate:'), 'Independent release-gate job must exist');
   assert.ok(
-    ciSrc.includes('needs: [build, browser-dev-login, browser-prod-compiled, hosted-acceptance, release-gate]') &&
-      ciSrc.includes("needs.hosted-acceptance.result == 'success'"),
-    'deploy must require build, both Chrome checks, hosted acceptance, and release-gate',
+    ciSrc.includes('needs: [build, browser-dev-login, browser-prod-compiled, hosted-acceptance, release-gate, hosted-queue]') &&
+      ciSrc.includes("needs.hosted-acceptance.result == 'success'") &&
+      ciSrc.includes("needs.hosted-queue.result == 'success'"),
+    'deploy must require build, Chrome checks, hosted acceptance, release-gate, and queue verification',
   );
   assert.ok(
     ciSrc.includes('NODE_ENV: production'),

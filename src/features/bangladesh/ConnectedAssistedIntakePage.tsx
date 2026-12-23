@@ -165,6 +165,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   };
   const client = workflow.client;
   const isCandidateSim = workflow.target.simulationMode;
+  const useOfficeIntake = true;
   const keys = useRef(new Map<string,string>());
   const fileKeys = useRef(new WeakMap<File,string>());
   const running = useRef(false);
@@ -213,7 +214,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const [simAccess,setSimAccess] = useState<SimulatedAccessResponse | null>(null);
   const [accessKeyNonce,setAccessKeyNonce] = useState(0);
   const loaded = useRef<string | null>(null);
-  const isIndividualCase = view?.entryChannel === 'INDIVIDUAL' || view?.entryChannel === 'SELF' || (!view && walkInMode);
+  const isIndividualCase = view?.officeIntakeKind === 'INDIVIDUAL' || view?.entryChannel === 'INDIVIDUAL' || view?.entryChannel === 'SELF' || (!view && walkInMode);
 
   // Clear ephemeral simulated access code from memory on case switch, session change, or unmount.
   useEffect(() => {
@@ -241,7 +242,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const draft = useQuery({
     queryKey:createScopedQueryKey(session,'bangladesh','office-intake',caseId,lang),
     queryFn:()=>runOffice('OFFICE_READ',()=>
-      isCandidateSim
+      useOfficeIntake
         ? client.intakeCommand<OfficeIntakeResult>(caseId!,{operation:'A17',args:{locale:lang}})
         : client.readIntake(caseId!,lang)),
     enabled:!!session && allowed && !!caseId,
@@ -249,7 +250,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const simRefsQuery = useQuery({
     queryKey:createScopedQueryKey(session,'bangladesh','office-sim-refs',caseId),
     queryFn:()=>runOffice('SIM_REFS',()=>client.simulatedReferences(caseId!)),
-    enabled:!!session && allowed && !!caseId && isCandidateSim,
+    enabled:!!session && allowed && !!caseId && useOfficeIntake,
   });
   useEffect(() => {
     if (simRefsQuery.data?.data?.references) {
@@ -369,7 +370,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     const ctx=context.data?.context;
     if (!ctx || !authority) throw Error('VALIDATION_FAILED');
     if (walkInMode) {
-      if (!isCandidateSim) throw Error('VALIDATION_FAILED');
+      if (!useOfficeIntake) throw Error('VALIDATION_FAILED');
       const result=validView((await client.createIndividualIntake({
         authorityAccepted:true,
         requestKey:key('create-individual-intake',ctx.consent.version),
@@ -411,7 +412,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       requestKey:key('create-intake',[company.id,company.profileId])})).data);
     invalidateQueue();
     keys.current.clear();
-    navigate('/bangladesh/assisted-intake/'+result.caseId,{replace:true});
+    setSelected(company);
+    navigate('/bangladesh/assisted-intake/'+result.caseId,{replace:true,state:{selectedCompany:company}});
   }
   async function saveAll(): Promise<OfficeIntakeResult> {
     if (!view || view.status!=='DRAFT') throw Error('INVALID_STATE');
@@ -424,7 +426,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         requestKey:key('save-'+f.formId,[current.caseId,current.revision,fields,contact]),
         ...(f.formId==='FM03'&&contact?{contactRoute:contact}:{})};
       const next=validView((await (
-        isCandidateSim
+        useOfficeIntake
           ? client.intakeCommand<OfficeIntakeResult>(current.caseId,{operation:'A02',args:body})
           : client.saveIntakeForm(current.caseId,body)
       )).data,current.caseId);
@@ -462,7 +464,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     setRefDrafts(prev=>({...prev,[fieldId]:{reference:'',result:'ACCEPTED'}}));
     setNotice(res.data.result==='ACCEPTED'
       ? tr('Simulated reference recorded (accepted).','অনুকরণভিত্তিক রেফারেন্স গৃহীত হয়েছে।')
-      : tr('Simulated reference recorded (rejected).','অনুকরণভিত্তিক রেফারেন্স প্রত্যাখ্যাত হয়েছে।'));
+      : tr('Manual reference recorded as rejected.','ম্যানুয়াল রেফারেন্স প্রত্যাখ্যাত হিসেবে সংরক্ষিত হয়েছে।'));
   }
   async function linkLicense(choice:LicenseChoice) {
     const current=await saveAll();
@@ -478,7 +480,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     if(issues.length) {setStep(issues[0].step);throw Error('VALIDATION_FAILED');}
     if(!ctx||!consent||!view||!contact||(!isIndividualCase&&!snapshot.representativeActing)) throw Error('VALIDATION_FAILED');
     const current=await saveAll();
-    const requiredSlotsReady=isCandidateSim
+    const requiredSlotsReady=useOfficeIntake
       ? slots.filter(x=>x[3]&&!(isIndividualCase&&(x[0]==='OW14-F02'||(x[0]==='F-0264'&&!snapshot.representativeActing))))
           .every(([id])=>id==='OW14-F02'
             ? Boolean(current.officeAgencyLicense)
@@ -492,7 +494,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       requestKey:key('finalize',[current.caseId,current.revision,ctx.consent.version]),
     };
     const result=validView((await (
-      isCandidateSim
+      useOfficeIntake
         ? client.intakeCommand<OfficeIntakeResult>(current.caseId,{operation:'A08',args:finalizeArgs})
         : client.finalizeIntake(current.caseId,finalizeArgs)
     )).data,current.caseId);
@@ -505,14 +507,14 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     await run(async()=>{
       if(action.kind==='reload') {
         hydrate(validView((await (
-          isCandidateSim
+          useOfficeIntake
             ? client.intakeCommand<OfficeIntakeResult>(view.caseId,{operation:'A17',args:{locale:lang}})
             : client.readIntake(view.caseId,lang)
         )).data,view.caseId));
       } else if(action.kind==='cancel') {
         const cancelArgs={expectedVersion:view.revision,reason:reason||undefined,
           requestKey:key('cancel',[view.caseId,view.revision,reason])};
-        if(isCandidateSim) await client.intakeCommand(view.caseId,{operation:'A03',args:cancelArgs});
+        if(useOfficeIntake) await client.intakeCommand(view.caseId,{operation:'A03',args:cancelArgs});
         else await client.cancelIntake(view.caseId,cancelArgs);
         invalidateQueue();
         navigate('/bangladesh');
@@ -534,7 +536,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     if(!view) throw Error('INVALID_STATE');
     const orderArgs={expectedVersion:view.revision,requestKey:key('order',[view.caseId,view.revision])};
     const p=(await (
-      isCandidateSim
+      useOfficeIntake
         ? client.intakeCommand<OfficePaymentView>(view.caseId,{operation:'A09',args:orderArgs})
         : client.createPayment(view.caseId,orderArgs)
     )).data;
@@ -548,7 +550,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       requestKey:key('simulate',[payment.orderId,payment.revision,paymentGroup,paymentMethod]),
       channel,...(paymentGroup==='BRANCH'?{}:{group:paymentGroup}),method:paymentMethod};
     const p=(await (
-      isCandidateSim
+      useOfficeIntake
         ? client.intakeCommand<OfficePaymentView>(view.caseId,{operation:'A10',resourceId:payment.orderId,args:simArgs})
         : client.simulatePayment(payment.orderId,simArgs)
     )).data;
@@ -557,7 +559,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     if(p.orderStatus==='PAID'&&p.receiptId&&view) {
       try {
         setReceipt((await (
-          isCandidateSim
+          useOfficeIntake
             ? client.intakeCommand<{receiptRef:string;total:string;currency:string}>(view.caseId,{operation:'A14',args:{locale:lang}})
             : client.readReceipt(view.caseId,lang)
         )).data);
@@ -568,7 +570,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   async function refreshPayment() {
     if(!payment||!view) throw Error('INVALID_STATE');
     const p=(await (
-      isCandidateSim
+      useOfficeIntake
         ? client.intakeCommand<OfficePaymentView>(view.caseId,{operation:'A12',resourceId:payment.orderId,args:{}})
         : client.paymentStatus(payment.orderId)
     )).data;
@@ -576,12 +578,42 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     setPayment(p);
     if(p.receiptId) {
       setReceipt((await (
-        isCandidateSim
+        useOfficeIntake
           ? client.intakeCommand<{receiptRef:string;total:string;currency:string}>(view.caseId,{operation:'A14',args:{locale:lang}})
           : client.readReceipt(view.caseId,lang)
       )).data);
     }
   }
+  // Refresh a pending simulated order until the server settles it.
+  useEffect(() => {
+    if (!payment || payment.orderStatus!=='PENDING' || !view?.caseId) return;
+    const orderId=payment.orderId, currentCase=view.caseId;
+    let stopped=false;
+    const poll=async()=>{
+      try {
+        const next=(await client.intakeCommand<OfficePaymentView>(currentCase,{
+          operation:'A12',resourceId:orderId,args:{},
+        })).data;
+        if(stopped || next.orderId!==orderId) return;
+        if(next.orderStatus!=='PENDING') {
+          void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','connected-intake-queue')});
+          void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','connected-company-roster')});
+          if(next.receiptId) {
+            try {
+              const receipt=await client.intakeCommand<{receiptRef:string;total:string;currency:string}>(currentCase,{
+                operation:'A14',args:{locale:lang},
+              });
+              if(!stopped) setReceipt(receipt.data);
+            } catch { /* The explicit receipt action remains available. */ }
+          }
+        }
+        if(!stopped) setPayment(next);
+      } catch { /* The explicit refresh action remains available. */ }
+    };
+    const timer=window.setInterval(()=>void poll(),3000);
+    return ()=>{stopped=true;window.clearInterval(timer);};
+  },[payment?.orderId,payment?.orderStatus,view?.caseId,client,queryClient,session,lang]);
+
   async function requestSimulatedAccess(replace=false) {
     if(!view||!isCandidateSim) throw Error('INVALID_STATE');
     const nextNonce=replace?accessKeyNonce+1:accessKeyNonce;
@@ -674,14 +706,9 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
               else{setWalkInMode(false);setAuthority(false);setConsent(false);}
             }}
           />
-          {walkInMode && !isCandidateSim && <Alert severity="warning">
-            {t('connectedWalkInBackendPendingNotice')}
-          </Alert>}
-          {walkInMode && isCandidateSim && <Alert severity="info">
-            {tr(
-              'Self-application intake uses POST /office/individual/intake without requiring a submitting company, agency license, or power of attorney.',
-              'ব্যক্তিগত আবেদন কোম্পানি, এজেন্সি লাইসেন্স বা ক্ষমতাপত্র ছাড়াই POST /office/individual/intake ব্যবহার করে তৈরি হবে।',
-            )}
+          {walkInMode && <Alert severity="info">
+            {tr('Self applications do not require a submitting company or agency license.',
+              'ব্যক্তিগত আবেদনে প্রতিষ্ঠান বা এজেন্সির লাইসেন্স প্রয়োজন নেই।')}
           </Alert>}
           {!walkInMode && <Box sx={{p:{xs:3,sm:3.5},borderRadius:`${OW09_RADIUS.control}px`,backgroundColor:OW09_COLORS.surfaceSubtle,display:'flex',flexDirection:'column',gap:2.5}}>
             <Box sx={{display:'flex',flexWrap:'wrap',gap:1.5}}>
@@ -722,9 +749,9 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
             <OwCheckboxField id="authority" label={walkInMode
               ? tr('Applicant confirmed direct self-application authority','আবেদনকারী সরাসরি ব্যক্তিগত আবেদনের সম্মতি দিয়েছেন')
               : tr('Representation is authorized for this individual application','এই ব্যক্তির আবেদনের প্রতিনিধিত্বের অনুমতি আছে')}
-              checked={authority} onChange={setAuthority} disabled={busy || (walkInMode && !isCandidateSim)}/>
+              checked={authority} onChange={setAuthority} disabled={busy}/>
             <OwButton data-testid="connected-create-intake-btn" loading={busy}
-              disabled={(walkInMode && !isCandidateSim) || !authority || !context.data || (!walkInMode && !createNew && !selected)}
+              disabled={!authority || !context.data || (!walkInMode && !createNew && !selected)}
               onClick={()=>run(startCase)}>
               {tr('Create individual draft','ব্যক্তিগত খসড়া তৈরি করুন')}</OwButton>
           </Box>
@@ -745,10 +772,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           }} disabled={busy} errorText={issueText('representativeActing')}/>
       </OwSurfaceCard>}
       {step===3 && <OwSurfaceCard title={labels[3]} subtitle={t('intakeDocsSubtitle')}>
-        {isCandidateSim && <Alert severity="info" sx={{mb:3}}>
+        {useOfficeIntake && <Alert severity="info" sx={{mb:3}}>
           {tr(
-            'Simulation mode records manual review references (no byte uploads, automated scanning, or fabricated file IDs).',
-            'অনুকরণ মোডে ম্যানুয়াল যাচাই রেফারেন্স সংরক্ষণ করা হয় (কোনো ফাইল আপলোড, স্বয়ংক্রিয় স্ক্যান বা বানানো ফাইল আইডি নেই)।',
+            'Record the reference and result after physically checking each document.',
+            'প্রতিটি নথি সরাসরি যাচাই করে রেফারেন্স ও ফলাফল সংরক্ষণ করুন।',
           )}
         </Alert>}
         <Typography variant="subtitle1" sx={{fontWeight:700,mb:2}}>{t('intakeRequiredDocsHeading')}</Typography>
@@ -761,7 +788,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           return <Box key={id} sx={{mb:4}}>
             <Typography variant="subtitle2">{tr(en,bn)}{optionalForSelf?'':' *'}</Typography>
             {issueText(id) && <Typography color="error" variant="body2">{issueText(id)}</Typography>}
-            {isCandidateSim ? <Stack spacing={1.5} sx={{mt:1}}>
+            {useOfficeIntake ? <Stack spacing={1.5} sx={{mt:1}}>
               {recorded.map(r=><Typography key={r.fileId+r.reference} variant="body2" sx={{color:r.result==='ACCEPTED'?OW09_COLORS.primary:'error.main'}}>
                 {r.result} · {r.reference}
               </Typography>)}
@@ -776,7 +803,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                   options={[{value:'ACCEPTED',label:'ACCEPTED'},{value:'REJECTED',label:'REJECTED'}]}
                   onChange={v=>setRefDrafts(prev=>({...prev,[id]:{...draftRef,result:v as SimulatedReferenceResult}}))}/>
                 <OwButton intent="secondary" disabled={busy||!draftRef.reference.trim()}
-                  onClick={()=>void run(()=>recordSimRef(id as SimulatedIntakeSlot,lastRef?.fileId))}>
+                  onClick={()=>void run(()=>recordSimRef(id as SimulatedIntakeSlot,lastRef?.fileId??undefined))}>
                   {lastRef?tr('Replace reference','রেফারেন্স প্রতিস্থাপন'):tr('Record reference','রেফারেন্স সংরক্ষণ')}
                 </OwButton>
               </Box>
@@ -799,7 +826,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           const draftRef=refDrafts[id]??{reference:'',result:'ACCEPTED' as SimulatedReferenceResult};
           return <Box key={id} sx={{mb:4}}>
             <Typography variant="subtitle2">{tr(en,bn)}</Typography>
-            {isCandidateSim ? <Stack spacing={1.5} sx={{mt:1}}>
+            {useOfficeIntake ? <Stack spacing={1.5} sx={{mt:1}}>
               {recorded.map(r=><Typography key={r.fileId+r.reference} variant="body2" sx={{color:r.result==='ACCEPTED'?OW09_COLORS.primary:'error.main'}}>
                 {r.result} · {r.reference}
               </Typography>)}
@@ -814,7 +841,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                   options={[{value:'ACCEPTED',label:'ACCEPTED'},{value:'REJECTED',label:'REJECTED'}]}
                   onChange={v=>setRefDrafts(prev=>({...prev,[id]:{...draftRef,result:v as SimulatedReferenceResult}}))}/>
                 <OwButton intent="secondary" disabled={busy||!draftRef.reference.trim()}
-                  onClick={()=>void run(()=>recordSimRef(id as SimulatedIntakeSlot,lastRef?.fileId))}>
+                  onClick={()=>void run(()=>recordSimRef(id as SimulatedIntakeSlot,lastRef?.fileId??undefined))}>
                   {lastRef?tr('Replace reference','রেফারেন্স প্রতিস্থাপন'):tr('Record reference','রেফারেন্স সংরক্ষণ')}
                 </OwButton>
               </Box>
@@ -885,9 +912,16 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
             </Box>
             <Alert severity="info">{tr('No SMS/email is sent. Staff hand the receipt and 6-digit code directly to the applicant.','কোনো SMS/ইমেইল পাঠানো হয় না। স্টাফ সরাসরি আবেদনকারীকে রসিদ ও ৬-সংখ্যার কোড হস্তান্তর করবেন।')}</Alert>
           </Stack> : <Alert severity="warning" sx={{mb:2}}>{t('connectedSimulationCodeBackendNotice')}</Alert>}
+          {view?.officeIntakeKind==='COMPANY' && <OwButton intent="secondary" disabled={busy}
+            onClick={()=>navigate('/bangladesh/assisted-intake',{state:{selectedCompany:selected}})}>
+            {tr('Add next applicant','পরবর্তী আবেদনকারী যোগ করুন')}
+          </OwButton>}
+          <OwButton intent="secondary" disabled={busy} onClick={()=>navigate('/bangladesh')}>
+            {tr('Return to applications','আবেদনের তালিকায় ফিরুন')}
+          </OwButton>
           {!receipt && <OwButton intent="secondary" disabled={busy} onClick={()=>run(async()=>{
             if(view)setReceipt((await (
-              isCandidateSim
+              useOfficeIntake
                 ? client.intakeCommand<{receiptRef:string;total:string;currency:string}>(view.caseId,{operation:'A14',args:{locale:lang}})
                 : client.readReceipt(view.caseId,lang)
             )).data);
