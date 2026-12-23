@@ -227,7 +227,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       queryClient.invalidateQueries({
         queryKey: createScopedQueryPrefix(session, 'administration', 'governance-configuration'),
       });
-      notify('New typed policy version staged (A59).', 'success');
+      notify('New typed policy version staged.', 'success');
     },
     onError: (err) => setPolError(resolveLocalizedErrorMessage(err, t)),
   });
@@ -247,7 +247,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       queryClient.invalidateQueries({
         queryKey: createScopedQueryPrefix(session, 'administration', 'governance-configuration'),
       });
-      notify('Policy version lifecycle updated (A59).', 'success');
+      notify('Policy version lifecycle updated.', 'success');
     },
     onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
@@ -282,8 +282,8 @@ export const PoliciesCalendarPage: React.FC = () => {
       });
       notify(
         vars.action === 'PUBLISH'
-          ? 'Serbia working calendar published (FM25 / A59).'
-          : 'Holiday / office closure added to Serbia working calendar (FM25).',
+          ? 'Serbia working calendar published.'
+          : 'Holiday / office closure added to Serbia working calendar.',
         'success',
       );
     },
@@ -318,7 +318,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       queryClient.invalidateQueries({
         queryKey: createScopedQueryPrefix(session, 'administration', 'governance-configuration'),
       });
-      notify('Verified reference dataset updated (FM28 / A64).', 'success');
+      notify('Verified reference dataset updated.', 'success');
     },
     onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
@@ -345,7 +345,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       queryClient.invalidateQueries({
         queryKey: createScopedQueryPrefix(session, 'administration', 'governance-configuration'),
       });
-      notify('Bilingual Citizen wellbeing content synchronized (FM29 / A63).', 'success');
+      notify('Bilingual Citizen wellbeing content synchronized.', 'success');
     },
     onError: (err) => {
       const msg = resolveLocalizedErrorMessage(err, t);
@@ -371,7 +371,7 @@ export const PoliciesCalendarPage: React.FC = () => {
   const policyColumns: OwTableColumn<PolicyRecord>[] = [
     {
       id: 'name',
-      label: 'Policy & form',
+      label: 'Policy',
       minWidth: 240,
       render: (row) => (
         <Box>
@@ -379,7 +379,7 @@ export const PoliciesCalendarPage: React.FC = () => {
             {resolveLocalizedRecordLabel(locale, { en: row.nameEn, bn: row.nameBn })}
           </Typography>
           <Typography variant="body2">
-            {row.formId} · {row.version} · Effective {row.effectiveDate}
+            {formatStatusLabel(row.category, locale)} · {row.version} · Effective {row.effectiveDate}
           </Typography>
         </Box>
       ),
@@ -532,7 +532,7 @@ export const PoliciesCalendarPage: React.FC = () => {
   const referenceColumns: OwTableColumn<ReferenceDatasetRecord>[] = [
     {
       id: 'dataset',
-      label: 'Reference dataset (FM28)',
+      label: 'Reference dataset',
       minWidth: 250,
       render: (row) => (
         <Box>
@@ -714,7 +714,7 @@ export const PoliciesCalendarPage: React.FC = () => {
                 setPolError(null);
               }}
             >
-              Stage new policy (A59)
+              Stage new policy
             </OwButton>
           ) : !connectedApi && tab === 2 ? (
             <OwButton
@@ -722,7 +722,7 @@ export const PoliciesCalendarPage: React.FC = () => {
               startIcon={<AddRoundedIcon />}
               onClick={() => setRefModalOpen(true)}
             >
-              Stage dataset (FM28)
+              Stage dataset
             </OwButton>
           ) : !connectedApi && tab === 3 ? (
             <OwButton
@@ -730,7 +730,7 @@ export const PoliciesCalendarPage: React.FC = () => {
               startIcon={<AddRoundedIcon />}
               onClick={() => openCmsEditor(null)}
             >
-              Create bilingual article (FM29)
+              Create bilingual article
             </OwButton>
           ) : undefined
         }
@@ -752,21 +752,21 @@ export const PoliciesCalendarPage: React.FC = () => {
           scrollButtons="auto"
           aria-label="Governance sections"
         >
-          <Tab label="Policies (SC46)" />
-          <Tab label="Working calendar (SC47)" />
-          <Tab label="Reference data (SC48)" />
-          <Tab label="Content & wellbeing (SC49)" />
+          <Tab label="Policies" />
+          <Tab label="Working calendar" />
+          <Tab label="Reference data" />
+          <Tab label="Content & wellbeing" />
         </Tabs>
       </Box>
 
       {tab === 0 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <Alert severity="info">
-            Active historical policy snapshots are immutable. Retention administration configures policy only and never deletes files directly from the browser (worker A81 remains backend-internal).
+            Active historical policy snapshots are immutable. Retention settings configure policy only and never delete files from the browser.
           </Alert>
           {canonicalRegisters ? (
             <>
-              <Alert severity="info">Connected values are displayed from the exact A67 canonical FieldMap. Mutations stay unavailable because this register returns no permitted actions.</Alert>
+              <Alert severity="info">Read-only view of active policy records. Editing is unavailable for this register.</Alert>
               <OwDataTable
                 rows={canonicalPolicyRows}
                 columns={canonicalRecordColumns}
@@ -801,7 +801,7 @@ export const PoliciesCalendarPage: React.FC = () => {
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           {canonicalRegisters ? (
             <>
-              <Alert severity="info">A67 currently returns only the calendar fields present in each canonical record. The view does not infer labels, working hours, or publication actions that the API omits.</Alert>
+              <Alert severity="info">Read-only view of returned working calendar records.</Alert>
               <OwDataTable
                 rows={canonicalRegisters.calendar ?? []}
                 columns={canonicalRecordColumns}
@@ -868,7 +868,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       {tab === 2 && (
         canonicalRegisters ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <Alert severity="info">The A67 response contains reference value rows, not a version-level dataset summary. Records are shown as returned and are read-only until the API provides a corresponding action.</Alert>
+            <Alert severity="info">Read-only view of reference data rows.</Alert>
             <OwDataTable
               rows={canonicalRegisters.reference ?? []}
               columns={canonicalRecordColumns}
@@ -899,7 +899,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       {tab === 3 && (
         canonicalRegisters ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <Alert severity="info">The current A67 content projection is displayed with its canonical field IDs. No edit or publish action is shown because the response grants none.</Alert>
+            <Alert severity="info">Read-only view of published content records.</Alert>
             <OwDataTable
               rows={canonicalRegisters.content ?? []}
               columns={canonicalRecordColumns}
@@ -1018,7 +1018,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       <OwDialog
         open={stagePolicyOpen}
         onClose={() => setStagePolicyOpen(false)}
-        title="Stage new typed policy version (FM23 / FM24 / FM30 / FM31)"
+        title="Stage new typed policy version"
         subtitle="Typed governance fields only — raw JSON editing is prohibited."
         size="standard"
         actions={
@@ -1040,7 +1040,7 @@ export const PoliciesCalendarPage: React.FC = () => {
           {polError && <Alert severity="error">{polError}</Alert>}
           <OwSelectField
             id="stage-pol-form"
-            label="Policy domain & form"
+            label="Policy domain"
             value={polFormId}
             onChange={(val) => {
               const nextForm = val as PolicyRecord['formId'];
@@ -1049,9 +1049,9 @@ export const PoliciesCalendarPage: React.FC = () => {
               setPolParamB(FORM_DEFAULT_PARAMS[nextForm].paramB);
             }}
             options={[
-              { value: 'FM23', label: 'FM23 — Fee Schedule Policy' },
-              { value: 'FM30', label: 'FM30 — Document Retention Policy (Config only)' },
-              { value: 'FM31', label: 'FM31 — Route & Support Channel Settings' },
+              { value: 'FM23', label: 'Fee Schedule Policy' },
+              { value: 'FM30', label: 'Document Retention Policy (Config only)' },
+              { value: 'FM31', label: 'Route & Support Channel Settings' },
             ]}
           />
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: '20px' }}>
@@ -1135,10 +1135,10 @@ export const PoliciesCalendarPage: React.FC = () => {
         onConfirm={async () => {
           await policyMutation.mutateAsync();
         }}
-        title={`Transition policy to ${policyTransition?.nextStatus ?? ''} (A59)`}
+        title={`Transition policy to ${policyTransition?.nextStatus ?? ''}`}
         description={
           policyTransition
-            ? `Transition ${policyTransition.policy.version} (${policyTransition.policy.formId}) to ${policyTransition.nextStatus}.`
+            ? `Transition ${policyTransition.policy.version} to ${policyTransition.nextStatus}.`
             : ''
         }
         confirmLabel={t('confirm')}
@@ -1155,7 +1155,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       <OwDialog
         open={Boolean(holidayCalendar)}
         onClose={() => setHolidayCalendar(null)}
-        title="Add Serbia working calendar closure (FM25)"
+        title="Add Serbia working calendar closure"
         subtitle={holidayCalendar ? `${holidayCalendar.version} · ${holidayCalendar.timezone}` : undefined}
         size="standard"
         actions={
@@ -1193,14 +1193,14 @@ export const PoliciesCalendarPage: React.FC = () => {
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: '20px' }}>
             <OwDateField
               id="fm25-hol-date"
-              label="Closure date (F-0533)"
+              label="Closure date"
               value={holDate}
               onChange={(e) => setHolDate(e.target.value)}
               required
             />
             <OwSelectField
               id="fm25-hol-type"
-              label="Closure type (K36)"
+              label="Closure type"
               value={holType}
               onChange={(val) => setHolType(val as 'PUBLIC' | 'OFFICE')}
               options={[
@@ -1211,20 +1211,20 @@ export const PoliciesCalendarPage: React.FC = () => {
           </Box>
           <OwTextField
             id="fm25-hol-en"
-            label="Holiday label (English · K35)"
+            label="Holiday label (English)"
             value={holLabelEn}
             onChange={(e) => setHolLabelEn(e.target.value)}
             required
           />
           <OwTextField
             id="fm25-hol-bn"
-            label="Holiday label (বাংলা · K35)"
+            label="Holiday label (বাংলা)"
             value={holLabelBn}
             onChange={(e) => setHolLabelBn(e.target.value)}
           />
           <OwTextField
             id="fm25-hol-src"
-            label="Official source reference (K37)"
+            label="Official source reference"
             value={holSourceRef}
             onChange={(e) => setHolSourceRef(e.target.value)}
             placeholder="e.g. Official Gazette RS 2026"
@@ -1236,7 +1236,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       <OwDialog
         open={refModalOpen}
         onClose={() => setRefModalOpen(false)}
-        title="Stage verified reference dataset (FM28 / A64)"
+        title="Stage verified reference dataset"
         size="standard"
         actions={
           <>
@@ -1325,7 +1325,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       <OwDialog
         open={cmsModalOpen}
         onClose={() => setCmsModalOpen(false)}
-        title={editingArticle ? 'Edit bilingual article (FM29 / A63)' : 'Create bilingual article (FM29 / A63)'}
+        title={editingArticle ? 'Edit bilingual article' : 'Create bilingual article'}
         subtitle="Publishing requires complete English and Bengali title and body content."
         size="review"
         actions={

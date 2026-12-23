@@ -81,11 +81,6 @@ const ActivityAuditPage = React.lazy(() =>
     default: m.ActivityAuditPage,
   })),
 );
-const ComponentCataloguePage = React.lazy(() =>
-  import('../../features/administration/ComponentCataloguePage').then((m) => ({
-    default: m.ComponentCataloguePage,
-  })),
-);
 const LegalQueuePage = React.lazy(() =>
   import('../../features/serbia/LegalQueuePage').then((m) => ({
     default: m.LegalQueuePage,
@@ -399,7 +394,6 @@ export const AppRouter: React.FC = () => {
               <Route path="corrections" element={<CorrectionsPage />} />
               <Route path="policies" element={<PoliciesCalendarPage />} />
               <Route path="audit" element={<ActivityAuditPage />} />
-              <Route path="catalogue" element={<ComponentCataloguePage />} />
             </Route>
 
             <Route path="*" element={<CatchAllRoute />} />

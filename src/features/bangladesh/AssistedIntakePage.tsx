@@ -483,7 +483,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
       const statusLabel = res.data?.status
         ? formatStatusLabel(res.data.status, locale)
         : formatStatusLabel('PENDING', locale);
-      notify(`Authoritative payment status (A12): ${statusLabel}.`, 'info');
+      notify(`Authoritative payment status: ${statusLabel}.`, 'info');
     },
     onError: (err) => {
       notify(resolveLocalizedErrorMessage(err, t), 'error');
@@ -2457,7 +2457,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
                             loading={checkPaymentStatusMutation.isPending}
                             onClick={() => checkPaymentStatusMutation.mutate(p.paymentOrderId)}
                           >
-                            {t('retry')} / A12
+                            {t('retry')}
                           </OwButton>
                         )}
                         {p.status === 'PENDING' && p.attemptId && (
@@ -2482,7 +2482,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
                                 setReceiptPreview({
                                   documentId: ref,
                                   title: `${t('viewReceipt')} · ${ref}`,
-                                  documentType: 'Read-only committed payment receipt (A14)',
+                                  documentType: 'Read-only committed payment receipt',
                                   versionLabel: p.feePolicyVersion,
                                   verificationLabel: formatStatusLabel('PAID', locale),
                                   verificationTone: 'success',

@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Collapse from '@mui/material/Collapse';
 import Divider from '@mui/material/Divider';
-import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
 import TextField from '@mui/material/TextField';
@@ -18,6 +17,7 @@ import PeopleOutlineRoundedIcon from '@mui/icons-material/PeopleOutlineRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { useLocalization } from '../../localization/LocalizationContext';
 import {
   COMPACT_SWITCHER_THRESHOLD,
@@ -443,22 +443,14 @@ const ApplicantRosterDrawer: React.FC<ApplicantRosterDrawerProps> = ({
   const { t } = useLocalization();
 
   return (
-    <Drawer
-      anchor="right"
+    <OwDrawer
       open={open}
       onClose={onClose}
-      slotProps={{
-        paper: {
-          'data-testid': 'company-roster-drawer',
-          sx: {
-            width: { xs: '100%', sm: 460 },
-            maxWidth: '100vw',
-            display: 'flex',
-            flexDirection: 'column',
-            backgroundColor: OW09_COLORS.surface,
-          },
-        } as React.ComponentProps<typeof Drawer>['slotProps'] extends { paper?: infer P } ? P : never,
-      }}
+      title={companyName || t('batchRosterTitle')}
+      hideHeader
+      width={{ xs: '100%', sm: 460 }}
+      bodyPadding={0}
+      dataTestId="company-roster-drawer"
     >
       <RosterPanelContent
         companyName={companyName}
@@ -473,7 +465,7 @@ const ApplicantRosterDrawer: React.FC<ApplicantRosterDrawerProps> = ({
         onCloseDrawer={onClose}
         closeLabel={t('close')}
       />
-    </Drawer>
+    </OwDrawer>
   );
 };
 

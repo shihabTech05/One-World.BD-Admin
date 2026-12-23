@@ -97,7 +97,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
       queryClient.invalidateQueries({
         queryKey: createScopedQueryPrefix(session, 'serbia', 'escalations'),
       });
-      notify('Escalation task acknowledged (A54).', 'success');
+      notify('Escalation task acknowledged.', 'success');
     },
     onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
@@ -119,7 +119,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
       queryClient.invalidateQueries({
         queryKey: createScopedQueryKey(session, 'serbia', 'case', row.caseId),
       });
-      notify(`Re-queued failed delivery ${row.deliveryId} (A52).`, 'success');
+      notify(`Re-queued failed delivery ${row.deliveryId}.`, 'success');
     },
     onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
@@ -187,7 +187,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
           ) : (
             row.allowedActions?.includes('A54') ? (
               <OwButton intent="secondary" onClick={() => setAckTarget(row)}>
-                Acknowledge (A54)
+                Acknowledge
               </OwButton>
             ) : (
               <Typography variant="body2">No server action permitted</Typography>
@@ -397,7 +397,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
 
       <OwSurfaceCard
         icon={<HistoryRoundedIcon />}
-        title="Recent redacted audit activity (A60)"
+        title="Recent audit activity"
         subtitle="Read-only operational timeline across workspaces."
       >
         <OwAuditTimeline
@@ -421,7 +421,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
         onConfirm={async (note) => {
           await ackMutation.mutateAsync(note);
         }}
-        title="Acknowledge escalation task (A54)"
+        title="Acknowledge escalation task"
         description={
           ackTarget
             ? `Acknowledge ${ackTarget.taskId} for ${ackTarget.clientReference} (${ackTarget.applicantName}).`
@@ -471,7 +471,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
                     loading={retryDeliveryMutation.isPending}
                     onClick={() => retryDeliveryMutation.mutate(selectedDelivery)}
                   >
-                    Retry failed delivery (A52)
+                    Retry failed delivery
                   </OwButton>
                 )}
               </Box>
@@ -502,7 +502,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
               </Typography>
               <Typography variant="body1" sx={{ mt: 0.5 }}>
                 {selectedDelivery.failureReason ??
-                  'Transient recipient channel error — eligible for non-destructive retry via A52.'}
+                  'Transient recipient channel error — eligible for retry.'}
               </Typography>
             </Box>
           </Box>

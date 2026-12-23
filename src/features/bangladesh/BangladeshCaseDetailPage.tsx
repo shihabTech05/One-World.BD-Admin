@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
-import Drawer from '@mui/material/Drawer';
 import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
@@ -43,6 +42,7 @@ import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDialog } from '../../shared/overlays/OwDialog';
+import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel, resolveLocalizedRecordLabel } from '../../utilities/formatters';
@@ -357,7 +357,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       setPreviewDoc({
         documentId: ref,
         title: `${t('viewReceipt')} · ${ref}`,
-        documentType: 'Read-only committed payment receipt (A14)',
+        documentType: 'Read-only committed payment receipt',
         versionLabel: pay.feePolicyVersion,
         verificationLabel: formatStatusLabel('PAID', locale),
         verificationTone: 'success',
@@ -386,7 +386,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
       setPreviewDoc({
         documentId: report.reportReference,
         title: `${t('bdTabReleasedReport')} · ${report.reportReference}`,
-        documentType: 'Canonical bilingual verification report (A80)',
+        documentType: 'Canonical bilingual verification report',
         versionLabel: `v${report.version}`,
         verificationLabel: formatStatusLabel(report.outcome, locale),
         verificationTone: report.outcome === 'APPROVED' ? 'success' : 'warning',
@@ -1501,17 +1501,14 @@ export const BangladeshCaseDetailPage: React.FC = () => {
         )}
       </Box>
 
-      <Drawer
-        anchor="right"
+      <OwDrawer
         open={mobileGuideOpen}
         onClose={() => setMobileGuideOpen(false)}
-        sx={{
-          '& .MuiDrawer-paper': {
-            width: { xs: '92vw', sm: 370 },
-            p: '16px',
-            backgroundColor: OW09_COLORS.studioCanvas,
-          },
-        }}
+        title={t('guideTitle')}
+        hideHeader
+        width={{ xs: '92vw', sm: 370 }}
+        surfaceColor={OW09_COLORS.studioCanvas}
+        bodyPadding="16px"
       >
         <OwStudioGuidePanel
           title={t('guideTitle')}
@@ -1624,7 +1621,7 @@ export const BangladeshCaseDetailPage: React.FC = () => {
             },
           ]}
         />
-      </Drawer>
+      </OwDrawer>
 
       {/* FM15 Evidence Request Modal */}
       <OwDialog

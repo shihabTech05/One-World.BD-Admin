@@ -226,7 +226,7 @@ export const ActivityAuditPage: React.FC = () => {
             ? [
                 {
                   id: 'audit-purpose-filter',
-                  label: 'Purpose scope (A60)',
+                  label: 'Purpose scope',
                   value: purpose,
                   onChange: (val: string) => {
                     setPurpose(val);
@@ -268,7 +268,7 @@ export const ActivityAuditPage: React.FC = () => {
       <OwDrawer
         open={Boolean(selectedEvent)}
         onClose={() => setSelectedEvent(null)}
-        title="Redacted audit event details (A60)"
+        title="Redacted audit event details"
         subtitle={
           selectedEvent
             ? `${selectedEvent.activityId} · ${formatDateTime(selectedEvent.timestamp, 'Asia/Dhaka')}`

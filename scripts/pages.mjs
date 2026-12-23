@@ -11,7 +11,7 @@ for(const file of readdirSync('dist',{recursive:true})){
   if(file.endsWith('.js'))assert(!/sb_secret_|-----BEGIN PRIVATE KEY-----/.test(readFileSync('dist/'+file,'utf8')))
 }
 writeFileSync('dist/404.html',html)
-for(const route of ['login','unauthorized','bangladesh','bangladesh/assisted-intake','serbia','serbia/employers','serbia/escalations','administration',...['staff','corrections','policies','audit','catalogue'].map(x=>'administration/'+x)]){
+for(const route of ['login','unauthorized','bangladesh','bangladesh/assisted-intake','serbia','serbia/employers','serbia/escalations','administration',...['staff','corrections','policies','audit'].map(x=>'administration/'+x)]){
   mkdirSync('dist/'+route,{recursive:true})
   writeFileSync('dist/'+route+'/index.html',html)
 }

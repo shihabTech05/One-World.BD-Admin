@@ -92,7 +92,7 @@ export const LegalQueuePage: React.FC = () => {
       },
       {
         id: 'report',
-        label: 'F-0279',
+        label: 'Inspection report',
         render: (row) => (
           <Typography variant="body2" noWrap sx={{ maxWidth: 180 }}>
             {row.physicalReportFileName || t('ow14F0279Required')}
