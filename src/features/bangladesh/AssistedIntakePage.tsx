@@ -15,16 +15,19 @@ import type {
   SubmissionMode,
   UploadedFileSlotRecord,
 } from '../../api/contracts/types';
+import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import PersonAddAlt1RoundedIcon from '@mui/icons-material/PersonAddAlt1Rounded';
+import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
-import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import {
   OwDocumentPreview,
   type DocumentPreviewMetadata,
@@ -61,7 +64,7 @@ import {
   removeApplicantSlot,
   type CompanyApplicantSlot,
 } from './companyBatchState';
-import { CompanyApplicantBar } from './CompanyBatchPanel';
+import { CompanyApplicantBar, CompanyApplicantRosterPanel } from './CompanyBatchPanel';
 import { CompanySubmissionSummary } from './CompanySubmissionSummary';
 import { reviewCompanySubmission } from './companySubmission';
 
@@ -145,6 +148,11 @@ const LegacyAssistedIntakePage: React.FC = () => {
     (location.state as { selectedCompanyId?: string } | null)?.selectedCompanyId ??
     '';
   const requestedMode = searchParams.get('mode');
+  const hasExplicitModeParam =
+    requestedMode === 'individual' ||
+    requestedMode === 'company' ||
+    Boolean(preselectedCompanyId) ||
+    Boolean(routeCaseId);
   const initialSubmissionMode: SubmissionMode =
     preselectedCompanyId || requestedMode === 'company'
       ? 'COMPANY_REPRESENTATIVE'
@@ -154,6 +162,9 @@ const LegacyAssistedIntakePage: React.FC = () => {
   const [draftCaseId, setDraftCaseId] = useState<string | undefined>(routeCaseId);
   const [draftRecord, setDraftRecord] = useState<BangladeshApplicationRecord | null>(null);
   const [submissionMode, setSubmissionMode] = useState<SubmissionMode>(initialSubmissionMode);
+  const [editingSubmissionMode, setEditingSubmissionMode] = useState(!hasExplicitModeParam);
+  const [rosterCollapsed, setRosterCollapsed] = useState(false);
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>(preselectedCompanyId);
   const [recruitingAgencyName, setRecruitingAgencyName] = useState<string>('');
   const [recruitingAgencyLicenseNumber, setRecruitingAgencyLicenseNumber] = useState<string>('');
@@ -626,7 +637,11 @@ const LegacyAssistedIntakePage: React.FC = () => {
       if (!session) throw new Error('FORBIDDEN');
       return companySubmissionFixture.cancelPending(companySubmissionId, session);
     },
-    onSuccess: records => {companyPaymentKey.current = null; applyCompanyRecords(records);},
+    onSuccess: records => {
+      companyPaymentKey.current = null;
+      applyCompanyRecords(records);
+      queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','queue')});
+    },
     onError: err => notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error'),
   });
   const setSlotConsent = (slotId: string, checked: boolean) => {
@@ -688,6 +703,29 @@ const LegacyAssistedIntakePage: React.FC = () => {
     applySlotToEditor(newSlot);
   };
 
+  const toggleSection = (key: string) => {
+    setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const expandSectionsForErrors = (nextErrors: Record<string, string>) => {
+    const keys = Object.keys(nextErrors);
+    if (keys.length === 0) return;
+    setCollapsedSections((prev) => {
+      const next = { ...prev };
+      const identityFields = ['givenNames', 'surname', 'dateOfBirth', 'placeOfBirth'];
+      const passportFields = ['passportType', 'otherPassportType', 'passportNumber', 'passportIssueDate', 'passportExpiryDate'];
+      const contactFields = ['applicantMobile', 'applicantEmail', 'division', 'district', 'addressLine'];
+      const employerFields = ['employerLegalName', 'employerRegisteredAddress', 'jobTitle', 'monthlySalary'];
+      if (keys.some((k) => identityFields.includes(k))) next.identity = false;
+      if (keys.some((k) => passportFields.includes(k))) next.passport = false;
+      if (keys.some((k) => contactFields.includes(k))) next.contact = false;
+      if (keys.some((k) => employerFields.includes(k))) next.employer = false;
+      if (keys.some((k) => k.startsWith('F-'))) next.documents = false;
+      if (keys.includes('consentAccepted')) next.review = false;
+      return next;
+    });
+  };
+
   const handleNextStep = () => {
     if (activeStep === 0 && submissionMode === 'COMPANY_REPRESENTATIVE' && !selectedCompanyId) {
       setErrors((prev) => ({
@@ -704,7 +742,10 @@ const LegacyAssistedIntakePage: React.FC = () => {
         activeStep as 0 | 1 | 2 | 3,
       );
       setErrors(check.errors);
-      if (!check.valid) return;
+      if (!check.valid) {
+        expandSectionsForErrors(check.errors);
+        return;
+      }
       setActiveStep((prev) => prev + 1);
     }
   };
@@ -720,7 +761,10 @@ const LegacyAssistedIntakePage: React.FC = () => {
     }
     const check = validateFullApplicationIntake(snapshot, documents, consentAccepted);
     setErrors(check.errors);
-    if (!check.valid) return;
+    if (!check.valid) {
+      expandSectionsForErrors(check.errors);
+      return;
+    }
     finalizeMutation.mutate();
   };
 
@@ -817,6 +861,20 @@ const LegacyAssistedIntakePage: React.FC = () => {
     studioMetaParts.push(t('intakeModeIndividualMeta'));
   }
   const studioSubtitle = studioMetaParts.join(' · ');
+
+  const activeSlotIndex = Math.max(
+    0,
+    liveCompanySlots.findIndex((s) => s.slotId === activeSlotId),
+  );
+  const activeTypedName = `${snapshot.givenNames} ${snapshot.surname}`.trim();
+  const activeApplicantDisplayLabel = activeTypedName
+    ? `#${formatNumber(activeSlotIndex + 1)} · ${activeTypedName}`
+    : t('batchApplicantLabel', { num: formatNumber(activeSlotIndex + 1) });
+  const isTwoColumnActive = showCompanyBatchWorkspace && activeStep >= 1;
+  const studioMaxWidth = isTwoColumnActive ? 1480 : 1080;
+  const formGridTwoCol = isTwoColumnActive && !rosterCollapsed
+    ? { xs: '1fr', sm: 'repeat(2, 1fr)' }
+    : { xs: '1fr', md: 'repeat(3, 1fr)' };
 
   const progressPct = ((activeStep + 1) / Math.max(1, stepLabels.length)) * 100;
 
@@ -1060,7 +1118,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
       >
         <Box
           sx={{
-            maxWidth: 1120,
+            maxWidth: studioMaxWidth,
             mx: 'auto',
             px: { xs: '16px', sm: '32px' },
             display: 'flex',
@@ -1070,6 +1128,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
             scrollbarWidth: 'none',
             '&::-webkit-scrollbar': { display: 'none' },
             py: '12px',
+            transition: 'max-width 180ms ease',
           }}
         >
           {stepLabels.map((label, idx) => {
@@ -1168,18 +1227,19 @@ const LegacyAssistedIntakePage: React.FC = () => {
       >
         <Box
           sx={{
-            maxWidth: 1120,
+            maxWidth: studioMaxWidth,
             mx: 'auto',
             width: '100%',
             px: { xs: '16px', sm: '32px' },
             py: { xs: '20px', sm: '28px' },
             pb: { xs: '32px', sm: '48px' },
+            transition: 'max-width 180ms ease',
           }}
         >
           {routeCaseId && loadedDraftError && (
             <Alert
               severity="error"
-              sx={{ mb: 3 }}
+              sx={{ mb: '20px' }}
               action={
                 <OwButton intent="text" onClick={() => refetchLoadedDraft()}>
                   {t('retry')}
@@ -1190,14 +1250,14 @@ const LegacyAssistedIntakePage: React.FC = () => {
             </Alert>
           )}
           {routeCaseId && loadedDraftLoading && !draftRecord && (
-            <Alert severity="info" sx={{ mb: 3 }}>
+            <Alert severity="info" sx={{ mb: '20px' }}>
               {t('loadingOptions')}
             </Alert>
           )}
 
-          {/* Applicant management strictly begins AFTER Step 0 (Apply as) */}
-          {showCompanyBatchWorkspace && activeStep >= 1 && activeStep <= 4 && (
-            <Box sx={{ mb: OW09_SPACE.sectionGap }}>
+          {/* Mobile / Tablet compact bar (< lg) when in Company mode (Steps 2–6) */}
+          {isTwoColumnActive && (
+            <Box sx={{ display: { xs: 'block', lg: 'none' }, mb: OW09_SPACE.sectionGap }}>
               <CompanyApplicantBar
                 companyName={activeCompanyName}
                 slots={liveCompanySlots}
@@ -1209,30 +1269,142 @@ const LegacyAssistedIntakePage: React.FC = () => {
             </Box>
           )}
 
-          {/* Step 0: Apply as (1. Individual / 2. Company) — payment deferred to Review & fee */}
+          {/* Desktop lg+ collapsed roster restore bar */}
+          {isTwoColumnActive && rosterCollapsed && (
+            <Box
+              sx={{
+                display: { xs: 'none', lg: 'flex' },
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: OW09_SPACE.inlineGap,
+                mb: '20px',
+                px: '20px',
+                py: '12px',
+                backgroundColor: OW09_COLORS.surface,
+                border: `1px solid ${OW09_COLORS.studioHairline}`,
+                borderRadius: `${OW09_RADIUS.card}px`,
+                boxShadow: OW09_LAYOUT.cardShadow,
+              }}
+            >
+              <OwButton
+                intent="secondary"
+                size="small"
+                data-testid="roster-expand-bar-btn"
+                onClick={() => setRosterCollapsed(false)}
+              >
+                {t('intakeExpandRoster', { count: formatNumber(liveCompanySlots.length) })}
+              </OwButton>
+              <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, fontWeight: 500 }}>
+                {t('intakeEditingApplicantLabel', { label: activeApplicantDisplayLabel })}
+              </Typography>
+            </Box>
+          )}
+
+          {/* Step 0: Apply as — Read-only selected path with Edit option & path-specific fields */}
       {activeStep === 0 && (
         <OwSurfaceCard
           title={t('applyAsHeading')}
-          subtitle={t('applyAsSubtitle')}
+          subtitle={editingSubmissionMode ? t('applyAsSubtitle') : undefined}
         >
-          <Stack spacing={3.5}>
-            <Box id="fm02-submission-mode">
-              <ApplyAsSelector
-                value={submissionMode}
-                labelId="fm02-submission-mode"
-                onChange={(mode) => {
-                  setSubmissionMode(mode);
-                  if (mode === 'INDIVIDUAL_WALK_IN') {
-                    setSelectedCompanyId('');
-                    setErrors((prev) => {
-                      const copy = { ...prev };
-                      delete copy.submittingCompanyId;
-                      return copy;
-                    });
-                  }
+          <Stack spacing="24px">
+            {!editingSubmissionMode ? (
+              <Box
+                data-testid="apply-as-readonly-summary"
+                sx={{
+                  p: OW09_SPACE.cardPad,
+                  borderRadius: `${OW09_RADIUS.card}px`,
+                  border: `1.5px solid ${OW09_COLORS.primary}`,
+                  backgroundColor: OW09_COLORS.studioGuideBg,
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: OW09_SPACE.controlGap,
                 }}
-              />
-            </Box>
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: '16px', minWidth: 0, flex: 1 }}>
+                  <Box
+                    aria-hidden="true"
+                    sx={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: '12px',
+                      backgroundColor: OW09_COLORS.primary,
+                      color: '#FFFFFF',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {submissionMode === 'COMPANY_REPRESENTATIVE' ? (
+                      <ApartmentRoundedIcon sx={{ fontSize: 24 }} />
+                    ) : (
+                      <PersonOutlineRoundedIcon sx={{ fontSize: 24 }} />
+                    )}
+                  </Box>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: OW09_COLORS.primary,
+                        fontWeight: 700,
+                        letterSpacing: 0.4,
+                        textTransform: 'uppercase',
+                        display: 'block',
+                      }}
+                    >
+                      {t('intakeSelectedPathLabel')}
+                    </Typography>
+                    <Typography
+                      variant="subtitle1"
+                      sx={{ fontWeight: 700, color: OW09_COLORS.mainText, mt: '2px' }}
+                    >
+                      {submissionMode === 'COMPANY_REPRESENTATIVE'
+                        ? t('applyAsCompanyTitle')
+                        : t('applyAsIndividualTitle')}
+                    </Typography>
+                    <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, mt: '2px' }}>
+                      {submissionMode === 'COMPANY_REPRESENTATIVE'
+                        ? t('applyAsCompanyDesc')
+                        : t('applyAsIndividualDesc')}
+                    </Typography>
+                  </Box>
+                </Box>
+
+                {!isLocked && (
+                  <OwButton
+                    data-testid="apply-as-edit-mode-btn"
+                    intent="secondary"
+                    size="small"
+                    startIcon={<EditOutlinedIcon sx={{ fontSize: '16px !important' }} />}
+                    onClick={() => setEditingSubmissionMode(true)}
+                    sx={{ flexShrink: 0, whiteSpace: 'nowrap', backgroundColor: OW09_COLORS.surface }}
+                  >
+                    {t('intakeEditPathAction')}
+                  </OwButton>
+                )}
+              </Box>
+            ) : (
+              <Box id="fm02-submission-mode">
+                <ApplyAsSelector
+                  value={submissionMode}
+                  labelId="fm02-submission-mode"
+                  onChange={(mode) => {
+                    setSubmissionMode(mode);
+                    if (mode === 'INDIVIDUAL_WALK_IN') {
+                      setSelectedCompanyId('');
+                      setErrors((prev) => {
+                        const copy = { ...prev };
+                        delete copy.submittingCompanyId;
+                        return copy;
+                      });
+                    }
+                    setEditingSubmissionMode(false);
+                  }}
+                />
+              </Box>
+            )}
 
             {submissionMode === 'COMPANY_REPRESENTATIVE' && (
               <Box
@@ -1240,6 +1412,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
                   p: OW09_SPACE.cardPad,
                   borderRadius: `${OW09_RADIUS.control}px`,
                   backgroundColor: OW09_COLORS.surfaceSubtle,
+                  border: `1px solid ${OW09_COLORS.studioHairline}`,
                   display: 'flex',
                   flexDirection: 'column',
                   gap: OW09_SPACE.controlGap,
@@ -1293,6 +1466,52 @@ const LegacyAssistedIntakePage: React.FC = () => {
                     placeholder="e.g. RL-2204"
                   />
                 </Box>
+
+                {selectedCompanyRecord && (
+                  <Box
+                    data-testid="selected-company-summary-card"
+                    sx={{
+                      p: '16px 20px',
+                      borderRadius: `${OW09_RADIUS.control}px`,
+                      backgroundColor: OW09_COLORS.surface,
+                      border: `1px solid ${OW09_COLORS.studioHairline}`,
+                      display: 'grid',
+                      gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
+                      gap: '14px',
+                    }}
+                  >
+                    <Box>
+                      <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText, display: 'block' }}>
+                        {t('intakeCompanyRegLabel')}
+                      </Typography>
+                      <Typography variant="body2" className="tabular-nums" sx={{ fontWeight: 600, mt: '2px' }}>
+                        {selectedCompanyRecord.registrationCode}
+                      </Typography>
+                    </Box>
+                    <Box>
+                      <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText, display: 'block' }}>
+                        {t('intakeCompanyContactLabel')}
+                      </Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600, mt: '2px' }}>
+                        {selectedCompanyRecord.contactPerson} · {selectedCompanyRecord.contactPhone}
+                      </Typography>
+                    </Box>
+                    <Box>
+                      <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText, display: 'block' }}>
+                        {t('recruitingLicenseNumberLabel')}
+                      </Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', mt: '2px' }}>
+                        <Typography variant="body2" className="tabular-nums" sx={{ fontWeight: 600, color: OW09_COLORS.primary }}>
+                          {selectedCompanyRecord.recruitingLicenseNumber}
+                        </Typography>
+                        <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText }}>
+                          · {t('companyContextLinkedCount', { count: formatNumber(selectedCompanyRecord.linkedApplicationCount) })}
+                        </Typography>
+                      </Box>
+                    </Box>
+                  </Box>
+                )}
+
                 <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
                   {t('companySameFieldsNote')}
                 </Typography>
@@ -1314,10 +1533,10 @@ const LegacyAssistedIntakePage: React.FC = () => {
                 {(showIndividualAgency || recruitingAgencyName || recruitingAgencyLicenseNumber) && (
                   <Box
                     sx={{
-                      mt: 2,
+                      mt: '16px',
                       display: 'grid',
                       gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' },
-                      gap: 3,
+                      gap: OW09_SPACE.gridGap,
                     }}
                   >
                     <OwTextField
@@ -1345,7 +1564,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
                 flexWrap: 'wrap',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                gap: 1.5,
+                gap: OW09_SPACE.inlineGap,
               }}
             >
               <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
@@ -1362,10 +1581,91 @@ const LegacyAssistedIntakePage: React.FC = () => {
         </OwSurfaceCard>
       )}
 
+      {/* Steps 1–5: 40:60 2-Column Split Workspace for Company mode on lg+, centered single column for Individual */}
+      {activeStep >= 1 && (
+        <Box
+          data-testid={isTwoColumnActive ? 'intake-two-column-layout' : 'intake-single-column-layout'}
+          sx={{
+            display: isTwoColumnActive ? { xs: 'block', lg: 'grid' } : 'block',
+            gridTemplateColumns:
+              isTwoColumnActive && !rosterCollapsed
+                ? { lg: 'minmax(0, 2fr) minmax(0, 3fr)' }
+                : { lg: 'minmax(0, 1fr)' },
+            gap: OW09_SPACE.sectionGap,
+            alignItems: 'start',
+          }}
+        >
+          {/* Left Column (40%): Inline Full-Featured Collapsible Company Applicants Roster */}
+          {isTwoColumnActive && !rosterCollapsed && (
+            <Box
+              sx={{
+                display: { xs: 'none', lg: 'block' },
+                position: 'sticky',
+                top: 0,
+                minWidth: 0,
+              }}
+            >
+              <CompanyApplicantRosterPanel
+                companyName={activeCompanyName}
+                slots={liveCompanySlots}
+                activeSlotId={activeSlotId}
+                onSelectSlot={handleSelectCompanySlot}
+                onAddSlot={handleAddNextApplicantForCompany}
+                onRemoveSlot={handleRemoveCompanySlot}
+                collapsed={rosterCollapsed}
+                onToggleCollapsed={() => setRosterCollapsed(true)}
+              />
+            </Box>
+          )}
+
+          {/* Right Column (60%, expands to 100% if left collapsed): Active Applicant Form */}
+          <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
+            {isTwoColumnActive && !rosterCollapsed && (
+              <Box
+                sx={{
+                  display: { xs: 'none', lg: 'flex' },
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: OW09_SPACE.inlineGap,
+                  px: '20px',
+                  py: '14px',
+                  borderRadius: `${OW09_RADIUS.control}px`,
+                  backgroundColor: OW09_COLORS.surface,
+                  border: `1px solid ${OW09_COLORS.studioHairline}`,
+                }}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                  <Box
+                    aria-hidden="true"
+                    sx={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: '50%',
+                      backgroundColor: OW09_COLORS.primary,
+                      flexShrink: 0,
+                    }}
+                  />
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: OW09_COLORS.mainText }}>
+                    {t('intakeEditingApplicantLabel', { label: activeApplicantDisplayLabel })}
+                  </Typography>
+                </Box>
+                {draftRecord?.reference && (
+                  <OwStatusChip label={draftRecord.reference} tone="neutral" size="compact" />
+                )}
+              </Box>
+            )}
+
       {/* Step 1: FM03 Applicant, Passport, Contact & Cascading Address */}
       {activeStep === 1 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
-          <OwSurfaceCard title={t('bdAssistedStep2')}>
+          <OwSurfaceCard
+            title={t('bdAssistedStep2')}
+            collapsible
+            collapsed={Boolean(collapsedSections.identity)}
+            onToggleCollapsed={() => toggleSection('identity')}
+            collapseAriaLabel={t('intakeCollapseSection')}
+            expandAriaLabel={t('intakeExpandSection')}
+          >
             {session && (
               <Box sx={{ mb: OW09_SPACE.sectionGap }}>
                 <OwDocumentUploader
@@ -1381,7 +1681,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
                 />
               </Box>
             )}
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: OW09_SPACE.gridGap }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: formGridTwoCol, gap: OW09_SPACE.gridGap }}>
               <OwTextField
                 id="fm03-given-names"
                 label="Given names (as on passport)"
@@ -1449,8 +1749,15 @@ const LegacyAssistedIntakePage: React.FC = () => {
             </Box>
           </OwSurfaceCard>
 
-          <OwSurfaceCard title="Passport details">
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: OW09_SPACE.gridGap }}>
+          <OwSurfaceCard
+            title="Passport details"
+            collapsible
+            collapsed={Boolean(collapsedSections.passport)}
+            onToggleCollapsed={() => toggleSection('passport')}
+            collapseAriaLabel={t('intakeCollapseSection')}
+            expandAriaLabel={t('intakeExpandSection')}
+          >
+            <Box sx={{ display: 'grid', gridTemplateColumns: formGridTwoCol, gap: OW09_SPACE.gridGap }}>
               <OwSelectField
                 id="fm03-passport-type"
                 label="Passport type"
@@ -1521,8 +1828,15 @@ const LegacyAssistedIntakePage: React.FC = () => {
             </Box>
           </OwSurfaceCard>
 
-          <OwSurfaceCard title="Contact & residential address">
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: OW09_SPACE.gridGap }}>
+          <OwSurfaceCard
+            title="Contact & residential address"
+            collapsible
+            collapsed={Boolean(collapsedSections.contact)}
+            onToggleCollapsed={() => toggleSection('contact')}
+            collapseAriaLabel={t('intakeCollapseSection')}
+            expandAriaLabel={t('intakeExpandSection')}
+          >
+            <Box sx={{ display: 'grid', gridTemplateColumns: formGridTwoCol, gap: OW09_SPACE.gridGap }}>
               <OwSelectField
                 id="fm03-contact-route"
                 label="Preferred contact route"
@@ -1615,8 +1929,13 @@ const LegacyAssistedIntakePage: React.FC = () => {
       {activeStep === 2 && (
         <OwSurfaceCard
           title={t('bdAssistedStep3')}
+          collapsible
+          collapsed={Boolean(collapsedSections.employer)}
+          onToggleCollapsed={() => toggleSection('employer')}
+          collapseAriaLabel={t('intakeCollapseSection')}
+          expandAriaLabel={t('intakeExpandSection')}
         >
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: OW09_SPACE.gridGap }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: formGridTwoCol, gap: OW09_SPACE.gridGap }}>
             <OwTextField
               id="fm04-employer-name"
               label="Employer legal name"
@@ -1637,7 +1956,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
               value={snapshot.employerTaxIdentifier}
               onChange={(e) => updateField('employerTaxIdentifier', e.target.value)}
             />
-            <Box sx={{ gridColumn: { xs: 'auto', md: 'span 3' } }}>
+            <Box sx={{ gridColumn: { xs: 'auto', sm: isTwoColumnActive && !rosterCollapsed ? 'span 2' : 'auto', md: isTwoColumnActive && !rosterCollapsed ? 'span 2' : 'span 3' } }}>
               <OwTextField
                 id="fm04-employer-address"
                 label="Employer registered address in Serbia"
@@ -1710,6 +2029,11 @@ const LegacyAssistedIntakePage: React.FC = () => {
         <OwSurfaceCard
           title={t('bdAssistedStep4')}
           subtitle={t('intakeDocsSubtitle')}
+          collapsible
+          collapsed={Boolean(collapsedSections.documents)}
+          onToggleCollapsed={() => toggleSection('documents')}
+          collapseAriaLabel={t('intakeCollapseSection')}
+          expandAriaLabel={t('intakeExpandSection')}
           headerActions={
             <OwStatusChip
               label={`${formatNumber(docSummary.requiredAttached)}/${formatNumber(docSummary.requiredTotal)} ${t('requiredLabel')} · ${formatNumber(docSummary.optionalAttached)}/${formatNumber(docSummary.optionalTotal)} ${t('optionalLabel')}`}
@@ -1823,11 +2147,19 @@ const LegacyAssistedIntakePage: React.FC = () => {
         <OwSurfaceCard
           title={t('reviewFeeSectionTitle')}
           subtitle={t('reviewFeeSectionSubtitle')}
+          collapsible
+          collapsed={Boolean(collapsedSections.review)}
+          onToggleCollapsed={() => toggleSection('review')}
+          collapseAriaLabel={t('intakeCollapseSection')}
+          expandAriaLabel={t('intakeExpandSection')}
         >
           <Box
             sx={{
               display: 'grid',
-              gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
+              gridTemplateColumns:
+                isTwoColumnActive && !rosterCollapsed
+                  ? '1fr'
+                  : { xs: '1fr', md: 'repeat(3, 1fr)' },
               gap: OW09_SPACE.gridGap,
               pb: OW09_SPACE.sectionGap,
               mb: OW09_SPACE.sectionGap,
@@ -1992,6 +2324,11 @@ const LegacyAssistedIntakePage: React.FC = () => {
           <OwSurfaceCard
             title={t('paymentStepShort')}
             subtitle={`${draftRecord.reference} · FEE-v2.1 · ${formatBdt(draftRecord.amountBdt)}`}
+            collapsible
+            collapsed={Boolean(collapsedSections.payment)}
+            onToggleCollapsed={() => toggleSection('payment')}
+            collapseAriaLabel={t('intakeCollapseSection')}
+            expandAriaLabel={t('intakeExpandSection')}
           >
             <Stack spacing={3.5}>
               <PerApplicantFeeBreakdownCard breakdown={liveFeeBreakdown} />
@@ -2202,6 +2539,9 @@ const LegacyAssistedIntakePage: React.FC = () => {
           />
         </Box>
       )}
+          </Box>
+        </Box>
+      )}
 
         </Box>
       </Box>
@@ -2218,7 +2558,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
         >
           <Box
             sx={{
-              maxWidth: 1120,
+              maxWidth: studioMaxWidth,
               mx: 'auto',
               width: '100%',
               px: { xs: '16px', sm: '32px' },
@@ -2227,6 +2567,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: OW09_SPACE.controlGap,
+              transition: 'max-width 180ms ease',
             }}
           >
             <Typography

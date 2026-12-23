@@ -3,7 +3,7 @@ import test from 'node:test';
 import {randomUUID} from 'node:crypto';
 import {DEV_STAFF_PROFILES} from '../api/client/fixtures';
 import type {ApplicationIntakeSnapshot, StaffSession, UploadedFileSlotRecord} from '../api/contracts/types';
-import {companySubmissionFixture} from '../api/endpoints/adminApi';
+import {adminApi, companySubmissionFixture} from '../api/endpoints/adminApi';
 import {createEmptyApplicantSlot} from '../features/bangladesh/companyBatchState';
 import {reviewCompanySubmission} from '../features/bangladesh/companySubmission';
 import {OW14_REQUIRED_FM05_FIELD_IDS, validateFullApplicationIntake} from '../utilities/validation';
@@ -166,4 +166,42 @@ test('saved group resumes with stable cases and removes withdrawn drafts before 
   const paid=await pay(id,randomUUID(),'PAID');
   assert.equal(paid.length,2);
   assert.ok(paid.every(c=>c.paidStatus==='PAID'));
+});
+
+test('each company applicant appears in the queue through submission and payment states', async () => {
+  const id='SUB-'+randomUUID(), s=slots(3);
+  const saved=await companySubmissionFixture.save({submissionId:id,companyId:'comp-dhaka-01',companyName:'Padma',slots:s,actor});
+  const restored=s.map(slot=>{
+    const record=saved.find(c=>c.companyApplicantSlotId===slot.slotId)!;
+    return {...slot,draftCaseId:record.caseId,draftRecord:record};
+  });
+  const queue=async (status?: 'DRAFT'|'AWAITING_PAYMENT'|'PENDING_REVIEW'|'READY_FOR_TRANSFER') =>
+    (await adminApi.getBangladeshQueue({page:0,pageSize:200,reviewStatus:status ?? 'ALL'})).data!.queue.items;
+  for (const c of saved) {
+    const row=(await queue('DRAFT')).find(r=>r.caseId===c.caseId);
+    assert.equal(row?.paidStatus,'UNPAID');
+    assert.equal(row?.applicantName,c.applicantName);
+  }
+  const locked=await finalize(restored,id);
+  for (const c of locked) {
+    const row=(await queue('AWAITING_PAYMENT')).find(r=>r.caseId===c.caseId);
+    assert.equal(row?.paidStatus,'UNPAID');
+  }
+  await pay(id,randomUUID(),'PENDING');
+  for (const c of locked) assert.equal((await queue()).find(r=>r.caseId===c.caseId)?.paidStatus,'PENDING');
+  await companySubmissionFixture.cancelPending(id,actor);
+  await pay(id,randomUUID(),'FAILED');
+  for (const c of locked) assert.equal((await queue()).find(r=>r.caseId===c.caseId)?.paidStatus,'FAILED');
+  const paid=await pay(id,randomUUID(),'PAID');
+  const firstPage=(await adminApi.getBangladeshQueue({page:0,pageSize:20})).data!.queue.items;
+  for (const c of paid) {
+    const row=firstPage.find(r=>r.caseId===c.caseId);
+    assert.ok(row, 'new submission must appear on the first page');
+    assert.equal(row.paidStatus,'PAID');
+    assert.equal(row.reviewStatus,c.reviewStatus);
+    assert.ok(['PENDING_REVIEW','READY_FOR_TRANSFER'].includes(row.reviewStatus));
+    const searched=(await adminApi.getBangladeshQueue({page:0,pageSize:20,search:c.reference})).data!.queue.items;
+    assert.equal(searched.length,1);
+    assert.equal(searched[0].caseId,c.caseId);
+  }
 });

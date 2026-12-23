@@ -16,7 +16,7 @@ const files=p.locator('input[type=file]');assert.ok(await files.count() >= 6);
 for(let j=0;j<await files.count();j++){const f=files.nth(j);await f.setInputFiles({name:'test-'+i+'-'+j+'.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\\nsynthetic document '+i+' '+j)});await p.waitForTimeout(250)}
 await p.waitForTimeout(1500);await next();
 
-if(i===0){await p.getByTestId('company-add-applicant-tab').click();}
+if(i===0){await p.getByTestId('company-roster-add-applicant').click();}
 }
 await p.getByText(/11,000\.00/).waitFor();
 assert.equal(await p.locator('input[id^="company-consent-"]').count(),2);
@@ -28,5 +28,13 @@ const result=await p.locator('body').innerText();
 assert.match(result,/Nasrin Test/); assert.match(result,/Awlad Test/);
 assert.match(result,/11,000\.00/);
 assert.equal((result.match(/Receipt: RCPT-/g) || []).length,2);
-console.log('PASS company two-applicant review, consent, lock and simulated payment');
+await p.getByTestId('intake-return-to-queue').click();
+for (const name of ['Nasrin Test','Awlad Test']) {
+  const row=p.getByRole('row').filter({hasText:name});
+  await row.waitFor();
+  const text=await row.innerText();
+  assert.match(text,/Paid/i);
+  assert.match(text,/Pending review|In review|Ready for transfer/i);
+}
+console.log('PASS both paid applicants appear in the Applications queue with review status');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});

@@ -2177,6 +2177,13 @@ export const adminApi = {
     }
     target.locked = true;
     target.reviewStatus = 'AWAITING_PAYMENT';
+    // A resumed draft is a new submission when it is finalized. Show it at the top of the queue.
+    target.submittedAt = new Date().toISOString();
+    const queueIndex = devStore.bangladeshApps.indexOf(target);
+    if (queueIndex > 0) {
+      devStore.bangladeshApps.splice(queueIndex, 1);
+      devStore.bangladeshApps.unshift(target);
+    }
     target.documentReviews = target.documents.map((doc) => ({
       documentId: doc.fileId,
       fieldId: doc.fieldId,

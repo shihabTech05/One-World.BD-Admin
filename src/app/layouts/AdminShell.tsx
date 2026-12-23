@@ -68,22 +68,22 @@ const utilityRowButtonSx = {
   width: '100%',
   display: 'flex',
   alignItems: 'center',
-  gap: '10px',
+  gap: '12px',
   px: '14px',
-  py: '10px',
+  py: '12px',
+  minHeight: 44,
   borderRadius: '10px',
-  border: `1px solid ${OW09_COLORS.studioHairline}`,
-  backgroundColor: OW09_COLORS.surface,
+  border: 'none',
+  backgroundColor: 'transparent',
   color: OW09_COLORS.mainText,
   fontFamily: 'inherit',
   fontSize: '0.875rem',
   fontWeight: 500,
   textAlign: 'left',
   cursor: 'pointer',
-  transition: 'background-color 140ms ease, border-color 140ms ease',
+  transition: 'background-color 140ms ease, color 140ms ease',
   '&:hover': {
     backgroundColor: OW09_COLORS.studioTintedSurface,
-    borderColor: '#C5DDD9',
   },
   '&:focus-visible': {
     outline: `2px solid ${OW09_COLORS.primary}`,
@@ -399,7 +399,7 @@ export const AdminShell: React.FC = () => {
               sx={{
                 width: '100%',
                 minHeight: 48,
-                px: 2.5,
+                px: '18px',
                 borderRadius: '14px',
                 border: 'none',
                 backgroundColor: OW09_COLORS.primary,
@@ -410,7 +410,7 @@ export const AdminShell: React.FC = () => {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 1.25,
+                gap: '10px',
                 cursor: 'pointer',
                 boxShadow: '0 6px 16px rgba(15, 94, 91, 0.22)',
                 transition: 'background-color 140ms ease, box-shadow 140ms ease',
@@ -429,7 +429,7 @@ export const AdminShell: React.FC = () => {
               <KeyboardArrowDownRoundedIcon
                 sx={{
                   fontSize: 19,
-                  ml: 0.25,
+                  ml: '2px',
                   transform: intakeMenuAnchor ? 'rotate(180deg)' : 'none',
                   transition: 'transform 160ms ease',
                 }}
@@ -443,15 +443,19 @@ export const AdminShell: React.FC = () => {
             anchorOrigin={{ vertical: 'bottom', horizontal: collapsed ? 'right' : 'left' }}
             transformOrigin={{ vertical: 'top', horizontal: 'left' }}
             slotProps={{
+              list: {
+                sx: { py: '6px', display: 'flex', flexDirection: 'column', gap: '4px', px: '6px' },
+              },
               paper: {
                 'data-testid': 'sidebar-assisted-intake-menu',
                 sx: {
-                  mt: 1,
-                  minWidth: collapsed ? 220 : drawerWidth - 12,
+                  mt: collapsed ? 0 : '10px',
+                  ml: collapsed ? '12px' : 0,
+                  width: collapsed ? 232 : drawerWidth,
+                  minWidth: collapsed ? 232 : drawerWidth,
                   borderRadius: '14px',
-                  border: `1px solid ${OW09_COLORS.studioHairline}`,
-                  boxShadow: '0 12px 30px rgba(15, 42, 41, 0.12)',
-                  py: 0.75,
+                  border: '1px solid #C5DDD9',
+                  boxShadow: '0 16px 36px rgba(15, 42, 41, 0.16)',
                 },
               } as React.ComponentProps<typeof Menu>['slotProps'] extends { paper?: infer P }
                 ? P
@@ -461,7 +465,7 @@ export const AdminShell: React.FC = () => {
             <MenuItem
               data-testid="sidebar-intake-individual"
               onClick={() => handleLaunchIntake('individual')}
-              sx={{ py: 1.35, px: 2.25, borderRadius: '10px', mx: 0.75, gap: 1.5 }}
+              sx={{ py: '12px', px: '14px', borderRadius: '10px', gap: '12px', minHeight: 44 }}
             >
               <PersonOutlineRoundedIcon sx={{ fontSize: 20, color: OW09_COLORS.primary }} />
               <Typography variant="body2" sx={{ fontWeight: 600, color: OW09_COLORS.mainText }}>
@@ -471,7 +475,7 @@ export const AdminShell: React.FC = () => {
             <MenuItem
               data-testid="sidebar-intake-company"
               onClick={() => handleLaunchIntake('company')}
-              sx={{ py: 1.35, px: 2.25, borderRadius: '10px', mx: 0.75, gap: 1.5 }}
+              sx={{ py: '12px', px: '14px', borderRadius: '10px', gap: '12px', minHeight: 44 }}
             >
               <BusinessRoundedIcon sx={{ fontSize: 20, color: OW09_COLORS.primary }} />
               <Typography variant="body2" sx={{ fontWeight: 600, color: OW09_COLORS.mainText }}>
@@ -491,15 +495,15 @@ export const AdminShell: React.FC = () => {
           display: 'flex',
           flexDirection: 'column',
           overflowY: 'auto',
-          py: collapsed ? '12px' : '16px',
+          py: collapsed ? '12px' : '18px',
         }}
       >
         {!collapsed && session && session.authorizedWorkspaces.length > 1 && (
           <Box
             sx={{
-              px: '16px',
-              pb: '16px',
-              mb: '12px',
+              px: '18px',
+              pb: '18px',
+              mb: '14px',
               borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
             }}
           >
@@ -546,8 +550,8 @@ export const AdminShell: React.FC = () => {
           <Box
             sx={{
               px: '18px',
-              pb: '16px',
-              mb: '12px',
+              pb: '18px',
+              mb: '14px',
               borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
               display: 'flex',
               alignItems: 'center',
@@ -565,7 +569,7 @@ export const AdminShell: React.FC = () => {
           <List
             disablePadding
             sx={{
-              px: collapsed ? '10px' : '12px',
+              px: collapsed ? '10px' : '14px',
               display: 'flex',
               flexDirection: 'column',
               gap: '6px',
@@ -584,7 +588,7 @@ export const AdminShell: React.FC = () => {
                     overflow: 'hidden',
                     minHeight: 44,
                     borderRadius: '12px',
-                    px: collapsed ? 1.25 : 2,
+                    px: collapsed ? '10px' : '16px',
                     justifyContent: collapsed ? 'center' : 'flex-start',
                     border: active ? '1px solid #C5DDD9' : '1px solid transparent',
                     color: active ? OW09_COLORS.primary : OW09_COLORS.mainText,
@@ -663,11 +667,11 @@ export const AdminShell: React.FC = () => {
       <Box
         sx={{
           ...cardSurfaceSx,
-          p: collapsed ? '10px' : '12px',
+          p: collapsed ? '10px' : '10px',
           display: 'flex',
           flexDirection: 'column',
           alignItems: collapsed ? 'center' : 'stretch',
-          gap: OW09_SPACE.tightGap,
+          gap: '4px',
           flexShrink: 0,
         }}
       >
@@ -768,12 +772,11 @@ export const AdminShell: React.FC = () => {
                 color: OW09_COLORS.mainText,
                 '&:hover': {
                   backgroundColor: '#FEF2F2',
-                  borderColor: '#FECACA',
                   color: OW09_COLORS.danger,
                 },
               }}
             >
-              <LogoutRoundedIcon sx={{ fontSize: 18, color: 'inherit', flexShrink: 0 }} />
+              <LogoutRoundedIcon sx={{ fontSize: 19, color: 'inherit', flexShrink: 0 }} />
               <span>{t('signOut')}</span>
             </Box>
           )
@@ -863,15 +866,39 @@ export const AdminShell: React.FC = () => {
                 <BrandIdentity variant="compact" data-testid="mobile-header-brand-identity" />
               </Box>
 
-              <Box
-                sx={{
-                  backgroundColor: OW09_COLORS.surface,
-                  borderRadius: '10px',
-                  border: `1px solid ${OW09_COLORS.studioHairline}`,
-                  flexShrink: 0,
-                }}
-              >
-                <LanguageSelector compact />
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+                <Box
+                  sx={{
+                    backgroundColor: OW09_COLORS.surface,
+                    borderRadius: '10px',
+                    border: `1px solid ${OW09_COLORS.studioHairline}`,
+                    flexShrink: 0,
+                  }}
+                >
+                  <LanguageSelector compact />
+                </Box>
+                {session && (
+                  <IconButton
+                    onClick={(e) => setAccountAnchor(e.currentTarget)}
+                    aria-label={t('accountMenu')}
+                    aria-haspopup="menu"
+                    aria-expanded={Boolean(accountAnchor)}
+                    data-testid="mobile-account-menu-btn"
+                    sx={{ width: 40, height: 40, p: 0, flexShrink: 0 }}
+                  >
+                    <Avatar
+                      sx={{
+                        width: 34,
+                        height: 34,
+                        backgroundColor: OW09_COLORS.primary,
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {initials}
+                    </Avatar>
+                  </IconButton>
+                )}
               </Box>
             </Toolbar>
           </AppBar>
@@ -900,36 +927,51 @@ export const AdminShell: React.FC = () => {
           anchorEl={accountAnchor}
           open={Boolean(accountAnchor)}
           onClose={() => setAccountAnchor(null)}
-          anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
-          transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+          anchorOrigin={
+            isDesktop
+              ? { vertical: 'top', horizontal: 'right' }
+              : { vertical: 'bottom', horizontal: 'right' }
+          }
+          transformOrigin={
+            isDesktop
+              ? { vertical: 'bottom', horizontal: 'left' }
+              : { vertical: 'top', horizontal: 'right' }
+          }
           slotProps={{
+            list: { sx: { py: 0 } },
             paper: {
               sx: {
-                ml: 1,
-                minWidth: 240,
+                ml: isDesktop ? '16px' : 0,
+                mt: isDesktop ? 0 : '8px',
+                minWidth: 264,
+                maxWidth: 'calc(100vw - 24px)',
                 borderRadius: '14px',
                 border: `1px solid ${OW09_COLORS.studioHairline}`,
-                boxShadow: '0 12px 30px rgba(15, 42, 41, 0.12)',
+                boxShadow: '0 16px 36px rgba(15, 42, 41, 0.14)',
+                overflow: 'hidden',
               },
             } as React.ComponentProps<typeof Menu>['slotProps'] extends { paper?: infer P }
               ? P
               : never,
           }}
         >
-          <Box sx={{ px: 2.5, py: 2 }}>
+          <Box sx={{ px: '20px', py: '16px' }}>
             <Typography variant="subtitle2" sx={{ fontWeight: 700, color: OW09_COLORS.mainText }}>
               {session.fullName}
             </Typography>
-            <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, mt: 0.25 }}>
+            <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, mt: '4px' }}>
               {session.email}
             </Typography>
-            <Typography variant="caption" sx={{ color: OW09_COLORS.primary, mt: 0.75, display: 'block', fontWeight: 600 }}>
+            <Typography variant="caption" sx={{ color: OW09_COLORS.primary, mt: '8px', display: 'block', fontWeight: 600 }}>
               {formatStatusLabel(session.activeRole, locale)} · {formatStatusLabel(session.office, locale)}
             </Typography>
           </Box>
-          <Divider />
-          <MenuItem onClick={() => void handleSignOut()} sx={{ py: 1.25 }}>
-            <LogoutRoundedIcon fontSize="small" sx={{ mr: 1.5 }} />
+          <Divider sx={{ borderColor: OW09_COLORS.studioHairline }} />
+          <MenuItem
+            onClick={() => void handleSignOut()}
+            sx={{ px: '20px', py: '12px', gap: '12px', my: '4px', mx: '6px', borderRadius: '10px' }}
+          >
+            <LogoutRoundedIcon fontSize="small" />
             {t('signOut')}
           </MenuItem>
         </Menu>

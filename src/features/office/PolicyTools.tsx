@@ -4,7 +4,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import {useQuery} from '@tanstack/react-query';
 import {createScopedQueryKey} from '../../api/client/queryKeys';
-import {createConnectedOfficeWorkflow,runOffice} from '../../api/office/officeWorkflow';
+import {createConnectedOfficeWorkflow,isOfficeSimulationMode,runOffice} from '../../api/office/officeWorkflow';
 import type {PolicyFile,PolicyRole} from '../../api/office/office-client.mjs';
 import {OwButton} from '../../design-system/components/OwButton';
 import {OwTextField} from '../../shared/forms/OwTextField';
@@ -18,6 +18,7 @@ export function usePolicyWords(){
  return (en:string,bn:string,sr:string)=>locale==='bn-BD'?bn:locale==='sr-Cyrl-RS'?sr:en;}
 
 export function usePolicyClient(){return useMemo(()=>createConnectedOfficeWorkflow().client,[]);}
+export function useOfficeSimulationMode(){return useMemo(()=>isOfficeSimulationMode(),[]);}
 
 export function usePolicyQuery<T>(name:string,caseId:string,load:()=>Promise<{data:T}>){
  const {session}=useAuth();

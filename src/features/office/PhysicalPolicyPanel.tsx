@@ -6,11 +6,11 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import {OwButton} from '../../design-system/components/OwButton';
 import {OwCheckboxField} from '../../shared/forms/OwCheckboxField';
-import type {PhysicalContext,InspectionView} from '../../api/office/office-client.mjs';
+import type {PhysicalContext,InspectionView,SimulatedReviewCategory} from '../../api/office/office-client.mjs';
 import {useQueryClient} from '@tanstack/react-query';
 import {createScopedQueryPrefix} from '../../api/client/queryKeys';
 import {useAuth} from '../authentication/AuthContext';
-import {PolicyField,PolicyFiles,PolicyQueryState,PolicySelect,PolicyUpload,usePolicyClient,
+import {PolicyField,PolicyFiles,PolicyQueryState,PolicySelect,PolicyUpload,useOfficeSimulationMode,usePolicyClient,
  usePolicyCommand,usePolicyQuery,usePolicyWords,validReason} from './PolicyTools';
 
 const areas=['EMPLOYER','WORKPLACE','ACCOMMODATION'];
@@ -53,7 +53,7 @@ export function PhysicalPolicyPanel({caseId}:{caseId:string}){
  </Stack>;}
 
 function PhysicalEditor({caseId,context,inspection,refresh}:{caseId:string;context:PhysicalContext;inspection:InspectionView;refresh:()=>void}){
- const tr=usePolicyWords();const client=usePolicyClient();const queryClient=useQueryClient();const {session}=useAuth();
+ const tr=usePolicyWords();const client=usePolicyClient();const isSim=useOfficeSimulationMode();const queryClient=useQueryClient();const {session}=useAuth();
  const command=usePolicyCommand(refresh);
  const lockCommand=usePolicyCommand(()=>{
   refresh();
@@ -71,6 +71,8 @@ function PhysicalEditor({caseId,context,inspection,refresh}:{caseId:string;conte
  const [visit,setVisit]=useState('');const [accessNote,setAccessNote]=useState('');
  const [criterion,setCriterion]=useState('');const [result,setResult]=useState('');const [comment,setComment]=useState('');
  const [evidence,setEvidence]=useState('');const [confirmed,setConfirmed]=useState(false);const [reviewed,setReviewed]=useState('');
+ const [simCategory,setSimCategory]=useState<SimulatedReviewCategory>('INSPECTION_REPORT');
+ const [simReference,setSimReference]=useState('');
  const found=inspection.criteria.find(c=>c.criterionId===criterion);
  const selectCriterion=(id:string)=>{const f=inspection.criteria.find(c=>c.criterionId===id);
   setCriterion(id);setResult(f?.result??'');setComment(f?.comment??'');setEvidence(f?.evidenceId??'');};
@@ -132,7 +134,7 @@ function PhysicalEditor({caseId,context,inspection,refresh}:{caseId:string;conte
    {criterion&&<>
     <PolicySelect id="physical-criterion-result" label={tr('Result','ফলাফল','Исход')} value={result} options={options(results)} onChange={setResult}/>
     <PolicyField id="physical-criterion-note" label={tr('Comment','মন্তব্য','Коментар')} value={comment} multiline limit={2000} onChange={setComment}/>
-    {selectedArea&&<PolicyUpload label={tr('Criterion evidence','মানদণ্ডের প্রমাণ','Доказ за критеријум')}
+    {selectedArea&&!isSim&&<PolicyUpload label={tr('Criterion evidence','মানদণ্ডের প্রমাণ','Доказ за критеријум')}
      accept="application/pdf,image/jpeg,image/png" busy={command.busy}
      onUpload={file=>upload('CRITERION_EVIDENCE',file,{criterionId:criterion,area:selectedArea})}/>}
     <PolicySelect id="physical-criterion-evidence" label={tr('Linked evidence','সংযুক্ত প্রমাণ','Повезани доказ')} value={evidence}
@@ -143,7 +145,38 @@ function PhysicalEditor({caseId,context,inspection,refresh}:{caseId:string;conte
      {tr('Save criterion','মানদণ্ড সংরক্ষণ','Сачувај критеријум')}</OwButton>
     {found?.result&&<Typography variant="caption">{tr('Saved result','সংরক্ষিত ফলাফল','Сачувани исход')}: {optionLabel(found.result,tr)}</Typography>}
    </>}
-   {([
+   {isSim?<Stack spacing={1.5} data-testid="physical-sim-review-reference">
+    <Alert severity="info">
+     {tr(
+      'Restricted simulation mode: record manual review references instead of uploading binary files. Simulated references carry no downloadable bytes.',
+      'সীমাবদ্ধ সিমুলেশন মোড: ফাইল আপলোডের পরিবর্তে ম্যানুয়াল রিভিউ রেফারেন্স সংরক্ষণ করুন। সিমুলেটেড রেফারেন্সে কোনো ডাউনলোডযোগ্য বাইট থাকে না।',
+      'Ограничени режим симулације: унесите ручне референце прегледа уместо отпремања датотека. Симулиране референце немају бајтове за преузимање.',
+     )}
+    </Alert>
+    <PolicySelect id="physical-sim-category" label={tr('Reference category','রেফারেন্সের ধরন','Категорија референце')}
+     value={simCategory} options={[
+      {value:'INSPECTION_REPORT',label:tr('Serbian inspection report','সার্বিয়ান পরিদর্শন প্রতিবেদন','Српски извештај прегледа')},
+      {value:'WORKPLACE_PHOTO',label:tr('Workplace photo','কর্মস্থলের ছবি','Фотографија радног места')},
+      {value:'ACCOMMODATION_PHOTO',label:tr('Accommodation photo','আবাসনের ছবি','Фотографија смештаја')},
+      ...(criterion?[{value:criterion as SimulatedReviewCategory,label:criterion+' · '+tr('Criterion evidence','মানদণ্ডের প্রমাণ','Доказ за критеријум')}]:[]),
+      ...context.criterionLabels.filter(c=>c.id!==criterion).map(c=>({value:c.id as SimulatedReviewCategory,label:c.id})),
+     ]} onChange={v=>setSimCategory(v as SimulatedReviewCategory)}/>
+    <PolicyField id="physical-sim-ref-value" label={tr('Manual reference','ম্যানুয়াল রেফারেন্স','Ручна референца')}
+     value={simReference} onChange={setSimReference} limit={255}/>
+    <OwButton intent="secondary" disabled={command.busy||!simReference.trim()}
+     onClick={()=>{
+      const trimmed=simReference.trim();
+      void command.run('SIM_REVIEW_REF',[inspection.inspectionId,inspection.revision,simCategory,trimmed],key=>
+       client.recordSimulatedReviewReference(caseId,{
+        inspectionId:inspection.inspectionId,
+        expectedVersion:inspection.revision,
+        category:simCategory,
+        reference:trimmed,
+        requestKey:key,
+       }).then(res=>{setSimReference('');return res;}));
+     }}>
+     {tr('Record review reference','রিভিউ রেফারেন্স সংরক্ষণ করুন','Сачувај референцу прегледа')}</OwButton>
+   </Stack>:([
     ['F-0276',tr('Workplace photos','কর্মস্থলের ছবি','Фотографије радног места'),'image/jpeg,image/png'],
     ['F-0277',tr('Accommodation photos','আবাসনের ছবি','Фотографије смештаја'),'image/jpeg,image/png'],
     ['F-0279',tr('Serbian physical report PDF','সার্বিয়ান পরিদর্শন প্রতিবেদন PDF','Српски PDF физичког извештаја'),'application/pdf'],
@@ -151,11 +184,25 @@ function PhysicalEditor({caseId,context,inspection,refresh}:{caseId:string;conte
     ['F-0282',tr('Optional attachment 2','ঐচ্ছিক সংযুক্তি ২','Необавезни прилог 2'),'application/pdf,image/jpeg,image/png']
    ] as const).map(([field,label,accept])=><PolicyUpload key={field} label={label} accept={accept} busy={command.busy}
      onUpload={file=>upload(field,file)}/>)}
-  </>}
+   </>}
   <Typography variant="subtitle1">{tr('Recorded access and evidence','নথিভুক্ত প্রবেশ ও প্রমাণ','Забележени приступ и докази')}</Typography>
   {inspection.access.map((a,i)=><Typography key={i} variant="body2">{optionLabel(a.area,tr)} · {optionLabel(a.result,tr)} · {a.actualVisitAt} · {a.note}</Typography>)}
-  <PolicyFiles files={inspection.evidence} load={f=>client.policyFile(caseId,'physical',f)}
-   onVerified={f=>{if(f.fieldId==='F-0279'){setReviewed(f.fileId);setConfirmed(false);}}}/>
+  {isSim?<Stack spacing={0.5} data-testid="physical-sim-evidence-list">
+   {inspection.evidence.length===0&&<Typography variant="body2" color="text.secondary">
+    {tr('No simulated review references recorded yet.','এখনও কোনো সিমুলেটেড রিভিউ রেফারেন্স সংরক্ষিত হয়নি।','Још нема забележених симулираних референци прегледа.')}
+   </Typography>}
+   {inspection.evidence.map(f=><Stack key={f.fileId} direction="row" spacing={1} sx={{alignItems:'center',flexWrap:'wrap'}}>
+    <Typography variant="body2" sx={{flex:1,overflowWrap:'anywhere'}}>
+     {f.fieldId}{f.criterionId?' · '+f.criterionId:''} · {f.filename}
+    </Typography>
+    {f.fieldId==='F-0279'&&<OwButton intent="secondary" onClick={()=>{setReviewed(f.fileId);setConfirmed(false);}}>
+     {reviewed===f.fileId
+      ?tr('Reference selected','রেফারেন্স নির্বাচিত','Референца изабрана')
+      :tr('Review reference','রেফারেন্স পর্যালোচনা','Прегледај референцу')}
+    </OwButton>}
+   </Stack>)}
+  </Stack>:<PolicyFiles files={inspection.evidence} load={f=>client.policyFile(caseId,'physical',f)}
+   onVerified={f=>{if(f.fieldId==='F-0279'){setReviewed(f.fileId);setConfirmed(false);}}}/>}
   {editable&&<>
    <OwCheckboxField id="physical-attest" checked={confirmed} onChange={setConfirmed}
     label={tr('I reviewed the downloaded Serbian report and confirm its contents.','আমি ডাউনলোড করা সার্বিয়ান প্রতিবেদন পর্যালোচনা করেছি এবং এর বিষয়বস্তু নিশ্চিত করছি।','Прегледао сам преузети српски извештај и потврђујем садржај.')}/>

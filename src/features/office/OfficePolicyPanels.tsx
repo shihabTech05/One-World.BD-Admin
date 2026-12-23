@@ -5,7 +5,7 @@ import Typography from '@mui/material/Typography';
 import {OwButton} from '../../design-system/components/OwButton';
 import {OwCheckboxField} from '../../shared/forms/OwCheckboxField';
 import type {PolicyQueueRow,PolicyRole} from '../../api/office/office-client.mjs';
-import {PolicyDateField,PolicyField,PolicyFiles,PolicyQueryState,PolicySelect,usePolicyClient,usePolicyCommand,
+import {PolicyDateField,PolicyField,PolicyFiles,PolicyQueryState,PolicySelect,useOfficeSimulationMode,usePolicyClient,usePolicyCommand,
  usePolicyQuery,usePolicyWords,validReason} from './PolicyTools';
 
 export function SerbiaPreparationPanel({caseId}:{caseId:string}){
@@ -132,7 +132,7 @@ export function GovernmentPolicyPanel({caseId}:{caseId:string}){
  </Stack>;}
 
 export function ReleasePolicyPanel({row,refresh}:{row:PolicyQueueRow;refresh:()=>void}){
- const tr=usePolicyWords();const client=usePolicyClient();
+ const tr=usePolicyWords();const client=usePolicyClient();const isSim=useOfficeSimulationMode();
  const query=usePolicyQuery('public-summary',row.caseId,()=>client.publicSummary(row.caseId));
  const preview=usePolicyQuery('release-preview-'+(row.reportId??'none'),row.reportId??'',
   ()=>client.reportPreview(row.reportId!,'EN'));
@@ -157,9 +157,14 @@ export function ReleasePolicyPanel({row,refresh}:{row:PolicyQueueRow;refresh:()=
       requestKey:key,previewDigest:d.previewDigest,summary:{en:en.trim(),bn:bn.trim()}}))}>
      {tr('Approve public summary','প্রকাশ্য সারাংশ অনুমোদন','Одобри јавни сажетак')}</OwButton>
    </>:d.summary&&<><Typography>{d.summary.en}</Typography><Typography>{d.summary.bn}</Typography></>}
-   {d.summary&&!row.reportId&&<OwButton disabled={command.busy} onClick={()=>void command.run('RENDER_REPORT',d.decisionId,
-    key=>client.renderReport({decisionId:d.decisionId,locale:'EN',requestKey:key}))}>
-    {tr('Render report set','প্রতিবেদন তৈরি করুন','Изради извештаје')}</OwButton>}
+   {d.summary&&!row.reportId&&<OwButton disabled={command.busy} onClick={()=>void command.run(
+    isSim?'PREPARE_SIMULATED_REPORT':'RENDER_REPORT',[d.decisionId,d.caseRevision],
+    key=>isSim
+     ?client.prepareSimulatedReport(row.caseId,{decisionId:d.decisionId,expectedVersion:d.caseRevision,requestKey:key})
+     :client.renderReport({decisionId:d.decisionId,locale:'EN',requestKey:key}))}>
+    {isSim
+     ?tr('Prepare simulated report snapshot','অনুকরণ প্রতিবেদন স্ন্যাপশট প্রস্তুত করুন','Припреми симулирани снимак извештаја')
+     :tr('Render report set','প্রতিবেদন তৈরি করুন','Изради извештаје')}</OwButton>}
    {d.summary&&row.reportId&&<>
     <PolicyQueryState loading={preview.isLoading} error={preview.isError} retry={()=>void preview.refetch()}/>
     {preview.data&&<Typography>{String(preview.data.fields['F-0503']??'')} · {preview.data.status} · {preview.data.revision}</Typography>}
