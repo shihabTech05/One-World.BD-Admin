@@ -24,7 +24,13 @@ export async function openOfficeSessions({env,origin,base,anonKey,fetchImpl,sign
    if(workspace){
     const r=await call(who.accessToken,'GET','/session/access');
     const scope=r.status===200?validateOfficeAccess(r.json,who.subjectId,workspace,role):{ok:false};
-    if(!scope.ok)throw Error('The required synthetic '+role+' scope was not verified.');
+    if(!scope.ok){
+      const d=r.json?.data||{};
+      const observedRoles=Array.isArray(d.activeRoles)?d.activeRoles.filter(x=>typeof x==='string'&&/^[A-Z_]{2,40}$/.test(x)).join(','):'none';
+      const workspaces=Array.isArray(d.allowedWorkspaces)?d.allowedWorkspaces.filter(x=>typeof x==='string'&&/^[A-Z_]{2,40}$/.test(x)).join(','):'none';
+      const actionFlags=Array.isArray(d.allowedActions)?['A77','A78'].filter(x=>d.allowedActions.includes(x)).join(',')||'none':'none';
+      throw Error('The required synthetic '+role+' scope was not verified (HTTP '+r.status+'; roles='+observedRoles+'; workspaces='+workspaces+'; access='+actionFlags+').');
+    }
    }
   }
   return {tokens,subjects};
