@@ -74,7 +74,13 @@ test('Office v3 and production login v4 require the complete hosted journey acco
 test('Main deployment requires successful ADM-121 hosted acceptance and D10 release gate',async()=>{
   const {readFile}=await import('node:fs/promises');
   const workflow=await readFile(new URL('../.github/workflows/admin-pages.yml',import.meta.url),'utf8');
+  const queueRunner=await readFile(new URL('./connected-queue-acceptance.mjs',import.meta.url),'utf8');
+  const hostedQueue=workflow.split('  hosted-queue:')[1];
+  assert.ok(hostedQueue,'Hosted queue job is required.');
   assert.match(workflow,/github\.ref == 'refs\/heads\/main' \|\| github\.event_name == 'workflow_dispatch'/);
   assert.match(workflow,/needs\.hosted-acceptance\.result == 'success' && needs\.release-gate\.result == 'success'/);
   assert.doesNotMatch(workflow,/needs\.hosted-acceptance\.result == 'success' \|\| needs\.hosted-acceptance\.result == 'skipped'/);
+  assert.match(hostedQueue,/OWBD_BACKEND_VERSION: \$\{\{ inputs\.expected_backend_version \|\| vars\.EXPECTED_BACKEND_VERSION \|\| 'owbd-api-login-v4' \}\}/);
+  assert.match(queueRunner,/process\.env\.OWBD_BACKEND_VERSION/);
+  assert.doesNotMatch(queueRunner,/owbd-api-queue-v3/);
 });
