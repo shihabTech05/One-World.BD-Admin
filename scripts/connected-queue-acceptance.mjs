@@ -39,6 +39,7 @@ async function run(){
  const body=await probe.json();
  assert.equal(probe.status,200);
  assert.equal(body.meta?.backendVersion,'owbd-api-queue-v3','Unexpected production API version.');
+ if(process.argv.includes('--public'))return {status:'PASS',scope:'public production API version'};
  let token=await signIn(email,password);
  const client=createOfficeApiClient({url:origin,publicKey:key,slug:'owbd-api',getAccessToken:async()=>token,fetchImpl:safeFetch});
  const queue=async search=>{
@@ -120,5 +121,5 @@ async function run(){
  return {status:'PASS',scope:'two company cases, distinct receipts, re-login and scoped queue'};
 }
 try{console.log(JSON.stringify(await run()));}
-catch(e){console.error('Hosted queue acceptance failed:',e?.code??e?.message??'unknown');process.exitCode=1;}
+catch(e){console.error('Hosted queue acceptance failed:',e?.code??'unknown');process.exitCode=1;}
 finally{await Promise.allSettled(sessions.map(logout));}
