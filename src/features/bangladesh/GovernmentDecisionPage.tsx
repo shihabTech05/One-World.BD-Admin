@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +13,7 @@ import type { GovernmentDecisionOutcome } from '../../api/contracts/types';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import GavelRoundedIcon from '@mui/icons-material/GavelRounded';
 import { OwButton } from '../../design-system/components/OwButton';
+import { OwEmptyState } from '../../design-system/components/OwEmptyState';
 import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
@@ -87,6 +89,8 @@ export const GovernmentDecisionPage: React.FC = () => {
   });
 
   const connected = adminApi.isOfficeConnected();
+  const isDetailLoading = connected ? officeQuery.isLoading : caseQuery.isLoading;
+  const isDetailError = caseQuery.isError || officeQuery.isError;
   const locked = Boolean(caseRec?.governmentDecision);
   const officeReadOnly = connected && Boolean(office && !office.allowedActions.includes('N08'));
   const isDoneOrLocked = locked || officeReadOnly;
@@ -97,6 +101,13 @@ export const GovernmentDecisionPage: React.FC = () => {
         title={t('ow14GovDetailTitle')}
         subtitle={summary ? `${summary.clientReference} · ${summary.applicantName}` :
           caseRec ? `${caseRec.clientReference} · ${caseRec.applicantName}` : t('ow14GovDetailSubtitle')}
+        backLabel={t('back')}
+        onBack={() => navigate('/bangladesh/referrals')}
+        breadcrumbs={[
+          { label: t('workspaceBangladesh'), to: '/bangladesh' },
+          { label: t('ow14GovQueueTitle'), to: '/bangladesh/referrals' },
+          { label: t('ow14GovDetailTitle') },
+        ]}
         actions={
           <OwButton intent="secondary" onClick={() => navigate('/bangladesh/referrals')}>
             {t('ow14GovQueueTitle')}
@@ -104,7 +115,17 @@ export const GovernmentDecisionPage: React.FC = () => {
         }
       />
 
-      {(caseQuery.isError || officeQuery.isError) && (
+      {isDetailLoading && (
+        <OwSurfaceCard>
+          <Stack spacing={2}>
+            <Skeleton variant="text" width="45%" height={32} />
+            <Skeleton variant="rectangular" height={120} />
+            <Skeleton variant="rectangular" height={180} />
+          </Stack>
+        </OwSurfaceCard>
+      )}
+
+      {isDetailError && (
         <Alert
           severity="warning"
           sx={{ mb: 4 }}
@@ -117,6 +138,18 @@ export const GovernmentDecisionPage: React.FC = () => {
           <Typography variant="subtitle2">{t('ow14BackendPendingTitle')}</Typography>
           <Typography variant="body2">{resolveLocalizedErrorMessage(caseQuery.error ?? officeQuery.error, t)}</Typography>
         </Alert>
+      )}
+
+      {!isDetailLoading && !isDetailError && !caseRec && !office && (
+        <OwSurfaceCard>
+          <OwEmptyState
+            variant="empty"
+            title={t('noRecords')}
+            description={t('ow14RecordNotFoundDesc')}
+            actionLabel={t('ow14GovQueueTitle')}
+            onAction={() => navigate('/bangladesh/referrals')}
+          />
+        </OwSurfaceCard>
       )}
 
       {(caseRec || office) && (

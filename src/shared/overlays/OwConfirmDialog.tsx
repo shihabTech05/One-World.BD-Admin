@@ -5,6 +5,7 @@ import Typography from '@mui/material/Typography';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwDialog } from './OwDialog';
 import { OwTextField } from '../forms/OwTextField';
+import { useLocalization } from '../../localization/LocalizationContext';
 
 export interface OwConfirmDialogProps {
   open: boolean;
@@ -41,6 +42,7 @@ export const OwConfirmDialog: React.FC<OwConfirmDialogProps> = ({
   loading = false,
   errorText,
 }) => {
+  const { t, formatNumber } = useLocalization();
   const [reason, setReason] = useState('');
   const [touched, setTouched] = useState(false);
 
@@ -54,7 +56,7 @@ export const OwConfirmDialog: React.FC<OwConfirmDialogProps> = ({
   const trimmed = reason.trim();
   const reasonError =
     requireReason && touched && trimmed.length < reasonMinLength
-      ? `Minimum ${reasonMinLength} characters required.`
+      ? t('reasonMinLengthError').replace('{count}', formatNumber(reasonMinLength))
       : undefined;
 
   const handleConfirm = async () => {

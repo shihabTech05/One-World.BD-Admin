@@ -22,6 +22,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { OwEmptyState } from '../../design-system/components/OwEmptyState';
+import { useLocalization } from '../../localization/LocalizationContext';
 import {
   DEFAULT_SEARCH_DEBOUNCE_MS,
   createSearchDebounceController,
@@ -147,6 +148,7 @@ export function OwDataTable<T>({
   rowsPerPageLabel = 'Rows per page',
   'data-testid': testId,
 }: OwDataTableProps<T>) {
+  const { t, formatNumber } = useLocalization();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const [localSearch, setLocalSearch] = React.useState(searchValue ?? '');
@@ -385,10 +387,12 @@ export function OwDataTable<T>({
                         indeterminate={someVisibleSelected}
                         checked={allVisibleSelected}
                         onChange={(e) => handleToggleAll(e.target.checked)}
-                        slotProps={{ input: { 'aria-label': 'Select all rows on page' } }}
+                        slotProps={{ input: { 'aria-label': t('tableSelectAllAria') } }}
                       />
                       <Typography variant="caption" sx={{ fontWeight: 600, color: OW09_COLORS.secondaryText }}>
-                        {selectedIds.length > 0 ? `${selectedIds.length} selected` : 'Select all'}
+                        {selectedIds.length > 0
+                          ? t('tableSelectedCount').replace('{count}', formatNumber(selectedIds.length))
+                          : t('tableSelectAllLabel')}
                       </Typography>
                     </Box>
                   )}
@@ -400,7 +404,20 @@ export function OwDataTable<T>({
                       <Box
                         key={rowId}
                         data-testid={testId ? `${testId}-card-${rowId}` : undefined}
+                        role={onRowClick ? 'button' : undefined}
+                        tabIndex={onRowClick ? 0 : undefined}
                         onClick={onRowClick ? () => onRowClick(row) : undefined}
+                        onKeyDown={
+                          onRowClick
+                            ? (e) => {
+                                if (e.target !== e.currentTarget) return;
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  onRowClick(row);
+                                }
+                              }
+                            : undefined
+                        }
                         sx={{
                           p: '20px 18px',
                           borderBottom:
@@ -413,6 +430,12 @@ export function OwDataTable<T>({
                           flexDirection: 'column',
                           gap: '14px',
                           transition: 'background-color 120ms ease',
+                          '&:focus-visible': onRowClick
+                            ? {
+                                outline: `2px solid ${OW09_COLORS.focus}`,
+                                outlineOffset: '-2px',
+                              }
+                            : undefined,
                           '&:active': onRowClick
                             ? { backgroundColor: '#F4F9F8' }
                             : undefined,
@@ -434,7 +457,7 @@ export function OwDataTable<T>({
                                 onClick={(e) => e.stopPropagation()}
                                 onChange={() => handleToggleOne(rowId)}
                                 sx={{ mt: -0.5, ml: -1 }}
-                                slotProps={{ input: { 'aria-label': `Select row ${rowId}` } }}
+                                slotProps={{ input: { 'aria-label': `${t('tableSelectRowAria')} ${rowId}` } }}
                               />
                             )}
                             {primaryColumn && (
@@ -543,7 +566,7 @@ export function OwDataTable<T>({
                           indeterminate={someVisibleSelected}
                           checked={allVisibleSelected}
                           onChange={(e) => handleToggleAll(e.target.checked)}
-                          slotProps={{ input: { 'aria-label': 'Select all rows on page' } }}
+                          slotProps={{ input: { 'aria-label': t('tableSelectAllAria') } }}
                         />
                       </TableCell>
                     )}
@@ -647,7 +670,7 @@ export function OwDataTable<T>({
                               <Checkbox
                                 checked={isSelected}
                                 onChange={() => handleToggleOne(rowId)}
-                                slotProps={{ input: { 'aria-label': `Select row ${rowId}` } }}
+                                slotProps={{ input: { 'aria-label': `${t('tableSelectRowAria')} ${rowId}` } }}
                               />
                             </TableCell>
                           )}

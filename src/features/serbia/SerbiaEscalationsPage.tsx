@@ -14,6 +14,7 @@ import { OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
+import { paginateRows } from '../../shared/tables/pagination';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
@@ -47,6 +48,8 @@ export const SerbiaEscalationsPage: React.FC = () => {
     const items = data?.data ?? [];
     return [...items].sort((a, b) => b.ageDays - a.ageDays);
   }, [data]);
+
+  const pagedRows = useMemo(() => paginateRows(rows, page, 10), [rows, page]);
 
   const ackMutation = useMutation({
     mutationFn: (note: string) => {
@@ -215,11 +218,11 @@ export const SerbiaEscalationsPage: React.FC = () => {
       <OwDataTable
         title={t('tableEscalationsTitle')}
         countLabel={locale === 'en' && rows.length === 1 ? '1 case' : `${rows.length} ${t('casesCountLabel')}`}
-        rows={rows}
+        rows={pagedRows.items}
         columns={columns}
         getRowId={(row) => row.taskId}
         totalCount={rows.length}
-        page={page}
+        page={pagedRows.safePage}
         rowsPerPage={10}
         onPageChange={setPage}
         loading={isLoading}
@@ -229,13 +232,17 @@ export const SerbiaEscalationsPage: React.FC = () => {
         onResetFilters={() => {
           setAgingBand('ALL');
           setAckFilter('ALL');
+          setPage(0);
         }}
         filters={[
           {
             id: 'esc-filter-band',
             label: t('rsColAgeBand'),
             value: agingBand,
-            onChange: setAgingBand,
+            onChange: (val) => {
+              setAgingBand(val);
+              setPage(0);
+            },
             minWidth: 190,
             options: [
               { value: 'ALL', label: 'All escalation bands' },
@@ -247,7 +254,10 @@ export const SerbiaEscalationsPage: React.FC = () => {
             id: 'esc-filter-ack',
             label: 'Acknowledgement state',
             value: ackFilter,
-            onChange: (val) => setAckFilter(val as 'ALL' | 'OPEN' | 'ACKNOWLEDGED'),
+            onChange: (val) => {
+              setAckFilter(val as 'ALL' | 'OPEN' | 'ACKNOWLEDGED');
+              setPage(0);
+            },
             minWidth: 190,
             options: [
               { value: 'ALL', label: 'All tasks' },

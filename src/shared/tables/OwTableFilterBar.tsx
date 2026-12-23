@@ -529,7 +529,7 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
           }}
         >
           <Typography variant="subtitle2" className="tabular-nums" sx={{ color: OW09_COLORS.primary }}>
-            {selectedCount} selected
+            {t('tableSelectedCount').replace('{count}', formatNumber(selectedCount))}
           </Typography>
           {bulkActionsSlot}
         </Box>

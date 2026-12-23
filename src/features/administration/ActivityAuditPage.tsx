@@ -15,6 +15,7 @@ import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OW09_COLORS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
+import { paginateRows } from '../../shared/tables/pagination';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
@@ -54,8 +55,8 @@ export const ActivityAuditPage: React.FC = () => {
 
   const allRows = data?.data ?? [];
   const totalCount = allRows.length;
-  const pagedRows = useMemo(
-    () => allRows.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage),
+  const { safePage, items: pagedRows } = useMemo(
+    () => paginateRows(allRows, page, rowsPerPage),
     [allRows, page, rowsPerPage],
   );
 
@@ -156,7 +157,7 @@ export const ActivityAuditPage: React.FC = () => {
         columns={columns}
         getRowId={(r) => r.activityId}
         totalCount={totalCount}
-        page={page}
+        page={safePage}
         rowsPerPage={rowsPerPage}
         onPageChange={setPage}
         onRowsPerPageChange={(next) => {

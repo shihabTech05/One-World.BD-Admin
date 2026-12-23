@@ -3,6 +3,7 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Grid from '@mui/material/Grid';
+import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,6 +16,7 @@ import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import { OwButton } from '../../design-system/components/OwButton';
+import { OwEmptyState } from '../../design-system/components/OwEmptyState';
 import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
@@ -133,6 +135,13 @@ export const LegalAssessmentPage: React.FC = () => {
       <OwPageHeader
         title={t('ow14LegalDetailTitle')}
         subtitle={caseRec ? `${caseRec.clientReference} · ${caseRec.applicantName}` : t('ow14LegalDetailSubtitle')}
+        backLabel={t('back')}
+        onBack={() => navigate('/serbia/legal')}
+        breadcrumbs={[
+          { label: t('workspaceSerbia'), to: '/serbia' },
+          { label: t('ow14LegalQueueTitle'), to: '/serbia/legal' },
+          { label: t('ow14LegalDetailTitle') },
+        ]}
         actions={
           <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', maxWidth: '100%' }}>
             <OwButton intent="secondary" onClick={() => navigate('/serbia/legal')}>
@@ -147,11 +156,41 @@ export const LegalAssessmentPage: React.FC = () => {
         }
       />
 
+      {legalQuery.isLoading && (
+        <OwSurfaceCard>
+          <Stack spacing={2}>
+            <Skeleton variant="text" width="45%" height={32} />
+            <Skeleton variant="rectangular" height={120} />
+            <Skeleton variant="rectangular" height={180} />
+          </Stack>
+        </OwSurfaceCard>
+      )}
+
       {legalQuery.isError && (
-        <Alert severity="warning" sx={{ mb: 4 }}>
+        <Alert
+          severity="warning"
+          sx={{ mb: 4 }}
+          action={
+            <OwButton intent="text" onClick={() => void legalQuery.refetch()}>
+              {t('retry')}
+            </OwButton>
+          }
+        >
           <Typography variant="subtitle2">{t('ow14BackendPendingTitle')}</Typography>
           <Typography variant="body2">{resolveLocalizedErrorMessage(legalQuery.error, t)}</Typography>
         </Alert>
+      )}
+
+      {!legalQuery.isLoading && !legalQuery.isError && !legal && (
+        <OwSurfaceCard>
+          <OwEmptyState
+            variant="empty"
+            title={t('noRecords')}
+            description={t('ow14RecordNotFoundDesc')}
+            actionLabel={t('ow14LegalQueueTitle')}
+            onAction={() => navigate('/serbia/legal')}
+          />
+        </OwSurfaceCard>
       )}
 
       {legal && (
@@ -294,6 +333,10 @@ export const LegalAssessmentPage: React.FC = () => {
               </OwSurfaceCard>
             </Grid>
           </Grid>
+
+          {!isSubmitted && !canSubmitAtomically && (
+            <Alert severity="info">{t('ow14SaveDraftFirstHint')}</Alert>
+          )}
 
           {!isSubmitted && (
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'flex-end' }}>

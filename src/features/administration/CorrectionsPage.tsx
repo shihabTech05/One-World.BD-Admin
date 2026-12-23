@@ -19,6 +19,7 @@ import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
+import { paginateRows } from '../../shared/tables/pagination';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
@@ -54,6 +55,8 @@ export const CorrectionsPage: React.FC = () => {
   const [reason, setReason] = useState('');
   const [preview, setPreview] = useState<CorrectionPreviewResult | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [historyPage, setHistoryPage] = useState(0);
+  const pagedHistory = useMemo(() => paginateRows(history, historyPage, 10), [history, historyPage]);
 
   useEffect(() => {
     if (!caseReference && lockedCases.length > 0) {
@@ -347,17 +350,17 @@ export const CorrectionsPage: React.FC = () => {
         data-testid="correction-history-table"
         title="Correction history"
         countLabel={history.length === 1 ? '1 revision' : `${history.length} revisions`}
-        rows={history}
+        rows={pagedHistory.items}
         columns={historyColumns}
         getRowId={(r) => r.correctionId}
         totalCount={history.length}
-          page={0}
-          rowsPerPage={10}
-          onPageChange={() => undefined}
-          loading={isLoading}
-          error={error ? resolveLocalizedErrorMessage(error, t) : null}
-          onRetry={() => refetch()}
-        />
+        page={pagedHistory.safePage}
+        rowsPerPage={10}
+        onPageChange={setHistoryPage}
+        loading={isLoading}
+        error={error ? resolveLocalizedErrorMessage(error, t) : null}
+        onRetry={() => refetch()}
+      />
     </Box>
   );
 };

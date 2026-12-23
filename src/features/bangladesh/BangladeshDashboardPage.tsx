@@ -38,6 +38,12 @@ import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
 import { canPerformAction } from '../authentication/permissions';
 import { CompanyRosterPanel } from './CompanyRosterPanel';
+import {
+  type CompanyRegistryFieldErrors,
+  type CompanyRegistryFormValues,
+  hasCompanyRegistryErrors,
+  validateCompanyRegistryForm,
+} from './companyRegistryValidation';
 
 function getPaidTone(status: BangladeshApplicationRecord['paidStatus']): OwStatusTone {
   if (status === 'PAID') return 'success';
@@ -101,7 +107,9 @@ const BangladeshDashboardLegacy: React.FC = () => {
     useState<CompanyRegistryRecord | null>(null);
   const [editingCompanyId, setEditingCompanyId] = useState<string | undefined>(undefined);
   const [companyFormOpen, setCompanyFormOpen] = useState(false);
-  const [companyForm, setCompanyForm] = useState({
+  const [companyFieldErrors, setCompanyFieldErrors] = useState<CompanyRegistryFieldErrors>({});
+  const [companyFormError, setCompanyFormError] = useState<string | null>(null);
+  const [companyForm, setCompanyForm] = useState<CompanyRegistryFormValues>({
     legalName: '',
     registrationCode: '',
     tradeLicenseNumber: '',
@@ -184,19 +192,46 @@ const BangladeshDashboardLegacy: React.FC = () => {
     onSuccess: () => {
       setCompanyFormOpen(false);
       setEditingCompanyId(undefined);
+      setCompanyFieldErrors({});
+      setCompanyFormError(null);
       queryClient.invalidateQueries({
         queryKey: createScopedQueryPrefix(session, 'bangladesh', 'company-registry'),
       });
-      notify(editingCompanyId ? 'Company updated.' : 'Company registered.', 'success');
+      notify(editingCompanyId ? t('companySavedUpdated') : t('companySavedCreated'), 'success');
     },
     onError: (err) => {
-      notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error');
+      const msg = resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed');
+      setCompanyFormError(msg);
+      notify(msg, 'error');
     },
   });
+
+  const getCompanyFieldErrorText = (
+    field: keyof CompanyRegistryFormValues,
+  ): string | undefined => {
+    const code = companyFieldErrors[field];
+    if (!code) return undefined;
+    if (code === 'emailInvalid') return t('companyEmailInvalid');
+    if (code === 'phoneInvalid') return t('companyPhoneInvalid');
+    return t('companyFieldRequired');
+  };
+
+  const handleSaveCompany = () => {
+    const errs = validateCompanyRegistryForm(companyForm);
+    setCompanyFieldErrors(errs);
+    if (hasCompanyRegistryErrors(errs)) {
+      setCompanyFormError(t('errorValidationFailed'));
+      return;
+    }
+    setCompanyFormError(null);
+    saveCompanyMutation.mutate();
+  };
 
   const openNewCompanyForm = () => {
     setEditingCompanyId(undefined);
     setSelectedRosterCompany(null);
+    setCompanyFieldErrors({});
+    setCompanyFormError(null);
     setCompanyForm({
       legalName: '',
       registrationCode: '',
@@ -214,6 +249,8 @@ const BangladeshDashboardLegacy: React.FC = () => {
   const openEditCompanyForm = (company: CompanyRegistryRecord) => {
     setEditingCompanyId(company.companyId);
     setSelectedRosterCompany(null);
+    setCompanyFieldErrors({});
+    setCompanyFormError(null);
     setCompanyForm({
       legalName: company.legalName,
       registrationCode: company.registrationCode,
@@ -807,81 +844,124 @@ const BangladeshDashboardLegacy: React.FC = () => {
               <Typography variant="subtitle1">
                 {editingCompanyId ? t('ow14EditCompany') : t('ow14AddCompany')}
               </Typography>
+              {companyFormError && <Alert severity="error">{companyFormError}</Alert>}
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: OW09_SPACE.controlGap }}>
                 <OwTextField
                   id="comp-legal-name"
-                  label="Legal company name"
+                  label={t('companyLegalNameLabel')}
                   value={companyForm.legalName}
-                  onChange={(e) => setCompanyForm((p) => ({ ...p, legalName: e.target.value }))}
+                  onChange={(e) => {
+                    setCompanyForm((p) => ({ ...p, legalName: e.target.value }));
+                    setCompanyFieldErrors((prev) => ({ ...prev, legalName: undefined }));
+                  }}
+                  errorText={getCompanyFieldErrorText('legalName')}
                   required
                 />
                 <OwTextField
                   id="comp-reg-code"
-                  label="Registration code"
+                  label={t('companyRegCodeLabel')}
                   value={companyForm.registrationCode}
-                  onChange={(e) => setCompanyForm((p) => ({ ...p, registrationCode: e.target.value }))}
+                  onChange={(e) => {
+                    setCompanyForm((p) => ({ ...p, registrationCode: e.target.value }));
+                    setCompanyFieldErrors((prev) => ({ ...prev, registrationCode: undefined }));
+                  }}
+                  errorText={getCompanyFieldErrorText('registrationCode')}
                   required
                 />
                 <OwTextField
                   id="comp-trade-license"
-                  label="Trade license number"
+                  label={t('companyTradeLicenseLabel')}
                   value={companyForm.tradeLicenseNumber}
-                  onChange={(e) => setCompanyForm((p) => ({ ...p, tradeLicenseNumber: e.target.value }))}
+                  onChange={(e) => {
+                    setCompanyForm((p) => ({ ...p, tradeLicenseNumber: e.target.value }));
+                    setCompanyFieldErrors((prev) => ({ ...prev, tradeLicenseNumber: undefined }));
+                  }}
+                  errorText={getCompanyFieldErrorText('tradeLicenseNumber')}
                   required
                 />
                 <OwTextField
                   id="comp-rl-license"
-                  label="Recruiting agency license (RL)"
+                  label={t('companyRlLicenseLabel')}
                   value={companyForm.recruitingLicenseNumber}
-                  onChange={(e) =>
-                    setCompanyForm((p) => ({ ...p, recruitingLicenseNumber: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setCompanyForm((p) => ({ ...p, recruitingLicenseNumber: e.target.value }));
+                    setCompanyFieldErrors((prev) => ({ ...prev, recruitingLicenseNumber: undefined }));
+                  }}
+                  errorText={getCompanyFieldErrorText('recruitingLicenseNumber')}
                   required
                 />
                 <OwTextField
                   id="comp-contact-person"
-                  label="Contact person"
+                  label={t('companyContactPersonLabel')}
                   value={companyForm.contactPerson}
-                  onChange={(e) => setCompanyForm((p) => ({ ...p, contactPerson: e.target.value }))}
+                  onChange={(e) => {
+                    setCompanyForm((p) => ({ ...p, contactPerson: e.target.value }));
+                    setCompanyFieldErrors((prev) => ({ ...prev, contactPerson: undefined }));
+                  }}
+                  errorText={getCompanyFieldErrorText('contactPerson')}
                   required
                 />
                 <OwTextField
                   id="comp-contact-email"
-                  label="Contact email"
+                  label={t('companyContactEmailLabel')}
+                  type="email"
                   value={companyForm.contactEmail}
-                  onChange={(e) => setCompanyForm((p) => ({ ...p, contactEmail: e.target.value }))}
+                  onChange={(e) => {
+                    setCompanyForm((p) => ({ ...p, contactEmail: e.target.value }));
+                    setCompanyFieldErrors((prev) => ({ ...prev, contactEmail: undefined }));
+                  }}
+                  errorText={getCompanyFieldErrorText('contactEmail')}
                   required
                 />
                 <OwTextField
                   id="comp-contact-phone"
-                  label="Contact phone"
+                  label={t('companyContactPhoneLabel')}
                   value={companyForm.contactPhone}
-                  onChange={(e) => setCompanyForm((p) => ({ ...p, contactPhone: e.target.value }))}
+                  onChange={(e) => {
+                    setCompanyForm((p) => ({ ...p, contactPhone: e.target.value }));
+                    setCompanyFieldErrors((prev) => ({ ...prev, contactPhone: undefined }));
+                  }}
+                  errorText={getCompanyFieldErrorText('contactPhone')}
                   required
                 />
                 <OwTextField
                   id="comp-district"
-                  label="District"
+                  label={t('companyDistrictLabel')}
                   value={companyForm.district}
-                  onChange={(e) => setCompanyForm((p) => ({ ...p, district: e.target.value }))}
+                  onChange={(e) => {
+                    setCompanyForm((p) => ({ ...p, district: e.target.value }));
+                    setCompanyFieldErrors((prev) => ({ ...prev, district: undefined }));
+                  }}
+                  errorText={getCompanyFieldErrorText('district')}
                   required
                 />
               </Box>
               <OwTextField
                 id="comp-address"
-                label="Registered office address"
+                label={t('companyAddressLabel')}
                 value={companyForm.address}
-                onChange={(e) => setCompanyForm((p) => ({ ...p, address: e.target.value }))}
+                onChange={(e) => {
+                  setCompanyForm((p) => ({ ...p, address: e.target.value }));
+                  setCompanyFieldErrors((prev) => ({ ...prev, address: undefined }));
+                }}
+                errorText={getCompanyFieldErrorText('address')}
                 required
               />
               <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
-                <OwButton intent="secondary" onClick={() => setCompanyFormOpen(false)}>
+                <OwButton
+                  intent="secondary"
+                  onClick={() => {
+                    setCompanyFormOpen(false);
+                    setCompanyFieldErrors({});
+                    setCompanyFormError(null);
+                  }}
+                >
                   {t('cancel')}
                 </OwButton>
                 <OwButton
                   intent="primary"
                   loading={saveCompanyMutation.isPending}
-                  onClick={() => saveCompanyMutation.mutate()}
+                  onClick={handleSaveCompany}
                 >
                   {t('save')}
                 </OwButton>

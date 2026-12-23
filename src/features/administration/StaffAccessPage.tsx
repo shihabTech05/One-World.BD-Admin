@@ -22,6 +22,7 @@ import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwDialog } from '../../shared/overlays/OwDialog';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
+import { paginateRows } from '../../shared/tables/pagination';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
@@ -63,6 +64,8 @@ export const StaffAccessPage: React.FC = () => {
   const queryClient = useQueryClient();
 
   const [search, setSearch] = useState('');
+  const [staffPage, setStaffPage] = useState(0);
+  const [repsPage, setRepsPage] = useState(0);
 
   // Create Staff modal (FM26)
   const [createOpen, setCreateOpen] = useState(false);
@@ -110,6 +113,11 @@ export const StaffAccessPage: React.FC = () => {
   }, [data, search]);
 
   const companyReps = data?.data?.companyReps ?? [];
+  const pagedStaff = useMemo(() => paginateRows(staffRows, staffPage, 10), [staffRows, staffPage]);
+  const pagedCompanyReps = useMemo(
+    () => paginateRows(companyReps, repsPage, 10),
+    [companyReps, repsPage],
+  );
 
   const createStaffMutation = useMutation({
     mutationFn: () => {
@@ -382,15 +390,18 @@ export const StaffAccessPage: React.FC = () => {
         data-testid="staff-access-table"
         title="Staff accounts"
         countLabel={staffRows.length === 1 ? '1 account' : `${staffRows.length} accounts`}
-        rows={staffRows}
+        rows={pagedStaff.items}
         columns={staffColumns}
         getRowId={(r) => r.staffId}
         totalCount={staffRows.length}
-        page={0}
+        page={pagedStaff.safePage}
         rowsPerPage={10}
-        onPageChange={() => undefined}
+        onPageChange={setStaffPage}
         searchValue={search}
-        onSearchChange={setSearch}
+        onSearchChange={(val) => {
+          setSearch(val);
+          setStaffPage(0);
+        }}
         searchLabel={t('searchLabel')}
         searchPlaceholder="Search ID, name, email, or role"
         loading={isLoading}
@@ -410,13 +421,13 @@ export const StaffAccessPage: React.FC = () => {
           <OwDataTable
             title="Company representatives"
             countLabel={companyReps.length === 1 ? '1 representative' : `${companyReps.length} representatives`}
-            rows={companyReps}
+            rows={pagedCompanyReps.items}
             columns={companyColumns}
             getRowId={(r) => r.membershipId}
             totalCount={companyReps.length}
-            page={0}
+            page={pagedCompanyReps.safePage}
             rowsPerPage={10}
-            onPageChange={() => undefined}
+            onPageChange={setRepsPage}
             loading={isLoading}
           />
         )}

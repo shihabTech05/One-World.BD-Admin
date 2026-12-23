@@ -27,6 +27,7 @@ import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
+import { paginateRows } from '../../shared/tables/pagination';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
@@ -55,6 +56,8 @@ export const SuperAdminDashboardPage: React.FC = () => {
 
   const [ackTarget, setAckTarget] = useState<EscalationTaskRecord | null>(null);
   const [selectedDelivery, setSelectedDelivery] = useState<FailedDeliveryRow | null>(null);
+  const [escPage, setEscPage] = useState(0);
+  const [delivPage, setDelivPage] = useState(0);
 
   const canOpenSerbiaCase = canAccessWorkspace(session, 'serbia');
   const canRetryDelivery = canPerformAction({
@@ -73,6 +76,11 @@ export const SuperAdminDashboardPage: React.FC = () => {
   const escalations = payload?.escalations ?? [];
   const recentAudit = payload?.recentAudit ?? [];
   const failedDeliveries = payload?.failedDeliveries;
+  const pagedEscalations = useMemo(() => paginateRows(escalations, escPage, 10), [escalations, escPage]);
+  const pagedDeliveries = useMemo(
+    () => paginateRows(failedDeliveries ?? [], delivPage, 10),
+    [failedDeliveries, delivPage],
+  );
   const metricValue = (value: number | null | undefined) =>
     typeof value === 'number' ? formatNumber(value) : '—';
 
@@ -321,13 +329,13 @@ export const SuperAdminDashboardPage: React.FC = () => {
           data-testid="super-admin-escalations-table"
           title={t('tableEscalationsTitle')}
           countLabel={locale === 'en' && escalations.length === 1 ? '1 case' : `${formatNumber(escalations.length)} ${t('casesCountLabel')}`}
-          rows={escalations}
+          rows={pagedEscalations.items}
           columns={escalationColumns}
           getRowId={(r) => r.taskId}
           totalCount={escalations.length}
-          page={0}
+          page={pagedEscalations.safePage}
           rowsPerPage={10}
-          onPageChange={() => undefined}
+          onPageChange={setEscPage}
           loading={isLoading}
           error={error ? resolveLocalizedErrorMessage(error, t) : null}
           onRetry={() => refetch()}
@@ -347,13 +355,13 @@ export const SuperAdminDashboardPage: React.FC = () => {
           <OwDataTable
             title={t('tableFailedDeliveriesTitle')}
             countLabel={locale === 'en' && failedDeliveries.length === 1 ? '1 case' : `${formatNumber(failedDeliveries.length)} ${t('casesCountLabel')}`}
-            rows={failedDeliveries}
+            rows={pagedDeliveries.items}
             columns={deliveryColumns}
             getRowId={(r) => r.deliveryId}
             totalCount={failedDeliveries.length}
-            page={0}
+            page={pagedDeliveries.safePage}
             rowsPerPage={10}
-            onPageChange={() => undefined}
+            onPageChange={setDelivPage}
           />
         )}
       </Box>

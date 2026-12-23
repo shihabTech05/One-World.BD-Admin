@@ -31,6 +31,7 @@ import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDialog } from '../../shared/overlays/OwDialog';
 import { OwDrawer } from '../../shared/overlays/OwDrawer';
 import { OwDataTable, type OwTableColumn, type OwTableTabDefinition } from '../../shared/tables/OwDataTable';
+import { paginateRows } from '../../shared/tables/pagination';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel, resolveLocalizedRecordLabel } from '../../utilities/formatters';
@@ -69,6 +70,7 @@ export const PoliciesCalendarPage: React.FC = () => {
   const queryClient = useQueryClient();
 
   const [tab, setTab] = useState(0);
+  const [tablePage, setTablePage] = useState(0);
 
   // Policy transition + stage modal (FM23/24/30/31)
   const [policyTransition, setPolicyTransition] = useState<{
@@ -104,6 +106,7 @@ export const PoliciesCalendarPage: React.FC = () => {
   const [refEntries, setRefEntries] = useState('64');
   const [refProvenance, setRefProvenance] = useState('');
   const [refEffectiveDate, setRefEffectiveDate] = useState('2026-06-01');
+  const [refError, setRefError] = useState<string | null>(null);
 
   // Bilingual CMS editor modal & preview drawer (FM29)
   const [cmsModalOpen, setCmsModalOpen] = useState(false);
@@ -311,12 +314,17 @@ export const PoliciesCalendarPage: React.FC = () => {
       setRefNameEn('');
       setRefNameBn('');
       setRefProvenance('');
+      setRefError(null);
       queryClient.invalidateQueries({
         queryKey: createScopedQueryPrefix(session, 'administration', 'governance-configuration'),
       });
       notify('Verified reference dataset updated.', 'success');
     },
-    onError: (err) => notify(resolveLocalizedErrorMessage(err, t), 'error'),
+    onError: (err) => {
+      const msg = resolveLocalizedErrorMessage(err, t);
+      setRefError(msg);
+      notify(msg, 'error');
+    },
   });
 
   const contentMutation = useMutation({
@@ -712,7 +720,19 @@ export const PoliciesCalendarPage: React.FC = () => {
       count: canonicalRegisters ? (canonicalRegisters.content?.length ?? 0) : (payload?.contentArticles.length ?? 0),
     },
   ];
-  const handleSectionTab = (val: string) => setTab(Number(val));
+  const handleSectionTab = (val: string) => {
+    setTab(Number(val));
+    setTablePage(0);
+  };
+
+  const pagedCanonicalPolicies = paginateRows(canonicalPolicyRows, tablePage, 10);
+  const pagedPolicies = paginateRows(payload?.policies ?? [], tablePage, 10);
+  const pagedCanonicalCalendars = paginateRows(canonicalRegisters?.calendar ?? [], tablePage, 10);
+  const pagedCalendars = paginateRows(payload?.calendars ?? [], tablePage, 10);
+  const pagedCanonicalReferences = paginateRows(canonicalRegisters?.reference ?? [], tablePage, 10);
+  const pagedReferences = paginateRows(payload?.referenceDatasets ?? [], tablePage, 10);
+  const pagedCanonicalContent = paginateRows(canonicalRegisters?.content ?? [], tablePage, 10);
+  const pagedContent = paginateRows(payload?.contentArticles ?? [], tablePage, 10);
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
@@ -742,7 +762,10 @@ export const PoliciesCalendarPage: React.FC = () => {
             <OwButton
               intent="primary"
               startIcon={<AddRoundedIcon />}
-              onClick={() => setRefModalOpen(true)}
+              onClick={() => {
+                setRefError(null);
+                setRefModalOpen(true);
+              }}
             >
               Stage dataset
             </OwButton>
@@ -773,13 +796,13 @@ export const PoliciesCalendarPage: React.FC = () => {
                 tabs={sectionTabs}
                 activeTab={String(tab)}
                 onTabChange={handleSectionTab}
-                rows={canonicalPolicyRows}
+                rows={pagedCanonicalPolicies.items}
                 columns={canonicalRecordColumns}
                 getRowId={(row) => row.recordId}
                 totalCount={canonicalPolicyRows.length}
-                page={0}
+                page={pagedCanonicalPolicies.safePage}
                 rowsPerPage={10}
-                onPageChange={() => undefined}
+                onPageChange={setTablePage}
                 loading={isLoading}
                 error={error ? resolveLocalizedErrorMessage(error, t) : null}
                 onRetry={() => refetch()}
@@ -792,13 +815,13 @@ export const PoliciesCalendarPage: React.FC = () => {
               tabs={sectionTabs}
               activeTab={String(tab)}
               onTabChange={handleSectionTab}
-              rows={payload?.policies ?? []}
+              rows={pagedPolicies.items}
               columns={policyColumns}
               getRowId={(r) => r.policyId}
               totalCount={payload?.policies.length ?? 0}
-              page={0}
+              page={pagedPolicies.safePage}
               rowsPerPage={10}
-              onPageChange={() => undefined}
+              onPageChange={setTablePage}
               loading={isLoading}
               error={error ? resolveLocalizedErrorMessage(error, t) : null}
               onRetry={() => refetch()}
@@ -818,13 +841,13 @@ export const PoliciesCalendarPage: React.FC = () => {
                 tabs={sectionTabs}
                 activeTab={String(tab)}
                 onTabChange={handleSectionTab}
-                rows={canonicalRegisters.calendar ?? []}
+                rows={pagedCanonicalCalendars.items}
                 columns={canonicalRecordColumns}
                 getRowId={(row) => row.recordId}
                 totalCount={canonicalRegisters.calendar?.length ?? 0}
-                page={0}
+                page={pagedCanonicalCalendars.safePage}
                 rowsPerPage={10}
-                onPageChange={() => undefined}
+                onPageChange={setTablePage}
                 loading={isLoading}
                 error={error ? resolveLocalizedErrorMessage(error, t) : null}
                 onRetry={() => refetch()}
@@ -837,13 +860,13 @@ export const PoliciesCalendarPage: React.FC = () => {
               tabs={sectionTabs}
               activeTab={String(tab)}
               onTabChange={handleSectionTab}
-              rows={payload?.calendars ?? []}
+              rows={pagedCalendars.items}
               columns={calendarColumns}
               getRowId={(r) => r.calendarId}
               totalCount={payload?.calendars.length ?? 0}
-              page={0}
+              page={pagedCalendars.safePage}
               rowsPerPage={10}
-              onPageChange={() => undefined}
+              onPageChange={setTablePage}
               loading={isLoading}
             />
           )}
@@ -895,13 +918,13 @@ export const PoliciesCalendarPage: React.FC = () => {
               tabs={sectionTabs}
               activeTab={String(tab)}
               onTabChange={handleSectionTab}
-              rows={canonicalRegisters.reference ?? []}
+              rows={pagedCanonicalReferences.items}
               columns={canonicalRecordColumns}
               getRowId={(row) => row.recordId}
               totalCount={canonicalRegisters.reference?.length ?? 0}
-              page={0}
+              page={pagedCanonicalReferences.safePage}
               rowsPerPage={10}
-              onPageChange={() => undefined}
+              onPageChange={setTablePage}
               loading={isLoading}
               error={error ? resolveLocalizedErrorMessage(error, t) : null}
               onRetry={() => refetch()}
@@ -914,13 +937,13 @@ export const PoliciesCalendarPage: React.FC = () => {
             tabs={sectionTabs}
             activeTab={String(tab)}
             onTabChange={handleSectionTab}
-            rows={payload?.referenceDatasets ?? []}
+            rows={pagedReferences.items}
             columns={referenceColumns}
             getRowId={(r) => r.datasetId}
             totalCount={payload?.referenceDatasets.length ?? 0}
-            page={0}
+            page={pagedReferences.safePage}
             rowsPerPage={10}
-            onPageChange={() => undefined}
+            onPageChange={setTablePage}
             loading={isLoading}
           />
         )
@@ -936,13 +959,13 @@ export const PoliciesCalendarPage: React.FC = () => {
               tabs={sectionTabs}
               activeTab={String(tab)}
               onTabChange={handleSectionTab}
-              rows={canonicalRegisters.content ?? []}
+              rows={pagedCanonicalContent.items}
               columns={canonicalRecordColumns}
               getRowId={(row) => row.recordId}
               totalCount={canonicalRegisters.content?.length ?? 0}
-              page={0}
+              page={pagedCanonicalContent.safePage}
               rowsPerPage={10}
-              onPageChange={() => undefined}
+              onPageChange={setTablePage}
               loading={isLoading}
               error={error ? resolveLocalizedErrorMessage(error, t) : null}
               onRetry={() => refetch()}
@@ -955,13 +978,13 @@ export const PoliciesCalendarPage: React.FC = () => {
             tabs={sectionTabs}
             activeTab={String(tab)}
             onTabChange={handleSectionTab}
-            rows={payload?.contentArticles ?? []}
+            rows={pagedContent.items}
             columns={contentColumns}
             getRowId={(r) => r.contentId}
             totalCount={payload?.contentArticles.length ?? 0}
-            page={0}
+            page={pagedContent.safePage}
             rowsPerPage={10}
-            onPageChange={() => undefined}
+            onPageChange={setTablePage}
             loading={isLoading}
           />
         )
@@ -1305,6 +1328,7 @@ export const PoliciesCalendarPage: React.FC = () => {
         }
       >
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {refError && <Alert severity="error">{refError}</Alert>}
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: '20px' }}>
             <OwTextField
               id="fm28-code"

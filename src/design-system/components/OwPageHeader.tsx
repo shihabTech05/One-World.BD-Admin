@@ -8,6 +8,7 @@ import NavigateNextRoundedIcon from '@mui/icons-material/NavigateNextRounded';
 import { Link as RouterLink } from 'react-router-dom';
 import { OwButton } from './OwButton';
 import { OW09_COLORS, OW09_SPACE } from '../tokens/ow09Tokens';
+import { useLocalization } from '../../localization/LocalizationContext';
 
 export interface BreadcrumbItem {
   label: string;
@@ -37,6 +38,7 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
   actions,
   disableBottomMargin = false,
 }) => {
+  const { t } = useLocalization();
   return (
     <Box component="section" sx={{ mb: disableBottomMargin ? 0 : OW09_SPACE.sectionGap }}>
       {(onBack || (breadcrumbs && breadcrumbs.length > 0)) && (
@@ -66,7 +68,7 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
           )}
           {breadcrumbs && breadcrumbs.length > 0 && (
             <Breadcrumbs
-              aria-label="Breadcrumb"
+              aria-label={t('breadcrumbAria')}
               separator={<NavigateNextRoundedIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />}
             >
               {breadcrumbs.map((crumb, index) => {

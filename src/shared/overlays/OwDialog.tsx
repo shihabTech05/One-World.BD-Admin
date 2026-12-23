@@ -10,6 +10,7 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { useLocalization } from '../../localization/LocalizationContext';
 
 export type OwDialogSize = 'small' | 'standard' | 'review';
 
@@ -44,12 +45,14 @@ export const OwDialog: React.FC<OwDialogProps> = ({
   size = 'standard',
   children,
   actions,
-  closeLabel = 'Close dialog',
+  closeLabel,
   disableBackdropClose = false,
 }) => {
+  const { t } = useLocalization();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const titleId = React.useId();
+  const effectiveCloseLabel = closeLabel ?? t('dialogCloseAria');
 
   return (
     <Dialog
@@ -118,7 +121,7 @@ export const OwDialog: React.FC<OwDialogProps> = ({
           )}
         </Box>
         <IconButton
-          aria-label={closeLabel}
+          aria-label={effectiveCloseLabel}
           onClick={onClose}
           sx={{
             mt: '-4px',

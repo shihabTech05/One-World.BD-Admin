@@ -3,6 +3,7 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Grid from '@mui/material/Grid';
+import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,6 +16,7 @@ import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import { OwButton } from '../../design-system/components/OwButton';
+import { OwEmptyState } from '../../design-system/components/OwEmptyState';
 import { OwNextActionBanner } from '../../design-system/components/OwNextActionBanner';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
@@ -108,12 +110,28 @@ export const TranslationDetailPage: React.FC = () => {
   });
 
   const isSubmitted = tr?.status === 'SUBMITTED';
+  const needsSaveBeforeSubmit = Boolean(
+    tr &&
+      !isSubmitted &&
+      !tr.staleSourceDetected &&
+      (!tr.banglaFile ||
+        Boolean(banglaFile) ||
+        banglaText !== tr.banglaText ||
+        banglaText.trim().length < 10),
+  );
 
   return (
     <Box>
       <OwPageHeader
         title={t('ow14TranslationDetailTitle')}
         subtitle={t('ow14TranslationDetailSubtitle')}
+        backLabel={t('back')}
+        onBack={() => navigate('/bangladesh/translation')}
+        breadcrumbs={[
+          { label: t('workspaceBangladesh'), to: '/bangladesh' },
+          { label: t('ow14TranslationQueueTitle'), to: '/bangladesh/translation' },
+          { label: t('ow14TranslationDetailTitle') },
+        ]}
         actions={
           <OwButton intent="secondary" onClick={() => navigate('/bangladesh/translation')}>
             {t('ow14TranslationQueueTitle')}
@@ -121,11 +139,41 @@ export const TranslationDetailPage: React.FC = () => {
         }
       />
 
+      {trQuery.isLoading && (
+        <OwSurfaceCard>
+          <Stack spacing={2}>
+            <Skeleton variant="text" width="45%" height={32} />
+            <Skeleton variant="rectangular" height={120} />
+            <Skeleton variant="rectangular" height={160} />
+          </Stack>
+        </OwSurfaceCard>
+      )}
+
       {trQuery.isError && (
-        <Alert severity="warning" sx={{ mb: 4 }}>
+        <Alert
+          severity="warning"
+          sx={{ mb: 4 }}
+          action={
+            <OwButton intent="text" onClick={() => void trQuery.refetch()}>
+              {t('retry')}
+            </OwButton>
+          }
+        >
           <Typography variant="subtitle2">{t('ow14BackendPendingTitle')}</Typography>
           <Typography variant="body2">{resolveLocalizedErrorMessage(trQuery.error, t)}</Typography>
         </Alert>
+      )}
+
+      {!trQuery.isLoading && !trQuery.isError && !tr && (
+        <OwSurfaceCard>
+          <OwEmptyState
+            variant="empty"
+            title={t('noRecords')}
+            description={t('ow14RecordNotFoundDesc')}
+            actionLabel={t('ow14TranslationQueueTitle')}
+            onAction={() => navigate('/bangladesh/translation')}
+          />
+        </OwSurfaceCard>
       )}
 
       {tr && (
@@ -210,6 +258,10 @@ export const TranslationDetailPage: React.FC = () => {
                 void downloadOfficeFile(file.fileId, file.fileName, 'BD_TRANSLATOR')
                   .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'));
               }}>{t('officeDownloadPdf')}</OwButton>}
+
+              {!isSubmitted && needsSaveBeforeSubmit && (
+                <Alert severity="info">{t('ow14SaveDraftFirstHint')}</Alert>
+              )}
 
               {!isSubmitted && (
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'flex-end' }}>
