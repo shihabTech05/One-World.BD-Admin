@@ -77,7 +77,7 @@ test('Main deployment requires successful ADM-121 hosted acceptance and D10 rele
   const queueRunner=await readFile(new URL('./connected-queue-acceptance.mjs',import.meta.url),'utf8');
   const hostedQueue=workflow.split('  hosted-queue:')[1];
   assert.ok(hostedQueue,'Hosted queue job is required.');
-  assert.match(workflow,/github\.ref == 'refs\/heads\/main' \|\| github\.event_name == 'workflow_dispatch'/);
+  assert.match(workflow,/github\.ref == 'refs\/heads\/main' \|\| github\.event_name == 'pull_request' \|\| github\.event_name == 'workflow_dispatch'/);
   assert.match(workflow,/needs\.hosted-acceptance\.result == 'success' && needs\.release-gate\.result == 'success'/);
   assert.doesNotMatch(workflow,/needs\.hosted-acceptance\.result == 'success' \|\| needs\.hosted-acceptance\.result == 'skipped'/);
   assert.match(hostedQueue,/OWBD_BACKEND_VERSION: \$\{\{ inputs\.expected_backend_version \|\| vars\.EXPECTED_BACKEND_VERSION \|\| 'owbd-api-login-v4' \}\}/);
