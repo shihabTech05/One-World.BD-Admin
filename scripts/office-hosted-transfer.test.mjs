@@ -74,7 +74,7 @@ test('Office v3 and production login v4 require the complete hosted journey acco
 test('Main deployment requires successful ADM-121 hosted acceptance and D10 release gate',async()=>{
   const {readFile}=await import('node:fs/promises');
   const workflow=await readFile(new URL('../.github/workflows/admin-pages.yml',import.meta.url),'utf8');
-  assert.match(workflow,/github\\.ref == 'refs\\/heads\\/main' \\|\\| github\\.event_name == 'workflow_dispatch'/);
-  assert.match(workflow,/needs\\.hosted-acceptance\\.result == 'success' && needs\\.release-gate\\.result == 'success'/);
-  assert.doesNotMatch(workflow,/needs\\.hosted-acceptance\\.result == 'success' \\|\\| needs\\.hosted-acceptance\\.result == 'skipped'/);
+  assert.match(workflow,/github\.ref == 'refs\/heads\/main' \|\| github\.event_name == 'workflow_dispatch'/);
+  assert.match(workflow,/needs\.hosted-acceptance\.result == 'success' && needs\.release-gate\.result == 'success'/);
+  assert.doesNotMatch(workflow,/needs\.hosted-acceptance\.result == 'success' \|\| needs\.hosted-acceptance\.result == 'skipped'/);
 });
