@@ -333,6 +333,7 @@ jobs:
       - name: Verify the connected queue with authorized synthetic staff
         env:
           VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY || 'sb_publishable_IuJdJVxfH8_zoGgcw_hO5A_0GX7LQX-' }}
+          OWBD_BACKEND_VERSION: ${{ inputs.expected_backend_version || vars.EXPECTED_BACKEND_VERSION || 'owbd-api-login-v4' }}
           OWBD_TEST_BD_EMAIL: ${{ secrets.OWBD_TEST_BD_EMAIL }}
           OWBD_TEST_BD_PASSWORD: ${{ secrets.OWBD_TEST_BD_PASSWORD }}
           OWBD_TEST_RS_EMAIL: ${{ secrets.OWBD_TEST_RS_EMAIL }}
