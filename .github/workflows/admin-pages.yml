@@ -173,7 +173,7 @@ jobs:
           if-no-files-found: ignore
   browser-prod-compiled:
     name: Compiled Pages Routes Chrome Verification
-    needs: build
+    needs: [build, hosted-acceptance, hosted-queue]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
