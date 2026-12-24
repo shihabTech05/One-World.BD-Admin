@@ -108,7 +108,7 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
    if(typeof search!=='string'||search.length>128)invalid();
    const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/queue/'+role+'?'+q);
   },
-  clockNotices:()=>json('/office/clock-notices'),
+  clockNotices:({signal}={})=>send('/office/clock-notices',{signal}).then(response=>response.json()),
   escalations:mode=>json('/office/escalations?mode='+choice(mode,['ADMIN','LEAD'])),
   designateEscalation:(task,body)=>json('/office/escalations/'+id(task)+'/designate',body),
   acknowledgeEscalation:(task,body)=>json('/office/escalations/'+id(task)+'/ack',body),

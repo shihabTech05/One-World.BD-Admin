@@ -71,7 +71,7 @@ export interface OfficeApiClient{
  saveProfile(body:{fields:Record<string,string|null>;consentVersion:string;accepted:true;requestKey:string;companyId?:string;previousProfileId?:string}):Promise<OfficeEnvelope<OfficeProfileResult>>;
  confirmProfile(company:string,body:{profileId:string;registrationId:string;representativeId:string;consentVersion:string;requestKey:string}):Promise<OfficeEnvelope<OfficeProfileResult>>;
  createIntake(company:string,body:{profileId:string;authorityAccepted:true;requestKey:string}):Promise<OfficeEnvelope<OfficeIntakeResult>>;
- clockNotices():Promise<OfficeEnvelope<{caseId:string;reference:string;phase:'ORANGE'|'RED';dueAt:string;workMinutes:number}[]>>;
+ clockNotices(query?:{signal?:AbortSignal}):Promise<OfficeEnvelope<{caseId:string;reference:string;phase:'ORANGE'|'RED';dueAt:string;workMinutes:number}[]>>;
  escalations(mode:'ADMIN'|'LEAD'):Promise<OfficeEnvelope<OfficeEscalations>>;
  designateEscalation(task:string,body:{expectedRevision:number;requestKey:string;adminId:string;reason:string}):Promise<OfficeEnvelope<unknown>>;
  acknowledgeEscalation(task:string,body:{expectedRevision:number;requestKey:string}):Promise<OfficeEnvelope<unknown>>;
