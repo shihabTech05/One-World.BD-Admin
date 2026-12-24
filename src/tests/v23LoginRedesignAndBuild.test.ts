@@ -6,6 +6,7 @@ import {
   DEV_STAFF_SYNTHETIC_PASSWORDS,
   getDevLoginProfileOptions,
 } from '../features/authentication/devLoginProfiles';
+import { getConnectedStaffDirectoryOptions } from '../features/authentication/connectedStaffDirectory';
 import {
   applyDevProfileSelection,
   applyManualEmailEdit,
@@ -93,7 +94,17 @@ test('V2.3 P02: dev login dropdown options filter by name, email, and localized 
   assert.equal(editedManualEmail.password, 'MyCustomSecret#99');
 });
 
-test('V2.3 P01/P02: LoginPage removes old profile card box, uses dev-only dynamic import, supports explicit Sign in with synthetic password, and enforces 3-locale parity', async () => {
+test('Connected production profile picker exposes identity hints only and never fills a password', () => {
+  const options = getConnectedStaffDirectoryOptions();
+  assert.equal(options.length, 8);
+  assert.equal(options.every((profile) => !profile.syntheticPassword), true);
+  const selected = applyDevProfileSelection(options[0]);
+  assert.equal(selected.email, options[0].email);
+  assert.equal(selected.password, '');
+  assert.equal(selected.isSyntheticPasswordAutofill, false);
+});
+
+test('V2.3 P01/P02: LoginPage keeps fixture auth isolated and loads the password-free connected profile picker', async () => {
   const loginSrc = readRepoFile('src/features/authentication/LoginPage.tsx');
   assert.equal(loginSrc.includes('DEV_STAFF_PROFILES'), false, 'LoginPage must not statically import DEV_STAFF_PROFILES');
   assert.equal(loginSrc.includes('loginDevProfileTitle'), false, 'Visible synthetic profile card heading must be removed');
@@ -102,20 +113,42 @@ test('V2.3 P01/P02: LoginPage removes old profile card box, uses dev-only dynami
     loginSrc.includes('(import.meta.env.DEV || env.enableStaffDirectory) && showDevFixtures'),
     'Dev profile loader must be gated behind import.meta.env.DEV or explicit enableStaffDirectory opt-in',
   );
+  assert.ok(loginSrc.includes('env.isProductionBuild && env.dataMode === \'connected\' && Boolean(env.enableStaffDirectory)'));
+  assert.ok(loginSrc.includes("import('./connectedStaffDirectory')"));
+  assert.ok(loginSrc.includes("data-login-mode={showConnectedStaffDirectory ? 'connected-directory'"));
   assert.ok(loginSrc.includes("showPasswordLabel={t('showPassword')}"));
   assert.ok(loginSrc.includes("hidePasswordLabel={t('hidePassword')}"));
 
+  const workflowSrc = readRepoFile('.github/workflows/admin-pages.yml');
+  assert.ok(workflowSrc.includes('VITE_OWBD_DATA_MODE: connected'));
+  assert.ok(workflowSrc.includes("VITE_OWBD_ENABLE_STAFF_DIRECTORY: 'true'"));
+
   const viteSrc = readRepoFile('vite.config.ts');
   assert.ok(viteSrc.includes('exclude-dev-login-profiles-in-prod'));
+  assert.ok(viteSrc.includes('Local fixture passwords never belong in any production bundle.'));
+  assert.equal(viteSrc.includes('!enableStaffDirectory'), false);
 
   const previewProdEnv = resolveAppEnvironment({
     PROD: true,
     VITE_OWBD_DATA_MODE: 'fixtures',
     VITE_OWBD_ENABLE_STAFF_DIRECTORY: 'true',
   });
-  assert.equal(previewProdEnv.dataMode, 'fixtures');
-  assert.equal(previewProdEnv.enableStaffDirectory, true);
+  assert.equal(previewProdEnv.dataMode, 'connected');
+  assert.equal(previewProdEnv.enableStaffDirectory, false);
   assert.equal(previewProdEnv.configurationError, null);
+
+  const connectedProdEnv = resolveAppEnvironment({
+    PROD: true,
+    VITE_OWBD_DATA_MODE: 'connected',
+    VITE_OWBD_ENABLE_STAFF_DIRECTORY: 'true',
+    VITE_OWBD_API_BASE_URL: 'https://kxnwyeqyutuedowmrjll.supabase.co/functions/v1/owbd-api',
+    VITE_OWBD_SUPABASE_PROJECT_REF: 'kxnwyeqyutuedowmrjll',
+    VITE_OWBD_SUPABASE_URL: 'https://kxnwyeqyutuedowmrjll.supabase.co',
+    VITE_OWBD_SUPABASE_ANON_KEY: 'sb_publishable_unit-test',
+  });
+  assert.equal(connectedProdEnv.dataMode, 'connected');
+  assert.equal(connectedProdEnv.enableStaffDirectory, true);
+  assert.equal(connectedProdEnv.simulationMode, false);
 
   // Fixture loginStaff validates synthetic dev passwords and rejects wrong passwords
   try {

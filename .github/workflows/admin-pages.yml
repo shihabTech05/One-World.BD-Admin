@@ -116,7 +116,7 @@ jobs:
         env:
           NODE_ENV: production
           VITE_OWBD_DATA_MODE: connected
-          VITE_OWBD_ENABLE_STAFF_DIRECTORY: 'false'
+          VITE_OWBD_ENABLE_STAFF_DIRECTORY: 'true'
           VITE_OWBD_SUPABASE_PROJECT_REF: kxnwyeqyutuedowmrjll
           VITE_OWBD_SUPABASE_URL: ${{ vars.VITE_OWBD_SUPABASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co' }}
           VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co/functions/v1/owbd-api' }}
@@ -125,6 +125,12 @@ jobs:
           VITE_OWBD_FRONTEND_VERSION: ${{ inputs.expected_frontend_version || vars.EXPECTED_FRONTEND_VERSION || format('v4.8.0-{0}', github.sha) }}
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_RUN_ID: ${{ github.run_id }}
+      - name: Verify local fixture passwords are absent from the connected Pages bundle
+        run: |
+          if grep -R -E 'OwbdDev#(Lead01|Intake02|Inspector03|Admin04|Legal06|Final07|Translator08|GovRec09)' dist; then
+            echo 'Synthetic fixture passwords must not appear in a connected production bundle.'
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: admin-dist
