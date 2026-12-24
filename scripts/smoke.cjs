@@ -135,6 +135,14 @@ async function runCompiledProductionSmoke(browser) {
           // Require each workspace's initial API reads to finish while its session is active.
           // The smoke gate then verifies real landing data before it revokes the demo session.
           await page.waitForLoadState('networkidle', { timeout: 10000 });
+          if (role === 'SUPER_ADMIN') {
+            const overviewTable = page.getByTestId('super-admin-escalations-table');
+            await overviewTable.waitFor({ state: 'visible', timeout: 10000 });
+            await page.waitForFunction(() => {
+              const table = document.querySelector('[data-testid="super-admin-escalations-table"]');
+              return Boolean(table && !table.querySelector('.MuiSkeleton-root'));
+            }, null, { timeout: 15000 });
+          }
           await page.getByRole('button', { name: /account menu|অ্যাকাউন্ট মেনু|мени налога/i }).click();
           await page.getByRole('menuitem', { name: /sign out|сайн аут|одјави се/i }).click();
           await page.waitForURL(/\/login(?:\/|$)/, { timeout: 15000 });
