@@ -414,6 +414,39 @@ test('ADM-10: router basename normalization and safe deep-link login redirect pr
   assert.equal(resolveSafeLoginReturnPath('/unauthorized', '/bangladesh'), '/bangladesh');
   assert.equal(resolveSafeLoginReturnPath('//evil.example/phish', '/bangladesh'), '/bangladesh');
   assert.equal(resolveSafeLoginReturnPath('https://evil.example', '/bangladesh'), '/bangladesh');
+
+  const rsReleaser: StaffSession = {
+    ...baseValidSession,
+    activeRole: 'RS_RELEASER',
+    authorizedRoles: ['RS_RELEASER'],
+    office: 'RS',
+    authorizedWorkspaces: ['serbia'],
+  };
+  const rsLegal: StaffSession = {
+    ...baseValidSession,
+    activeRole: 'RS_LEGAL',
+    authorizedRoles: ['RS_LEGAL'],
+    office: 'RS',
+    authorizedWorkspaces: ['serbia'],
+  };
+  assert.equal(
+    resolveSafeLoginReturnPath('/serbia/legal?tab=2', '/serbia', ['serbia'], rsReleaser),
+    '/serbia',
+    'A Serbia releaser must not inherit the prior legal officer’s protected route',
+  );
+  assert.equal(
+    resolveSafeLoginReturnPath('/serbia/cases/case-rs-2001/legal', '/serbia', ['serbia'], rsReleaser),
+    '/serbia',
+  );
+  assert.equal(
+    resolveSafeLoginReturnPath('/serbia/legal?tab=2', '/serbia', ['serbia'], rsLegal),
+    '/serbia/legal?tab=2',
+  );
+  assert.equal(
+    resolveSafeLoginReturnPath('/serbia/cases/case-rs-2001?tab=2', '/serbia', ['serbia'], rsReleaser),
+    '/serbia/cases/case-rs-2001?tab=2',
+    'Shared Serbia case detail remains available within the authorized workspace',
+  );
 });
 
 test('ADM-B01-02: cross-office isolation and action-level route guards deny unauthorized access', () => {
