@@ -132,6 +132,10 @@ test('V2.3 P01/P02: LoginPage keeps fixture auth isolated and loads the password
     PROD: true,
     VITE_OWBD_DATA_MODE: 'fixtures',
     VITE_OWBD_ENABLE_STAFF_DIRECTORY: 'true',
+    VITE_OWBD_API_BASE_URL: 'https://kxnwyeqyutuedowmrjll.supabase.co/functions/v1/owbd-api',
+    VITE_OWBD_SUPABASE_PROJECT_REF: 'kxnwyeqyutuedowmrjll',
+    VITE_OWBD_SUPABASE_URL: 'https://kxnwyeqyutuedowmrjll.supabase.co',
+    VITE_OWBD_SUPABASE_ANON_KEY: 'sb_publishable_unit-test',
   });
   assert.equal(previewProdEnv.dataMode, 'connected');
   assert.equal(previewProdEnv.enableStaffDirectory, false);
