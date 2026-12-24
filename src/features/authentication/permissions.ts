@@ -170,7 +170,6 @@ export function canPerformAction(ctx: PermissionCheckContext): boolean {
       'BD_TRANSFER_TO_SERBIA',
       'BD_TRANSLATION_EDIT',
       'BD_TRANSLATION_SUBMIT',
-      'BD_RECORD_GOV_DECISION',
     ],
     BD_TRANSLATOR: [
       'CASE_VIEW',

@@ -89,6 +89,19 @@ const bdGovSession: StaffSession = {
   expiresAt: '2026-12-20T08:00:00.000Z',
 };
 
+const bdLeadSession: StaffSession = {
+  staffId: 'stf-bd-lead-10',
+  email: 'lead@owbd.test',
+  fullName: 'BD Lead',
+  authorizedRoles: ['BD_LEAD'],
+  activeRole: 'BD_LEAD',
+  authorizedWorkspaces: ['bangladesh'],
+  office: 'BD',
+  status: 'ACTIVE',
+  sessionId: 'sess-bd-lead-test',
+  expiresAt: '2026-12-20T08:00:00.000Z',
+};
+
 function makeSlotFile(fieldId: string): UploadedFileSlotRecord {
   return {
     fileId: `file-${fieldId}`,
@@ -175,6 +188,11 @@ describe('OW14 Admin Frontend Closure & Safety Invariants', () => {
     assert.equal(
       canPerformAction({ session: bdGovSession, action: 'BD_RECORD_GOV_DECISION', requiredOffice: 'BD' }),
       true,
+    );
+    assert.equal(
+      canPerformAction({ session: bdLeadSession, action: 'BD_RECORD_GOV_DECISION', requiredOffice: 'BD' }),
+      false,
+      'BD_LEAD approves evidence corrections through the lead queue; only the assigned recorder records a government decision',
     );
   });
 
