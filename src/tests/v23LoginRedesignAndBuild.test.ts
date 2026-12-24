@@ -20,8 +20,24 @@ import { EN_TRANSLATIONS } from '../localization/locales/en';
 import { BN_BD_TRANSLATIONS } from '../localization/locales/bn-BD';
 import { SR_CYRL_RS_TRANSLATIONS } from '../localization/locales/sr-Cyrl-RS';
 import { formatStatusLabel } from '../utilities/formatters';
+import { resolveSafeLoginReturnPath } from '../features/authentication/sessionSecurity';
 
 const ROOT = process.cwd();
+
+test('post-login return paths stay inside the newly authenticated staff member workspace', () => {
+  assert.equal(
+    resolveSafeLoginReturnPath('/bangladesh/cases/CASE-1?locale=EN', '/serbia', ['serbia']),
+    '/serbia',
+  );
+  assert.equal(
+    resolveSafeLoginReturnPath('/serbia/employers?search=Demo#row-1', '/serbia', ['serbia']),
+    '/serbia/employers?search=Demo#row-1',
+  );
+  assert.equal(
+    resolveSafeLoginReturnPath('/administration/staff', '/administration', ['administration']),
+    '/administration/staff',
+  );
+});
 
 function readRepoFile(relPath: string): string {
   return fs.readFileSync(path.join(ROOT, relPath), 'utf8');
