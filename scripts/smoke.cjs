@@ -114,14 +114,14 @@ async function runCompiledProductionSmoke(browser) {
         assert.equal(loginMode, 'connected-directory');
         assert.ok(autofilledPass.length >= 8, 'Connected demo profile must fill its approved synthetic password');
         const demoProfiles = [
-          ['BD_LEAD', 'farhana.lead@oneworldbd.test', /\\/bangladesh(?:\\/|$)/],
-          ['BD_INTAKE', 'mahmudul.intake@oneworldbd.test', /\\/bangladesh(?:\\/|$)/],
-          ['RS_INSPECTOR', 'marko.inspector@oneworldbd.test', /\\/serbia(?:\\/|$)/],
-          ['SUPER_ADMIN', 'nusrat.admin@oneworldbd.test', /\\/administration(?:\\/|$)/],
-          ['RS_LEGAL', 'ana.legal@oneworldbd.test', /\\/serbia(?:\\/|$)/],
-          ['RS_RELEASER', 'nikola.final@oneworldbd.test', /\\/serbia(?:\\/|$)/],
-          ['BD_TRANSLATOR', 'sadia.translator@oneworldbd.test', /\\/bangladesh(?:\\/|$)/],
-          ['BD_GOV_RECORDER', 'imran.gov@oneworldbd.test', /\\/bangladesh(?:\\/|$)/],
+          ['BD_LEAD', 'farhana.lead@oneworldbd.test', /\/bangladesh(?:\/|$)/],
+          ['BD_INTAKE', 'mahmudul.intake@oneworldbd.test', /\/bangladesh(?:\/|$)/],
+          ['RS_INSPECTOR', 'marko.inspector@oneworldbd.test', /\/serbia(?:\/|$)/],
+          ['SUPER_ADMIN', 'nusrat.admin@oneworldbd.test', /\/administration(?:\/|$)/],
+          ['RS_LEGAL', 'ana.legal@oneworldbd.test', /\/serbia(?:\/|$)/],
+          ['RS_RELEASER', 'nikola.final@oneworldbd.test', /\/serbia(?:\/|$)/],
+          ['BD_TRANSLATOR', 'sadia.translator@oneworldbd.test', /\/bangladesh(?:\/|$)/],
+          ['BD_GOV_RECORDER', 'imran.gov@oneworldbd.test', /\/bangladesh(?:\/|$)/],
         ];
         for (const [role, email, workspace] of demoProfiles) {
           if (await loginEmail.inputValue() !== email) {
@@ -134,7 +134,7 @@ async function runCompiledProductionSmoke(browser) {
           await page.waitForURL(workspace, { timeout: 15000 });
           await page.getByRole('button', { name: /account menu|অ্যাকাউন্ট মেনু|мени налога/i }).click();
           await page.getByRole('menuitem', { name: /sign out|сайн аут|одјави се/i }).click();
-          await page.waitForURL(/\\/login(?:\\/|$)/, { timeout: 15000 });
+          await page.waitForURL(/\/login(?:\/|$)/, { timeout: 15000 });
           console.log('PASS connected demo login', role);
         }
         console.log('PASS all 8 connected production demo logins');
