@@ -19,8 +19,8 @@ export function OfficePolicyQueue({kind,role}:{kind:PolicyQueueKind;role?:Policy
  const [search,setSearch]=useState('');const [cursors,setCursors]=useState<string[]>([]);
  const [selected,setSelected]=useState('');const after=cursors.at(-1);
  const query=useQuery({queryKey:createScopedQueryKey(session,session?.office==='BD'?'bangladesh':'serbia',
-  'office-policy-queue',kind,role,after,search),enabled:!!session,queryFn:()=>runOffice('POLICY_QUEUE',async()=>{
-   const d=(await client.policyQueue(kind,{after,search,role})).data;
+  'office-policy-queue',kind,role,after,search),enabled:!!session,queryFn:({signal})=>runOffice('POLICY_QUEUE',async()=>{
+   const d=(await client.policyQueue(kind,{after,search,role,signal})).data;
    if(!Array.isArray(d.items))throw Error('INVALID_RESPONSE');return d;
   })});
  const command=usePolicyCommand(()=>{void query.refetch();});

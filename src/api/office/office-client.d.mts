@@ -126,7 +126,7 @@ export type PublicSummary={caseId:string;caseReference:string;caseRevision:numbe
 export interface OfficeApiClient{
  agencyLicenses(caseId:string,agency:string):Promise<OfficeEnvelope<AgencyLicenseDirectory>>;
  linkAgencyLicense(caseId:string,body:VersionedCommand&{agencyId:string;profileId:string;verified:true;licenseId?:string;documentId?:string;number?:string;issuer?:string;validFrom?:string;validUntil?:string}):Promise<OfficeEnvelope<{linkId:string;revision:number}>>;
- policyQueue(kind:PolicyQueueKind,query?:{after?:string;search?:string;role?:PolicyRole}):Promise<OfficeEnvelope<{items:PolicyQueueRow[];nextCursor:string|null}>>;
+ policyQueue(kind:PolicyQueueKind,query?:{after?:string;search?:string;role?:PolicyRole;signal?:AbortSignal}):Promise<OfficeEnvelope<{items:PolicyQueueRow[];nextCursor:string|null}>>;
  receiveTransfer(transferId:string,body:VersionedCommand):Promise<OfficeEnvelope<{transferId:string;revision:number;status:string}>>;
  physical(caseId:string):Promise<OfficeEnvelope<PhysicalContext>>;
  startPhysical(caseId:string,body:VersionedCommand):Promise<OfficeEnvelope<PhysicalContext>>;
