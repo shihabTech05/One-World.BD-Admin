@@ -398,7 +398,7 @@ test('Task 04: operation-specific validators reject malformed upload, file-grant
   assert.equal(isValidEscalationTaskItem({ taskId: 'ESC-1', caseId: 'RS-1', ageDays: -1, revision: 1 }), false);
 });
 
-test('Task 03 & Task 04: apiClient attaches X-OWBD-Context and apikey headers, redacts secrets, and isolates concurrent mutations across workspace/session/validator scopes', async () => {
+test('Task 03 & Task 04: canonical connected API omits unsupported workspace headers and isolates concurrent mutations across workspace/session/validator scopes', async () => {
   const originalFetch = globalThis.fetch;
   const anonKey = makeJwtWithRole('anon');
 
@@ -471,9 +471,9 @@ test('Task 03 & Task 04: apiClient attaches X-OWBD-Context and apikey headers, r
 
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(capturedHeaders.length, 2);
-    assert.equal(capturedHeaders[0]?.context, 'admin:bangladesh:BD:BD_LEAD');
+    assert.equal(capturedHeaders[0]?.context, null);
     assert.equal(capturedHeaders[0]?.apikey, anonKey);
-    assert.equal(capturedHeaders[1]?.context, 'admin:serbia:RS:RS_LEAD');
+    assert.equal(capturedHeaders[1]?.context, null);
 
     for (const resolve of resolvers) resolve();
     await Promise.all([p1, p2]);

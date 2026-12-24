@@ -132,6 +132,9 @@ async function runCompiledProductionSmoke(browser) {
           assert.ok((await password.inputValue()).length >= 8);
           await page.locator('button[type=submit]').click();
           await page.waitForURL(workspace, { timeout: 15000 });
+          // Require each workspace's initial API reads to finish while its session is active.
+          // The smoke gate then verifies real landing data before it revokes the demo session.
+          await page.waitForLoadState('networkidle', { timeout: 10000 });
           await page.getByRole('button', { name: /account menu|অ্যাকাউন্ট মেনু|мени налога/i }).click();
           await page.getByRole('menuitem', { name: /sign out|сайн аут|одјави се/i }).click();
           await page.waitForURL(/\/login(?:\/|$)/, { timeout: 15000 });
