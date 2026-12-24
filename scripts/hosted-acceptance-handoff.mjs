@@ -370,6 +370,7 @@ function requireOperationData(result, operationId, predicate, requirement) {
 
 export function makeSyntheticApplicationSnapshot(runMarker, employerName) {
   const marker = runMarker.replace(/-/g, '').slice(0, 10).toUpperCase();
+  const employerMarker = runMarker.replace(/-/g, '').slice(0, 12).toUpperCase();
   return {
     destinationCountry: 'Serbia',
     serviceType: 'Serbia Employment Verification',
@@ -401,8 +402,8 @@ export function makeSyntheticApplicationSnapshot(runMarker, employerName) {
     postalCode: '1205',
     addressLine: `Synthetic Acceptance Desk ${marker}`,
     employerLegalName: employerName || 'One World BD Synthetic Test Employer',
-    employerRegistrationNumber: `SYNTH-REG-${marker}`,
-    employerTaxIdentifier: `SYNTH-TAX-${marker}`,
+    employerRegistrationNumber: `SYNTH-REG-${employerMarker}`,
+    employerTaxIdentifier: `SYNTH-TAX-${employerMarker}`,
     employerRegisteredAddress: 'Synthetic Acceptance District, Belgrade, Serbia',
     employerContactPerson: 'Synthetic Test Officer',
     employerContactPhone: '+381600000000',
