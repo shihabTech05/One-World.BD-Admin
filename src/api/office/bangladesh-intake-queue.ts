@@ -3,14 +3,14 @@ import type { BangladeshIntakeRole, BangladeshIntakeRow, OfficeApiClient } from 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function readBangladeshIntakeQueue(
-  client: Pick<OfficeApiClient, 'bdIntakeQueue'>, role: BangladeshIntakeRole, search: string,
+  client: Pick<OfficeApiClient, 'bdIntakeQueue'>, role: BangladeshIntakeRole, search: string, signal?: AbortSignal,
 ): Promise<BangladeshIntakeRow[]> {
   const rows: BangladeshIntakeRow[] = [];
   const seen = new Set<string>();
   const seenCaseIds = new Set<string>();
   let after: string | undefined;
   do {
-    const page = (await client.bdIntakeQueue(role, { search, after })).data;
+    const page = (await client.bdIntakeQueue(role, { search, after, ...(signal ? { signal } : {}) })).data;
     if (!page || !Array.isArray(page.items) || page.items.some(row =>
       !row || !uuid.test(row.caseId) ||
       !Number.isSafeInteger(row.revision) || row.revision < 0 ||

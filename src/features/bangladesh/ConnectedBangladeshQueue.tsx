@@ -61,7 +61,7 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     refetchOnMount:'always',
     refetchOnWindowFocus:'always',
     refetchInterval:60_000,
-    queryFn:()=>runOffice('BD_INTAKE_QUEUE',()=>readBangladeshIntakeQueue(client,role,search)),
+    queryFn:({signal})=>runOffice('BD_INTAKE_QUEUE',()=>readBangladeshIntakeQueue(client,role,search,signal)),
   });
   const detail = useQuery({
     queryKey:createScopedQueryKey(session,'bangladesh','connected-intake-detail',selected?.caseId,lang),
@@ -125,7 +125,7 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     queryKey:createScopedQueryKey(session,'bangladesh','connected-intake-queue',role,''),
     enabled:!!session&&registry&&canCreate&&!!selectedCompany,
     refetchOnMount:'always',
-    queryFn:()=>runOffice('BD_INTAKE_QUEUE',()=>readBangladeshIntakeQueue(client,role,'')),
+    queryFn:({signal})=>runOffice('BD_INTAKE_QUEUE',()=>readBangladeshIntakeQueue(client,role,'',signal)),
   });
   const startCompany=(company:OfficeCompany)=>{
     setRegistry(false);navigate('/bangladesh/assisted-intake',{state:{selectedCompany:company}});

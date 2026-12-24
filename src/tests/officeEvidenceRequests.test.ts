@@ -46,6 +46,16 @@ test('office queue forwards React Query cancellation to the in-flight request',a
  assert.equal(calls[0].init?.signal,controller.signal);
 });
 
+test('Bangladesh intake queue forwards React Query cancellation to the in-flight request',async()=>{
+ const calls:{url:string;init?:RequestInit}[]=[];
+ const controller=new AbortController();
+ const client=createOfficeApiClient({url:'https://example.invalid',publicKey:'public',getAccessToken:async()=> 'managed',
+  fetchImpl:async(input,init)=>{calls.push({url:String(input),init});return Response.json({data:{items:[],nextCursor:null},meta});}});
+ await client.bdIntakeQueue('BD_LEAD',{signal:controller.signal});
+ assert.ok(calls[0].url.includes('/office/intake-queue/BD_LEAD?'));
+ assert.equal(calls[0].init?.signal,controller.signal);
+});
+
 test('issue and resolution carry exact revisions, request keys and structured fields',async()=>{
  const bodies:unknown[]=[];
  const client=createOfficeApiClient({url:'https://example.invalid',publicKey:'public',getAccessToken:async()=> 'managed',
