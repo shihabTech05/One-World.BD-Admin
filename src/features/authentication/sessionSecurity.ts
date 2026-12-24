@@ -298,8 +298,13 @@ export function resolveSafeLoginReturnPath(
 
   // A previous staff member's protected route must not override the new staff
   // member's office after logout and account switching.
-  const workspaceMatch = trimmed.match(/^\\/(bangladesh|serbia|administration)(?=\\/|[?#]|$)/);
-  const requestedWorkspace = workspaceMatch?.[1] as AdminWorkspaceId | undefined;
+  const requestedWorkspace = (['bangladesh', 'serbia', 'administration'] as const).find(
+    (workspace) =>
+      trimmed === `/${workspace}` ||
+      trimmed.startsWith(`/${workspace}/`) ||
+      trimmed.startsWith(`/${workspace}?`) ||
+      trimmed.startsWith(`/${workspace}#`),
+  );
   if (
     requestedWorkspace &&
     authorizedWorkspaces &&
