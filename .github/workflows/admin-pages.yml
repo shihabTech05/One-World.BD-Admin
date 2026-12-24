@@ -114,8 +114,8 @@ jobs:
       - run: bun run build && node scripts/pages.mjs
         env:
           NODE_ENV: production
-          VITE_OWBD_DATA_MODE: connected
-          VITE_OWBD_ENABLE_STAFF_DIRECTORY: 'false'
+          VITE_OWBD_DATA_MODE: ${{ vars.OWBD_HOSTED_ACCEPTANCE_ENABLED == 'true' && 'connected' || 'fixtures' }}
+          VITE_OWBD_ENABLE_STAFF_DIRECTORY: ${{ vars.OWBD_HOSTED_ACCEPTANCE_ENABLED == 'true' && 'false' || 'true' }}
           VITE_OWBD_SUPABASE_PROJECT_REF: kxnwyeqyutuedowmrjll
           VITE_OWBD_SUPABASE_URL: ${{ vars.VITE_OWBD_SUPABASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co' }}
           VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co/functions/v1/owbd-api' }}
