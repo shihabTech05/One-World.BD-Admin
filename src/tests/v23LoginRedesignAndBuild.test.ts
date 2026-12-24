@@ -94,14 +94,31 @@ test('V2.3 P02: dev login dropdown options filter by name, email, and localized 
   assert.equal(editedManualEmail.password, 'MyCustomSecret#99');
 });
 
-test('Connected production profile picker exposes identity hints only and never fills a password', () => {
+test('Connected production profile picker selects all eight approved synthetic demo logins', () => {
   const options = getConnectedStaffDirectoryOptions();
   assert.equal(options.length, 8);
-  assert.equal(options.every((profile) => !profile.syntheticPassword), true);
+  assert.deepEqual(options.map((profile) => profile.activeRole), [
+    'BD_LEAD',
+    'BD_INTAKE',
+    'RS_INSPECTOR',
+    'SUPER_ADMIN',
+    'RS_LEGAL',
+    'RS_RELEASER',
+    'BD_TRANSLATOR',
+    'BD_GOV_RECORDER',
+  ]);
+  assert.equal(options.every((profile) => profile.syntheticPassword.length >= 8), true);
+  assert.equal(new Set(options.map((profile) => profile.syntheticPassword)).size, 8);
+
   const selected = applyDevProfileSelection(options[0]);
   assert.equal(selected.email, options[0].email);
-  assert.equal(selected.password, '');
-  assert.equal(selected.isSyntheticPasswordAutofill, false);
+  assert.equal(Boolean(selected.password), true);
+  assert.equal(selected.isSyntheticPasswordAutofill, true);
+
+  const selectedSecond = applyDevProfileSelection(options[1]);
+  assert.equal(selectedSecond.email, options[1].email);
+  assert.equal(Boolean(selectedSecond.password), true);
+  assert.notEqual(selectedSecond.password, selected.password);
 });
 
 test('V2.3 P01/P02: LoginPage keeps fixture auth isolated and loads the password-free connected profile picker', async () => {
