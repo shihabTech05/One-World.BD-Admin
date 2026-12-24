@@ -10,6 +10,7 @@ const base=origin+'/functions/v1/owbd-api';
 const key=process.env.VITE_OWBD_SUPABASE_ANON_KEY;
 const email=process.env.OWBD_TEST_BD_EMAIL;
 const password=process.env.OWBD_TEST_BD_PASSWORD;
+const expectedBackendVersion=String(process.env.OWBD_BACKEND_VERSION??'owbd-api-login-v4').trim();
 const exercise=process.argv.includes('--exercise');
 const marker=randomUUID().replaceAll('-','').slice(0,8).toUpperCase();
 const sessions=[];
@@ -38,7 +39,7 @@ async function run(){
  const probe=await safeFetch(base+'/help?locale=EN',{headers:{apikey:key}});
  const body=await probe.json();
  assert.equal(probe.status,200);
- assert.equal(body.meta?.backendVersion,'owbd-api-queue-v3','Unexpected production API version.');
+ assert.equal(body.meta?.backendVersion,expectedBackendVersion,'Unexpected production API version.');
  if(process.argv.includes('--public'))return {status:'PASS',scope:'public production API version'};
  let token=await signIn(email,password);
  const client=createOfficeApiClient({url:origin,publicKey:key,slug:'owbd-api',getAccessToken:async()=>token,fetchImpl:safeFetch});
