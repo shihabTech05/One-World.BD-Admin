@@ -95,7 +95,7 @@ export const LegalQueuePage: React.FC = () => {
       },
       {
         id: 'report',
-        label: 'Inspection report',
+        label: t('colInspectionReport'),
         render: (row) => (
           <Typography variant="body2" noWrap sx={{ maxWidth: 180 }}>
             {row.physicalReportFileName || t('ow14F0279Required')}
@@ -160,7 +160,15 @@ export const LegalQueuePage: React.FC = () => {
       />
 
       {queueQuery.isError && (
-        <Alert severity="warning" sx={{ mb: '24px' }}>
+        <Alert
+          severity="warning"
+          sx={{ mb: '24px' }}
+          action={
+            <OwButton size="small" intent="text" onClick={() => void queueQuery.refetch()}>
+              {t('retry')}
+            </OwButton>
+          }
+        >
           <Typography variant="subtitle2">{t('ow14BackendPendingTitle')}</Typography>
           <Typography variant="body2">
             {resolveLocalizedErrorMessage(queueQuery.error, t)}
@@ -188,7 +196,17 @@ export const LegalQueuePage: React.FC = () => {
           setSearch(val);
           setPage(0);
         }}
+        searchLabel={t('searchLabel')}
         searchPlaceholder={t('searchPlaceholder')}
+        hasActiveFilters={search.trim().length > 0}
+        onResetFilters={() => {
+          setSearch('');
+          setPage(0);
+        }}
+        resetFiltersLabel={t('clearFilters')}
+        noResultsTitle={t('noMatchingRecords')}
+        rowsPerPageLabel={t('rowsPerPage')}
+        retryLabel={t('retry')}
         onRowClick={(row) => navigate(`/serbia/cases/${row.caseId}/legal`)}
         emptyTitle={t('ow14LegalQueueTitle')}
         emptyDescription={t('ow14LegalQueueSubtitle')}

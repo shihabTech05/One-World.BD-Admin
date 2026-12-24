@@ -675,4 +675,8 @@ export const SR_CYRL_RS_TRANSLATIONS: TranslationDictionary = {
   companyFieldRequired: 'Ово поље је обавезно.',
   companyEmailInvalid: 'Унесите исправну имејл адресу.',
   companyPhoneInvalid: 'Унесите исправан контакт телефон (најмање 6 цифара).',
+  skipToMainContent: 'Пређи на главни садржај',
+  colInspectionReport: 'Извештај о инспекцији',
+  colEnSource: 'EN извор',
+  colSrSource: 'SR извор',
 };

@@ -675,4 +675,8 @@ export const BN_BD_TRANSLATIONS: TranslationDictionary = {
   companyFieldRequired: 'এই ঘরটি পূরণ করা আবশ্যক।',
   companyEmailInvalid: 'একটি সঠিক ইমেইল ঠিকানা লিখুন।',
   companyPhoneInvalid: 'একটি সঠিক যোগাযোগ নম্বর লিখুন (কমপক্ষে ৬টি সংখ্যা)।',
+  skipToMainContent: 'মূল বিষয়বস্তুতে যান',
+  colInspectionReport: 'পরিদর্শন প্রতিবেদন',
+  colEnSource: 'ইংরেজি উৎস',
+  colSrSource: 'সার্বিয়ান উৎস',
 };

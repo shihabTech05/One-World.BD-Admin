@@ -868,6 +868,9 @@ export const PoliciesCalendarPage: React.FC = () => {
               rowsPerPage={10}
               onPageChange={setTablePage}
               loading={isLoading}
+              error={error ? resolveLocalizedErrorMessage(error, t) : null}
+              onRetry={() => refetch()}
+              retryLabel={t('retry')}
             />
           )}
           {!canonicalRegisters && primaryCalendar && (
@@ -945,6 +948,9 @@ export const PoliciesCalendarPage: React.FC = () => {
             rowsPerPage={10}
             onPageChange={setTablePage}
             loading={isLoading}
+            error={error ? resolveLocalizedErrorMessage(error, t) : null}
+            onRetry={() => refetch()}
+            retryLabel={t('retry')}
           />
         )
       )}
@@ -986,6 +992,9 @@ export const PoliciesCalendarPage: React.FC = () => {
             rowsPerPage={10}
             onPageChange={setTablePage}
             loading={isLoading}
+            error={error ? resolveLocalizedErrorMessage(error, t) : null}
+            onRetry={() => refetch()}
+            retryLabel={t('retry')}
           />
         )
       )}

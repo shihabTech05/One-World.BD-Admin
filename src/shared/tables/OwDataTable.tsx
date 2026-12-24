@@ -272,7 +272,7 @@ export function OwDataTable<T>({
                   edge="end"
                   aria-label={resetFiltersLabel}
                   onClick={handleSearchClear}
-                  sx={{ minWidth: 28, minHeight: 28, color: OW09_COLORS.secondaryText }}
+                  sx={{ minWidth: 40, minHeight: 40, mr: '-6px', color: OW09_COLORS.secondaryText }}
                 >
                   <CloseRoundedIcon fontSize="small" />
                 </IconButton>
@@ -282,7 +282,7 @@ export function OwDataTable<T>({
         }}
         sx={{
           '& .MuiOutlinedInput-root': {
-            minHeight: 40,
+            minHeight: 44,
             fontSize: '0.875rem',
             backgroundColor: OW09_COLORS.surface,
           },
@@ -541,7 +541,7 @@ export function OwDataTable<T>({
           ) : (
             <TableContainer sx={{ width: '100%', overflowX: 'auto' }}>
               <Table
-                aria-label={testId ?? 'Data register'}
+                aria-label={title ?? testId ?? 'Data register'}
                 sx={{
                   '& .MuiTableCell-root:not(.MuiTableCell-paddingCheckbox)': {
                     padding: `${OW09_SPACE.cellY} ${OW09_SPACE.cellX}`,

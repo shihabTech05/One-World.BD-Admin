@@ -137,7 +137,15 @@ const LegacyQueue: React.FC = () => {
       />
 
       {queueQuery.isError && (
-        <Alert severity="warning" sx={{ mb: '24px' }}>
+        <Alert
+          severity="warning"
+          sx={{ mb: '24px' }}
+          action={
+            <OwButton size="small" intent="text" onClick={() => void queueQuery.refetch()}>
+              {t('retry')}
+            </OwButton>
+          }
+        >
           <Typography variant="subtitle2">{t('ow14BackendPendingTitle')}</Typography>
           <Typography variant="body2">{resolveLocalizedErrorMessage(queueQuery.error, t)}</Typography>
         </Alert>
@@ -163,7 +171,17 @@ const LegacyQueue: React.FC = () => {
           setSearch(val);
           setPage(0);
         }}
+        searchLabel={t('searchLabel')}
         searchPlaceholder={t('searchPlaceholder')}
+        hasActiveFilters={search.trim().length > 0}
+        onResetFilters={() => {
+          setSearch('');
+          setPage(0);
+        }}
+        resetFiltersLabel={t('clearFilters')}
+        noResultsTitle={t('noMatchingRecords')}
+        rowsPerPageLabel={t('rowsPerPage')}
+        retryLabel={t('retry')}
         onRowClick={(row) => navigate(`/bangladesh/cases/${row.caseId}/government-decision`)}
         emptyTitle={t('ow14GovQueueTitle')}
         emptyDescription={t('ow14GovQueueSubtitle')}

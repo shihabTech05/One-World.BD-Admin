@@ -673,6 +673,10 @@ export const EN_TRANSLATIONS = {
   companyFieldRequired: 'This field is required.',
   companyEmailInvalid: 'Enter a valid email address.',
   companyPhoneInvalid: 'Enter a valid contact phone number (at least 6 digits).',
+  skipToMainContent: 'Skip to main content',
+  colInspectionReport: 'Inspection report',
+  colEnSource: 'EN Source',
+  colSrSource: 'SR Source',
 } as const;
 
 export type TranslationKey = keyof typeof EN_TRANSLATIONS;

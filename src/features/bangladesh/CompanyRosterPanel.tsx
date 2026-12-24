@@ -59,7 +59,7 @@ export const CompanyRosterPanel: React.FC<CompanyRosterPanelProps> = ({
   const [paymentFilter, setPaymentFilter] = useState<'ALL' | PaymentStatus>('ALL');
   const [docFilter, setDocFilter] = useState<'ALL' | 'COMPLETE' | 'INCOMPLETE'>('ALL');
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(20);
 
   const paged = useMemo(
     () =>
@@ -167,7 +167,7 @@ export const CompanyRosterPanel: React.FC<CompanyRosterPanelProps> = ({
             id: 'roster-page-size',
             label: t('rowsPerPage'),
             value: String(pageSize),
-            defaultValue: '10',
+            defaultValue: '20',
             minWidth: 100,
             onChange: (val) => {
               setPageSize(Number(val));

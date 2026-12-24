@@ -778,6 +778,35 @@ export const AdminShell: React.FC = () => {
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh', backgroundColor: OW09_COLORS.studioCanvas }}>
+      <Box
+        component="a"
+        href="#main-content"
+        sx={{
+          position: 'fixed',
+          top: -9999,
+          left: 16,
+          zIndex: 1500,
+          px: 2,
+          py: 1.25,
+          minHeight: 44,
+          display: 'inline-flex',
+          alignItems: 'center',
+          borderRadius: '10px',
+          backgroundColor: OW09_COLORS.primary,
+          color: '#FFFFFF',
+          fontWeight: 600,
+          fontSize: '0.875rem',
+          textDecoration: 'none',
+          boxShadow: '0 4px 12px rgba(0, 0, 0, 0.18)',
+          '&:focus-visible': {
+            top: 16,
+            outline: `2px solid ${OW09_COLORS.surface}`,
+            outlineOffset: 2,
+          },
+        }}
+      >
+        {t('skipToMainContent')}
+      </Box>
       {isDesktop ? (
         <Drawer
           variant="permanent"
@@ -897,6 +926,8 @@ export const AdminShell: React.FC = () => {
 
         <Box
           component="main"
+          id="main-content"
+          tabIndex={-1}
           sx={{
             flex: 1,
             width: '100%',
@@ -905,6 +936,7 @@ export const AdminShell: React.FC = () => {
             px: OW09_SPACE.pageX,
             py: OW09_SPACE.pageY,
             pb: { xs: 'calc(32px + env(safe-area-inset-bottom))', lg: '40px' },
+            '&:focus': { outline: 'none' },
           }}
         >
           {env.dataMode !== 'fixtures' && <OfficeClockNotices />}
