@@ -64,7 +64,7 @@ export interface OfficeApiClient{
  paymentStatus(orderId:string):Promise<OfficeEnvelope<OfficePaymentView>>;
  cancelPayment(attemptId:string,body:VersionedCommand):Promise<OfficeEnvelope<OfficePaymentView>>;
  uploadIntake(version:string,revision:number,field:string,file:File,stageKey:string,attachKey:string):Promise<OfficeEnvelope<OfficeIntakeDocument&{parentVersion:number}>>;
- queue(role:OfficeQueueRole,query?:{after?:string;search?:string}):Promise<OfficeEnvelope<OfficeQueuePage>>;
+ queue(role:OfficeQueueRole,query?:{after?:string;search?:string;signal?:AbortSignal}):Promise<OfficeEnvelope<OfficeQueuePage>>;
  bdIntakeQueue(role:BangladeshIntakeRole,query?:{after?:string;search?:string}):Promise<OfficeEnvelope<BangladeshIntakePage>>;
  companies(query?:{after?:string;search?:string}):Promise<OfficeEnvelope<OfficeCompany[]>>;
  roster(company:string,after?:string):Promise<OfficeEnvelope<unknown>>;

@@ -103,10 +103,10 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
   saveProfile:body=>json('/office/profiles',body),
   confirmProfile:(company,body)=>json('/office/companies/'+id(company)+'/confirm',body),
   createIntake:(company,body)=>json('/office/companies/'+id(company)+'/intake',body),
-  queue:(role,{after,search=''}={})=>{
+  queue:(role,{after,search='',signal}={})=>{
    choice(role,['RS_LEGAL','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDER']);if(after!==undefined)id(after);
    if(typeof search!=='string'||search.length>128)invalid();
-   const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/queue/'+role+'?'+q);
+   const q=new URLSearchParams({search,...(after?{after}:{})});return send('/office/queue/'+role+'?'+q,{signal}).then(response=>response.json());
   },
   clockNotices:({signal}={})=>send('/office/clock-notices',{signal}).then(response=>response.json()),
   escalations:mode=>json('/office/escalations?mode='+choice(mode,['ADMIN','LEAD'])),
