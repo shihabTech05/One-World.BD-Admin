@@ -259,6 +259,45 @@ export async function callApi(apiBaseUrl, anonKey, accessToken, method, route, b
   return { status: response.status, json };
 }
 
+export async function activateHostedSyntheticApplicant({cfg,intakeToken,state,marker,fetchImpl=fetch}) {
+  const caseId=state?.caseId;
+  const phone=state?.applicantMobile;
+  if(!UUID.test(caseId??'')||typeof phone!=='string'||!phone.trim()||!/^[A-F0-9]{12}$/.test(marker??'')) {
+    throw new Error('The synthetic intake applicant phone or case identity is unavailable.');
+  }
+  const issued=await callApi(cfg.apiBaseUrl,cfg.anonKey,intakeToken,'POST',
+    '/office/cases/'+encodeURIComponent(caseId)+'/simulated-access',
+    {requestKey:randomUUID()},fetchImpl);
+  const code=issued.json?.data?.loginCode;
+  if(issued.status!==200||issued.json?.meta?.contractVersion!=='1.1'||
+    issued.json?.data?.state!=='ISSUED'||issued.json.data.caseId!==caseId||
+    !/^[0-9]{6}$/.test(code??'')||!Number.isFinite(Date.parse(issued.json.data.expiresAt))) {
+    throw new Error('The authorized synthetic activation code was not issued.');
+  }
+  const first=await callApi(cfg.apiBaseUrl,cfg.anonKey,'','POST','/account/simulation/first-time',
+    {phone,code},fetchImpl);
+  const setupToken=first.json?.data?.setupToken;
+  if(first.status!==200||first.json?.meta?.contractVersion!=='1.1'||
+    first.json?.data?.next!=='CREATE_PASSWORD'||typeof setupToken!=='string'||setupToken.length!==64) {
+    throw new Error('The synthetic applicant first-time activation did not reach password setup.');
+  }
+  const password='OWBD-Acceptance#'+marker;
+  const activated=await callApi(cfg.apiBaseUrl,cfg.anonKey,'','POST','/account/simulation/set-password',
+    {setupToken,password,confirmPassword:password},fetchImpl);
+  const accessToken=activated.json?.data?.session?.access_token;
+  if(activated.status!==200||activated.json?.meta?.contractVersion!=='1.1'||
+    activated.json?.data?.next!=='PROFILE'||typeof accessToken!=='string'||!accessToken.trim()) {
+    throw new Error('The synthetic applicant password activation did not return a managed session.');
+  }
+  const ownedCase=await callApi(cfg.apiBaseUrl,cfg.anonKey,accessToken,'GET',
+    '/cases/'+encodeURIComponent(caseId)+'?locale=EN',undefined,fetchImpl);
+  if(ownedCase.status!==200||ownedCase.json?.meta?.contractVersion!=='1.1'||
+    ownedCase.json?.data?.caseId!==caseId) {
+    throw new Error('Activated synthetic applicant could not read its own case.');
+  }
+  return accessToken;
+}
+
 function appendOperationQuery(route, operationId, expectedRevision, idempotencyKey) {
   const url = new URL(route, 'https://runner.invalid');
   url.searchParams.set('_op', operationId);
@@ -1366,11 +1405,24 @@ export async function runHostedAcceptanceHandoff(options = {}) {
         search:'Synthetic company '+marker,caseId:officeIntakeState?.caseId});
       for (const [id, result] of Object.entries(checks)) setJourney(results,journeyMetaById,id,result.status,result.detail,nowIso);
       if (fullOfficeAcceptance) {
+        let activatedClientToken = null;
+        try {
+          activatedClientToken = await activateHostedSyntheticApplicant({
+            cfg, intakeToken: tokens.bd, state: officeIntakeState, marker, fetchImpl,
+          });
+          tokens.client = activatedClientToken;
+        } catch (error) {
+          setJourney(results,journeyMetaById,'J10_EVIDENCE_REQUEST_RESOLUTION','FAIL',
+            `Synthetic applicant activation failed: ${error instanceof Error ? error.message : String(error)}`,nowIso);
+        }
         const transfer = await exerciseOfficeTransfer({call,token:tokens.rsIntake,state:officeIntakeState,marker});
         setJourney(results,journeyMetaById,'J11_CROSS_OFFICE_TRANSFER',transfer.status,transfer.detail,nowIso);
-        const evidence=transfer.status==='PASS'?await exerciseOfficeEvidence({call,leadToken:tokens.rsLead,
-          clientToken:tokens.client,foreignToken:tokens.foreignClient,state:officeIntakeState,marker}):
-          {status:'BLOCKED',detail:'The synthetic transfer must pass first.'};
+        const evidence=transfer.status!=='PASS'
+          ? {status:'BLOCKED',detail:'The synthetic transfer must pass first.'}
+          : !activatedClientToken
+            ? {status:'BLOCKED',detail:'The synthetic applicant activation must pass first.'}
+            : await exerciseOfficeEvidence({call,leadToken:tokens.rsLead,
+              clientToken:activatedClientToken,foreignToken:tokens.foreignClient,state:officeIntakeState,marker});
         setJourney(results,journeyMetaById,'J10_EVIDENCE_REQUEST_RESOLUTION',evidence.status,evidence.detail,nowIso);
         if(evidence.status==='PASS'){
           const decision=await exerciseOfficeDecision({cfg,tokens,subjects:dutySubjects,state:officeIntakeState,
