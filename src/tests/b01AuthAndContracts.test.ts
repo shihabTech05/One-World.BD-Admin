@@ -429,6 +429,13 @@ test('ADM-10: router basename normalization and safe deep-link login redirect pr
     office: 'RS',
     authorizedWorkspaces: ['serbia'],
   };
+  const bdGovRecorder: StaffSession = {
+    ...baseValidSession,
+    activeRole: 'BD_GOV_RECORDER',
+    authorizedRoles: ['BD_GOV_RECORDER'],
+    office: 'BD',
+    authorizedWorkspaces: ['bangladesh'],
+  };
   assert.equal(
     resolveSafeLoginReturnPath('/serbia/legal?tab=2', '/serbia', ['serbia'], rsReleaser),
     '/serbia',
@@ -446,6 +453,11 @@ test('ADM-10: router basename normalization and safe deep-link login redirect pr
     resolveSafeLoginReturnPath('/serbia/cases/case-rs-2001?tab=2', '/serbia', ['serbia'], rsReleaser),
     '/serbia/cases/case-rs-2001?tab=2',
     'Shared Serbia case detail remains available within the authorized workspace',
+  );
+  assert.equal(
+    resolveSafeLoginReturnPath('/bd/cases/case-bd-2001/translation', '/bangladesh', ['bangladesh'], bdGovRecorder),
+    '/bangladesh',
+    'A legacy Bangladesh translation alias must respect the new staff role',
   );
 });
 
