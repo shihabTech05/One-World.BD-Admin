@@ -5103,7 +5103,7 @@ export const adminApi = {
       });
       if (params.category && params.category !== 'ALL') baseQuery.set('category', params.category);
       if (params.search?.trim()) baseQuery.set('q', params.search.trim());
-      const response = await collectCursorPages('A60', (cursor) => {
+      const loadAuditPage = (cursor?: string) => {
         const qs = new URLSearchParams(baseQuery);
         if (cursor) qs.set('cursor', cursor);
         return executeConnectedRequest<CursorPage<CanonicalAuditActivityView>>({
@@ -5112,7 +5112,13 @@ export const adminApi = {
           path: `/admin/activity?${qs.toString()}`,
           responseValidator: validateAuditActivityListPayload<CursorPage<CanonicalAuditActivityView>>,
         });
-      });
+      };
+      // The overview is a recent-activity summary; fetching the entire audit history
+      // delays the Super Admin landing page as the ledger grows. The audit screen
+      // continues to collect all pages for its searchable register.
+      const response = params.purpose === 'SUPER_ADMIN_OVERVIEW'
+        ? await loadAuditPage()
+        : await collectCursorPages('A60', loadAuditPage);
       const items = (response.data?.items ?? []).map((row): AuditActivityRecord => ({
         activityId: row.eventId,
         timestamp: row.occurredAt,
