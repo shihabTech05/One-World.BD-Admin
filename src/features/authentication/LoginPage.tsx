@@ -120,6 +120,7 @@ export const LoginPage: React.FC = () => {
         locationFrom,
         getDefaultWorkspaceRoute(session),
         session.authorizedWorkspaces,
+        session,
       );
       navigate(safeTarget, { replace: true });
     }
@@ -130,6 +131,7 @@ export const LoginPage: React.FC = () => {
       locationFrom,
       getDefaultWorkspaceRoute(nextSession),
       nextSession.authorizedWorkspaces,
+      nextSession,
     );
     navigate(safeTarget, { replace: true });
   };
