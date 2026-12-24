@@ -325,9 +325,9 @@ export function resolveSafeLoginReturnPath(
     }> = [
       { pattern: /^\/(?:bangladesh\/assisted-intake|bd\/assisted-intake)(?:\/|$)/, action: 'BD_ASSISTED_CREATE', office: 'BD' },
       { pattern: /^\/(?:bangladesh\/translation|bd\/translation)(?:\/|$)/, action: 'BD_TRANSLATION_EDIT', office: 'BD' },
-      { pattern: /^\/bangladesh\/cases\/[^/]+\/translation(?:\/|$)/, action: 'BD_TRANSLATION_EDIT', office: 'BD' },
+      { pattern: /^\/(?:bangladesh|bd)\/cases\/[^/]+\/translation(?:\/|$)/, action: 'BD_TRANSLATION_EDIT', office: 'BD' },
       { pattern: /^\/(?:bangladesh\/referrals|bd\/referrals)(?:\/|$)/, action: 'BD_RECORD_GOV_DECISION', office: 'BD' },
-      { pattern: /^\/bangladesh\/cases\/[^/]+\/government-decision(?:\/|$)/, action: 'BD_RECORD_GOV_DECISION', office: 'BD' },
+      { pattern: /^\/(?:bangladesh|bd)\/cases\/[^/]+\/government-decision(?:\/|$)/, action: 'BD_RECORD_GOV_DECISION', office: 'BD' },
       { pattern: /^\/(?:serbia|rs)\/legal(?:\/|$)/, action: 'RS_LEGAL_EDIT', office: 'RS' },
       { pattern: /^\/(?:serbia|rs)\/cases\/[^/]+\/legal(?:\/|$)/, action: 'RS_LEGAL_EDIT', office: 'RS' },
     ];
