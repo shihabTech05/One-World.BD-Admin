@@ -1,11 +1,13 @@
 import type {
   AdminWorkspaceId,
   OfficeCode,
+  ServerActionCode,
   StaffRole,
   StaffSession,
 } from '../../api/contracts/types';
 import {
   BANGLADESH_ROLES,
+  canPerformAction,
   getRoleOffice,
   getRoleWorkspace,
   SERBIA_ROLES,
@@ -281,6 +283,8 @@ export function isAuthInvalidationError(err: unknown): boolean {
 export function resolveSafeLoginReturnPath(
   candidate: string | undefined | null,
   fallbackRoute: string,
+  authorizedWorkspaces?: readonly AdminWorkspaceId[],
+  session?: StaffSession,
 ): string {
   if (!candidate || typeof candidate !== 'string') return fallbackRoute;
   const trimmed = candidate.trim();
@@ -294,6 +298,52 @@ export function resolveSafeLoginReturnPath(
   ) {
     return fallbackRoute;
   }
+
+  // A previous staff member's protected route must not override the new staff
+  // member's office after logout and account switching.
+  const requestedWorkspace = (['bangladesh', 'serbia', 'administration'] as const).find(
+    (workspace) =>
+      trimmed === `/${workspace}` ||
+      trimmed.startsWith(`/${workspace}/`) ||
+      trimmed.startsWith(`/${workspace}?`) ||
+      trimmed.startsWith(`/${workspace}#`),
+  );
+  if (
+    requestedWorkspace &&
+    authorizedWorkspaces &&
+    !authorizedWorkspaces.includes(requestedWorkspace)
+  ) {
+    return fallbackRoute;
+  }
+
+  if (session) {
+    const pathname = trimmed.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
+    const guardedRouteRequirements: ReadonlyArray<{
+      pattern: RegExp;
+      action: ServerActionCode;
+      office: OfficeCode;
+    }> = [
+      { pattern: /^\/(?:bangladesh\/assisted-intake|bd\/assisted-intake)(?:\/|$)/, action: 'BD_ASSISTED_CREATE', office: 'BD' },
+      { pattern: /^\/(?:bangladesh\/translation|bd\/translation)(?:\/|$)/, action: 'BD_TRANSLATION_EDIT', office: 'BD' },
+      { pattern: /^\/(?:bangladesh|bd)\/cases\/[^/]+\/translation(?:\/|$)/, action: 'BD_TRANSLATION_EDIT', office: 'BD' },
+      { pattern: /^\/(?:bangladesh\/referrals|bd\/referrals)(?:\/|$)/, action: 'BD_RECORD_GOV_DECISION', office: 'BD' },
+      { pattern: /^\/(?:bangladesh|bd)\/cases\/[^/]+\/government-decision(?:\/|$)/, action: 'BD_RECORD_GOV_DECISION', office: 'BD' },
+      { pattern: /^\/(?:serbia|rs)\/legal(?:\/|$)/, action: 'RS_LEGAL_EDIT', office: 'RS' },
+      { pattern: /^\/(?:serbia|rs)\/cases\/[^/]+\/legal(?:\/|$)/, action: 'RS_LEGAL_EDIT', office: 'RS' },
+    ];
+    const guardedRoute = guardedRouteRequirements.find(({ pattern }) => pattern.test(pathname));
+    if (
+      guardedRoute &&
+      !canPerformAction({
+        session,
+        action: guardedRoute.action,
+        requiredOffice: guardedRoute.office,
+      })
+    ) {
+      return fallbackRoute;
+    }
+  }
+
   return trimmed;
 }
 

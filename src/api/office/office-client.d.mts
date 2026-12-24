@@ -64,14 +64,14 @@ export interface OfficeApiClient{
  paymentStatus(orderId:string):Promise<OfficeEnvelope<OfficePaymentView>>;
  cancelPayment(attemptId:string,body:VersionedCommand):Promise<OfficeEnvelope<OfficePaymentView>>;
  uploadIntake(version:string,revision:number,field:string,file:File,stageKey:string,attachKey:string):Promise<OfficeEnvelope<OfficeIntakeDocument&{parentVersion:number}>>;
- queue(role:OfficeQueueRole,query?:{after?:string;search?:string}):Promise<OfficeEnvelope<OfficeQueuePage>>;
- bdIntakeQueue(role:BangladeshIntakeRole,query?:{after?:string;search?:string}):Promise<OfficeEnvelope<BangladeshIntakePage>>;
+ queue(role:OfficeQueueRole,query?:{after?:string;search?:string;signal?:AbortSignal}):Promise<OfficeEnvelope<OfficeQueuePage>>;
+ bdIntakeQueue(role:BangladeshIntakeRole,query?:{after?:string;search?:string;signal?:AbortSignal}):Promise<OfficeEnvelope<BangladeshIntakePage>>;
  companies(query?:{after?:string;search?:string}):Promise<OfficeEnvelope<OfficeCompany[]>>;
  roster(company:string,after?:string):Promise<OfficeEnvelope<unknown>>;
  saveProfile(body:{fields:Record<string,string|null>;consentVersion:string;accepted:true;requestKey:string;companyId?:string;previousProfileId?:string}):Promise<OfficeEnvelope<OfficeProfileResult>>;
  confirmProfile(company:string,body:{profileId:string;registrationId:string;representativeId:string;consentVersion:string;requestKey:string}):Promise<OfficeEnvelope<OfficeProfileResult>>;
  createIntake(company:string,body:{profileId:string;authorityAccepted:true;requestKey:string}):Promise<OfficeEnvelope<OfficeIntakeResult>>;
- clockNotices():Promise<OfficeEnvelope<{caseId:string;reference:string;phase:'ORANGE'|'RED';dueAt:string;workMinutes:number}[]>>;
+ clockNotices(query?:{signal?:AbortSignal}):Promise<OfficeEnvelope<{caseId:string;reference:string;phase:'ORANGE'|'RED';dueAt:string;workMinutes:number}[]>>;
  escalations(mode:'ADMIN'|'LEAD'):Promise<OfficeEnvelope<OfficeEscalations>>;
  designateEscalation(task:string,body:{expectedRevision:number;requestKey:string;adminId:string;reason:string}):Promise<OfficeEnvelope<unknown>>;
  acknowledgeEscalation(task:string,body:{expectedRevision:number;requestKey:string}):Promise<OfficeEnvelope<unknown>>;
@@ -126,7 +126,7 @@ export type PublicSummary={caseId:string;caseReference:string;caseRevision:numbe
 export interface OfficeApiClient{
  agencyLicenses(caseId:string,agency:string):Promise<OfficeEnvelope<AgencyLicenseDirectory>>;
  linkAgencyLicense(caseId:string,body:VersionedCommand&{agencyId:string;profileId:string;verified:true;licenseId?:string;documentId?:string;number?:string;issuer?:string;validFrom?:string;validUntil?:string}):Promise<OfficeEnvelope<{linkId:string;revision:number}>>;
- policyQueue(kind:PolicyQueueKind,query?:{after?:string;search?:string;role?:PolicyRole}):Promise<OfficeEnvelope<{items:PolicyQueueRow[];nextCursor:string|null}>>;
+ policyQueue(kind:PolicyQueueKind,query?:{after?:string;search?:string;role?:PolicyRole;signal?:AbortSignal}):Promise<OfficeEnvelope<{items:PolicyQueueRow[];nextCursor:string|null}>>;
  receiveTransfer(transferId:string,body:VersionedCommand):Promise<OfficeEnvelope<{transferId:string;revision:number;status:string}>>;
  physical(caseId:string):Promise<OfficeEnvelope<PhysicalContext>>;
  startPhysical(caseId:string,body:VersionedCommand):Promise<OfficeEnvelope<PhysicalContext>>;

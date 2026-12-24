@@ -147,7 +147,7 @@ export async function exerciseOfficeDecision({cfg,tokens,subjects,state,marker,f
   await assign('RS_DECISION',subjects.rsDecider);
   view=data(await decider.reviewView(caseId,'RS_DECIDER'));
   ensure(view.caseId===caseId&&view.allowedActions?.includes('A42'),'Final review was unavailable.');
-  const decision=data(await decider.review(caseId,{expectedVersion:view.revision,requestKey:newId(),
+  const decision=data(await decider.review(caseId,{expectedRevision:view.revision,requestKey:newId(),
    action:'ACCEPT',previewDigest:view.previewDigest}));
   decisionId=decision.decisionId;
   ensure(decision.stage==='DECIDED'&&UUID.test(decisionId??''),'Direct decision did not persist.');

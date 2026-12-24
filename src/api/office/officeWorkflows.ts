@@ -100,14 +100,14 @@ export function submitOfficeReview(p: Context & {
 
 import type { OfficeQueueRole, OfficeQueueRow } from './office-client.mjs';
 
-export function readOfficeQueue(role: OfficeQueueRole): Promise<ApiEnvelope<OfficeQueueRow[]>> {
+export function readOfficeQueue(role: OfficeQueueRole, signal?: AbortSignal): Promise<ApiEnvelope<OfficeQueueRow[]>> {
   return runOffice('OFFICE', async () => {
     const { client } = createConnectedOfficeWorkflow();
     const items: OfficeQueueRow[] = [];
     const seen = new Set<string>();
     let after: string | undefined;
     for (;;) {
-      const response = await client.queue(role, { after });
+      const response = await client.queue(role, { after, signal });
       const page = response.data;
       if (!Array.isArray(page.items) || page.items.some(row => !row.caseId || typeof row.clientReference !== 'string' ||
           typeof row.applicantName !== 'string' || typeof row.receivedAt !== 'string')) throw Error('INVALID_OFFICE_RESPONSE');

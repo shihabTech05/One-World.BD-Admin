@@ -361,22 +361,6 @@ export function resolveAppEnvironment(raw: RawEnvInput): AppEnvironmentConfig {
       validated.url,
       true,
     );
-    if (enableStaffDirectory && rawMode === 'fixtures') {
-      return {
-        apiBaseUrl: validated.url,
-        supabaseProjectRef: configuredRef,
-        supabaseUrl: resolvedAuth.url,
-        supabaseAnonKey: validatedAnonKey.key,
-        dataMode: 'fixtures',
-        officeApiSlug: 'owbd-api',
-        simulationMode: false,
-        enableStaffDirectory: true,
-        corsSafeHeaders,
-        isProductionBuild: true,
-        configurationError: validatedAnonKey.error,
-        configurationErrorCode: validatedAnonKey.code,
-      };
-    }
     const configError = validated.error ?? resolvedAuth.error ?? validatedAnonKey.error;
     const configCode = validated.code ?? resolvedAuth.code ?? validatedAnonKey.code;
     return {
@@ -387,7 +371,7 @@ export function resolveAppEnvironment(raw: RawEnvInput): AppEnvironmentConfig {
       dataMode: 'connected',
       officeApiSlug: 'owbd-api',
       simulationMode: false,
-      enableStaffDirectory: false,
+      enableStaffDirectory: rawMode === 'connected' && enableStaffDirectory,
       corsSafeHeaders,
       isProductionBuild: true,
       configurationError: configError,

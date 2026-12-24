@@ -18,8 +18,8 @@ export function OfficeClockNotices(){
  const client=useMemo(()=>createConnectedOfficeWorkflow().client,[]);
  const enabled=!!session&&roles.includes(session.activeRole);
  const query=useQuery({queryKey:createScopedQueryKey(session,session?.office==='BD'?'bangladesh':'serbia','clock-notices'),enabled,refetchInterval:60_000,
-  queryFn:()=>runOffice('OFFICE_CLOCK_NOTICES',async()=>{
-   const data=(await client.clockNotices()).data;
+  queryFn:({signal})=>runOffice('OFFICE_CLOCK_NOTICES',async()=>{
+   const data=(await client.clockNotices({signal})).data;
    if(!Array.isArray(data)||data.some(x=>!x.caseId||!x.reference||!Number.isFinite(Date.parse(x.dueAt))||
     !['ORANGE','RED'].includes(x.phase)))throw Error('INVALID_RESPONSE');
    return data;

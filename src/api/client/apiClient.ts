@@ -332,18 +332,18 @@ async function performConnectedRequest<T>(options: ApiRequestOptions<T>): Promis
   if (env.supabaseAnonKey) {
     headers.apikey = env.supabaseAnonKey;
   }
-  // Canonical managed-session routes accept neither admin:<workspace> context nor
-  // legacy operation metadata. Keep local deduplication scope, but never send it
-  // as an authority claim to the R3 Edge handler.
+  // Admin workspace and role values scope local mutation deduplication only.
+  // The canonical API accepts INDIVIDUAL or COMPANY context; office routes reject
+  // context headers. Keep this metadata local and let the managed session drive access.
   const base = new URL(baseUrl);
-  const canonicalSessionWire = base.protocol === 'https:' && base.hostname === APPROVED_SUPABASE_HOST &&
-    (base.pathname === APPROVED_SUPABASE_FUNCTION_PATH || (!env.isProductionBuild && base.pathname === `${APPROVED_SUPABASE_FUNCTION_PATH}-candidate`)) &&
+  const canonicalSupabaseWire = base.protocol === 'https:' && base.hostname === APPROVED_SUPABASE_HOST &&
+    (base.pathname === APPROVED_SUPABASE_FUNCTION_PATH || (!env.isProductionBuild && base.pathname === `${APPROVED_SUPABASE_FUNCTION_PATH}-candidate`));
+  const canonicalSessionWire = canonicalSupabaseWire &&
     ((['A76', 'A78'].includes(options.operationId) && options.method === 'GET' && options.path === '/session/access') ||
      (options.operationId === 'A77' && options.method === 'POST' && options.path === '/session/revoke-file-grants'));
-  const canonicalDeliveryWire = base.protocol === 'https:' && base.hostname === APPROVED_SUPABASE_HOST &&
-    (base.pathname === APPROVED_SUPABASE_FUNCTION_PATH || (!env.isProductionBuild && base.pathname === `${APPROVED_SUPABASE_FUNCTION_PATH}-candidate`)) &&
+  const canonicalDeliveryWire = canonicalSupabaseWire &&
     ((options.operationId === 'A51' && options.method === 'GET') || (options.operationId === 'A52' && options.method === 'POST'));
-  if (wsHeader && !canonicalSessionWire && !canonicalDeliveryWire) {
+  if (wsHeader && !canonicalSupabaseWire) {
     headers['X-OWBD-Context'] = wsHeader;
   }
   if (token) {

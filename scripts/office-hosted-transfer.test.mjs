@@ -43,26 +43,44 @@ test('A mismatched transfer version cannot certify the journey',async()=>{
       receivedAt:'2026-12-21T00:00:00Z'});
   assert.equal((await exerciseOfficeTransfer({call,token:'synthetic',state,marker,newId:()=>requestKey})).status,'FAIL');
 });
-test('Office v3 release requires a separately configured Serbia intake account',async()=>{
-  const {validateHostedHandoffConfig}=await import('./hosted-acceptance-handoff.mjs');
-  const env={
-    VITE_OWBD_DATA_MODE:'connected',
-    VITE_OWBD_API_BASE_URL:'https://kxnwyeqyutuedowmrjll.supabase.co/functions/v1/owbd-api',
-    VITE_OWBD_SUPABASE_URL:'https://kxnwyeqyutuedowmrjll.supabase.co',
-    VITE_OWBD_SUPABASE_ANON_KEY:'public-test',
-    EXPECTED_SOURCE_COMMIT:'a'.repeat(40),OWBD_BACKEND_VERSION:'owbd-api-office-v3',
-    OWBD_TEST_BD_EMAIL:'bd',OWBD_TEST_BD_PASSWORD:'test',OWBD_TEST_RS_EMAIL:'rs',
-    OWBD_TEST_RS_PASSWORD:'test',OWBD_TEST_ADMIN_EMAIL:'admin',OWBD_TEST_ADMIN_PASSWORD:'test'
-  };
-  const missing=validateHostedHandoffConfig(env);
-  assert.equal(missing.ok,false);
-  assert.ok(missing.errors.some(e=>e.includes('OWBD_TEST_RS_INTAKE_EMAIL')));
-  assert.ok(missing.errors.some(e=>e.includes('OWBD_TEST_RS_INTAKE_PASSWORD')));
-  const withIntake={...env,OWBD_TEST_RS_INTAKE_EMAIL:'intake',OWBD_TEST_RS_INTAKE_PASSWORD:'test'};
-  assert.equal(validateHostedHandoffConfig(withIntake).ok,false);
-  for(const role of ['RS_LEAD','RS_INSPECTOR','RS_LEGAL','RS_DECIDER','RS_RELEASER','CLIENT','FOREIGN_CLIENT']){
-    withIntake['OWBD_TEST_'+role+'_EMAIL']=role.toLowerCase();
-    withIntake['OWBD_TEST_'+role+'_PASSWORD']='test';
+test('Office v3 and production login v4 require the complete hosted journey account matrix',async()=>{
+  const {validateHostedHandoffConfig,usesFullOfficeWorkflowAcceptance}=await import('./hosted-acceptance-handoff.mjs');
+  for(const backendVersion of ['owbd-api-office-v3','owbd-api-login-v4']){
+    assert.equal(usesFullOfficeWorkflowAcceptance(backendVersion),true);
+    const env={
+      VITE_OWBD_DATA_MODE:'connected',
+      VITE_OWBD_API_BASE_URL:'https://kxnwyeqyutuedowmrjll.supabase.co/functions/v1/owbd-api',
+      VITE_OWBD_SUPABASE_URL:'https://kxnwyeqyutuedowmrjll.supabase.co',
+      VITE_OWBD_SUPABASE_ANON_KEY:'public-test',
+      EXPECTED_SOURCE_COMMIT:'a'.repeat(40),OWBD_BACKEND_VERSION:backendVersion,
+      OWBD_TEST_BD_EMAIL:'bd',OWBD_TEST_BD_PASSWORD:'test',OWBD_TEST_RS_EMAIL:'rs',
+      OWBD_TEST_RS_PASSWORD:'test',OWBD_TEST_ADMIN_EMAIL:'admin',OWBD_TEST_ADMIN_PASSWORD:'test'
+    };
+    const missing=validateHostedHandoffConfig(env);
+    assert.equal(missing.ok,false);
+    assert.ok(missing.errors.some(e=>e.includes('OWBD_TEST_RS_INTAKE_EMAIL')));
+    assert.ok(missing.errors.some(e=>e.includes('OWBD_TEST_RS_INTAKE_PASSWORD')));
+    const withIntake={...env,OWBD_TEST_RS_INTAKE_EMAIL:'intake',OWBD_TEST_RS_INTAKE_PASSWORD:'test'};
+    assert.equal(validateHostedHandoffConfig(withIntake).ok,false);
+    for(const role of ['RS_LEAD','RS_INSPECTOR','RS_LEGAL','RS_DECIDER','RS_RELEASER','CLIENT','FOREIGN_CLIENT']){
+      withIntake['OWBD_TEST_'+role+'_EMAIL']=role.toLowerCase();
+      withIntake['OWBD_TEST_'+role+'_PASSWORD']='test';
+    }
+    assert.equal(validateHostedHandoffConfig(withIntake).ok,true);
   }
-  assert.equal(validateHostedHandoffConfig(withIntake).ok,true);
+  assert.equal(usesFullOfficeWorkflowAcceptance('owbd-api-office-v1'),false);
+});
+
+test('Main deployment requires successful ADM-121 hosted acceptance and D10 release gate',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const workflow=await readFile(new URL('../.github/workflows/admin-pages.yml',import.meta.url),'utf8');
+  const queueRunner=await readFile(new URL('./connected-queue-acceptance.mjs',import.meta.url),'utf8');
+  const hostedQueue=workflow.split('  hosted-queue:')[1];
+  assert.ok(hostedQueue,'Hosted queue job is required.');
+  assert.match(workflow,/github\.ref == 'refs\/heads\/main' \|\| github\.event_name == 'pull_request' \|\| github\.event_name == 'workflow_dispatch'/);
+  assert.match(workflow,/needs\.hosted-acceptance\.result == 'success' && needs\.release-gate\.result == 'success'/);
+  assert.doesNotMatch(workflow,/needs\.hosted-acceptance\.result == 'success' \|\| needs\.hosted-acceptance\.result == 'skipped'/);
+  assert.match(hostedQueue,/OWBD_BACKEND_VERSION: \$\{\{ inputs\.expected_backend_version \|\| vars\.EXPECTED_BACKEND_VERSION \|\| 'owbd-api-login-v4' \}\}/);
+  assert.match(queueRunner,/process\.env\.OWBD_BACKEND_VERSION/);
+  assert.doesNotMatch(queueRunner,/owbd-api-queue-v3/);
 });

@@ -76,6 +76,7 @@ async function runCompiledProductionSmoke(browser) {
     const loginEmail = page.locator('#staff-login-email');
     const password = page.locator('#staff-login-password');
     const hasStaffDirectory = (await loginEmail.getAttribute('role')) === 'combobox';
+    const loginMode = await page.locator('[data-testid="admin-login-form"]').getAttribute('data-login-mode');
 
     if (hasStaffDirectory) {
       await loginEmail.click();
@@ -88,7 +89,6 @@ async function runCompiledProductionSmoke(browser) {
       await page.getByTestId('dev-profile-option-BD_LEAD').click();
       assert.equal(await loginEmail.inputValue(), 'farhana.lead@oneworldbd.test');
       const autofilledPass = await password.inputValue();
-      assert.ok(autofilledPass.length >= 6, 'Selecting a staff profile must autofill password');
       assert.equal(await password.getAttribute('type'), 'password');
 
       // Password visibility toggle in compiled build
@@ -101,16 +101,57 @@ async function runCompiledProductionSmoke(browser) {
       assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'false');
       assert.equal(await password.getAttribute('type'), 'password');
 
-      // Verify actual sign-in works end-to-end in the compiled Pages build
-      await page.locator('button[type=submit]').click();
-      await page.waitForURL(/\/bangladesh/, { timeout: 10000 });
-      // The preceding route checks leave the viewport at mobile width.
-      await page.getByRole('button', { name: /open navigation menu|নেভিগেশন মেনু খুলুন|отвори мени за навигацију/i }).click();
-      await page.getByRole('button', { name: /account menu|অ্যাকাউন্ট মেনু|мени налога/i }).click();
-      await page.getByRole('menuitem', { name: /sign out|সাইন আউট|одјави се/i }).click();
-      await page.waitForURL(/\/login/, { timeout: 10000 });
-      console.log('PASS compiled Pages staff directory autofill & login');
+      if (loginMode === 'fixture-directory') {
+        assert.ok(autofilledPass.length >= 6, 'Local fixture profile must autofill its isolated synthetic password');
+        await page.locator('button[type=submit]').click();
+        await page.waitForURL(/\/bangladesh/, { timeout: 10000 });
+        await page.getByRole('button', { name: /open navigation menu|নেভিগেশন মেনু খুলুন|отвори мени за навигацију/i }).click();
+        await page.getByRole('button', { name: /account menu|অ্যাকাউন্ট মেনু|мени налога/i }).click();
+        await page.getByRole('menuitem', { name: /sign out|সাইন আউট|одјави се/i }).click();
+        await page.waitForURL(/\/login/, { timeout: 10000 });
+        console.log('PASS compiled Pages local fixture profile & login');
+      } else {
+        assert.equal(loginMode, 'connected-directory');
+        assert.ok(autofilledPass.length >= 8, 'Connected demo profile must fill its approved synthetic password');
+        const demoProfiles = [
+          ['BD_LEAD', 'farhana.lead@oneworldbd.test', /\/bangladesh(?:\/|$)/],
+          ['BD_INTAKE', 'mahmudul.intake@oneworldbd.test', /\/bangladesh(?:\/|$)/],
+          ['RS_INSPECTOR', 'marko.inspector@oneworldbd.test', /\/serbia(?:\/|$)/],
+          ['SUPER_ADMIN', 'nusrat.admin@oneworldbd.test', /\/administration(?:\/|$)/],
+          ['RS_LEGAL', 'ana.legal@oneworldbd.test', /\/serbia(?:\/|$)/],
+          ['RS_RELEASER', 'nikola.final@oneworldbd.test', /\/serbia(?:\/|$)/],
+          ['BD_TRANSLATOR', 'sadia.translator@oneworldbd.test', /\/bangladesh(?:\/|$)/],
+          ['BD_GOV_RECORDER', 'imran.gov@oneworldbd.test', /\/bangladesh(?:\/|$)/],
+        ];
+        for (const [role, email, workspace] of demoProfiles) {
+          if (await loginEmail.inputValue() !== email) {
+            await loginEmail.click();
+            await page.getByTestId(`dev-profile-option-${role}`).click();
+          }
+          assert.equal(await loginEmail.inputValue(), email);
+          assert.ok((await password.inputValue()).length >= 8);
+          await page.locator('button[type=submit]').click();
+          await page.waitForURL(workspace, { timeout: 15000 });
+          // Require each workspace's initial API reads to finish while its session is active.
+          // The smoke gate then verifies real landing data before it revokes the demo session.
+          await page.waitForLoadState('networkidle', { timeout: 10000 });
+          if (role === 'SUPER_ADMIN') {
+            const overviewTable = page.getByTestId('super-admin-escalations-table');
+            await overviewTable.waitFor({ state: 'visible', timeout: 10000 });
+            await page.waitForFunction(() => {
+              const table = document.querySelector('[data-testid="super-admin-escalations-table"]');
+              return Boolean(table && !table.querySelector('.MuiSkeleton-root'));
+            }, null, { timeout: 15000 });
+          }
+          await page.getByRole('button', { name: /account menu|অ্যাকাউন্ট মেনু|мени налога/i }).click();
+          await page.getByRole('menuitem', { name: /sign out|сайн аут|одјави се/i }).click();
+          await page.waitForURL(/\/login(?:\/|$)/, { timeout: 15000 });
+          console.log('PASS connected demo login', role);
+        }
+        console.log('PASS all 8 connected production demo logins');
+      }
     } else {
+      assert.equal(loginMode, 'manual');
       await loginEmail.click();
       assert.equal(
         await page.locator('[data-testid^="dev-profile-option-"]').count(),

@@ -27,10 +27,10 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
  if(origin.protocol!=='https:'||origin.username||origin.password||origin.search||origin.hash||origin.pathname!=='/'||
   !['owbd-api','owbd-api-candidate'].includes(slug)||!publicKey||typeof getAccessToken!=='function')invalid();
  const base=origin.origin+'/functions/v1/'+slug;
- async function send(path,{method='GET',body,headers={}}={}){
+ async function send(path,{method='GET',body,headers={},signal}={}){
   const token=await getAccessToken();if(typeof token!=='string'||!token||/\s/.test(token))throw makeError('UNAUTHENTICATED',401);
   const safeHeaders={...headers};delete safeHeaders['X-OWBD-Context'];delete safeHeaders['x-owbd-context'];
-  const response=await fetchImpl(base+path,{method,headers:{apikey:publicKey,Authorization:'Bearer '+token,...safeHeaders},...(body===undefined?{}:{body})});
+  const response=await fetchImpl(base+path,{method,headers:{apikey:publicKey,Authorization:'Bearer '+token,...safeHeaders},...(body===undefined?{}:{body}),...(signal?{signal}:{})});
   if(!response.ok){const payload=await response.json().catch(()=>null);throw makeError(payload?.error?.code??(response.status===401?'UNAUTHENTICATED':response.status===403?'FORBIDDEN':response.status===409?'STALE_VERSION':response.status===422?'VALIDATION_FAILED':response.status===429?'RATE_LIMITED':'TEMPORARILY_UNAVAILABLE'),response.status);}
   return response;
  }
@@ -93,22 +93,22 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
       a.sizeBytes!==file.size||a.mimeType!==file.type||!Number.isSafeInteger(a.parentVersion)||a.parentVersion<=revision)throw Error('INVALID_RESPONSE');
    return attached;
   },
-  bdIntakeQueue:(role,{after,search=''}={})=>{
+  bdIntakeQueue:(role,{after,search='',signal}={})=>{
    choice(role,['BD_INTAKE','BD_REVIEWER','BD_LEAD']);if(after!==undefined)id(after);
    if(typeof search!=='string'||search.length>128)invalid();
-   const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/intake-queue/'+role+'?'+q);
+   const q=new URLSearchParams({search,...(after?{after}:{})});return send('/office/intake-queue/'+role+'?'+q,{signal}).then(response=>response.json());
   },
   companies:({after,search=''}={})=>{if(after!==undefined)id(after);if(typeof search!=='string'||search.length>128)invalid();const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/companies?'+q);},
   roster:(company,after)=>json('/office/companies/'+id(company)+'/roster'+(after?'?after='+id(after):'')),
   saveProfile:body=>json('/office/profiles',body),
   confirmProfile:(company,body)=>json('/office/companies/'+id(company)+'/confirm',body),
   createIntake:(company,body)=>json('/office/companies/'+id(company)+'/intake',body),
-  queue:(role,{after,search=''}={})=>{
+  queue:(role,{after,search='',signal}={})=>{
    choice(role,['RS_LEGAL','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDER']);if(after!==undefined)id(after);
    if(typeof search!=='string'||search.length>128)invalid();
-   const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/queue/'+role+'?'+q);
+   const q=new URLSearchParams({search,...(after?{after}:{})});return send('/office/queue/'+role+'?'+q,{signal}).then(response=>response.json());
   },
-  clockNotices:()=>json('/office/clock-notices'),
+  clockNotices:({signal}={})=>send('/office/clock-notices',{signal}).then(response=>response.json()),
   escalations:mode=>json('/office/escalations?mode='+choice(mode,['ADMIN','LEAD'])),
   designateEscalation:(task,body)=>json('/office/escalations/'+id(task)+'/designate',body),
   acknowledgeEscalation:(task,body)=>json('/office/escalations/'+id(task)+'/ack',body),
@@ -144,13 +144,13 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
   },
   agencyLicenses:(caseId,agency)=>json('/office/cases/'+id(caseId)+'/agency-licenses/'+id(agency)),
   linkAgencyLicense:(caseId,body)=>json('/office/cases/'+id(caseId)+'/agency-license',body),
-  policyQueue:(kind,{after,search='',role}={})=>{
+  policyQueue:(kind,{after,search='',role,signal}={})=>{
    choice(kind,['physical','government','release','referral','transfer']);if(after!==undefined)id(after);
    if(typeof search!=='string'||search.length>128)invalid();
    const paths={transfer:'transfer-queue',physical:'physical-queue',government:'government-corrections',release:'release-queue',referral:'referral-exceptions'};
    const q=new URLSearchParams({search,...(after?{after}:{})});
    if(kind==='referral')q.set('role',choice(role,['RS_LEAD','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDER']));
-   return json('/office/'+paths[kind]+'?'+q);
+   return send('/office/'+paths[kind]+'?'+q,{signal}).then(response=>response.json());
   },
   receiveTransfer:(transferId,body)=>json('/handoff/'+id(transferId)+'/receive',body),
   physical:caseId=>json('/office/cases/'+id(caseId)+'/physical'),

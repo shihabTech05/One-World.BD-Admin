@@ -39,7 +39,7 @@ export async function exerciseOfficeIntake({
   const file = (slot, suffix='') => new File([
     makePdf(['OWBD synthetic acceptance',marker,slot,suffix])
   ],`synthetic-${marker}-${slot}${suffix}.pdf`,{type:'application/pdf'});
-  let view, ctx, company, agency, receipt, lastDocument;
+  let view, ctx, company, agency, receipt, lastDocument, snapshot;
   const refresh = async () => {
     const next = data(await client.readIntake(view.caseId,'EN'));
     ensure(next.caseId === view.caseId && UUID.test(next.applicationVersionId ?? '') &&
@@ -93,7 +93,7 @@ export async function exerciseOfficeIntake({
     const repeated = data(await client.createIntake(company.companyId,intakeBody));
     ensure(UUID.test(view.caseId ?? '') && view.caseId === repeated.caseId && view.status === 'DRAFT',
       'Intake replay did not preserve the draft.');
-    const snapshot = makeSnapshot(marker,`Synthetic employer ${marker}`);
+    snapshot = makeSnapshot(marker,`Synthetic employer ${marker}`);
     snapshot.division = division.code; snapshot.district = district.code; snapshot.representativeActing = true;
     for (const form of makeForms(snapshot)) {
       const fields = {...form.fields,...(form.formId==='FM04'?{R7X01:true}:{})};
@@ -218,5 +218,5 @@ export async function exerciseOfficeIntake({
       reread.receiptId===receipt.receiptId && receipt.caseId===view.caseId, 'Receipt did not reconcile.');
     return `Simulated order ${order.orderId} and receipt ${receipt.receiptId} reconciled.`;
   });
-  return {results,state:{caseId:view.caseId,versionId:view.applicationVersionId,receiptId:receipt?.receiptId,lastDocument}};
+  return {results,state:{caseId:view.caseId,versionId:view.applicationVersionId,receiptId:receipt?.receiptId,lastDocument,applicantMobile:snapshot?.applicantMobile}};
 }

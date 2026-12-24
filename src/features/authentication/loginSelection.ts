@@ -14,10 +14,10 @@ export function applyDevProfileSelection(
 ): LoginCredentialsDraftState {
   return {
     email: profile.email,
-    password: profile.syntheticPassword,
+    password: profile.syntheticPassword ?? '',
     selectedStaffId: profile.staffId,
     selectedEmail: profile.email,
-    isSyntheticPasswordAutofill: true,
+    isSyntheticPasswordAutofill: Boolean(profile.syntheticPassword),
   };
 }
 

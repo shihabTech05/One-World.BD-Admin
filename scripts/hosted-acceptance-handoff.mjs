@@ -48,6 +48,15 @@ const REQUIRED_SYNTHETIC_CREDENTIAL_VARS = [
   'OWBD_TEST_ADMIN_PASSWORD',
 ];
 
+const FULL_OFFICE_ACCEPTANCE_BACKEND_VERSIONS = new Set([
+  'owbd-api-office-v3',
+  'owbd-api-login-v4',
+]);
+
+export function usesFullOfficeWorkflowAcceptance(backendVersion) {
+  return FULL_OFFICE_ACCEPTANCE_BACKEND_VERSIONS.has(String(backendVersion ?? '').trim());
+}
+
 const RUNNER_OWNED_JOURNEY_IDS = new Set(MANDATORY_HOSTED_JOURNEYS.map((journey) => journey.id));
 
 function isCanonicalApiEnvelope(raw) {
@@ -161,7 +170,7 @@ export function validateHostedHandoffConfig(env = process.env) {
   }
 
   const requiredCredentials = [...REQUIRED_SYNTHETIC_CREDENTIAL_VARS];
-  if (String(env.OWBD_BACKEND_VERSION ?? '').trim() === 'owbd-api-office-v3') {
+  if (usesFullOfficeWorkflowAcceptance(env.OWBD_BACKEND_VERSION)) {
     requiredCredentials.push('OWBD_TEST_RS_INTAKE_EMAIL', 'OWBD_TEST_RS_INTAKE_PASSWORD',
       ...OFFICE_ACCEPTANCE_ROLES.flatMap(([name])=>['EMAIL','PASSWORD'].map(k=>'OWBD_TEST_'+name+'_'+k)));
   }
@@ -250,6 +259,45 @@ export async function callApi(apiBaseUrl, anonKey, accessToken, method, route, b
   return { status: response.status, json };
 }
 
+export async function activateHostedSyntheticApplicant({cfg,intakeToken,state,marker,fetchImpl=fetch}) {
+  const caseId=state?.caseId;
+  const phone=state?.applicantMobile;
+  if(!UUID.test(caseId??'')||typeof phone!=='string'||!phone.trim()||!/^[A-F0-9]{12}$/.test(marker??'')) {
+    throw new Error('The synthetic intake applicant phone or case identity is unavailable.');
+  }
+  const issued=await callApi(cfg.apiBaseUrl,cfg.anonKey,intakeToken,'POST',
+    '/office/cases/'+encodeURIComponent(caseId)+'/simulated-access',
+    {requestKey:randomUUID()},fetchImpl);
+  const code=issued.json?.data?.loginCode;
+  if(issued.status!==200||issued.json?.meta?.contractVersion!=='1.1'||
+    issued.json?.data?.state!=='ISSUED'||issued.json.data.caseId!==caseId||
+    !/^[0-9]{6}$/.test(code??'')||!Number.isFinite(Date.parse(issued.json.data.expiresAt))) {
+    throw new Error('The authorized synthetic activation code was not issued.');
+  }
+  const first=await callApi(cfg.apiBaseUrl,cfg.anonKey,'','POST','/account/simulation/first-time',
+    {phone,code},fetchImpl);
+  const setupToken=first.json?.data?.setupToken;
+  if(first.status!==200||first.json?.meta?.contractVersion!=='1.1'||
+    first.json?.data?.next!=='CREATE_PASSWORD'||typeof setupToken!=='string'||setupToken.length!==64) {
+    throw new Error('The synthetic applicant first-time activation did not reach password setup.');
+  }
+  const password='OWBD-Acceptance#'+marker;
+  const activated=await callApi(cfg.apiBaseUrl,cfg.anonKey,'','POST','/account/simulation/set-password',
+    {setupToken,password,confirmPassword:password},fetchImpl);
+  const accessToken=activated.json?.data?.session?.access_token;
+  if(activated.status!==200||activated.json?.meta?.contractVersion!=='1.1'||
+    activated.json?.data?.next!=='PROFILE'||typeof accessToken!=='string'||!accessToken.trim()) {
+    throw new Error('The synthetic applicant password activation did not return a managed session.');
+  }
+  const ownedCase=await callApi(cfg.apiBaseUrl,cfg.anonKey,accessToken,'GET',
+    '/cases/'+encodeURIComponent(caseId)+'?locale=EN',undefined,fetchImpl);
+  if(ownedCase.status!==200||ownedCase.json?.meta?.contractVersion!=='1.1'||
+    ownedCase.json?.data?.caseId!==caseId) {
+    throw new Error('Activated synthetic applicant could not read its own case.');
+  }
+  return accessToken;
+}
+
 function appendOperationQuery(route, operationId, expectedRevision, idempotencyKey) {
   const url = new URL(route, 'https://runner.invalid');
   url.searchParams.set('_op', operationId);
@@ -322,6 +370,7 @@ function requireOperationData(result, operationId, predicate, requirement) {
 
 export function makeSyntheticApplicationSnapshot(runMarker, employerName) {
   const marker = runMarker.replace(/-/g, '').slice(0, 10).toUpperCase();
+  const employerMarker = runMarker.replace(/-/g, '').slice(0, 12).toUpperCase();
   return {
     destinationCountry: 'Serbia',
     serviceType: 'Serbia Employment Verification',
@@ -353,8 +402,8 @@ export function makeSyntheticApplicationSnapshot(runMarker, employerName) {
     postalCode: '1205',
     addressLine: `Synthetic Acceptance Desk ${marker}`,
     employerLegalName: employerName || 'One World BD Synthetic Test Employer',
-    employerRegistrationNumber: `SYNTH-REG-${marker}`,
-    employerTaxIdentifier: `SYNTH-TAX-${marker}`,
+    employerRegistrationNumber: `SYNTH-REG-${employerMarker}`,
+    employerTaxIdentifier: `SYNTH-TAX-${employerMarker}`,
     employerRegisteredAddress: 'Synthetic Acceptance District, Belgrade, Serbia',
     employerContactPerson: 'Synthetic Test Officer',
     employerContactPhone: '+381600000000',
@@ -1185,8 +1234,8 @@ export async function runHostedAcceptanceHandoff(options = {}) {
   }
 
   const cfg = validation.config;
-  const officeV3 = cfg.backendVersion === 'owbd-api-office-v3';
-  const officeMode = officeV3 || cfg.backendVersion === 'owbd-api-office-v1';
+  const fullOfficeAcceptance = usesFullOfficeWorkflowAcceptance(cfg.backendVersion);
+  const officeMode = fullOfficeAcceptance || cfg.backendVersion === 'owbd-api-office-v1';
   if (officeMode && cfg.apiBaseUrl !== cfg.supabaseUrl + '/functions/v1/owbd-api') {
     return {passed:false,blocked:true,evidence:null,errors:['Office acceptance requires the canonical Supabase production gateway.']};
   }
@@ -1310,7 +1359,7 @@ export async function runHostedAcceptanceHandoff(options = {}) {
         : { ok: false, reason: `HTTP ${adminAccess.status}` };
 
     let rsIntakeSign = null, rsIntakeScope = null;
-    if (officeV3) {
+    if (fullOfficeAcceptance) {
       rsIntakeSign = await signInManagedAccount(cfg.supabaseUrl,cfg.anonKey,
         cfg.credentials.rsIntake.email,cfg.credentials.rsIntake.password,fetchImpl);
       tokens.rsIntake = rsIntakeSign.accessToken;
@@ -1321,11 +1370,11 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       bdScope.ok && rsScope.ok && adminScope.ok &&
       new Set([bdScope.officeId,rsScope.officeId,adminScope.officeId]).size === 3 &&
       new Set([bdSign.subjectId,rsSign.subjectId,adminSign.subjectId]).size === 3 &&
-      (!officeV3 || (rsIntakeSign?.synthetic && rsIntakeScope?.ok &&
+      (!fullOfficeAcceptance || (rsIntakeSign?.synthetic && rsIntakeScope?.ok &&
         rsIntakeScope.officeId === rsScope.officeId &&
         ![bdSign.subjectId,rsSign.subjectId,adminSign.subjectId].includes(rsIntakeSign.subjectId)));
     let dutySubjects={};
-    if(officeV3&&authOk){
+    if(fullOfficeAcceptance&&authOk){
       const call=(token,method,route,body)=>callApi(cfg.apiBaseUrl,cfg.anonKey,token,method,route,body,fetchImpl);
       const duty=await openOfficeSessions({env,origin:cfg.supabaseUrl,base:cfg.apiBaseUrl,anonKey:cfg.anonKey,
        fetchImpl,signIn:signInManagedAccount,call,
@@ -1349,19 +1398,32 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       const marker = randomUUID().replace(/-/g,'').slice(0,12).toUpperCase();
       const intake = await exerciseOfficeIntake({cfg,tokens,call,fetchImpl,marker,
         makeSnapshot:(...args)=>{const snapshot=makeSyntheticApplicationSnapshot(...args);
-          if(officeV3)snapshot.applicantEmail=env.OWBD_TEST_CLIENT_EMAIL;return snapshot;},
+          if(fullOfficeAcceptance)snapshot.applicantEmail=env.OWBD_TEST_CLIENT_EMAIL;return snapshot;},
         makeForms:canonicalAssistedDraftForms,makePdf:makeSyntheticPdf});
       officeIntakeState = intake.state;
       for (const [id, result] of Object.entries(intake.results)) setJourney(results,journeyMetaById,id,result.status,result.detail,nowIso);
       const checks = await checkOfficeWorkspaces({call,tokens,scopes:{bd:bdScope,rs:rsScope,admin:adminScope},
         search:'Synthetic company '+marker,caseId:officeIntakeState?.caseId});
       for (const [id, result] of Object.entries(checks)) setJourney(results,journeyMetaById,id,result.status,result.detail,nowIso);
-      if (officeV3) {
+      if (fullOfficeAcceptance) {
+        let activatedClientToken = null;
+        try {
+          activatedClientToken = await activateHostedSyntheticApplicant({
+            cfg, intakeToken: tokens.bd, state: officeIntakeState, marker, fetchImpl,
+          });
+          tokens.client = activatedClientToken;
+        } catch (error) {
+          setJourney(results,journeyMetaById,'J10_EVIDENCE_REQUEST_RESOLUTION','FAIL',
+            `Synthetic applicant activation failed: ${error instanceof Error ? error.message : String(error)}`,nowIso);
+        }
         const transfer = await exerciseOfficeTransfer({call,token:tokens.rsIntake,state:officeIntakeState,marker});
         setJourney(results,journeyMetaById,'J11_CROSS_OFFICE_TRANSFER',transfer.status,transfer.detail,nowIso);
-        const evidence=transfer.status==='PASS'?await exerciseOfficeEvidence({call,leadToken:tokens.rsLead,
-          clientToken:tokens.client,foreignToken:tokens.foreignClient,state:officeIntakeState,marker}):
-          {status:'BLOCKED',detail:'The synthetic transfer must pass first.'};
+        const evidence=transfer.status!=='PASS'
+          ? {status:'BLOCKED',detail:'The synthetic transfer must pass first.'}
+          : !activatedClientToken
+            ? {status:'BLOCKED',detail:'The synthetic applicant activation must pass first.'}
+            : await exerciseOfficeEvidence({call,leadToken:tokens.rsLead,
+              clientToken:activatedClientToken,foreignToken:tokens.foreignClient,state:officeIntakeState,marker});
         setJourney(results,journeyMetaById,'J10_EVIDENCE_REQUEST_RESOLUTION',evidence.status,evidence.detail,nowIso);
         if(evidence.status==='PASS'){
           const decision=await exerciseOfficeDecision({cfg,tokens,subjects:dutySubjects,state:officeIntakeState,

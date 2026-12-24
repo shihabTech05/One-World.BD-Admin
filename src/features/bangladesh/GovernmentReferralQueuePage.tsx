@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { readOfficeQueue } from '../../api/office/officeWorkflows';
 import { createScopedQueryKey } from '../../api/client/queryKeys';
 import type { OfficeQueueRow } from '../../api/office/office-client.mjs';
 import { OwButton } from '../../design-system/components/OwButton';
@@ -40,7 +41,9 @@ const LegacyQueue: React.FC = () => {
 
   const queueQuery = useQuery({
     queryKey: createScopedQueryKey(session, 'bangladesh', 'bd-gov-queue', { page, rowsPerPage }),
-    queryFn: () => adminApi.getOfficeQueue('BD_GOV_RECORDER'),
+    queryFn: ({ signal }) => adminApi.isOfficeConnected()
+      ? readOfficeQueue('BD_GOV_RECORDER', signal)
+      : adminApi.getOfficeQueue('BD_GOV_RECORDER'),
     enabled: Boolean(session),
   });
 

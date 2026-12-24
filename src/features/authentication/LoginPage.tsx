@@ -72,6 +72,9 @@ export const LoginPage: React.FC = () => {
 
   const showDevFixtures =
     env.dataMode === 'fixtures' && (!env.isProductionBuild || Boolean(env.enableStaffDirectory));
+  const showConnectedStaffDirectory =
+    env.isProductionBuild && env.dataMode === 'connected' && Boolean(env.enableStaffDirectory);
+  const showStaffProfilePicker = showDevFixtures || showConnectedStaffDirectory;
 
   const [devProfiles, setDevProfiles] = useState<DevLoginProfileOption[]>([]);
   const [draft, setDraft] = useState<LoginCredentialsDraftState>(INITIAL_DRAFT_STATE);
@@ -91,9 +94,18 @@ export const LoginPage: React.FC = () => {
         active = false;
       };
     }
+    if (showConnectedStaffDirectory) {
+      let active = true;
+      void import('./connectedStaffDirectory').then((mod) => {
+        if (active) setDevProfiles(mod.getConnectedStaffDirectoryOptions());
+      });
+      return () => {
+        active = false;
+      };
+    }
     setDevProfiles([]);
     return undefined;
-  }, [env.enableStaffDirectory, showDevFixtures]);
+  }, [env.enableStaffDirectory, showConnectedStaffDirectory, showDevFixtures]);
 
   const error = errorState ? t(errorState.key) : null;
   const localizedConfigError = env.configurationError
@@ -107,6 +119,8 @@ export const LoginPage: React.FC = () => {
       const safeTarget = resolveSafeLoginReturnPath(
         locationFrom,
         getDefaultWorkspaceRoute(session),
+        session.authorizedWorkspaces,
+        session,
       );
       navigate(safeTarget, { replace: true });
     }
@@ -116,6 +130,8 @@ export const LoginPage: React.FC = () => {
     const safeTarget = resolveSafeLoginReturnPath(
       locationFrom,
       getDefaultWorkspaceRoute(nextSession),
+      nextSession.authorizedWorkspaces,
+      nextSession,
     );
     navigate(safeTarget, { replace: true });
   };
@@ -147,7 +163,7 @@ export const LoginPage: React.FC = () => {
         : t('workspaceAdministration');
 
   const handleSelectProfile = (profile: DevLoginProfileOption) => {
-    if (!showDevFixtures) return;
+    if (!showStaffProfilePicker) return;
     setErrorState(null);
     clearSessionNotice();
     setDraft(applyDevProfileSelection(profile));
@@ -497,6 +513,8 @@ export const LoginPage: React.FC = () => {
         {/* Right Panel — Focused Staff Sign-In Surface */}
         <Box
           component="form"
+          data-testid="admin-login-form"
+          data-login-mode={showConnectedStaffDirectory ? 'connected-directory' : showDevFixtures ? 'fixture-directory' : 'manual'}
           onSubmit={handleSubmit}
           noValidate
           sx={{
@@ -565,7 +583,7 @@ export const LoginPage: React.FC = () => {
           {error && <Alert severity="error">{error}</Alert>}
 
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 2.5, md: 4 } }}>
-            {showDevFixtures && devProfiles.length > 0 ? (
+            {showStaffProfilePicker && devProfiles.length > 0 ? (
               <LoginEmailAutocomplete
                 id="staff-login-email"
                 label={t('loginEmailLabel')}

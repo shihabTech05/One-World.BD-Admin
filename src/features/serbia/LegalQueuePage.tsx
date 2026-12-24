@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { readOfficeQueue } from '../../api/office/officeWorkflows';
 import { createScopedQueryKey } from '../../api/client/queryKeys';
 import type { OfficeQueueRow } from '../../api/office/office-client.mjs';
 import { OwButton } from '../../design-system/components/OwButton';
@@ -32,7 +33,9 @@ export const LegalQueuePage: React.FC = () => {
 
   const queueQuery = useQuery({
     queryKey: createScopedQueryKey(session, 'serbia', 'rs-legal-queue', { page, rowsPerPage }),
-    queryFn: () => adminApi.getOfficeQueue('RS_LEGAL'),
+    queryFn: ({ signal }) => adminApi.isOfficeConnected()
+      ? readOfficeQueue('RS_LEGAL', signal)
+      : adminApi.getOfficeQueue('RS_LEGAL'),
     enabled: Boolean(session),
   });
 

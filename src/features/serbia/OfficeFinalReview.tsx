@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { readOfficeQueue } from '../../api/office/officeWorkflows';
 import { downloadOfficeFile } from '../../api/office/officeWorkflows';
 import type { OfficeQueueRow } from '../../api/office/office-client.mjs';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
@@ -38,7 +39,9 @@ export function OfficeFinalQueue() {
   const [size, setSize] = useState(20);
   const query = useQuery({
     queryKey: createScopedQueryKey(session, 'serbia', 'office-final-queue'),
-    queryFn: () => adminApi.getOfficeQueue('RS_DECIDER'), enabled: Boolean(session),
+    queryFn: ({ signal }) => adminApi.isOfficeConnected()
+      ? readOfficeQueue('RS_DECIDER', signal)
+      : adminApi.getOfficeQueue('RS_DECIDER'), enabled: Boolean(session),
   });
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
