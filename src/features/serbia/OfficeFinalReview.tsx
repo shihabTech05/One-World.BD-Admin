@@ -92,7 +92,7 @@ export function OfficeFinalReview() {
     setReason('');
   }, [caseId]);
   const query = useQuery({
-    queryKey: createScopedQueryKey(session, 'serbia', 'office-final-view', { caseId }),
+    queryKey: createScopedQueryKey(session, 'serbia', 'office-final-view', { caseId, role }),
     queryFn: () => adminApi.getOfficeReviewView(caseId, role), enabled: Boolean(session && caseId),
   });
   const view = query.data?.data;
