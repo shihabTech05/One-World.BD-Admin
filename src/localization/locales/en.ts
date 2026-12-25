@@ -681,6 +681,8 @@ export const EN_TRANSLATIONS = {
   calendarReadOnlyAlert: 'Read-only view of returned working calendar records.',
   referenceReadOnlyAlert: 'Read-only view of reference data rows.',
   contentReadOnlyAlert: 'Read-only view of published content records.',
+  tableEmptyDescription: 'Authorized records will appear here when available.',
+  tableNoResultsDescription: 'Adjust your search term or active filters to see matching records.',
 } as const;
 
 export type TranslationKey = keyof typeof EN_TRANSLATIONS;

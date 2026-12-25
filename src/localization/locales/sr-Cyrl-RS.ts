@@ -683,4 +683,6 @@ export const SR_CYRL_RS_TRANSLATIONS: TranslationDictionary = {
   calendarReadOnlyAlert: 'Преглед враћених записа радног календара само за читање.',
   referenceReadOnlyAlert: 'Преглед референтних података само за читање.',
   contentReadOnlyAlert: 'Преглед објављених записа садржаја само за читање.',
+  tableEmptyDescription: 'Овлашћени записи ће се приказати овде када буду доступни.',
+  tableNoResultsDescription: 'Прилагодите претрагу или активне филтере да бисте видели одговарајуће записе.',
 };

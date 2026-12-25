@@ -120,9 +120,9 @@ export function OwDataTable<T>({
   searchValue,
   onSearchChange,
   searchDebounceMs = DEFAULT_SEARCH_DEBOUNCE_MS,
-  searchLabel = 'Search',
-  searchPlaceholder = 'Search records',
-  searchAriaLabel = 'Search table records',
+  searchLabel,
+  searchPlaceholder,
+  searchAriaLabel,
   filters,
   filtersToggleLabel,
   filterSlot,
@@ -137,18 +137,28 @@ export function OwDataTable<T>({
   loading = false,
   error = null,
   onRetry,
-  emptyTitle = 'No records available',
-  emptyDescription = 'Authorized records will appear here when available.',
-  noResultsTitle = 'No matching records found',
-  noResultsDescription = 'Adjust your search term or active filters to see matching records.',
-  retryLabel = 'Try again',
+  emptyTitle,
+  emptyDescription,
+  noResultsTitle,
+  noResultsDescription,
+  retryLabel,
   onResetFilters,
-  resetFiltersLabel = 'Clear filters',
+  resetFiltersLabel,
   hasActiveFilters = false,
-  rowsPerPageLabel = 'Rows per page',
+  rowsPerPageLabel,
   'data-testid': testId,
 }: OwDataTableProps<T>) {
   const { t, formatNumber } = useLocalization();
+  const resolvedSearchLabel = searchLabel ?? t('searchLabel');
+  const resolvedSearchPlaceholder = searchPlaceholder ?? t('searchPlaceholder');
+  const resolvedSearchAriaLabel = searchAriaLabel ?? t('searchLabel');
+  const resolvedEmptyTitle = emptyTitle ?? t('noRecords');
+  const resolvedEmptyDescription = emptyDescription ?? t('tableEmptyDescription');
+  const resolvedNoResultsTitle = noResultsTitle ?? t('noMatchingRecords');
+  const resolvedNoResultsDescription = noResultsDescription ?? t('tableNoResultsDescription');
+  const resolvedRetryLabel = retryLabel ?? t('retry');
+  const resolvedResetFiltersLabel = resetFiltersLabel ?? t('clearFilters');
+  const resolvedRowsPerPageLabel = rowsPerPageLabel ?? t('rowsPerPage');
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const [localSearch, setLocalSearch] = React.useState(searchValue ?? '');
@@ -245,7 +255,7 @@ export function OwDataTable<T>({
           whiteSpace: 'nowrap',
         }}
       >
-        {searchLabel}
+        {resolvedSearchLabel}
       </FormLabel>
       <TextField
         id={testId ? `${testId}-search` : undefined}
@@ -255,9 +265,9 @@ export function OwDataTable<T>({
         fullWidth
         value={localSearch}
         onChange={(e) => handleSearchInputChange(e.target.value)}
-        placeholder={searchPlaceholder}
+        placeholder={resolvedSearchPlaceholder}
         slotProps={{
-          htmlInput: { 'aria-label': searchAriaLabel },
+          htmlInput: { 'aria-label': resolvedSearchAriaLabel },
           input: {
             startAdornment: (
               <InputAdornment position="start">
@@ -270,7 +280,7 @@ export function OwDataTable<T>({
                   type="button"
                   size="small"
                   edge="end"
-                  aria-label={resetFiltersLabel}
+                  aria-label={resolvedResetFiltersLabel}
                   onClick={handleSearchClear}
                   sx={{ minWidth: 40, minHeight: 40, mr: '-6px', color: OW09_COLORS.secondaryText }}
                 >
@@ -319,7 +329,7 @@ export function OwDataTable<T>({
           selectedCount={selectedIds.length}
           hasActiveFilters={hasActiveFilters}
           onResetFilters={onResetFilters}
-          resetFiltersLabel={resetFiltersLabel}
+          resetFiltersLabel={resolvedResetFiltersLabel}
           filtersToggleLabel={filtersToggleLabel}
         />
       )}
@@ -328,7 +338,7 @@ export function OwDataTable<T>({
         <OwEmptyState
           variant="error"
           title={error}
-          actionLabel={onRetry ? retryLabel : undefined}
+          actionLabel={onRetry ? resolvedRetryLabel : undefined}
           onAction={onRetry}
         />
       ) : (
@@ -357,13 +367,13 @@ export function OwDataTable<T>({
               ) : rows.length === 0 ? (
                 <OwEmptyState
                   variant={hasActiveFilters || Boolean(searchValue) ? 'no-results' : 'empty'}
-                  title={hasActiveFilters || Boolean(searchValue) ? noResultsTitle : emptyTitle}
+                  title={hasActiveFilters || Boolean(searchValue) ? resolvedNoResultsTitle : resolvedEmptyTitle}
                   description={
-                    hasActiveFilters || Boolean(searchValue) ? noResultsDescription : emptyDescription
+                    hasActiveFilters || Boolean(searchValue) ? resolvedNoResultsDescription : resolvedEmptyDescription
                   }
                   actionLabel={
                     (hasActiveFilters || Boolean(searchValue)) && onResetFilters
-                      ? resetFiltersLabel
+                      ? resolvedResetFiltersLabel
                       : undefined
                   }
                   onAction={onResetFilters}
@@ -625,16 +635,16 @@ export function OwDataTable<T>({
                         <OwEmptyState
                           variant={hasActiveFilters || Boolean(searchValue) ? 'no-results' : 'empty'}
                           title={
-                            hasActiveFilters || Boolean(searchValue) ? noResultsTitle : emptyTitle
+                            hasActiveFilters || Boolean(searchValue) ? resolvedNoResultsTitle : resolvedEmptyTitle
                           }
                           description={
                             hasActiveFilters || Boolean(searchValue)
-                              ? noResultsDescription
-                              : emptyDescription
+                              ? resolvedNoResultsDescription
+                              : resolvedEmptyDescription
                           }
                           actionLabel={
                             (hasActiveFilters || Boolean(searchValue)) && onResetFilters
-                              ? resetFiltersLabel
+                              ? resolvedResetFiltersLabel
                               : undefined
                           }
                           onAction={onResetFilters}
@@ -709,7 +719,7 @@ export function OwDataTable<T>({
                   : undefined
               }
               rowsPerPageOptions={onRowsPerPageChange ? [10, 20, 50] : [rowsPerPage]}
-              labelRowsPerPage={isMobile ? '' : rowsPerPageLabel}
+              labelRowsPerPage={isMobile ? '' : resolvedRowsPerPageLabel}
               sx={{
                 borderTop: `1px solid ${OW09_COLORS.studioHairline}`,
                 '& .MuiTablePagination-toolbar': {

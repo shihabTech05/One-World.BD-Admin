@@ -429,6 +429,8 @@ export const StaffAccessPage: React.FC = () => {
             rowsPerPage={10}
             onPageChange={setRepsPage}
             loading={isLoading}
+            error={error ? resolveLocalizedErrorMessage(error, t) : null}
+            onRetry={() => refetch()}
           />
         )}
       </Box>

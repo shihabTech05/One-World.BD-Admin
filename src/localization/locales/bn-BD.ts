@@ -683,4 +683,6 @@ export const BN_BD_TRANSLATIONS: TranslationDictionary = {
   calendarReadOnlyAlert: 'প্রাপ্ত কার্যদিবসের ক্যালেন্ডার রেকর্ডের কেবল-পঠনযোগ্য তালিকা।',
   referenceReadOnlyAlert: 'রেফারেন্স ডেটা সারির কেবল-পঠনযোগ্য তালিকা।',
   contentReadOnlyAlert: 'প্রকাশিত কনটেন্ট রেকর্ডের কেবল-পঠনযোগ্য তালিকা।',
+  tableEmptyDescription: 'অনুমোদিত রেকর্ড উপলব্ধ হলে এখানে প্রদর্শিত হবে।',
+  tableNoResultsDescription: 'মিলে যাওয়া রেকর্ড দেখতে অনুসন্ধান শব্দ বা সক্রিয় ফিল্টার পরিবর্তন করুন।',
 };

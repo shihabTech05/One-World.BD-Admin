@@ -362,6 +362,9 @@ export const SuperAdminDashboardPage: React.FC = () => {
             page={pagedDeliveries.safePage}
             rowsPerPage={10}
             onPageChange={setDelivPage}
+            loading={isLoading}
+            error={error ? resolveLocalizedErrorMessage(error, t) : null}
+            onRetry={() => refetch()}
           />
         )}
       </Box>
