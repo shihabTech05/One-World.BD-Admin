@@ -789,7 +789,7 @@ export const PoliciesCalendarPage: React.FC = () => {
           </Alert>
           {canonicalRegisters ? (
             <>
-              <Alert severity="info">Read-only view of active policy records. Editing is unavailable for this register.</Alert>
+              <Alert severity="info">{t('policiesReadOnlyAlert')}</Alert>
               <OwDataTable
                 title="Policies"
                 countLabel={canonicalPolicyRows.length === 1 ? '1 policy' : `${canonicalPolicyRows.length} policies`}
@@ -806,6 +806,7 @@ export const PoliciesCalendarPage: React.FC = () => {
                 loading={isLoading}
                 error={error ? resolveLocalizedErrorMessage(error, t) : null}
                 onRetry={() => refetch()}
+                retryLabel={t('retry')}
               />
             </>
           ) : (
@@ -825,6 +826,7 @@ export const PoliciesCalendarPage: React.FC = () => {
               loading={isLoading}
               error={error ? resolveLocalizedErrorMessage(error, t) : null}
               onRetry={() => refetch()}
+              retryLabel={t('retry')}
             />
           )}
         </Box>
@@ -834,7 +836,7 @@ export const PoliciesCalendarPage: React.FC = () => {
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
           {canonicalRegisters ? (
             <>
-              <Alert severity="info">Read-only view of returned working calendar records.</Alert>
+              <Alert severity="info">{t('calendarReadOnlyAlert')}</Alert>
               <OwDataTable
                 title="Working calendar"
                 countLabel={(canonicalRegisters.calendar?.length ?? 0) === 1 ? '1 calendar' : `${canonicalRegisters.calendar?.length ?? 0} calendars`}
@@ -851,6 +853,7 @@ export const PoliciesCalendarPage: React.FC = () => {
                 loading={isLoading}
                 error={error ? resolveLocalizedErrorMessage(error, t) : null}
                 onRetry={() => refetch()}
+                retryLabel={t('retry')}
               />
             </>
           ) : (
@@ -914,7 +917,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       {tab === 2 && (
         canonicalRegisters ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.controlGap }}>
-            <Alert severity="info">Read-only view of reference data rows.</Alert>
+            <Alert severity="info">{t('referenceReadOnlyAlert')}</Alert>
             <OwDataTable
               title="Reference data"
               countLabel={(canonicalRegisters.reference?.length ?? 0) === 1 ? '1 dataset' : `${canonicalRegisters.reference?.length ?? 0} datasets`}
@@ -931,6 +934,7 @@ export const PoliciesCalendarPage: React.FC = () => {
               loading={isLoading}
               error={error ? resolveLocalizedErrorMessage(error, t) : null}
               onRetry={() => refetch()}
+              retryLabel={t('retry')}
             />
           </Box>
         ) : (
@@ -958,7 +962,7 @@ export const PoliciesCalendarPage: React.FC = () => {
       {tab === 3 && (
         canonicalRegisters ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.controlGap }}>
-            <Alert severity="info">Read-only view of published content records.</Alert>
+            <Alert severity="info">{t('contentReadOnlyAlert')}</Alert>
             <OwDataTable
               title="Content & wellbeing"
               countLabel={(canonicalRegisters.content?.length ?? 0) === 1 ? '1 article' : `${canonicalRegisters.content?.length ?? 0} articles`}
@@ -975,6 +979,7 @@ export const PoliciesCalendarPage: React.FC = () => {
               loading={isLoading}
               error={error ? resolveLocalizedErrorMessage(error, t) : null}
               onRetry={() => refetch()}
+              retryLabel={t('retry')}
             />
           </Box>
         ) : (

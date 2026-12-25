@@ -58,6 +58,6 @@ export function OfficePolicyQueue({kind,role}:{kind:PolicyQueueKind;role?:Policy
    {row&&kind==='government'&&<GovernmentPolicyPanel key={row.caseId} caseId={row.caseId}/>}
    {row&&kind==='referral'&&role&&<ReferralPolicyPanel key={row.caseId} caseId={row.caseId} role={role}/>}
    {row&&kind==='release'&&<ReleasePolicyPanel key={row.caseId} row={row} refresh={()=>void query.refetch()}/>}
-   {query.isError&&<Alert severity="warning">{tr('Refresh the case before continuing.','এগোনোর আগে আবেদনটি রিফ্রেশ করুন।','Освежите предмет пре наставка.')}</Alert>}
+   {query.isError&&<Alert severity="warning" action={<OwButton size="small" intent="text" onClick={()=>void query.refetch()}>{tr('Retry','আবার চেষ্টা করুন','Покушај поново')}</OwButton>}>{tr('Refresh the case before continuing.','এগোনোর আগে আবেদনটি রিফ্রেশ করুন।','Освежите предмет пре наставка.')}</Alert>}
   </OwDialog>
  </Stack></OwSurfaceCard>;}

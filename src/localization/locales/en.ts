@@ -677,6 +677,10 @@ export const EN_TRANSLATIONS = {
   colInspectionReport: 'Inspection report',
   colEnSource: 'EN Source',
   colSrSource: 'SR Source',
+  policiesReadOnlyAlert: 'Read-only view of active policy records. Editing is unavailable for this register.',
+  calendarReadOnlyAlert: 'Read-only view of returned working calendar records.',
+  referenceReadOnlyAlert: 'Read-only view of reference data rows.',
+  contentReadOnlyAlert: 'Read-only view of published content records.',
 } as const;
 
 export type TranslationKey = keyof typeof EN_TRANSLATIONS;

@@ -57,7 +57,7 @@ export function AgencyLicensePanel({view,busy,onLink}:{view:OfficeIntakeResult;b
      options={[{value:'NEW',label:tr('Verify attached license','সংযুক্ত লাইসেন্স যাচাই')},
       {value:'REUSE',label:tr('Link a current verified license','বর্তমান যাচাইকৃত লাইসেন্স যুক্ত করুন'),disabled:!!doc||!options.length}]}
      onChange={v=>{setMode(v as typeof mode);setConfirmed(false);}} disabled={busy}/>
-    {directory.isError&&<Alert severity="error">{tr('License directory unavailable.','লাইসেন্সের তালিকা পাওয়া যায়নি।')}</Alert>}
+    {directory.isError&&<Alert severity="error" action={<OwButton intent="text" onClick={()=>void directory.refetch()}>{t('retry')}</OwButton>}>{tr('License directory unavailable.','লাইসেন্সের তালিকা পাওয়া যায়নি।')}</Alert>}
     {mode==='REUSE'?<OwSelectField id="existing-license" label={tr('Current license','বর্তমান লাইসেন্স')} value={license}
       options={options.map(l=>({value:l.id,label:l.number+' · '+l.issuer+' · '+l.validUntil}))}
       onChange={v=>{setLicense(v);setConfirmed(false);}} disabled={busy}/>:<>

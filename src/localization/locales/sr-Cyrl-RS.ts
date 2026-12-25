@@ -679,4 +679,8 @@ export const SR_CYRL_RS_TRANSLATIONS: TranslationDictionary = {
   colInspectionReport: 'Извештај о инспекцији',
   colEnSource: 'EN извор',
   colSrSource: 'SR извор',
+  policiesReadOnlyAlert: 'Преглед активних записа политика само за читање. Измена није доступна за овај регистар.',
+  calendarReadOnlyAlert: 'Преглед враћених записа радног календара само за читање.',
+  referenceReadOnlyAlert: 'Преглед референтних података само за читање.',
+  contentReadOnlyAlert: 'Преглед објављених записа садржаја само за читање.',
 };

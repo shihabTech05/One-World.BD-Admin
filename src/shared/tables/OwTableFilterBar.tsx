@@ -171,7 +171,7 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
                       edge="end"
                       aria-label={clearSearchAriaLabel}
                       onClick={handleClearSearch}
-                      sx={{ minWidth: 28, minHeight: 28, color: OW09_COLORS.secondaryText }}
+                      sx={{ minWidth: 40, minHeight: 40, mr: '-6px', color: OW09_COLORS.secondaryText }}
                     >
                       <CloseRoundedIcon fontSize="small" />
                     </IconButton>
@@ -181,7 +181,7 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
             }}
             sx={{
               '& .MuiOutlinedInput-root': {
-                minHeight: 40,
+                minHeight: 44,
                 fontSize: '0.875rem',
                 backgroundColor: OW09_COLORS.surface,
               },
@@ -204,7 +204,7 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
         sx={{
           whiteSpace: 'nowrap',
           flexShrink: 0,
-          minHeight: 40,
+          minHeight: 44,
           px: '14px',
           borderColor:
             filtersOpen || activeFilterCount > 0 ? OW09_COLORS.primary : OW09_COLORS.border,
@@ -287,7 +287,7 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
             size="small"
             intent="secondary"
             onClick={onResetFilters}
-            sx={{ whiteSpace: 'nowrap', minHeight: 40, px: '16px' }}
+            sx={{ whiteSpace: 'nowrap', minHeight: 44, px: '16px' }}
           >
             {resetFiltersLabel}
           </OwButton>

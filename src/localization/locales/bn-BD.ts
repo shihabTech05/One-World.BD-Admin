@@ -679,4 +679,8 @@ export const BN_BD_TRANSLATIONS: TranslationDictionary = {
   colInspectionReport: 'পরিদর্শন প্রতিবেদন',
   colEnSource: 'ইংরেজি উৎস',
   colSrSource: 'সার্বিয়ান উৎস',
+  policiesReadOnlyAlert: 'সক্রিয় নীতিমালা রেকর্ডের কেবল-পঠনযোগ্য তালিকা। এই রেজিস্টারে সম্পাদনা উপলব্ধ নয়।',
+  calendarReadOnlyAlert: 'প্রাপ্ত কার্যদিবসের ক্যালেন্ডার রেকর্ডের কেবল-পঠনযোগ্য তালিকা।',
+  referenceReadOnlyAlert: 'রেফারেন্স ডেটা সারির কেবল-পঠনযোগ্য তালিকা।',
+  contentReadOnlyAlert: 'প্রকাশিত কনটেন্ট রেকর্ডের কেবল-পঠনযোগ্য তালিকা।',
 };

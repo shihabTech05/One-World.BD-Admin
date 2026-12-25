@@ -66,7 +66,7 @@ export const OwTextField: React.FC<OwTextFieldProps> = ({
         aria-label={passwordVisible ? hidePasswordLabel : showPasswordLabel}
         aria-pressed={passwordVisible}
         onClick={() => setPasswordVisible((prev) => !prev)}
-        sx={{ minWidth: 36, minHeight: 36, color: OW09_COLORS.secondaryText }}
+        sx={{ minWidth: 40, minHeight: 40, mr: '-6px', color: OW09_COLORS.secondaryText }}
       >
         {passwordVisible ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
       </IconButton>
