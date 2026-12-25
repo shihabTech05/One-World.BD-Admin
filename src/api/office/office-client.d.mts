@@ -1,4 +1,4 @@
-export type OfficeQueueRole='RS_LEGAL'|'RS_DECIDER'|'BD_TRANSLATOR'|'BD_GOV_RECORDER';
+export type OfficeQueueRole='RS_LEGAL'|'RS_FINAL'|'RS_DECIDER'|'BD_TRANSLATOR'|'BD_GOV_RECORDER';
 export type OfficeQueueRow={caseId:string;clientReference:string;applicantName:string;submittingCompanyName:string|null;
  verifiedEmployerName:string|null;receivedAt:string;stage:string;revision:number;physicalReportFileName:string|null;
  legalEnFileName:string|null;legalSrFileName:string|null;referralReason:string|null;
@@ -10,7 +10,7 @@ export type BangladeshIntakeRow={caseId:string;reference:string;companyId:string
 export type BangladeshIntakePage={items:BangladeshIntakeRow[];nextCursor:string|null};
 
 export type OfficeLocale='EN'|'BN';
-export type OfficeRole='RS_LEGAL'|'RS_DECIDER'|'BD_TRANSLATOR'|'BD_GOV_RECORDER';
+export type OfficeRole='RS_LEGAL'|'RS_FINAL'|'RS_DECIDER'|'BD_TRANSLATOR'|'BD_GOV_RECORDER';
 export type OfficeAction='N02'|'N03'|'N04'|'N06'|'N07'|'N08'|'A42';
 export type OfficeStage='LEGAL'|'FINAL'|'PENDING'|'TRANSLATION'|'GOVERNMENT'|'DECIDED';
 export type OfficeEnvelope<T>={data:T;meta:{contractVersion:'1.1';requestId:string;serverTime:string;backendVersion?:string}};

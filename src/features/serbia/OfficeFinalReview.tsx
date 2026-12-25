@@ -32,16 +32,17 @@ export function formatPendingDuration(seconds: number): string {
 
 export function OfficeFinalQueue() {
   const { session } = useAuth();
+  const role = session?.activeRole === 'RS_FINAL' ? 'RS_FINAL' : 'RS_DECIDER';
   const { t, locale } = useLocalization();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
   const query = useQuery({
-    queryKey: createScopedQueryKey(session, 'serbia', 'office-final-queue'),
+    queryKey: createScopedQueryKey(session, 'serbia', 'office-final-queue', { role }),
     queryFn: ({ signal }) => adminApi.isOfficeConnected()
-      ? readOfficeQueue('RS_DECIDER', signal)
-      : adminApi.getOfficeQueue('RS_DECIDER'), enabled: Boolean(session),
+      ? readOfficeQueue(role, signal)
+      : adminApi.getOfficeQueue(role), enabled: Boolean(session),
   });
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -75,6 +76,7 @@ export function OfficeFinalQueue() {
 export function OfficeFinalReview() {
   const { caseId = '' } = useParams();
   const { session } = useAuth();
+  const role = session?.activeRole === 'RS_FINAL' ? 'RS_FINAL' : 'RS_DECIDER';
   const { t, formatDateTime } = useLocalization();
   const { notify } = useNotification();
   const navigate = useNavigate();
@@ -90,8 +92,8 @@ export function OfficeFinalReview() {
     setReason('');
   }, [caseId]);
   const query = useQuery({
-    queryKey: createScopedQueryKey(session, 'serbia', 'office-final-view', { caseId }),
-    queryFn: () => adminApi.getOfficeReviewView(caseId, 'RS_DECIDER'), enabled: Boolean(session && caseId),
+    queryKey: createScopedQueryKey(session, 'serbia', 'office-final-view', { caseId, role }),
+    queryFn: () => adminApi.getOfficeReviewView(caseId, role), enabled: Boolean(session && caseId),
   });
   const view = query.data?.data;
   const finish = () => {
@@ -119,7 +121,7 @@ export function OfficeFinalReview() {
     onError: err => notify(resolveLocalizedErrorMessage(err, t), 'error'),
   });
   const download = (file?: { fileId: string; fileName: string } | null) => file && (
-    <OwButton intent="secondary" onClick={() => void downloadOfficeFile(file.fileId, file.fileName, 'RS_DECIDER')
+    <OwButton intent="secondary" onClick={() => void downloadOfficeFile(file.fileId, file.fileName, role)
       .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'))}>{t('officeDownloadPdf')}</OwButton>
   );
   return <Box>
@@ -139,7 +141,7 @@ export function OfficeFinalReview() {
             <Typography>{view.srSummary}</Typography>{download(view.legalSrFile)}</>}
         </Stack>
       </OwSurfaceCard>
-      <OfficeEvidenceRequests caseId={caseId} role="RS_DECIDER"/>
+      {role !== 'RS_FINAL' && <OfficeEvidenceRequests caseId={caseId} role="RS_DECIDER"/>}
       {view.dueAt && <Alert severity="info">{t('ow14FinalCheckerPendingDeadlineLabel')}: {formatDateTime(view.dueAt, 'Europe/Belgrade')}</Alert>}
       {view.allowedActions.includes('A42') && <OwSurfaceCard title={t('ow14FinalCheckerTitle')}>
         <Stack spacing={2}>

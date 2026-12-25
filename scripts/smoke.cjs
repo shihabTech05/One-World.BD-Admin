@@ -191,6 +191,11 @@ async function runCompiledProductionSmoke(browser) {
       }
     }
 
+    await page.waitForFunction(() => {
+      const images = Array.from(document.querySelectorAll('[data-testid="brand-identity"] img'));
+      return images.length === 2 && images.every((img) => img.complete && img.naturalWidth > 0);
+    }, null, { timeout: 10000 });
+
     const emblemStatus = await page.evaluate(() =>
       Array.from(document.querySelectorAll('[data-testid="brand-identity"] img')).map((img) => ({
         alt: img.alt,

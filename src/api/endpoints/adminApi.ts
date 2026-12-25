@@ -495,7 +495,7 @@ export const adminApi = {
   async getOfficeQueue(role: OfficeQueueRole): Promise<ApiEnvelope<OfficeQueueRow[]>> {
     if (!isFixtureMode()) return readOfficeQueue(role);
     const response = role === 'RS_LEGAL' ? await this.getLegalQueue() :
-      role === 'BD_TRANSLATOR' ? await this.getTranslationQueue() : role === 'RS_DECIDER' ?
+      role === 'BD_TRANSLATOR' ? await this.getTranslationQueue() : role === 'RS_DECIDER' || role === 'RS_FINAL' ?
         createFixtureEnvelope('A42', devStore.serbiaCases.filter(row => row.status === 'DECISION_PENDING' || row.status === 'PENDING_HOLD').map(cloneSerbiaCase)) :
         await this.getGovernmentReferralQueue();
     return { ...response, data: (response.data ?? []).map(row => ({
@@ -4303,7 +4303,7 @@ export const adminApi = {
       const staff = response.data!.items.map((record): StaffAccountRecord => {
         const office = requiredAdminField(record, 'F-0540');
         const role = requiredAdminField(record, 'F-0541');
-        if (!['BD', 'RS', 'GLOBAL'].includes(office) || !['BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD', 'RS_INTAKE', 'RS_INSPECTOR', 'RS_DECIDER', 'RS_RELEASER', 'RS_LEAD', 'SUPER_ADMIN'].includes(role)) {
+        if (!['BD', 'RS', 'GLOBAL'].includes(office) || !['BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD', 'RS_INTAKE', 'RS_INSPECTOR', 'RS_DECIDER', 'RS_FINAL', 'RS_RELEASER', 'RS_LEAD', 'SUPER_ADMIN'].includes(role)) {
           throw new OwbdApiError({ operationId: 'A67', code: 'INVALID_RESPONSE_SCHEMA', message: 'The service returned an unsupported staff office or role code.' });
         }
         if (!['ACTIVE', 'PENDING', 'REVOKED'].includes(record.status)) {
@@ -5809,8 +5809,8 @@ export const adminApi = {
       return submitOfficeReview({ ...params, sessionId: params.actor.sessionId, action: 'A42',
         decision: params.action, comment: params.comment, policy: params.pendingOptionId });
     }
-    if (params.actor.activeRole === 'SUPER_ADMIN') {
-      throw new OwbdApiError({ operationId: 'A42', code: 'FORBIDDEN', status: 403, message: 'Super Admin cannot perform Final Checker decisions.' });
+    if (params.actor.activeRole !== 'RS_FINAL' && params.actor.activeRole !== 'RS_DECIDER') {
+      throw new OwbdApiError({ operationId: 'A42', code: 'FORBIDDEN', status: 403, message: 'Only authorized Serbia Final Checker / Decider roles can perform final decisions.' });
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
     if (!target) {

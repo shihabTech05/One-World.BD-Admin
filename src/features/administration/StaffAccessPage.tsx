@@ -45,6 +45,7 @@ const ROLE_OPTIONS_BY_OFFICE: Record<OfficeCode, Array<{ value: StaffRole; label
     { value: 'RS_INTAKE', label: 'Serbia Queue Intake Officer' },
     { value: 'RS_INSPECTOR', label: 'Serbia Field Inspector' },
     { value: 'RS_DECIDER', label: 'Serbia Decision Officer' },
+    { value: 'RS_FINAL', label: 'Serbia Final Checker' },
     { value: 'RS_RELEASER', label: 'Serbia Report Releaser' },
     { value: 'RS_LEAD', label: 'Serbia Office Lead' },
   ],

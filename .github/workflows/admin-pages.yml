@@ -211,7 +211,8 @@ jobs:
   hosted-acceptance:
     name: ADM-121 hosted synthetic acceptance (16 journeys)
     if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || vars.OWBD_HOSTED_ACCEPTANCE_ENABLED == 'true' }}
-    needs: [build]
+    # Serialize production-write acceptance suites to avoid shared synthetic case contention.
+    needs: [build, hosted-queue]
     runs-on: ubuntu-latest
     permissions:
       contents: read
