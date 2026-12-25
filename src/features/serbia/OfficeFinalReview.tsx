@@ -1,3 +1,35 @@
+import {OfficeEvidenceRequests} from '../office/OfficeEvidenceRequests';
+import React, { useEffect, useMemo, useState } from 'react';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useParams } from 'react-router-dom';
+import { adminApi } from '../../api/endpoints/adminApi';
+import { readOfficeQueue } from '../../api/office/officeWorkflows';
+import { downloadOfficeFile } from '../../api/office/officeWorkflows';
+import type { OfficeQueueRow } from '../../api/office/office-client.mjs';
+import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
+import type { FinalCheckerAction } from '../../api/contracts/types';
+import { OwButton } from '../../design-system/components/OwButton';
+import { OwPageHeader } from '../../design-system/components/OwPageHeader';
+import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
+import { OwSelectField } from '../../shared/forms/OwSelectField';
+import { OwTextField } from '../../shared/forms/OwTextField';
+import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
+import { useLocalization } from '../../localization/LocalizationContext';
+import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
+import { useNotification } from '../../shared/feedback/NotificationContext';
+import { useAuth } from '../authentication/AuthContext';
+
+export function formatPendingDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '—';
+  if (seconds >= 3600 && seconds % 3600 === 0) return `${seconds / 3600} h`;
+  if (seconds >= 60 && seconds % 60 === 0) return `${seconds / 60} min`;
+  return `${seconds} s`;
+}
+
 export function OfficeFinalQueue() {
   const { session } = useAuth();
   const role = session?.activeRole === 'RS_FINAL' ? 'RS_FINAL' : 'RS_DECIDER';
