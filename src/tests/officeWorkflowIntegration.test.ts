@@ -88,3 +88,21 @@ test('escalation commands use the managed session and reject unsupported modes',
   assert.equal((calls[2].init?.headers as Record<string,string>).Authorization,'Bearer managed-token');
   assert.throws(()=>client.escalations('SUPER_ADMIN' as never));
 });
+test('RS_FINAL can access final review and referral while evidence requests remain RS_DECIDER-only', async () => {
+  const paths: string[] = [];
+  const client = createOfficeApiClient({ url: 'https://example.invalid', publicKey: 'public',
+    getAccessToken: async () => 'managed-token',
+    fetchImpl: async input => { paths.push(new URL(String(input)).pathname); return Response.json({ data: {}, meta }); },
+  });
+  await client.queue('RS_FINAL');
+  await client.reviewView(id(1), 'RS_FINAL');
+  await client.refer(id(1), { expectedVersion: 4, requestKey: id(8), previewDigest: 'a'.repeat(64), reason: 'Refer to Government review.' });
+  await client.evidenceContext(id(1), 'RS_DECIDER');
+  assert.deepEqual(paths, [
+    '/functions/v1/owbd-api/office/queue/RS_FINAL',
+    '/functions/v1/owbd-api/office/cases/' + id(1) + '/review/RS_FINAL',
+    '/functions/v1/owbd-api/cases/' + id(1) + '/referral',
+    '/functions/v1/owbd-api/office/cases/' + id(1) + '/evidence-requests/RS_DECIDER',
+  ]);
+  assert.throws(() => client.evidenceContext(id(1), 'RS_FINAL' as never));
+});

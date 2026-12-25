@@ -1,6 +1,6 @@
 // Browser transport for the office workflow. Supply a managed session token, never a service key.
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const roles=['BD_INTAKE','RS_LEGAL','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDER'];
+const roles=['BD_INTAKE','RS_LEGAL','RS_FINAL','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDER'];
 const slots=['REGISTRATION','REP_AUTH'];
 const categories=['LEGAL_EN','LEGAL_SR','TRANSLATION_BN'];
 const mime=['application/pdf','image/jpeg','image/png'];
@@ -104,7 +104,7 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
   confirmProfile:(company,body)=>json('/office/companies/'+id(company)+'/confirm',body),
   createIntake:(company,body)=>json('/office/companies/'+id(company)+'/intake',body),
   queue:(role,{after,search='',signal}={})=>{
-   choice(role,['RS_LEGAL','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDER']);if(after!==undefined)id(after);
+   choice(role,['RS_LEGAL','RS_FINAL','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDER']);if(after!==undefined)id(after);
    if(typeof search!=='string'||search.length>128)invalid();
    const q=new URLSearchParams({search,...(after?{after}:{})});return send('/office/queue/'+role+'?'+q,{signal}).then(response=>response.json());
   },
