@@ -408,6 +408,7 @@ export const SR_CYRL_RS_TRANSLATIONS: TranslationDictionary = {
   ow14GovAlreadyRecorded: 'Коначан исход министарства је већ закључан за овај предмет.',
   ow14GovConnectedReadOnly: 'У тренутној фази није могуће изменити одлуку министарства за овај предмет.',
   ow14FinalCheckerTitle: 'Одлука коначног контролора',
+  ow14EvidenceReviewQueueTitle: 'Преглед захтева за доказе',
   ow14FinalCheckerAccept: 'Прихвати',
   ow14FinalCheckerReject: 'Одбиј',
   ow14FinalCheckerPending: 'На чекању',

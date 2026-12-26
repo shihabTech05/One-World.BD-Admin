@@ -30,6 +30,7 @@ import {
   applyDevProfileSelection,
   applyManualEmailEdit,
   applyManualPasswordEdit,
+  sortStaffProfilesByWorkflow,
   type LoginCredentialsDraftState,
 } from './loginSelection';
 import { getDefaultWorkspaceRoute } from './permissions';
@@ -87,7 +88,7 @@ export const LoginPage: React.FC = () => {
       let active = true;
       void import('./devLoginProfiles').then((mod) => {
         if (active) {
-          setDevProfiles(mod.getDevLoginProfileOptions());
+          setDevProfiles(sortStaffProfilesByWorkflow(mod.getDevLoginProfileOptions()));
         }
       });
       return () => {
@@ -97,7 +98,9 @@ export const LoginPage: React.FC = () => {
     if (showConnectedStaffDirectory) {
       let active = true;
       void import('./connectedStaffDirectory').then((mod) => {
-        if (active) setDevProfiles(mod.getConnectedStaffDirectoryOptions());
+        if (active) {
+          setDevProfiles(sortStaffProfilesByWorkflow(mod.getConnectedStaffDirectoryOptions()));
+        }
       });
       return () => {
         active = false;

@@ -46,6 +46,13 @@ export function OfficeAssignmentPanel({caseId,country}:{caseId:string;country:'B
         throw Error('INVALID_RESPONSE');
       return data;
     })});
+  const availableCandidates=useMemo(()=>{
+    const language=locale==='bn-BD'?'bn-BD':locale==='sr-Cyrl-RS'?'sr-Cyrl-RS':'en';
+    return (directory.data?.candidates??[])
+      .filter(c=>c.id!==directory.data?.current?.officerId)
+      .slice()
+      .sort((a,b)=>a.name.localeCompare(b.name,language,{sensitivity:'base'}));
+  },[directory.data,locale]);
   const change=useMutation({mutationFn:()=>runOffice('OFFICE_ASSIGNMENT_CHANGE',async()=>{
     const data=directory.data;
     if(!data?.canChange||!data.candidates.some(c=>c.id===officer)||reason.trim().length<10||reason.length>1000)
@@ -68,8 +75,10 @@ export function OfficeAssignmentPanel({caseId,country}:{caseId:string;country:'B
     {directory.data&&<>
       <Typography>{tr('current')} · {directory.data.current?.name??tr('none')}</Typography>
       {!directory.data.canChange?<Alert severity="info">{tr('closed')}</Alert>:<>
+        {availableCandidates.length===0&&<Alert severity="info">{tr('No active staff are available for this duty.')}</Alert>}
         <OwSelectField id="office-assignment-officer" label={tr('officer')} required value={officer}
-          options={directory.data.candidates.filter(c=>c.id!==directory.data?.current?.officerId).map(c=>({value:c.id,label:c.name}))}
+          disabled={availableCandidates.length===0}
+          options={availableCandidates.map(c=>({value:c.id,label:c.name}))}
           onChange={setOfficer}/>
         <OwTextField id="office-assignment-reason" label={tr('reason')} required multiline minRows={2}
           value={reason} onChange={e=>setReason(e.target.value)}/>

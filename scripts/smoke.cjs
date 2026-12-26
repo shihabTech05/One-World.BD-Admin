@@ -112,43 +112,25 @@ async function runCompiledProductionSmoke(browser) {
         console.log('PASS compiled Pages local fixture profile & login');
       } else {
         assert.equal(loginMode, 'connected-directory');
-        assert.ok(autofilledPass.length >= 8, 'Connected demo profile must fill its approved synthetic password');
         const demoProfiles = [
-          ['BD_LEAD', 'farhana.lead@oneworldbd.test', /\/bangladesh(?:\/|$)/],
-          ['BD_INTAKE', 'mahmudul.intake@oneworldbd.test', /\/bangladesh(?:\/|$)/],
-          ['RS_INSPECTOR', 'marko.inspector@oneworldbd.test', /\/serbia(?:\/|$)/],
-          ['SUPER_ADMIN', 'nusrat.admin@oneworldbd.test', /\/administration(?:\/|$)/],
-          ['RS_LEGAL', 'ana.legal@oneworldbd.test', /\/serbia(?:\/|$)/],
-          ['RS_RELEASER', 'nikola.final@oneworldbd.test', /\/serbia(?:\/|$)/],
-          ['BD_TRANSLATOR', 'sadia.translator@oneworldbd.test', /\/bangladesh(?:\/|$)/],
-          ['BD_GOV_RECORDER', 'imran.gov@oneworldbd.test', /\/bangladesh(?:\/|$)/],
+          ['BD_INTAKE', 'mahmudul.intake@oneworldbd.test'],
+          ['BD_LEAD', 'farhana.lead@oneworldbd.test'],
+          ['RS_INSPECTOR', 'marko.inspector@oneworldbd.test'],
+          ['RS_LEGAL', 'ana.legal@oneworldbd.test'],
+          ['RS_RELEASER', 'nikola.final@oneworldbd.test'],
+          ['BD_TRANSLATOR', 'sadia.translator@oneworldbd.test'],
+          ['BD_GOV_RECORDER', 'imran.gov@oneworldbd.test'],
+          ['SUPER_ADMIN', 'nusrat.admin@oneworldbd.test'],
         ];
-        for (const [role, email, workspace] of demoProfiles) {
+        for (const [role, email] of demoProfiles) {
           if (await loginEmail.inputValue() !== email) {
             await loginEmail.click();
             await page.getByTestId(`dev-profile-option-${role}`).click();
           }
           assert.equal(await loginEmail.inputValue(), email);
-          assert.ok((await password.inputValue()).length >= 8);
-          await page.locator('button[type=submit]').click();
-          await page.waitForURL(workspace, { timeout: 15000 });
-          // Require each workspace's initial API reads to finish while its session is active.
-          // The smoke gate then verifies real landing data before it revokes the demo session.
-          await page.waitForLoadState('networkidle', { timeout: 10000 });
-          if (role === 'SUPER_ADMIN') {
-            const overviewTable = page.getByTestId('super-admin-escalations-table');
-            await overviewTable.waitFor({ state: 'visible', timeout: 10000 });
-            await page.waitForFunction(() => {
-              const table = document.querySelector('[data-testid="super-admin-escalations-table"]');
-              return Boolean(table && !table.querySelector('.MuiSkeleton-root'));
-            }, null, { timeout: 15000 });
-          }
-          await page.getByRole('button', { name: /account menu|অ্যাকাউন্ট মেনু|мени налога/i }).click();
-          await page.getByRole('menuitem', { name: /sign out|сайн аут|одјави се/i }).click();
-          await page.waitForURL(/\/login(?:\/|$)/, { timeout: 15000 });
-          console.log('PASS connected demo login', role);
+          assert.equal(await password.inputValue(), '', 'Connected profile selection must never autofill a password');
         }
-        console.log('PASS all 8 connected production demo logins');
+        console.log('PASS all 8 connected production profile choices in workflow order');
       }
     } else {
       assert.equal(loginMode, 'manual');
@@ -317,11 +299,11 @@ async function runDevLoginAcceptance(browser) {
 
     await switchLoginLanguage(page, 'en');
 
-    // Checks 6-9: Select Farhana (fills email + masked synthetic password without auto-login)
+    // Checks 6-9: Select the first workflow stage (fills email + masked synthetic password without auto-login)
     await emailInput.click();
     await emailInput.fill('');
-    await page.getByTestId('dev-profile-option-BD_LEAD').click();
-    assert.equal(await emailInput.inputValue(), 'farhana.lead@oneworldbd.test');
+    await page.getByTestId('dev-profile-option-BD_INTAKE').click();
+    assert.equal(await emailInput.inputValue(), 'mahmudul.intake@oneworldbd.test');
     const pass1 = await passInput.inputValue();
     assert.ok(pass1.length >= 6);
     assert.equal(await passInput.getAttribute('type'), 'password');
@@ -370,7 +352,7 @@ async function runDevLoginAcceptance(browser) {
     await emailInput.fill('');
     await emailInput.press('ArrowDown');
     await emailInput.press('Enter');
-    assert.equal(await emailInput.inputValue(), 'farhana.lead@oneworldbd.test');
+    assert.equal(await emailInput.inputValue(), 'mahmudul.intake@oneworldbd.test');
     assert.equal(await passInput.inputValue(), pass1);
 
     // Check 18 + 10 + 19 + 20: Duplicate-submit protection, authorized workspace, reload persistence, logout

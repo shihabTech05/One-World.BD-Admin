@@ -4303,7 +4303,11 @@ export const adminApi = {
       const staff = response.data!.items.map((record): StaffAccountRecord => {
         const office = requiredAdminField(record, 'F-0540');
         const role = requiredAdminField(record, 'F-0541');
-        if (!['BD', 'RS', 'GLOBAL'].includes(office) || !['BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD', 'RS_INTAKE', 'RS_INSPECTOR', 'RS_DECIDER', 'RS_FINAL', 'RS_RELEASER', 'RS_LEAD', 'SUPER_ADMIN'].includes(role)) {
+        if (!['BD', 'RS', 'GLOBAL'].includes(office) || ![
+          'BD_INTAKE', 'BD_REVIEWER', 'BD_LEAD', 'BD_TRANSLATOR', 'BD_GOV_RECORDER',
+          'RS_INTAKE', 'RS_LEAD', 'RS_INSPECTOR', 'RS_LEGAL', 'RS_DECIDER', 'RS_FINAL', 'RS_RELEASER',
+          'SUPER_ADMIN',
+        ].includes(role)) {
           throw new OwbdApiError({ operationId: 'A67', code: 'INVALID_RESPONSE_SCHEMA', message: 'The service returned an unsupported staff office or role code.' });
         }
         if (!['ACTIVE', 'PENDING', 'REVOKED'].includes(record.status)) {
@@ -5809,8 +5813,8 @@ export const adminApi = {
       return submitOfficeReview({ ...params, sessionId: params.actor.sessionId, action: 'A42',
         decision: params.action, comment: params.comment, policy: params.pendingOptionId });
     }
-    if (params.actor.activeRole !== 'RS_FINAL' && params.actor.activeRole !== 'RS_DECIDER') {
-      throw new OwbdApiError({ operationId: 'A42', code: 'FORBIDDEN', status: 403, message: 'Only authorized Serbia Final Checker / Decider roles can perform final decisions.' });
+    if (params.actor.activeRole !== 'RS_FINAL') {
+      throw new OwbdApiError({ operationId: 'A42', code: 'FORBIDDEN', status: 403, message: 'Only the authorized Serbia Final Checker can perform final decisions.' });
     }
     const target = devStore.serbiaCases.find((c) => c.caseId === params.caseId);
     if (!target) {
@@ -5909,12 +5913,12 @@ export const adminApi = {
     if (!isFixtureMode()) {
       return submitOfficeReview({ ...params, sessionId: params.actor.sessionId, action: 'N04', comment: params.reason });
     }
-    if (params.actor.activeRole === 'SUPER_ADMIN' || !['RS_FINAL', 'RS_LEAD', 'RS_DECIDER'].includes(params.actor.activeRole)) {
+    if (params.actor.activeRole !== 'RS_FINAL') {
       throw new OwbdApiError({
         operationId: 'N04',
         code: 'FORBIDDEN',
         status: 403,
-        message: 'Only authorized Serbia Final Checker / Lead roles can refer cases to Government.',
+        message: 'Only the authorized Serbia Final Checker can refer cases to Government.',
       });
     }
     const reasonCheck = validateReferralSubmission(params.reason);

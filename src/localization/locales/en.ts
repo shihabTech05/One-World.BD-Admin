@@ -406,6 +406,7 @@ export const EN_TRANSLATIONS = {
   ow14GovAlreadyRecorded: 'A final Ministry outcome is already locked for this case.',
   ow14GovConnectedReadOnly: 'This case is not editable for Ministry decision recording in its current stage.',
   ow14FinalCheckerTitle: 'Final Checker Decision',
+  ow14EvidenceReviewQueueTitle: 'Evidence Request Review',
   ow14FinalCheckerAccept: 'Accept',
   ow14FinalCheckerReject: 'Reject',
   ow14FinalCheckerPending: 'Pending',

@@ -408,6 +408,7 @@ export const BN_BD_TRANSLATIONS: TranslationDictionary = {
   ow14GovAlreadyRecorded: 'এই কেসের জন্য ইতোমধ্যে একটি চূড়ান্ত মন্ত্রণালয় সিদ্ধান্ত লক করা হয়েছে।',
   ow14GovConnectedReadOnly: 'বর্তমান ধাপে এই কেসে মন্ত্রণালয় সিদ্ধান্ত সম্পাদনা করা যাবে না।',
   ow14FinalCheckerTitle: 'চূড়ান্ত যাচাইকারীর সিদ্ধান্ত',
+  ow14EvidenceReviewQueueTitle: 'প্রমাণের অনুরোধ পর্যালোচনা',
   ow14FinalCheckerAccept: 'গ্রহণ',
   ow14FinalCheckerReject: 'প্রত্যাখ্যান',
   ow14FinalCheckerPending: 'অপেক্ষমাণ',

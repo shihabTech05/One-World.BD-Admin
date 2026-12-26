@@ -149,7 +149,7 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
    if(typeof search!=='string'||search.length>128)invalid();
    const paths={transfer:'transfer-queue',physical:'physical-queue',government:'government-corrections',release:'release-queue',referral:'referral-exceptions'};
    const q=new URLSearchParams({search,...(after?{after}:{})});
-   if(kind==='referral')q.set('role',choice(role,['RS_LEAD','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDER']));
+   if(kind==='referral')q.set('role',choice(role,['RS_FINAL','RS_LEAD','RS_DECIDER','BD_TRANSLATOR','BD_GOV_RECORDER']));
    return send('/office/'+paths[kind]+'?'+q,{signal}).then(response=>response.json());
   },
   receiveTransfer:(transferId,body)=>json('/handoff/'+id(transferId)+'/receive',body),

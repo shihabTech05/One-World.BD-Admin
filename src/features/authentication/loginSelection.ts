@@ -9,6 +9,35 @@ export interface LoginCredentialsDraftState {
   isSyntheticPasswordAutofill: boolean;
 }
 
+const WORKFLOW_ROLE_ORDER: readonly StaffRole[] = [
+  'BD_INTAKE',
+  'BD_REVIEWER',
+  'BD_LEAD',
+  'RS_INTAKE',
+  'RS_LEAD',
+  'RS_INSPECTOR',
+  'RS_LEGAL',
+  'RS_DECIDER',
+  'RS_FINAL',
+  'RS_RELEASER',
+  'BD_TRANSLATOR',
+  'BD_GOV_RECORDER',
+  'SUPER_ADMIN',
+];
+
+/** Keep staff choices in the same order that applications move through the offices. */
+export function sortStaffProfilesByWorkflow(
+  profiles: readonly DevLoginProfileOption[],
+): DevLoginProfileOption[] {
+  return [...profiles].sort((left, right) => {
+    const leftIndex = WORKFLOW_ROLE_ORDER.indexOf(left.activeRole);
+    const rightIndex = WORKFLOW_ROLE_ORDER.indexOf(right.activeRole);
+    return (leftIndex < 0 ? Number.MAX_SAFE_INTEGER : leftIndex) -
+      (rightIndex < 0 ? Number.MAX_SAFE_INTEGER : rightIndex) ||
+      left.fullName.localeCompare(right.fullName, 'en', { sensitivity: 'base' });
+  });
+}
+
 export function applyDevProfileSelection(
   profile: DevLoginProfileOption,
 ): LoginCredentialsDraftState {

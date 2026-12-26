@@ -40,10 +40,13 @@ const ROLE_OPTIONS_BY_OFFICE: Record<OfficeCode, Array<{ value: StaffRole; label
     { value: 'BD_INTAKE', label: 'Bangladesh Intake Officer' },
     { value: 'BD_REVIEWER', label: 'Bangladesh Reviewer' },
     { value: 'BD_LEAD', label: 'Bangladesh Office Lead' },
+    { value: 'BD_TRANSLATOR', label: 'Bangladesh Translator' },
+    { value: 'BD_GOV_RECORDER', label: 'Bangladesh Government Decision Recorder' },
   ],
   RS: [
     { value: 'RS_INTAKE', label: 'Serbia Queue Intake Officer' },
     { value: 'RS_INSPECTOR', label: 'Serbia Field Inspector' },
+    { value: 'RS_LEGAL', label: 'Serbia Legal Reviewer' },
     { value: 'RS_DECIDER', label: 'Serbia Decision Officer' },
     { value: 'RS_FINAL', label: 'Serbia Final Checker' },
     { value: 'RS_RELEASER', label: 'Serbia Report Releaser' },
@@ -506,7 +509,10 @@ export const StaffAccessPage: React.FC = () => {
               label="Authorized role"
               value={newRole}
               onChange={(val) => setNewRole(val as StaffRole)}
-              options={ROLE_OPTIONS_BY_OFFICE[newOffice]}
+              options={ROLE_OPTIONS_BY_OFFICE[newOffice].map(({ value }) => ({
+                value,
+                label: formatStatusLabel(value, locale),
+              }))}
             />
           </Box>
           <OwTextField
@@ -570,7 +576,10 @@ export const StaffAccessPage: React.FC = () => {
               label="Authorized role"
               value={manageRole}
               onChange={(val) => setManageRole(val as StaffRole)}
-              options={ROLE_OPTIONS_BY_OFFICE[manageOffice]}
+              options={ROLE_OPTIONS_BY_OFFICE[manageOffice].map(({ value }) => ({
+                value,
+                label: formatStatusLabel(value, locale),
+              }))}
             />
           </Box>
           <OwSelectField
