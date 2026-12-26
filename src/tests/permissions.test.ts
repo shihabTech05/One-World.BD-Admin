@@ -262,3 +262,52 @@ test('BD_LEAD permits BD_ASSISTED_CREATE while BD_REVIEWER does not, and SUPER_A
   );
 });
 
+test('final decision and referral belong to RS_FINAL; RS_DECIDER keeps evidence-request duties and RS_RELEASER stays release-only', () => {
+  const finalSession: StaffSession = {
+    ...bdReviewerSession,
+    sessionId: 's-rs-final',
+    staffId: 'stf-rs-final',
+    fullName: 'Serbia Final Checker',
+    activeRole: 'RS_FINAL',
+    authorizedRoles: ['RS_FINAL'],
+    office: 'RS',
+    authorizedWorkspaces: ['serbia'],
+  };
+  const deciderSession: StaffSession = {
+    ...finalSession,
+    sessionId: 's-rs-decider',
+    staffId: 'stf-rs-decider',
+    fullName: 'Serbia Evidence Decider',
+    activeRole: 'RS_DECIDER',
+    authorizedRoles: ['RS_DECIDER'],
+  };
+  const releaserSession: StaffSession = {
+    ...finalSession,
+    sessionId: 's-rs-releaser',
+    staffId: 'stf-rs-releaser',
+    fullName: 'Serbia Report Releaser',
+    activeRole: 'RS_RELEASER',
+    authorizedRoles: ['RS_RELEASER'],
+  };
+  const leadSession: StaffSession = {
+    ...finalSession,
+    sessionId: 's-rs-lead',
+    staffId: 'stf-rs-lead',
+    fullName: 'Serbia Office Lead',
+    activeRole: 'RS_LEAD',
+    authorizedRoles: ['RS_LEAD'],
+  };
+
+  for (const action of ['RS_FINAL_DECIDE', 'RS_REFER_TO_GOV', 'RS_SUBMIT_DECISION'] as const) {
+    assert.equal(canPerformAction({ session: finalSession, action, requiredOffice: 'RS' }), true);
+    assert.equal(canPerformAction({ session: deciderSession, action, requiredOffice: 'RS' }), false);
+    assert.equal(canPerformAction({ session: leadSession, action, requiredOffice: 'RS' }), false);
+    assert.equal(canPerformAction({ session: releaserSession, action, requiredOffice: 'RS' }), false);
+  }
+
+  assert.equal(canPerformAction({ session: deciderSession, action: 'BD_ISSUE_EVIDENCE_REQUEST', requiredOffice: 'RS' }), true);
+  assert.equal(canPerformAction({ session: deciderSession, action: 'RS_RESOLVE_REQUEST', requiredOffice: 'RS' }), true);
+  assert.equal(canPerformAction({ session: leadSession, action: 'RS_ASSIGN_OFFICER', requiredOffice: 'RS' }), true);
+  assert.equal(canPerformAction({ session: releaserSession, action: 'RS_RELEASE_REPORT', requiredOffice: 'RS' }), true);
+});
+

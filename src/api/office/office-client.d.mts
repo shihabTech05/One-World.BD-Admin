@@ -102,7 +102,7 @@ export type PolicyFile={fileId:string;filename:string;sha256:string;sizeBytes:nu
 export type AgencyLicense={id:string;number:string;issuer:string;validFrom:string;validUntil:string;version:number};
 export type AgencyLicenseLink={linkId:string;agencyId:string;licenseId:string;licenseNumber:string;issuer:string;validFrom:string;validUntil:string;sha256:string;documentId:string};
 export type AgencyLicenseDirectory={current:AgencyLicenseLink|null;licenses:AgencyLicense[]};
-export type PolicyRole='RS_LEAD'|'RS_DECIDER'|'BD_TRANSLATOR'|'BD_GOV_RECORDER';
+export type PolicyRole='RS_FINAL'|'RS_LEAD'|'RS_DECIDER'|'BD_TRANSLATOR'|'BD_GOV_RECORDER';
 export type PolicyQueueKind='physical'|'government'|'release'|'referral'|'transfer';
 export type PolicyQueueRow={caseId:string;reference:string;transferId?:string;sentAt?:string;applicantName?:string;status?:string;stage?:string;paused?:boolean;
  caseVersionRevision?:number;caseRevision?:number;revision?:number;inspectionId?:string;pending?:boolean;

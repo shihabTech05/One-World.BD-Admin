@@ -12,6 +12,7 @@ import {
   applyManualEmailEdit,
   applyManualPasswordEdit,
   filterDevLoginOptions,
+  sortStaffProfilesByWorkflow,
 } from '../features/authentication/loginSelection';
 import { adminApi } from '../api/endpoints/adminApi';
 import { OwbdApiError } from '../api/client/apiClient';
@@ -111,17 +112,17 @@ test('V2.3 P02: dev login dropdown options filter by name, email, and localized 
 });
 
 test('Connected production profile picker selects all eight approved synthetic demo logins', () => {
-  const options = getConnectedStaffDirectoryOptions();
+  const options = sortStaffProfilesByWorkflow(getConnectedStaffDirectoryOptions());
   assert.equal(options.length, 8);
   assert.deepEqual(options.map((profile) => profile.activeRole), [
-    'BD_LEAD',
     'BD_INTAKE',
+    'BD_LEAD',
     'RS_INSPECTOR',
-    'SUPER_ADMIN',
     'RS_LEGAL',
     'RS_RELEASER',
     'BD_TRANSLATOR',
     'BD_GOV_RECORDER',
+    'SUPER_ADMIN',
   ]);
   assert.equal(options.every((profile) => profile.syntheticPassword.length >= 8), true);
   assert.equal(new Set(options.map((profile) => profile.syntheticPassword)).size, 8);
@@ -135,6 +136,26 @@ test('Connected production profile picker selects all eight approved synthetic d
   assert.equal(selectedSecond.email, options[1].email);
   assert.equal(Boolean(selectedSecond.password), true);
   assert.notEqual(selectedSecond.password, selected.password);
+});
+
+test('Admin handoff controls use active role options, server assignment candidates, and RS_FINAL decision routing', () => {
+  const staffAccessSrc = readRepoFile('src/features/administration/StaffAccessPage.tsx');
+  for (const role of ['BD_TRANSLATOR', 'BD_GOV_RECORDER', 'RS_LEGAL', 'RS_DECIDER', 'RS_FINAL', 'RS_RELEASER']) {
+    assert.ok(staffAccessSrc.includes(`value: '${role}'`), `Staff Access is missing ${role}`);
+  }
+  assert.ok(staffAccessSrc.includes('formatStatusLabel(value, locale)'), 'Staff role choices must be localized');
+
+  const assignmentSrc = readRepoFile('src/features/office/OfficeAssignmentPanel.tsx');
+  assert.ok(assignmentSrc.includes('client.assignmentDirectory(caseId,duty)'), 'Assignment candidates must come from the authorized API');
+  assert.ok(assignmentSrc.includes('.sort((a,b)=>a.name.localeCompare'), 'Eligible staff choices must have stable ordering');
+
+  const caseDetailSrc = readRepoFile('src/features/serbia/SerbiaCaseDetailPage.tsx');
+  assert.ok(caseDetailSrc.includes("session?.activeRole === 'RS_FINAL'"), 'RS_FINAL must reach its decision workspace');
+  assert.ok(caseDetailSrc.includes('<OfficeAssignmentPanel key={record.caseId} caseId={record.caseId} country="RS" />'));
+
+  const finalReviewSrc = readRepoFile('src/features/serbia/OfficeFinalReview.tsx');
+  assert.ok(finalReviewSrc.includes("role === 'RS_FINAL' && view.allowedActions.includes('A42')"));
+  assert.ok(finalReviewSrc.includes("role === 'RS_FINAL' && view.allowedActions.includes('N04')"));
 });
 
 test('V2.3 P01/P02: LoginPage keeps fixture auth isolated and loads the password-free connected profile picker', async () => {
