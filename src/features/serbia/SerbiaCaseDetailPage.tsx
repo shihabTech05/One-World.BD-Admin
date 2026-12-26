@@ -15,7 +15,6 @@ import ViewSidebarRoundedIcon from '@mui/icons-material/ViewSidebarRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
-import { OfficeAssignmentPanel } from '../office/OfficeAssignmentPanel';
 import { OfficeFinalReview } from './OfficeFinalReview';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type {
@@ -1091,10 +1090,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
               <OwButton
                 intent="secondary"
                 startIcon={<AssignmentRoundedIcon />}
-                onClick={() => {
-                  if (adminApi.isOfficeConnected()) setActiveTab(0);
-                  else setAssignOpen(true);
-                }}
+                onClick={() => setAssignOpen(true)}
               >
                 Assign duty
               </OwButton>
@@ -1176,10 +1172,6 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
       {/* Tab 0: Case Overview, Duty Assignments & Versioned Sites */}
       {activeTab === 0 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          {adminApi.isOfficeConnected() && canAssignDuty && record.transferReceived && (
-            <OfficeAssignmentPanel key={record.caseId} caseId={record.caseId} country="RS" />
-          )}
-          {!(adminApi.isOfficeConnected() && canAssignDuty && record.transferReceived) && (
           <OwSurfaceCard
             title="Assigned Serbia Office duties"
             subtitle="Inspector, decider, and releaser duties are assigned independently with audit reasons."
@@ -1203,7 +1195,6 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
               ))}
             </Box>
           </OwSurfaceCard>
-          )}
 
           <OwSurfaceCard
             title="Workplace and accommodation site versions"
@@ -1781,7 +1772,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
 
       {/* Duty Assignment Dialog (A33) */}
       <OwDialog
-        open={assignOpen && !adminApi.isOfficeConnected()}
+        open={assignOpen}
         onClose={() => setAssignOpen(false)}
         title="Assign Serbia officer by duty"
         subtitle={`${record.clientReference} · Expected revision ${record.revision}`}

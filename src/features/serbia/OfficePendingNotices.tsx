@@ -14,7 +14,7 @@ export function OfficePendingNotices() {
   const { session } = useAuth();
   const { t, formatDateTime } = useLocalization();
   const navigate = useNavigate();
-  const allowed = session?.activeRole === 'RS_FINAL' || session?.activeRole === 'RS_LEAD';
+  const allowed = session?.activeRole === 'RS_DECIDER' || session?.activeRole === 'RS_FINAL' || session?.activeRole === 'RS_LEAD';
   const notices = useQuery({
     queryKey: createScopedQueryKey(session, 'serbia', 'office-pending-notices'),
     enabled: Boolean(session && allowed),
@@ -40,7 +40,7 @@ export function OfficePendingNotices() {
       {notices.data.map(n => <Stack key={n.eventId} spacing={1} sx={{ alignItems: "flex-start" }}>
         <Typography variant="subtitle2">{t('officePendingCase')} · {n.caseId}</Typography>
         <Typography variant="body2">{formatDateTime(n.dueAt, 'Europe/Belgrade')}</Typography>
-        {session?.activeRole === 'RS_FINAL' && <OwButton intent="secondary" size="small"
+        {(session?.activeRole === 'RS_DECIDER' || session?.activeRole === 'RS_FINAL') && <OwButton intent="secondary" size="small"
           onClick={() => navigate('/serbia/cases/' + n.caseId)}>{t('officePendingOpen')}</OwButton>}
       </Stack>)}
     </Stack>
