@@ -150,6 +150,12 @@ test('Admin handoff controls use active role options, server assignment candidat
 
   const caseDetailSrc = readRepoFile('src/features/serbia/SerbiaCaseDetailPage.tsx');
   assert.ok(caseDetailSrc.includes("session?.activeRole === 'RS_FINAL'"), 'RS_FINAL must reach its decision workspace');
+  assert.ok(
+    /<OfficeAssignmentPanel key=\{record\.caseId\} caseId=\{record\.caseId\} country="RS"\s*\/>/.test(caseDetailSrc),
+    'Connected case detail keeps the authorized assignment panel',
+  );
+  assert.ok(caseDetailSrc.includes('if (adminApi.isOfficeConnected()) setActiveTab(0)'));
+  assert.ok(caseDetailSrc.includes('open={assignOpen && !adminApi.isOfficeConnected()}'));
 
   const leadCasesSrc = readRepoFile('src/features/serbia/OfficeLeadCases.tsx');
   assert.ok(
@@ -160,6 +166,8 @@ test('Admin handoff controls use active role options, server assignment candidat
   const finalReviewSrc = readRepoFile('src/features/serbia/OfficeFinalReview.tsx');
   assert.ok(finalReviewSrc.includes("role === 'RS_FINAL' && view.allowedActions.includes('A42')"));
   assert.ok(finalReviewSrc.includes("role === 'RS_FINAL' && view.allowedActions.includes('N04')"));
+  assert.ok(finalReviewSrc.includes("const queueTitle = role === 'RS_FINAL' ? t('ow14FinalCheckerTitle') : t('ow14EvidenceReviewQueueTitle')"));
+  assert.ok(finalReviewSrc.includes("const pageTitle = role === 'RS_FINAL' ? t('ow14FinalCheckerTitle') : t('ow14EvidenceReviewQueueTitle')"));
 });
 
 test('V2.3 P01/P02: LoginPage keeps fixture auth isolated and loads the password-free connected profile picker', async () => {

@@ -34,6 +34,7 @@ export function OfficeFinalQueue() {
   const { session } = useAuth();
   const role = session?.activeRole === 'RS_FINAL' ? 'RS_FINAL' : 'RS_DECIDER';
   const { t, locale } = useLocalization();
+  const queueTitle = role === 'RS_FINAL' ? t('ow14FinalCheckerTitle') : t('ow14EvidenceReviewQueueTitle');
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
@@ -60,10 +61,10 @@ export function OfficeFinalQueue() {
       render: row => row.verifiedEmployerName || t('labelNotApplicable') },
     { id: 'action', label: t('bdColAction'), align: 'right', render: row =>
       <OwButton size="small" intent="secondary" onClick={e => { e.stopPropagation(); navigate('/serbia/cases/' + row.caseId); }}>
-        {t('ow14FinalCheckerTitle')}</OwButton> },
-  ], [t, navigate, locale]);
+        {queueTitle}</OwButton> },
+  ], [t, navigate, locale, queueTitle]);
   return <Box>
-    <OwPageHeader title={t('ow14FinalCheckerTitle')} subtitle={t('navRsDashboard')} />
+    <OwPageHeader title={queueTitle} subtitle={t('navRsDashboard')} />
     <OwDataTable rows={rows.slice(page * size, (page + 1) * size)} columns={columns} getRowId={r => r.caseId}
       totalCount={rows.length} page={page} rowsPerPage={size} onPageChange={setPage}
       onRowsPerPageChange={n => { setSize(n); setPage(0); }}
@@ -78,6 +79,7 @@ export function OfficeFinalReview() {
   const { session } = useAuth();
   const role = session?.activeRole === 'RS_FINAL' ? 'RS_FINAL' : 'RS_DECIDER';
   const { t, formatDateTime } = useLocalization();
+  const pageTitle = role === 'RS_FINAL' ? t('ow14FinalCheckerTitle') : t('ow14EvidenceReviewQueueTitle');
   const { notify } = useNotification();
   const navigate = useNavigate();
   const cache = useQueryClient();
@@ -125,7 +127,7 @@ export function OfficeFinalReview() {
       .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'))}>{t('officeDownloadPdf')}</OwButton>
   );
   return <Box>
-    <OwPageHeader title={t('ow14FinalCheckerTitle')}
+    <OwPageHeader title={pageTitle}
       subtitle={view?.caseSummary ? view.caseSummary.clientReference + ' · ' + view.caseSummary.applicantName : undefined}
       actions={<OwButton intent="secondary" onClick={() => navigate('/serbia')}>{t('navRsDashboard')}</OwButton>} />
     {query.isError && <Alert severity="error" action={<OwButton intent="text" onClick={() => void query.refetch()}>{t('retry')}</OwButton>}>
