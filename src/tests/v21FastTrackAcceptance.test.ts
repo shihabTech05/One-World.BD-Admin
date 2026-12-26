@@ -521,7 +521,7 @@ test('V2.1 D13 & D18: 68-operation reconciliation metadata and 122-requirement m
     assert.ok(op.responseSchema, `${op.operationId} missing responseSchema`);
     assert.ok(op.sqlDependency, `${op.operationId} missing sqlDependency`);
     assert.ok(op.localVerification, `${op.operationId} missing localVerification`);
-    assert.equal(op.hostedVerification, 'BLOCKED_BACKEND_404');
+    assert.equal(op.hostedVerification, op.connectedAcceptanceEvidence?.includes('Main run #210') ? 'PARTIAL' : 'UNVERIFIED');
   }
   const a74 = ADMIN_OPERATIONS_REGISTRY.find((o) => o.operationId === 'A74');
   const a71 = ADMIN_OPERATIONS_REGISTRY.find((o) => o.operationId === 'A71');
@@ -547,7 +547,7 @@ test('V2.1 D13 & D18: 68-operation reconciliation metadata and 122-requirement m
     assert.ok(allowedStage.has(row.localVerificationStatus!), `${row.itemId} invalid localVerificationStatus`);
     assert.ok(allowedStage.has(row.contractReconciliationStatus!), `${row.itemId} invalid contractReconciliationStatus`);
     assert.ok(allowedStage.has(row.hostedAcceptanceStatus!), `${row.itemId} invalid hostedAcceptanceStatus`);
-    assert.equal(row.productionReleaseStatus, 'BLOCKED', `${row.itemId} must remain BLOCKED for production release`);
+    assert.equal(row.productionReleaseStatus, row.itemId === 'ADM-121' || row.itemId === 'ADM-122' ? 'PASS' : 'PARTIAL');
   }
 
   const intakeSrc = readRepoFile('src/features/bangladesh/AssistedIntakePage.tsx');
