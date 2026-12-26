@@ -317,11 +317,11 @@ async function runDevLoginAcceptance(browser) {
 
     await switchLoginLanguage(page, 'en');
 
-    // Checks 6-9: Select Farhana (fills email + masked synthetic password without auto-login)
+    // Checks 6-9: Select the first workflow stage (fills email + masked synthetic password without auto-login)
     await emailInput.click();
     await emailInput.fill('');
-    await page.getByTestId('dev-profile-option-BD_LEAD').click();
-    assert.equal(await emailInput.inputValue(), 'farhana.lead@oneworldbd.test');
+    await page.getByTestId('dev-profile-option-BD_INTAKE').click();
+    assert.equal(await emailInput.inputValue(), 'mahmudul.intake@oneworldbd.test');
     const pass1 = await passInput.inputValue();
     assert.ok(pass1.length >= 6);
     assert.equal(await passInput.getAttribute('type'), 'password');
@@ -370,7 +370,7 @@ async function runDevLoginAcceptance(browser) {
     await emailInput.fill('');
     await emailInput.press('ArrowDown');
     await emailInput.press('Enter');
-    assert.equal(await emailInput.inputValue(), 'farhana.lead@oneworldbd.test');
+    assert.equal(await emailInput.inputValue(), 'mahmudul.intake@oneworldbd.test');
     assert.equal(await passInput.inputValue(), pass1);
 
     // Check 18 + 10 + 19 + 20: Duplicate-submit protection, authorized workspace, reload persistence, logout
