@@ -111,7 +111,7 @@ test('V2.3 P02: dev login dropdown options filter by name, email, and localized 
   assert.equal(editedManualEmail.password, 'MyCustomSecret#99');
 });
 
-test('Connected production profile picker selects all eight approved synthetic demo logins', () => {
+test('Connected production profile picker orders all eight roles without exposing passwords', () => {
   const options = sortStaffProfilesByWorkflow(getConnectedStaffDirectoryOptions());
   assert.equal(options.length, 8);
   assert.deepEqual(options.map((profile) => profile.activeRole), [
@@ -124,18 +124,17 @@ test('Connected production profile picker selects all eight approved synthetic d
     'BD_GOV_RECORDER',
     'SUPER_ADMIN',
   ]);
-  assert.equal(options.every((profile) => profile.syntheticPassword.length >= 8), true);
-  assert.equal(new Set(options.map((profile) => profile.syntheticPassword)).size, 8);
+  assert.equal(options.every((profile) => profile.syntheticPassword === ''), true);
 
   const selected = applyDevProfileSelection(options[0]);
   assert.equal(selected.email, options[0].email);
-  assert.equal(Boolean(selected.password), true);
-  assert.equal(selected.isSyntheticPasswordAutofill, true);
+  assert.equal(selected.password, '');
+  assert.equal(selected.isSyntheticPasswordAutofill, false);
 
   const selectedSecond = applyDevProfileSelection(options[1]);
   assert.equal(selectedSecond.email, options[1].email);
-  assert.equal(Boolean(selectedSecond.password), true);
-  assert.notEqual(selectedSecond.password, selected.password);
+  assert.equal(selectedSecond.password, '');
+  assert.equal(selectedSecond.isSyntheticPasswordAutofill, false);
 });
 
 test('Admin handoff controls use active role options, server assignment candidates, and RS_FINAL decision routing', () => {
