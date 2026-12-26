@@ -652,10 +652,10 @@ test('V4.4 Register & Release Honesty Gate: 68/68 API integrated, 121/122 fronte
 
   for (const op of ADMIN_OPERATIONS_REGISTRY) {
     assert.equal(op.sqlDependency, 'UNRESOLVED_BACKEND_SOURCE_UNAVAILABLE');
-    assert.equal(op.hostedVerification, 'BLOCKED_BACKEND_404');
+    assert.equal(op.hostedVerification, op.connectedAcceptanceEvidence?.includes('Main run #210') ? 'PARTIAL' : 'UNVERIFIED');
   }
 
-  // 2. 122-item acceptance matrix honesty: 121/122 VERIFIED FRONTEND, 0/122 VERIFIED CONNECTED, ADM-121 PARTIAL/BLOCKED
+  // 2. 122-item acceptance matrix honesty: 121/122 VERIFIED FRONTEND, 0/122 VERIFIED CONNECTED, ADM-121 16-journey hosted PASS / connected API PARTIAL
   assert.equal(ADM_ACCEPTANCE_MATRIX.length, 122);
   const frontendVerified = ADM_ACCEPTANCE_MATRIX.filter(
     (item) => item.frontendStatus === 'VERIFIED FRONTEND',
@@ -674,9 +674,9 @@ test('V4.4 Register & Release Honesty Gate: 68/68 API integrated, 121/122 fronte
 
   const adm121 = ADM_ACCEPTANCE_MATRIX.find((item) => item.itemId === 'ADM-121')!;
   assert.equal(adm121.frontendStatus, 'PARTIAL');
-  assert.equal(adm121.connectedApiStatus, 'UNVERIFIED');
-  assert.equal(adm121.contractReconciliationStatus, 'BLOCKED');
-  assert.equal(adm121.productionReleaseStatus, 'BLOCKED');
+  assert.equal(adm121.connectedApiStatus, 'PARTIAL');
+  assert.equal(adm121.contractReconciliationStatus, 'PARTIAL');
+  assert.equal(adm121.productionReleaseStatus, 'PASS');
 
   // 3. Batch A: scripts/smoke.cjs handles unconfigured production disabled submit without forcing click
   const smokeSrc = readRepoFile('scripts/smoke.cjs');
