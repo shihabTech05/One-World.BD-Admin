@@ -150,9 +150,11 @@ test('Admin handoff controls use active role options, server assignment candidat
 
   const caseDetailSrc = readRepoFile('src/features/serbia/SerbiaCaseDetailPage.tsx');
   assert.ok(caseDetailSrc.includes("session?.activeRole === 'RS_FINAL'"), 'RS_FINAL must reach its decision workspace');
+
+  const leadCasesSrc = readRepoFile('src/features/serbia/OfficeLeadCases.tsx');
   assert.ok(
-    /<OfficeAssignmentPanel key=\{record\.caseId\} caseId=\{record\.caseId\} country="RS"\s*\/>/.test(caseDetailSrc),
-    'Serbia case workspace keeps assignment controls available',
+    /<OfficeAssignmentPanel key=\{selected\.caseId\} caseId=\{selected\.caseId\} country="RS"\s*\/>/.test(leadCasesSrc),
+    'Serbia lead workspace exposes authorized assignment controls',
   );
 
   const finalReviewSrc = readRepoFile('src/features/serbia/OfficeFinalReview.tsx');
