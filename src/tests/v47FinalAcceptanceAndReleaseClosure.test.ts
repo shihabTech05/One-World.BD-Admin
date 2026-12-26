@@ -269,8 +269,8 @@ test('V4.7 hosted handoff: runner executes every journey directly, ignores stale
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // Honest register preservation: ADM-121 remains PARTIAL / BLOCKED offline
+  // The local matrix reflects Main run #210 while this offline handoff simulation still fails closed.
   const adm121 = ADM_ACCEPTANCE_MATRIX.find((item) => item.itemId === 'ADM-121');
   assert.equal(adm121?.frontendStatus, 'PARTIAL');
-  assert.equal(adm121?.hostedAcceptanceStatus, 'BLOCKED');
+  assert.equal(adm121?.hostedAcceptanceStatus, 'PASS');
 });

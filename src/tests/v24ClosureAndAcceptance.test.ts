@@ -164,5 +164,5 @@ test('V2.4 P01/P02/P06: Mobile login optimization, duplicate-submit ref guard, C
   const totalVerified = ADM_ACCEPTANCE_MATRIX.filter(
     (item) => item.frontendStatus === 'VERIFIED FRONTEND',
   ).length;
-  assert.equal(totalVerified, 121, 'Total frontend verified is 121/122 after V4.4 closure (ADM-121 remains PARTIAL/BLOCKED on live API HTTP 404)');
+  assert.equal(totalVerified, 121, 'Frontend status remains 121/122; ADM-121 is partial across the API registry despite passing the 16-journey hosted suite');
 });

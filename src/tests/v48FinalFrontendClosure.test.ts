@@ -328,5 +328,5 @@ test('V4.8 Frontend Closure: 100% mutation error handling, 3-language parity, 68
   );
   const adm121 = ADM_ACCEPTANCE_MATRIX.find((i) => i.itemId === 'ADM-121');
   assert.equal(adm121?.frontendStatus, 'PARTIAL');
-  assert.equal(adm121?.hostedAcceptanceStatus, 'BLOCKED');
+  assert.equal(adm121?.hostedAcceptanceStatus, 'PASS');
 });

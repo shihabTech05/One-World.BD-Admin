@@ -602,13 +602,13 @@ test('D13 & D18: operations registry has 68 reconciled ops and acceptance matrix
   assert.ok(integrated.length >= 28, 'All B01 & B02 operations must be marked API_INTEGRATED');
   for (const op of integrated) {
     assert.equal(op.runtimeValidated, true, `${op.operationId} marked API_INTEGRATED must be runtimeValidated`);
-    assert.equal(op.hostedVerification, 'BLOCKED_BACKEND_404');
+    assert.equal(op.hostedVerification, op.connectedAcceptanceEvidence?.includes('Main run #210') ? 'PARTIAL' : 'UNVERIFIED');
   }
   assert.equal(ADM_ACCEPTANCE_MATRIX.length, 122);
   assert.equal(
     ADM_ACCEPTANCE_MATRIX.some((item) => item.connectedApiStatus === 'VERIFIED CONNECTED'),
     false,
-    'No item may claim VERIFIED CONNECTED while production /owbd-api is 404',
+    'Selected hosted paths remain PARTIAL until every linked operation branch is accepted',
   );
 });
 

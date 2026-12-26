@@ -162,7 +162,7 @@ test('V2.2 D20 & D21: zero automatic batch PASS in acceptanceMatrix and zero inf
     );
   }
 
-  // Verified operation-backed items PASS; pending/fixture items remain PARTIAL; UI-only items NOT_APPLICABLE; ADM-121 BLOCKED
+  // Verified operation-backed items PASS; pending/fixture items remain PARTIAL; UI-only items NOT_APPLICABLE; ADM-121 hosted PASS with API contract PARTIAL
   const findItem = (id: string) => ADM_ACCEPTANCE_MATRIX.find((i) => i.itemId === id)!;
   assert.equal(findItem('ADM-05').contractReconciliationStatus, 'PASS');
   assert.equal(findItem('ADM-06').contractReconciliationStatus, 'PARTIAL');
@@ -171,7 +171,8 @@ test('V2.2 D20 & D21: zero automatic batch PASS in acceptanceMatrix and zero inf
   assert.equal(findItem('ADM-34').contractReconciliationStatus, 'PASS');
   assert.equal(findItem('ADM-69').contractReconciliationStatus, 'PASS');
   assert.equal(findItem('ADM-87').contractReconciliationStatus, 'NOT_APPLICABLE');
-  assert.equal(findItem('ADM-121').contractReconciliationStatus, 'BLOCKED');
+  assert.equal(findItem('ADM-121').contractReconciliationStatus, 'PARTIAL');
+  assert.equal(findItem('ADM-121').hostedAcceptanceStatus, 'PASS');
 
   // D21: No inferSqlDependency heuristics
   const opsSrc = readRepoFile('src/api/contracts/operationsRegistry.ts');
