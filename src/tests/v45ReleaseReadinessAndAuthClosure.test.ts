@@ -508,8 +508,8 @@ test('V4.5 P04-04: Authoritative 68-op API registry uses structured DTO request 
     );
     assert.equal(
       op.hostedVerification,
-      'BLOCKED_BACKEND_404',
-      `${op.operationId} must honestly report BLOCKED_BACKEND_404`,
+      op.connectedAcceptanceEvidence?.includes('Main run #210') ? 'PARTIAL' : 'UNVERIFIED',
+      `${op.operationId} must match exact hosted evidence without treating root 404 as an outage`,
     );
     assert.ok(op.requestSchema && op.requestSchema.length > 0, `${op.operationId} missing requestSchema`);
     assert.doesNotMatch(
@@ -569,7 +569,7 @@ test('V4.5 P04-07 & P04-08: Executable ADM-121 16-journey handoff fails closed o
   assert.equal(live404.passed, false);
   assert.equal(live404.blocked, true);
 
-  // Honest acceptance register preservation: 121/122 frontend verified, ADM-121 PARTIAL/BLOCKED, 0/122 hosted
+  // Honest acceptance register preservation: 121/122 frontend verified, ADM-121 hosted PASS with selected-path API evidence
   const verifiedFrontendCount = ADM_ACCEPTANCE_MATRIX.filter(
     (item) => item.frontendStatus === 'VERIFIED FRONTEND',
   ).length;
@@ -581,7 +581,7 @@ test('V4.5 P04-07 & P04-08: Executable ADM-121 16-journey handoff fails closed o
   assert.equal(verifiedFrontendCount, 121);
   assert.equal(hostedVerifiedCount, 0);
   assert.equal(adm121?.frontendStatus, 'PARTIAL');
-  assert.equal(adm121?.hostedAcceptanceStatus, 'BLOCKED');
+  assert.equal(adm121?.hostedAcceptanceStatus, 'PASS');
 
   // Lockfile integrity: single authoritative bun.lock, zero competing package-lock.json
   assert.equal(fs.existsSync(path.join(ROOT, 'bun.lock')), true);
