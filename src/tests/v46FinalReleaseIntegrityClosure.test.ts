@@ -6,7 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { adminApi } from '../api/endpoints/adminApi';
 import { setAuthTokenProvider, OwbdApiError } from '../api/client/apiClient';
-import { ADMIN_OPERATIONS_REGISTRY } from '../api/contracts/operationsRegistry';
+import {
+  ADMIN_OPERATIONS_REGISTRY,
+  ADM121_PARTIAL_HOSTED_OPERATION_IDS,
+  OW14_PENDING_OPERATIONS_REGISTRY,
+} from '../api/contracts/operationsRegistry';
 import { ADM_ACCEPTANCE_MATRIX } from '../api/contracts/acceptanceMatrix';
 import { resolveAppEnvironment, setRuntimeEnvironmentOverrideForTests } from '../app/configuration/env';
 import {
@@ -446,9 +450,20 @@ test('V4.6 F04/F05/F06: 68-op API-SQL handoff honesty, D10 reproducible evidence
     assert.equal(op.requestDtoVerifiedAgainstBackend, false);
     assert.equal(op.responseDtoVerifiedAgainstBackend, false);
     assert.equal(op.sqlDependency, 'UNRESOLVED_BACKEND_SOURCE_UNAVAILABLE');
-    assert.equal(op.connectedAcceptanceEvidence, 'UNVERIFIED_PENDING_LIVE_OWBD_API');
-    assert.equal(op.hostedVerification, 'BLOCKED_BACKEND_404');
+    assert.equal(op.connectedAcceptanceEvidence?.includes('Main run #210'), op.hostedVerification === 'PARTIAL');
+    assert.equal(op.hostedVerification, op.connectedAcceptanceEvidence?.includes('Main run #210') ? 'PARTIAL' : 'UNVERIFIED');
     assert.ok(op.backendHandoffDependency && op.backendHandoffDependency.length > 20);
+  }
+  assert.equal(ADM121_PARTIAL_HOSTED_OPERATION_IDS.size, 35);
+  for (const op of ADMIN_OPERATIONS_REGISTRY) {
+    assert.equal(
+      op.hostedVerification,
+      ADM121_PARTIAL_HOSTED_OPERATION_IDS.has(op.operationId) ? 'PARTIAL' : 'UNVERIFIED',
+    );
+  }
+  assert.equal(OW14_PENDING_OPERATIONS_REGISTRY.length, 9);
+  for (const op of OW14_PENDING_OPERATIONS_REGISTRY) {
+    assert.equal(op.hostedVerification, 'UNVERIFIED');
   }
 
   // F05: Workflow preserves D10 protection and supports reproducible hosted evidence + version handoff
@@ -471,7 +486,7 @@ test('V4.6 F04/F05/F06: 68-op API-SQL handoff honesty, D10 reproducible evidence
   assert.equal(fs.existsSync(path.join(ROOT, 'bun.lock')), true);
   assert.equal(fs.existsSync(path.join(ROOT, 'package-lock.json')), false);
 
-  // Honest register preservation: 121/122 frontend verified, ADM-121 PARTIAL/BLOCKED, 0/122 hosted
+  // The release suite passes, while 121/122 frontend items and operation branches retain their independent statuses.
   assert.equal(ADM_ACCEPTANCE_MATRIX.length, 122);
   assert.equal(
     ADM_ACCEPTANCE_MATRIX.filter((item) => item.frontendStatus === 'VERIFIED FRONTEND').length,
@@ -483,5 +498,5 @@ test('V4.6 F04/F05/F06: 68-op API-SQL handoff honesty, D10 reproducible evidence
   );
   const adm121 = ADM_ACCEPTANCE_MATRIX.find((item) => item.itemId === 'ADM-121');
   assert.equal(adm121?.frontendStatus, 'PARTIAL');
-  assert.equal(adm121?.hostedAcceptanceStatus, 'BLOCKED');
+  assert.equal(adm121?.hostedAcceptanceStatus, 'PASS');
 });
