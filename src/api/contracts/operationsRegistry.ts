@@ -5,7 +5,7 @@ export type OperationIntegrationStatus =
   | 'API_INTEGRATED'
   | 'BACKEND_PENDING';
 
-export type HostedVerificationStatus = 'BLOCKED_BACKEND_404' | 'UNVERIFIED';
+export type HostedVerificationStatus = 'PARTIAL' | 'VERIFIED CONNECTED' | 'UNVERIFIED';
 export type OperationTransportType = 'MANAGED_AUTH' | 'COMPOSITE_AUTH' | 'HTTP_API' | 'BINARY_STREAM';
 export type OperationOfficeScope = 'GLOBAL' | 'BD' | 'RS' | 'BD_RS';
 export type LocalVerificationStatus = 'PASS' | 'IMPLEMENTED';
@@ -125,6 +125,18 @@ const RUNTIME_VALIDATED_OPS = new Set([
   'OW13-A10',
 ]);
 
+/**
+ * Operations exercised by the 16 mandatory ADM-121 hosted journeys in Main run #210
+ * for d802d81f84fd8223c28738a75fc026ac5e4cc4c5. One successful path is evidence of
+ * connectivity, not full operation-level acceptance, so these remain PARTIAL.
+ */
+export const ADM121_PARTIAL_HOSTED_OPERATION_IDS: ReadonlySet<string> = new Set([
+  'A74', 'A78', 'A21', 'A31', 'A67', 'A01', 'A02', 'A07', 'A08', 'A04', 'A05',
+  'A50', 'A71', 'A09', 'A10', 'A12', 'A14', 'A26', 'A28', 'A30', 'A32', 'A34',
+  'A35', 'A37', 'A38', 'A40', 'A42', 'A45', 'A46', 'A47', 'A51', 'A80', 'A48',
+  'A77', 'A60',
+]);
+
 const REVISION_GUARDED_OPS = new Set([
   'A02',
   'A03',
@@ -185,7 +197,8 @@ const IDEMPOTENT_OPS = new Set([
  * - API_INTEGRATED: frontend executes the real HTTP contract with strict envelope + runtime schema validation.
  * - CONTRACT_READY_DEV_FIXTURE: frontend executes the HTTP contract in connected mode and supports dev fixtures;
  *   operation-specific DTO validation belongs to B03/B04 phases.
- * - hostedVerification: BLOCKED_BACKEND_404 because canonical production endpoint /functions/v1/owbd-api returns HTTP 404.
+ * - hostedVerification: PARTIAL for operations exercised by Main run #210's 16/16 hosted journeys;
+ *   UNVERIFIED elsewhere. No operation is marked fully VERIFIED CONNECTED from one selected path.
  */
 const RAW_OPERATIONS_REGISTRY: readonly Omit<
   ApiOperationSpec,
@@ -1102,12 +1115,16 @@ export const ADMIN_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] =
       sqlDependency: 'UNRESOLVED_BACKEND_SOURCE_UNAVAILABLE',
       backendHandoffDependency:
         BACKEND_HANDOFF_DEPENDENCY_MAP[spec.operationId] ?? DEFAULT_BACKEND_HANDOFF_DEPENDENCY,
-      connectedAcceptanceEvidence: 'UNVERIFIED_PENDING_LIVE_OWBD_API',
+      connectedAcceptanceEvidence: ADM121_PARTIAL_HOSTED_OPERATION_IDS.has(spec.operationId)
+        ? 'ADM-121 Main run #210 passed 16/16 hosted journeys on d802d81f84fd8223c28738a75fc026ac5e4cc4c5; this operation has selected live-path evidence only, with other branches unverified.'
+        : 'UNVERIFIED_PENDING_OPERATION_LEVEL_LIVE_ACCEPTANCE',
       localVerification: spec.status === 'API_INTEGRATED' ? 'PASS' : 'IMPLEMENTED',
       runtimeValidated: isRuntimeValidated,
       revisionGuarded: REVISION_GUARDED_OPS.has(spec.operationId),
       idempotent: IDEMPOTENT_OPS.has(spec.operationId),
-      hostedVerification: 'BLOCKED_BACKEND_404',
+      hostedVerification: ADM121_PARTIAL_HOSTED_OPERATION_IDS.has(spec.operationId)
+        ? 'PARTIAL'
+        : 'UNVERIFIED',
     };
   });
 
@@ -1140,12 +1157,12 @@ export const OW14_PENDING_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     cacheInvalidation: 'NONE_READ_ONLY',
     sqlDependency: 'UNRESOLVED_BACKEND_SOURCE_UNAVAILABLE',
     backendHandoffDependency: 'BACKEND_PENDING_N01: Deploy GET /cases/{caseId}/legal returning pinned physical report digest, EN/SR draft refs, version history, and revision.',
-    connectedAcceptanceEvidence: 'UNVERIFIED_BACKEND_NOT_DEPLOYED',
+    connectedAcceptanceEvidence: 'UNVERIFIED_PENDING_OPERATION_LEVEL_LIVE_ACCEPTANCE',
     localVerification: 'IMPLEMENTED',
     runtimeValidated: true,
     revisionGuarded: false,
     idempotent: false,
-    hostedVerification: 'BLOCKED_BACKEND_404',
+    hostedVerification: 'UNVERIFIED',
   },
   {
     operationId: 'N02',
@@ -1170,12 +1187,12 @@ export const OW14_PENDING_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     cacheInvalidation: 'INVALIDATE_SERBIA_QUEUE_AND_CASE_DETAIL',
     sqlDependency: 'UNRESOLVED_BACKEND_SOURCE_UNAVAILABLE',
     backendHandoffDependency: 'BACKEND_PENDING_N02: Deploy PATCH /cases/{caseId}/legal honoring X-OWBD-Expected-Revision and storing EN/SR file slots without auto-submitting.',
-    connectedAcceptanceEvidence: 'UNVERIFIED_BACKEND_NOT_DEPLOYED',
+    connectedAcceptanceEvidence: 'UNVERIFIED_PENDING_OPERATION_LEVEL_LIVE_ACCEPTANCE',
     localVerification: 'IMPLEMENTED',
     runtimeValidated: true,
     revisionGuarded: true,
     idempotent: false,
-    hostedVerification: 'BLOCKED_BACKEND_404',
+    hostedVerification: 'UNVERIFIED',
   },
   {
     operationId: 'N03',
@@ -1200,12 +1217,12 @@ export const OW14_PENDING_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     cacheInvalidation: 'INVALIDATE_SERBIA_QUEUE_AND_CASE_DETAIL',
     sqlDependency: 'UNRESOLVED_BACKEND_SOURCE_UNAVAILABLE',
     backendHandoffDependency: 'BACKEND_PENDING_N03: Deploy POST /cases/{caseId}/legal/submit enforcing both EN and SR files present, pinned physical digest match, idempotency, and revision guard.',
-    connectedAcceptanceEvidence: 'UNVERIFIED_BACKEND_NOT_DEPLOYED',
+    connectedAcceptanceEvidence: 'UNVERIFIED_PENDING_OPERATION_LEVEL_LIVE_ACCEPTANCE',
     localVerification: 'IMPLEMENTED',
     runtimeValidated: true,
     revisionGuarded: true,
     idempotent: true,
-    hostedVerification: 'BLOCKED_BACKEND_404',
+    hostedVerification: 'UNVERIFIED',
   },
   {
     operationId: 'N04',
@@ -1230,12 +1247,12 @@ export const OW14_PENDING_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     cacheInvalidation: 'INVALIDATE_SERBIA_QUEUE_AND_CASE_DETAIL',
     sqlDependency: 'UNRESOLVED_BACKEND_SOURCE_UNAVAILABLE',
     backendHandoffDependency: 'BACKEND_PENDING_N04: Deploy POST /cases/{caseId}/referral enforcing single active referral event per case revision, idempotency key, and mandatory reason.',
-    connectedAcceptanceEvidence: 'UNVERIFIED_BACKEND_NOT_DEPLOYED',
+    connectedAcceptanceEvidence: 'UNVERIFIED_PENDING_OPERATION_LEVEL_LIVE_ACCEPTANCE',
     localVerification: 'IMPLEMENTED',
     runtimeValidated: true,
     revisionGuarded: true,
     idempotent: true,
-    hostedVerification: 'BLOCKED_BACKEND_404',
+    hostedVerification: 'UNVERIFIED',
   },
   {
     operationId: 'N05',
@@ -1260,12 +1277,12 @@ export const OW14_PENDING_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     cacheInvalidation: 'NONE_READ_ONLY',
     sqlDependency: 'UNRESOLVED_BACKEND_SOURCE_UNAVAILABLE',
     backendHandoffDependency: 'BACKEND_PENDING_N05: Deploy GET /cases/{caseId}/translation returning pinned EN/SR source artifacts, hashes, BN translation draft, and version history.',
-    connectedAcceptanceEvidence: 'UNVERIFIED_BACKEND_NOT_DEPLOYED',
+    connectedAcceptanceEvidence: 'UNVERIFIED_PENDING_OPERATION_LEVEL_LIVE_ACCEPTANCE',
     localVerification: 'IMPLEMENTED',
     runtimeValidated: true,
     revisionGuarded: false,
     idempotent: false,
-    hostedVerification: 'BLOCKED_BACKEND_404',
+    hostedVerification: 'UNVERIFIED',
   },
   {
     operationId: 'N06',
@@ -1290,12 +1307,12 @@ export const OW14_PENDING_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     cacheInvalidation: 'INVALIDATE_BANGLADESH_QUEUE_AND_CASE_DETAIL',
     sqlDependency: 'UNRESOLVED_BACKEND_SOURCE_UNAVAILABLE',
     backendHandoffDependency: 'BACKEND_PENDING_N06: Deploy PATCH /cases/{caseId}/translation honoring X-OWBD-Expected-Revision and preserving prior BN draft history.',
-    connectedAcceptanceEvidence: 'UNVERIFIED_BACKEND_NOT_DEPLOYED',
+    connectedAcceptanceEvidence: 'UNVERIFIED_PENDING_OPERATION_LEVEL_LIVE_ACCEPTANCE',
     localVerification: 'IMPLEMENTED',
     runtimeValidated: true,
     revisionGuarded: true,
     idempotent: false,
-    hostedVerification: 'BLOCKED_BACKEND_404',
+    hostedVerification: 'UNVERIFIED',
   },
   {
     operationId: 'N07',
@@ -1320,12 +1337,12 @@ export const OW14_PENDING_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     cacheInvalidation: 'INVALIDATE_BANGLADESH_QUEUE_AND_CASE_DETAIL',
     sqlDependency: 'UNRESOLVED_BACKEND_SOURCE_UNAVAILABLE',
     backendHandoffDependency: 'BACKEND_PENDING_N07: Deploy POST /cases/{caseId}/translation/submit rejecting stale EN/SR source digests and queueing 5-destination distribution or Ministry recorder.',
-    connectedAcceptanceEvidence: 'UNVERIFIED_BACKEND_NOT_DEPLOYED',
+    connectedAcceptanceEvidence: 'UNVERIFIED_PENDING_OPERATION_LEVEL_LIVE_ACCEPTANCE',
     localVerification: 'IMPLEMENTED',
     runtimeValidated: true,
     revisionGuarded: true,
     idempotent: true,
-    hostedVerification: 'BLOCKED_BACKEND_404',
+    hostedVerification: 'UNVERIFIED',
   },
   {
     operationId: 'N08',
@@ -1350,12 +1367,12 @@ export const OW14_PENDING_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     cacheInvalidation: 'INVALIDATE_BANGLADESH_QUEUE_AND_CASE_DETAIL',
     sqlDependency: 'UNRESOLVED_BACKEND_SOURCE_UNAVAILABLE',
     backendHandoffDependency: 'BACKEND_PENDING_N08: Deploy POST /cases/{caseId}/government-decision enforcing single-winner optimistic concurrency, simulated Ministry provenance, and idempotency.',
-    connectedAcceptanceEvidence: 'UNVERIFIED_BACKEND_NOT_DEPLOYED',
+    connectedAcceptanceEvidence: 'UNVERIFIED_PENDING_OPERATION_LEVEL_LIVE_ACCEPTANCE',
     localVerification: 'IMPLEMENTED',
     runtimeValidated: true,
     revisionGuarded: true,
     idempotent: true,
-    hostedVerification: 'BLOCKED_BACKEND_404',
+    hostedVerification: 'UNVERIFIED',
   },
   {
     operationId: 'N09',
@@ -1380,11 +1397,11 @@ export const OW14_PENDING_OPERATIONS_REGISTRY: readonly ApiOperationSpec[] = [
     cacheInvalidation: 'NONE_READ_ONLY',
     sqlDependency: 'UNRESOLVED_BACKEND_SOURCE_UNAVAILABLE',
     backendHandoffDependency: 'BACKEND_PENDING_N09: Deploy GET /bd/companies returning paginated company registry records with OW13-F02..F24 profile metadata and roster counts.',
-    connectedAcceptanceEvidence: 'UNVERIFIED_BACKEND_NOT_DEPLOYED',
+    connectedAcceptanceEvidence: 'UNVERIFIED_PENDING_OPERATION_LEVEL_LIVE_ACCEPTANCE',
     localVerification: 'IMPLEMENTED',
     runtimeValidated: true,
     revisionGuarded: false,
     idempotent: false,
-    hostedVerification: 'BLOCKED_BACKEND_404',
+    hostedVerification: 'UNVERIFIED',
   },
 ] as const;
