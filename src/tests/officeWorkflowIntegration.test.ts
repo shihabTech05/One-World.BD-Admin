@@ -106,3 +106,57 @@ test('RS_FINAL can access final review and referral while evidence requests rema
   ]);
   assert.throws(() => client.evidenceContext(id(1), 'RS_FINAL' as never));
 });
+
+test('OW14 legal, referral, translation, government and company routes use the production office contracts', async () => {
+  const calls: { path: string; method: string; body: unknown }[] = [];
+  const company = { id: id(10), profileId: id(11), registrationNumber: 'SYN-001', legalName: 'Synthetic company', caseCount: 2 };
+  const client = createOfficeApiClient({ url: 'https://example.invalid', publicKey: 'public',
+    getAccessToken: async () => 'managed-token',
+    fetchImpl: async (input, init) => {
+      const url = new URL(String(input));
+      calls.push({ path: url.pathname.replace('/functions/v1/owbd-api', '') + url.search,
+        method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? JSON.parse(init.body) : null });
+      return Response.json({ data: url.pathname.endsWith('/office/companies') ? [company] : {}, meta });
+    } });
+  const preview = { expectedVersion: 4, requestKey: id(8), previewDigest: 'a'.repeat(64) };
+  await client.legalView(id(1), 'EN');
+  await client.saveLegal(id(1), { expectedVersion: 4, requestKey: id(8), fields: { enSummary: 'EN', srSummary: 'SR' } });
+  await client.submitLegal(id(1), preview);
+  await client.refer(id(1), { ...preview, reason: 'Pending case requires review.' });
+  await client.translationView(id(1), 'BN');
+  await client.saveTranslation(id(1), { expectedVersion: 4, requestKey: id(8), fields: { banglaText: 'বাংলা' } });
+  await client.submitTranslation(id(1), preview);
+  await client.recordGovernmentDecision(id(1), { ...preview, outcome: 'APPROVE', provenance: 'SIM-1',
+    evidenceNote: 'Synthetic evidence record', sourceDecisionDate: '2026-12-20' });
+  const companies = await client.companies({ search: 'Synthetic', after: id(9) });
+  assert.deepEqual(companies.data, [company]);
+  assert.deepEqual(calls.map(c => [c.method, c.path]), [
+    ['GET', '/cases/' + id(1) + '/legal?locale=EN'],
+    ['PATCH', '/cases/' + id(1) + '/legal'],
+    ['POST', '/cases/' + id(1) + '/legal/submit'],
+    ['POST', '/cases/' + id(1) + '/referral'],
+    ['GET', '/cases/' + id(1) + '/translation?locale=BN'],
+    ['PATCH', '/cases/' + id(1) + '/translation'],
+    ['POST', '/cases/' + id(1) + '/translation/submit'],
+    ['POST', '/cases/' + id(1) + '/government-decision'],
+    ['GET', '/office/companies?search=Synthetic&after=' + id(9)],
+  ]);
+  assert.deepEqual(calls[2].body, preview);
+  assert.deepEqual(calls[3].body, { ...preview, reason: 'Pending case requires review.' });
+  assert.deepEqual(calls[5].body, { expectedVersion: 4, requestKey: id(8), fields: { banglaText: 'বাংলা' } });
+});
+
+test('company search rejects malformed, duplicate and stale cursor pages', async () => {
+  const row = { id: id(10), profileId: id(11), registrationNumber: 'SYN-001', legalName: 'Synthetic company', caseCount: 2 };
+  for (const rows of [[{ ...row, profileId: 'invalid' }], [row, row], [{ ...row, caseCount: -1 }]]) {
+    const client = createOfficeApiClient({ url: 'https://example.invalid', publicKey: 'public',
+      getAccessToken: async () => 'managed-token',
+      fetchImpl: async () => Response.json({ data: rows, meta }) });
+    await assert.rejects(() => client.companies(), /INVALID_OFFICE_RESPONSE/);
+  }
+  const client = createOfficeApiClient({ url: 'https://example.invalid', publicKey: 'public',
+    getAccessToken: async () => 'managed-token',
+    fetchImpl: async () => Response.json({ data: [row], meta }) });
+  await assert.rejects(() => client.companies({ after: id(10) }), /INVALID_OFFICE_RESPONSE/);
+  assert.deepEqual((await client.companies({ after: id(9) })).data, [row]);
+});
