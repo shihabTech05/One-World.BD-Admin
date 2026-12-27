@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const next=()=>p.getByTestId('intake-next-step-btn').click();
 const fill=async (id,v)=>{await p.locator('input#'+id).fill(v)};
 try{
-await p.goto('http://127.0.0.1:3000/');await p.locator('#staff-login-email').fill('farhana.lead@oneworldbd.test');await p.getByTestId('dev-profile-option-BD_LEAD').click();assert.ok((await p.locator('input[type=password]').inputValue()).length >= 6);await p.locator('button[type=submit]').click();await p.getByTestId('desktop-admin-sidebar').waitFor({timeout:30000});await p.goto('http://127.0.0.1:3000/bangladesh/assisted-intake');
+await p.goto('http://127.0.0.1:3000/login');await p.locator('#staff-login-email[role=combobox]').waitFor();await p.locator('#staff-login-email').fill('farhana.lead@oneworldbd.test');await p.getByTestId('dev-profile-option-BD_LEAD').click();assert.ok((await p.locator('input[type=password]').inputValue()).length >= 6);await p.locator('button[type=submit]').click();await p.getByTestId('desktop-admin-sidebar').waitFor({timeout:30000});await p.goto('http://127.0.0.1:3000/bangladesh/assisted-intake');
 await p.locator('#fm02-submission-mode').getByText('Company',{exact:true}).click();
 await p.locator('#fm02-submitting-company').click();await p.getByRole('option').first().click();await next();
 for(let i=0;i<2;i++){
