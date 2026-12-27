@@ -35,6 +35,12 @@ test('rejects duplicate nationalities, malformed contacts, dates and salary',()=
   for(const field of ['currentNationalities','applicantEmail','passportIssueDate','monthlySalary'])
     assert.ok(issues.some(i=>i.field===field),field);
 });
+test('flags a future applicant date of birth before intake is saved',()=>{
+  const today = new Date().toISOString().slice(0,10);
+  const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86400000).toISOString().slice(0,10);
+  const issues = validateConnectedIntake({ ...valid, dateOfBirth: tomorrow }, 'EMAIL', docs, true);
+  assert.ok(issues.some(issue => issue.field === 'dateOfBirth' && issue.code === 'INVALID'));
+});
 test('intake copy supports the three application languages',()=>{
   assert.equal(intakeText('en','Company','প্রতিষ্ঠান'),'Company');
   assert.equal(intakeText('bn-BD','Company','প্রতিষ্ঠান'),'প্রতিষ্ঠান');
