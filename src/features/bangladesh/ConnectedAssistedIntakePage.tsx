@@ -5,6 +5,7 @@ import Box from '@mui/material/Box';
 import Collapse from '@mui/material/Collapse';
 import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
+import InputLabel from '@mui/material/InputLabel';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
@@ -62,10 +63,10 @@ type Field = Exclude<keyof ApplicationIntakeSnapshot, 'representativeActing' | '
 type Kind = 'text' | 'date' | 'country' | 'division' | 'district' | 'nationalities' | 'passport' | 'currency' | 'multiline';
 type Row = [Field, string, string, string, Kind?];
 const applicant: Row[] = [
-  ['givenNames','F-0005','Given names','প্রদত্ত নাম'],
-  ['surname','F-0003','Surname','পদবি'],
-  ['surnameAtBirth','F-0004','Surname at birth','জন্মকালীন পদবি'],
-  ['nameInBangla','F-0710','Name in Bangla','বাংলায় নাম'],
+  ['givenNames','F-0005','Given names (as on passport)','প্রদত্ত নাম (পাসপোর্ট অনুযায়ী)'],
+  ['surname','F-0003','Surname (as on passport)','পদবি (পাসপোর্ট অনুযায়ী)'],
+  ['surnameAtBirth','F-0004','Surname at birth (optional)','জন্মকালীন পদবি (ঐচ্ছিক)'],
+  ['nameInBangla','F-0710','Applicant name in Bangla (optional)','বাংলায় আবেদনকারীর নাম (ঐচ্ছিক)'],
   ['dateOfBirth','F-0006','Date of birth','জন্মতারিখ','date'],
   ['placeOfBirth','F-0008','Place of birth','জন্মস্থান'],
   ['countryOfBirth','F-0009','Country of birth','জন্মের দেশ','country'],
@@ -79,24 +80,24 @@ const applicant: Row[] = [
   ['placeOfPassportIssue','F-0107','Place of passport issue','পাসপোর্ট ইস্যুর স্থান'],
   ['passportIssueDate','F-0020','Passport issue date','পাসপোর্ট ইস্যুর তারিখ','date'],
   ['passportExpiryDate','F-0021','Passport expiry date','পাসপোর্টের মেয়াদ শেষের তারিখ','date'],
-  ['applicantMobile','F-0068','Applicant mobile','আবেদনকারীর মোবাইল নম্বর'],
-  ['applicantEmail','F-0069','Applicant email','আবেদনকারীর ইমেইল'],
+  ['applicantMobile','F-0068','Applicant mobile number','আবেদনকারীর মোবাইল নম্বর'],
+  ['applicantEmail','F-0069','Applicant email address','আবেদনকারীর ইমেইল'],
   ['addressCountry','F-0336','Address country','ঠিকানার দেশ','country'],
   ['division','F-0330','Division','বিভাগ','division'],
   ['district','F-0331','District','জেলা','district'],
   ['postalCode','F-0334','Postal code','পোস্ট কোড'],
-  ['addressLine','F-0335','Address line','ঠিকানা বিবরণ','multiline'],
+  ['addressLine','F-0335','Street / village address line','রাস্তা / গ্রামের ঠিকানা বিবরণ','multiline'],
 ];
 const employer: Row[] = [
   ['employerLegalName','F-0091','Employer legal name','নিয়োগকারী প্রতিষ্ঠানের নিবন্ধিত নাম'],
   ['employerRegistrationNumber','F-0122','Employer registration number','নিয়োগকারীর নিবন্ধন নম্বর'],
   ['employerTaxIdentifier','F-0244','Employer tax identifier','নিয়োগকারীর কর শনাক্তকরণ নম্বর'],
-  ['employerRegisteredAddress','F-0123','Employer registered address','নিয়োগকারীর নিবন্ধিত ঠিকানা','multiline'],
+  ['employerRegisteredAddress','F-0123','Employer registered address in Serbia','সার্বিয়ায় নিয়োগকারীর নিবন্ধিত ঠিকানা','multiline'],
   ['employerContactPerson','F-0137','Employer contact person','নিয়োগকারীর যোগাযোগের ব্যক্তি'],
   ['employerContactPhone','F-0139','Employer contact phone','নিয়োগকর্তার যোগাযোগের ফোন'],
   ['employerContactEmail','F-0140','Employer contact email','নিয়োগকর্তার যোগাযোগের ইমেইল'],
-  ['jobTitle','F-0110','Job title','পদের নাম'],
-  ['monthlySalary','F-0111','Monthly salary','মাসিক বেতন'],
+  ['jobTitle','F-0110','Offered job title or trade','প্রস্তাবিত পদের নাম'],
+  ['monthlySalary','F-0111','Monthly gross salary','মাসিক মোট বেতন'],
   ['salaryCurrency','F-0799','Salary currency','বেতনের মুদ্রা','currency'],
   ['applicationComments','F-0267','Application comments','আবেদনের মন্তব্য','multiline'],
 ];
@@ -510,12 +511,52 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     if (kind==='nationalities') {
       const opts=refOptions('project_country');
       const codes=value.split(';').map(x=>x.trim()).filter(Boolean);
-      control = <Autocomplete multiple options={opts} disabled={busy}
-        value={codes.flatMap(code=>opts.filter(o=>o.value===code))} getOptionLabel={o=>o.label}
-        isOptionEqualToValue={(a,b)=>a.value===b.value}
-        onChange={(_,v)=>{ if(v.length<=5) update(field,v.map(x=>x.value).join(';')); }}
-        renderInput={p=><TextField {...p} id={controlId} label={label} required
-          error={!!issueText(field)} helperText={issueText(field)}/>} />;
+      const errMsg = issueText(field);
+      control = (
+        <Box sx={{ width: '100%', minWidth: 0 }}>
+          <InputLabel
+            htmlFor={controlId}
+            required
+            error={!!errMsg}
+            sx={{
+              mb: 1.5,
+              display: 'block',
+              color: errMsg ? OW09_COLORS.danger : OW09_VAR.mainText,
+              '& .MuiFormLabel-asterisk': {
+                color: OW09_COLORS.danger,
+              },
+            }}
+          >
+            {label}
+          </InputLabel>
+          <Autocomplete
+            multiple
+            options={opts}
+            disabled={busy}
+            value={codes.flatMap(code=>opts.filter(o=>o.value===code))}
+            getOptionLabel={o=>o.label}
+            isOptionEqualToValue={(a,b)=>a.value===b.value}
+            onChange={(_,v)=>{ if(v.length<=5) update(field,v.map(x=>x.value).join(';')); }}
+            renderInput={p=>(
+              <TextField
+                {...p}
+                id={controlId}
+                variant="outlined"
+                hiddenLabel
+                required
+                error={!!errMsg}
+                helperText={errMsg}
+                sx={{
+                  '& .MuiOutlinedInput-root': {
+                    minHeight: 44,
+                    py: '4px',
+                  },
+                }}
+              />
+            )}
+          />
+        </Box>
+      );
     } else if (['country','division','district','passport','currency'].includes(kind)) {
       control = <OwSelectField id={controlId} label={label} value={value}
         options={options(kind)} disabled={busy || (kind==='district'&&!snapshot.division)}

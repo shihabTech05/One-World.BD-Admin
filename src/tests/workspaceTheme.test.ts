@@ -160,5 +160,6 @@ test('ConnectedAssistedIntakePage uses OW09_VAR workspace tokens and Studio UI p
   // Step 4 uses horizontal grid and OwStatusChip status indicators
   assert.ok(connectedSrc.includes("md: 'minmax(0, 1fr) 170px auto'"));
   assert.ok(connectedSrc.includes('<OwStatusChip'));
+  assert.ok(connectedSrc.includes('<InputLabel') && connectedSrc.includes('hiddenLabel'));
 });
 
