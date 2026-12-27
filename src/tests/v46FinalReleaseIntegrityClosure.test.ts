@@ -9,7 +9,7 @@ import { setAuthTokenProvider, OwbdApiError } from '../api/client/apiClient';
 import {
   ADMIN_OPERATIONS_REGISTRY,
   ADM121_PARTIAL_HOSTED_OPERATION_IDS,
-  OW14_PENDING_OPERATIONS_REGISTRY,
+  OW14_OPERATIONS_REGISTRY,
 } from '../api/contracts/operationsRegistry';
 import { ADM_ACCEPTANCE_MATRIX } from '../api/contracts/acceptanceMatrix';
 import { resolveAppEnvironment, setRuntimeEnvironmentOverrideForTests } from '../app/configuration/env';
@@ -461,9 +461,10 @@ test('V4.6 F04/F05/F06: 68-op API-SQL handoff honesty, D10 reproducible evidence
       ADM121_PARTIAL_HOSTED_OPERATION_IDS.has(op.operationId) ? 'PARTIAL' : 'UNVERIFIED',
     );
   }
-  assert.equal(OW14_PENDING_OPERATIONS_REGISTRY.length, 9);
-  for (const op of OW14_PENDING_OPERATIONS_REGISTRY) {
-    assert.equal(op.hostedVerification, 'UNVERIFIED');
+  assert.equal(OW14_OPERATIONS_REGISTRY.length, 9);
+  for (const op of OW14_OPERATIONS_REGISTRY) {
+    assert.equal(op.status, 'API_INTEGRATED');
+    assert.ok(['PARTIAL', 'UNVERIFIED'].includes(op.hostedVerification ?? ''));
   }
 
   // F05: Workflow preserves D10 protection and supports reproducible hosted evidence + version handoff

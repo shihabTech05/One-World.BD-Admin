@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import {
   ADMIN_OPERATIONS_REGISTRY,
-  OW14_PENDING_OPERATIONS_REGISTRY,
+  OW14_OPERATIONS_REGISTRY,
 } from '../api/contracts/operationsRegistry';
 import {
   FM05_DOCUMENT_SLOTS,
@@ -156,15 +156,17 @@ describe('OW14 Admin Frontend Closure & Safety Invariants', () => {
     assert.equal(reqOnlyCheck.valid, true);
   });
 
-  it('keeps the 68 R3 operations separate from the 9 OW14 BACKEND_PENDING contracts (N01–N09)', () => {
+  it('tracks the 68 R3 and 9 integrated OW14 contracts separately', () => {
     assert.equal(ADMIN_OPERATIONS_REGISTRY.length, 68);
-    assert.equal(OW14_PENDING_OPERATIONS_REGISTRY.length, 9);
+    assert.equal(OW14_OPERATIONS_REGISTRY.length, 9);
     assert.deepEqual(
-      OW14_PENDING_OPERATIONS_REGISTRY.map((o) => o.operationId),
+      OW14_OPERATIONS_REGISTRY.map((o) => o.operationId),
       ['N01', 'N02', 'N03', 'N04', 'N05', 'N06', 'N07', 'N08', 'N09'],
     );
-    for (const op of OW14_PENDING_OPERATIONS_REGISTRY) {
-      assert.equal(op.status, 'BACKEND_PENDING', `${op.operationId} must remain BACKEND_PENDING`);
+    for (const op of OW14_OPERATIONS_REGISTRY) {
+      assert.equal(op.status, 'API_INTEGRATED');
+      assert.equal(op.gatewayRouteConfirmed, true);
+      assert.ok(op.sqlDependency?.startsWith('owbd_office_'));
     }
   });
 

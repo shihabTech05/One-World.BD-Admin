@@ -15,7 +15,8 @@ const reviewCategories=[
 ];
 const sixDigitCode=/^\d{6}$/;
 const invalid=()=>{throw Error('VALIDATION_FAILED');};
-const id=x=>typeof x==='string'&&uuid.test(x)?x:invalid();
+const validId=x=>typeof x==='string'&&uuid.test(x);
+const id=x=>validId(x)?x:invalid();
 const choice=(x,options)=>options.includes(x)?x:invalid();
 const rev=x=>Number.isSafeInteger(x)&&x>=0?String(x):invalid();
 const cleanRef=x=>typeof x==='string'&&x.trim().length>=1&&x.trim().length<=255&&!/[\x00-\x1f]/.test(x)?x.trim():invalid();
@@ -98,7 +99,16 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
    if(typeof search!=='string'||search.length>128)invalid();
    const q=new URLSearchParams({search,...(after?{after}:{})});return send('/office/intake-queue/'+role+'?'+q,{signal}).then(response=>response.json());
   },
-  companies:({after,search=''}={})=>{if(after!==undefined)id(after);if(typeof search!=='string'||search.length>128)invalid();const q=new URLSearchParams({search,...(after?{after}:{})});return json('/office/companies?'+q);},
+  companies:async({after,search=''}={})=>{
+   if(after!==undefined)id(after);if(typeof search!=='string'||search.length>128)invalid();
+   const q=new URLSearchParams({search,...(after?{after}:{})});
+   const response=await json('/office/companies?'+q),rows=response?.data;
+   if(!Array.isArray(rows)||rows.length>20||rows.some((r,i)=>!r||!validId(r.id)||!validId(r.profileId)||
+     typeof r.registrationNumber!=='string'||typeof r.legalName!=='string'||!r.legalName.trim()||
+     !Number.isSafeInteger(r.caseCount)||r.caseCount<0||(i>0&&rows[i-1].id>=r.id)||(after&&r.id<=after)))
+    throw Error('INVALID_OFFICE_RESPONSE');
+   return response;
+  },
   roster:(company,after)=>json('/office/companies/'+id(company)+'/roster'+(after?'?after='+id(after):'')),
   saveProfile:body=>json('/office/profiles',body),
   confirmProfile:(company,body)=>json('/office/companies/'+id(company)+'/confirm',body),
