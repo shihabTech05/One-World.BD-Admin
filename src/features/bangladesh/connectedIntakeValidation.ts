@@ -18,6 +18,8 @@ export function validateConnectedIntake(
   };
   const invalid=(field:string,step:1|2|3)=>issues.push({field,step,code:'INVALID'});
   if(!s.givenNames.trim()&&!s.surname.trim()) issues.push({field:'givenNames',step:1,code:'REQUIRED'});
+  // Match the existing F-0710 database rule for an optional Bangla name.
+  if(s.nameInBangla.trim()&&!/[\u0980-\u09ff]/u.test(s.nameInBangla)) invalid('nameInBangla',1);
   for(const f of ['dateOfBirth','passportType','passportNumber','passportIssuingCountry','passportIssueDate',
     'passportExpiryDate','addressCountry','addressLine'] as const) required(f,1);
   if(s.passportType==='OTHER') required('otherPassportType',1);

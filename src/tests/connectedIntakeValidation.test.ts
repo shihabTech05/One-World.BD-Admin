@@ -69,3 +69,13 @@ test('intake copy supports the three application languages',()=>{
   assert.equal(intakeText('bn-BD','Company','প্রতিষ্ঠান'),'প্রতিষ্ঠান');
   assert.equal(intakeText('sr-Cyrl-RS','Company','প্রতিষ্ঠান'),'Компанија');
 });
+
+test('matches the Bangla name rule while allowing the optional field to be blank',()=>{
+  for (const nameInBangla of ['', '   ', 'মোহাম্মদ আহমেদ', 'Md. আহমেদ']) {
+    assert.ok(!validateConnectedIntake({...valid,nameInBangla},'EMAIL',docs,true)
+      .some(issue=>issue.field==='nameInBangla'),nameInBangla);
+  }
+  const issues=validateConnectedIntake({...valid,nameInBangla:'hghgfghf'},'EMAIL',docs,true);
+  assert.deepEqual(issues.filter(issue=>issue.field==='nameInBangla'),
+    [{field:'nameInBangla',step:1,code:'INVALID'}]);
+});
