@@ -448,3 +448,35 @@ test('Bangladesh queue removes redundant process banner/company strip and AdminS
   // AssistedIntakePage respects ?mode=company / ?mode=individual launch param
   assert.match(intakeSrc, /searchParams\.get\('mode'\)/);
 });
+
+test('Individual and Company assisted intake use separate routes and matching Full-Screen Studio UI in fixtures and connected modes', () => {
+  const routerSrc = readRepoFile('src/app/router/AppRouter.tsx');
+  const shellSrc = readRepoFile('src/app/layouts/AdminShell.tsx');
+  const legacySrc = readRepoFile('src/features/bangladesh/AssistedIntakePage.tsx');
+  const connectedSrc = readRepoFile('src/features/bangladesh/ConnectedAssistedIntakePage.tsx');
+
+  for (const routePath of [
+    'assisted-intake/individual',
+    'assisted-intake/individual/:caseId',
+    'assisted-intake/company',
+    'assisted-intake/company/:caseId',
+  ]) {
+    assert.ok(routerSrc.includes(`path="${routePath}"`), `Missing intake subpath ${routePath}`);
+  }
+
+  assert.match(shellSrc, /navigate\(`\/bangladesh\/assisted-intake\/\$\{mode\}`\)/);
+
+  for (const src of [legacySrc, connectedSrc]) {
+    assert.match(src, /\/assisted-intake\/company/);
+    assert.match(src, /\/assisted-intake\/individual/);
+    assert.match(src, /data-testid="assisted-intake-fullscreen"/);
+    assert.match(src, /data-testid="apply-as-readonly-summary"/);
+    assert.match(src, /data-testid="apply-as-edit-mode-btn"/);
+    assert.match(src, /data-testid=\{isTwoColumnActive \? 'intake-two-column-layout' : 'intake-single-column-layout'\}/);
+  }
+
+  assert.match(connectedSrc, /Create individual draft/);
+  assert.match(connectedSrc, /Create company applicant draft/);
+  assert.match(connectedSrc, /data-testid="company-roster-panel"/);
+});
+

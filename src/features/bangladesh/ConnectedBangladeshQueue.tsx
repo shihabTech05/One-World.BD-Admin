@@ -131,7 +131,7 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     queryFn:({signal})=>runOffice('BD_INTAKE_QUEUE',()=>readBangladeshIntakeQueue(client,role,'',signal)),
   });
   const startCompany=(company:OfficeCompany)=>{
-    setRegistry(false);navigate('/bangladesh/assisted-intake',{state:{selectedCompany:company}});
+    setRegistry(false);navigate('/bangladesh/assisted-intake/company',{state:{selectedCompany:company,selectedCompanyId:company.id}});
   };
   const columns:OwTableColumn<BangladeshIntakeRow>[]=[
     {id:'reference',label:t('bdColReference'),render:r=><Typography variant="subtitle2" className="tabular-nums">{r.reference}</Typography>},
@@ -140,7 +140,7 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     {id:'paid',label:t('bdColPaidStatus'),render:r=><OwStatusChip size="compact" tone={r.paid?'success':'warning'} label={formatStatusLabel(r.paid?'PAID':'UNPAID',locale)}/>},
     {id:'status',label:t('bdColReviewStatus'),render:r=><OwStatusChip size="compact" label={formatStatusLabel(r.status,locale)}/>},
     {id:'action',label:t('bdColAction'),align:'right',render:r=><OwButton size="small" intent={r.status==='DRAFT'&&canCreate?'primary':'secondary'}
-      onClick={e=>{e.stopPropagation();if(r.status==='DRAFT'&&canCreate)navigate('/bangladesh/assisted-intake/'+r.caseId);
+      onClick={e=>{e.stopPropagation();if(r.status==='DRAFT'&&canCreate)navigate(`/bangladesh/assisted-intake/${r.companyId?'company':'individual'}/${r.caseId}`);
         else {open(r);}}}>{r.status==='DRAFT'&&canCreate?t('resumeDraft'):t('viewDetails')}</OwButton>},
   ];
   const rows=queue.data??[];
@@ -296,7 +296,7 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
             onRetry={()=>{void roster.refetch();void rosterQueue.refetch();}}
             onSelectCase={item=>{
               setRegistry(false);
-              if(item.reviewStatus==='DRAFT')navigate('/bangladesh/assisted-intake/'+item.caseId);
+              if(item.reviewStatus==='DRAFT')navigate('/bangladesh/assisted-intake/company/'+item.caseId);
               else {setDownloadError(false);setHoldReason('');holdRequest.current=null;holdCommand.reset();setSelected({caseId:item.caseId,reference:item.reference});}
             }}
             onAddApplicant={()=>startCompany(selectedCompany)}

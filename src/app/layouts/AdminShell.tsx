@@ -284,7 +284,7 @@ export const AdminShell: React.FC = () => {
   const handleLaunchIntake = (mode: 'individual' | 'company') => {
     setIntakeMenuAnchor(null);
     setMobileDrawerOpen(false);
-    navigate(`/bangladesh/assisted-intake?mode=${mode}`);
+    navigate(`/bangladesh/assisted-intake/${mode}`);
   };
 
   const handleSignOut = async () => {

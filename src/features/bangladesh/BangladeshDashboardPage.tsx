@@ -415,7 +415,11 @@ const BangladeshDashboardLegacy: React.FC = () => {
                 sx={{ px: '14px', whiteSpace: 'nowrap' }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  navigate(`/bangladesh/assisted-intake/${row.caseId}`);
+                  const modeSegment =
+                    row.submittingCompanyId || row.submissionMode === 'COMPANY_REPRESENTATIVE'
+                      ? 'company'
+                      : 'individual';
+                  navigate(`/bangladesh/assisted-intake/${modeSegment}/${row.caseId}`);
                 }}
               >
                 {t('resumeDraft')}
@@ -1030,7 +1034,7 @@ const BangladeshDashboardLegacy: React.FC = () => {
               onSelectCase={(item) => {
                 setRegistryOpen(false);
                 if (item.reviewStatus === 'DRAFT' && canCreateAssisted) {
-                  navigate(`/bangladesh/assisted-intake/${item.caseId}`);
+                  navigate(`/bangladesh/assisted-intake/company/${item.caseId}`);
                 } else {
                   navigate(`/bangladesh/cases/${item.caseId}`);
                 }
@@ -1040,7 +1044,9 @@ const BangladeshDashboardLegacy: React.FC = () => {
                   ? () => {
                       const targetId = selectedRosterCompany.companyId;
                       setRegistryOpen(false);
-                      navigate(`/bangladesh/assisted-intake?companyId=${targetId}`);
+                      navigate(`/bangladesh/assisted-intake/company?companyId=${targetId}`, {
+                        state: { selectedCompanyId: targetId },
+                      });
                     }
                   : undefined
               }

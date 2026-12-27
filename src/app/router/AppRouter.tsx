@@ -303,6 +303,38 @@ export const AppRouter: React.FC = () => {
                 }
               />
               <Route
+                path="assisted-intake/individual"
+                element={
+                  <ActionGuard action="BD_ASSISTED_CREATE" requiredOffice="BD">
+                    <AssistedIntakePage />
+                  </ActionGuard>
+                }
+              />
+              <Route
+                path="assisted-intake/individual/:caseId"
+                element={
+                  <ActionGuard action="BD_ASSISTED_CREATE" requiredOffice="BD">
+                    <AssistedIntakePage />
+                  </ActionGuard>
+                }
+              />
+              <Route
+                path="assisted-intake/company"
+                element={
+                  <ActionGuard action="BD_ASSISTED_CREATE" requiredOffice="BD">
+                    <AssistedIntakePage />
+                  </ActionGuard>
+                }
+              />
+              <Route
+                path="assisted-intake/company/:caseId"
+                element={
+                  <ActionGuard action="BD_ASSISTED_CREATE" requiredOffice="BD">
+                    <AssistedIntakePage />
+                  </ActionGuard>
+                }
+              />
+              <Route
                 path="assisted-intake/:caseId"
                 element={
                   <ActionGuard action="BD_ASSISTED_CREATE" requiredOffice="BD">
