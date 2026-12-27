@@ -52,7 +52,8 @@ const INITIAL_DRAFT_STATE: LoginCredentialsDraftState = {
  * SC20 — Staff Login Screen (V2.3 Integrated Two-Column Institutional Layout).
  * - Preserves managed verified login only (no MFA/device gate, no Remember-me, no unsupported reset flow).
  * - In isolated dev fixture mode ONLY, dynamically loads synthetic staff accounts into the email autocomplete.
- * - Production builds & connected mode NEVER import or render fixture credentials and support browser autofill.
+ * - Connected simulation profiles use the configured shared password on selection.
+ * - Production builds exclude local fixture credentials and retain normal managed sign-in.
  */
 export const LoginPage: React.FC = () => {
   const { t, locale } = useLocalization();

@@ -112,6 +112,9 @@ async function runCompiledProductionSmoke(browser) {
         console.log('PASS compiled Pages local fixture profile & login');
       } else {
         assert.equal(loginMode, 'connected-directory');
+        const expectedPassword = process.env.OWBD_SIMULATED_PASSWORD;
+        assert.ok(expectedPassword && expectedPassword.length >= 6, 'Simulated password must be configured for compiled acceptance');
+        assert.ok(autofilledPass === expectedPassword, 'Connected profile must fill the configured simulated password');
         const demoProfiles = [
           ['BD_INTAKE', 'mahmudul.intake@oneworldbd.test'],
           ['BD_LEAD', 'farhana.lead@oneworldbd.test'],
@@ -128,9 +131,14 @@ async function runCompiledProductionSmoke(browser) {
             await page.getByTestId(`dev-profile-option-${role}`).click();
           }
           assert.equal(await loginEmail.inputValue(), email);
-          assert.equal(await password.inputValue(), '', 'Connected profile selection must never autofill a password');
+          assert.ok(
+            (await password.inputValue()) === expectedPassword,
+            'Every connected simulated profile must fill the configured password',
+          );
         }
-        console.log('PASS all 8 connected production profile choices in workflow order');
+        await loginEmail.fill('unlisted.staff@example.test');
+        assert.ok((await password.inputValue()) === '', 'Editing the selected email must clear the autofilled password');
+        console.log('PASS all 8 connected simulated profiles autofill and clear on manual email edit');
       }
     } else {
       assert.equal(loginMode, 'manual');
