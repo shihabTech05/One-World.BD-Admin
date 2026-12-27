@@ -139,6 +139,12 @@ const empty: ApplicationIntakeSnapshot = {
 export const connectedIntakeRows = [...applicant,...employer];
 const rows = connectedIntakeRows;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+class IntakeFieldValidationError extends Error {
+  constructor() {
+    super('INTAKE_FIELD_VALIDATION');
+    this.name = 'IntakeFieldValidationError';
+  }
+}
 function validView(v: OfficeIntakeResult | undefined, expected?: string): OfficeIntakeResult {
   if (!v || !uuid.test(v.caseId) || (expected && v.caseId !== expected) ||
       !uuid.test(v.applicationVersionId) || !Number.isSafeInteger(v.revision) ||
@@ -446,6 +452,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     running.current=true; setBusy(true); setError(''); setNotice('');
     try { await work(); }
     catch (e) {
+      if (e instanceof IntakeFieldValidationError) {
+        setError('');
+        return;
+      }
       const code = e instanceof Error && /^[A-Z_]+$/.test(e.message) ? e.message : 'TEMPORARILY_UNAVAILABLE';
       setError(code);
     } finally { running.current=false; setBusy(false); }
@@ -581,6 +591,12 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   }
   async function saveAll(): Promise<OfficeIntakeResult> {
     if (!view || view.status!=='DRAFT') throw Error('INVALID_STATE');
+    const invalidField = issues.find(issue => issue.code === 'INVALID');
+    if (invalidField) {
+      setAttempted(true);
+      setStep(invalidField.step);
+      throw new IntakeFieldValidationError();
+    }
     if (!dirty) return view;
     let current=view;
     const forms=serializeAssistedIntakeSnapshot(snapshot);
@@ -2315,7 +2331,24 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                     endIcon={<ArrowForwardRoundedIcon />}
                     data-testid="intake-next-step-btn"
                     loading={busy}
-                    onClick={() => run(async () => { await saveAll(); setStep(s => s + 1); })}
+                    onClick={() => run(async () => {
+                      const currentStep = Math.min(step, 3) as 1 | 2 | 3;
+                      const currentStepIssues = issues.filter(issue => issue.step <= currentStep);
+                      if (currentStepIssues.length) {
+                        setAttempted(true);
+                        setStep(currentStepIssues[0].step);
+                        const field = currentStepIssues[0].field;
+                        const fieldId = rows.find(([name]) => name === field)?.[1] ?? field;
+                        window.requestAnimationFrame(() => {
+                          const input = document.getElementById(`office-${fieldId}`);
+                          input?.focus();
+                          input?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                        });
+                        throw new IntakeFieldValidationError();
+                      }
+                      await saveAll();
+                      setStep(s => s + 1);
+                    })}
                     sx={{ whiteSpace: 'nowrap', minHeight: 40 }}
                   >
                     {tr('Save and continue','সংরক্ষণ করে এগিয়ে যান')}
