@@ -147,14 +147,22 @@ const LegacyAssistedIntakePage: React.FC = () => {
     searchParams.get('companyId') ??
     (location.state as { selectedCompanyId?: string } | null)?.selectedCompanyId ??
     '';
+  const pathMode: 'individual' | 'company' | null = location.pathname.includes('/assisted-intake/company')
+    ? 'company'
+    : location.pathname.includes('/assisted-intake/individual')
+      ? 'individual'
+      : null;
   const requestedMode = searchParams.get('mode');
-  const hasExplicitModeParam =
-    requestedMode === 'individual' ||
-    requestedMode === 'company' ||
-    Boolean(preselectedCompanyId) ||
-    Boolean(routeCaseId);
+  const resolvedModeFromUrl: 'individual' | 'company' | null =
+    pathMode ??
+    (requestedMode === 'company' || Boolean(preselectedCompanyId)
+      ? 'company'
+      : requestedMode === 'individual'
+        ? 'individual'
+        : null);
+  const hasExplicitModeParam = Boolean(resolvedModeFromUrl) || Boolean(routeCaseId);
   const initialSubmissionMode: SubmissionMode =
-    preselectedCompanyId || requestedMode === 'company'
+    resolvedModeFromUrl === 'company'
       ? 'COMPANY_REPRESENTATIVE'
       : 'INDIVIDUAL_WALK_IN';
 
@@ -162,6 +170,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
   const [draftCaseId, setDraftCaseId] = useState<string | undefined>(routeCaseId);
   const [draftRecord, setDraftRecord] = useState<BangladeshApplicationRecord | null>(null);
   const [submissionMode, setSubmissionMode] = useState<SubmissionMode>(initialSubmissionMode);
+  const [hasChosenPath, setHasChosenPath] = useState<boolean>(hasExplicitModeParam);
   const [editingSubmissionMode, setEditingSubmissionMode] = useState(!hasExplicitModeParam);
   const [rosterCollapsed, setRosterCollapsed] = useState(false);
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
@@ -174,6 +183,55 @@ const LegacyAssistedIntakePage: React.FC = () => {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [cancelDraftOpen, setCancelDraftOpen] = useState(false);
   const [showIndividualAgency, setShowIndividualAgency] = useState(false);
+
+  // Canonicalize legacy ?mode= or ?companyId= launches to dedicated /individual or /company path and sync sidebar launches
+  useEffect(() => {
+    if (routeCaseId) {
+      setHasChosenPath(true);
+      return;
+    }
+    if (!pathMode && resolvedModeFromUrl) {
+      const qs = preselectedCompanyId ? `?companyId=${encodeURIComponent(preselectedCompanyId)}` : '';
+      navigate(`/bangladesh/assisted-intake/${resolvedModeFromUrl}${qs}`, {
+        replace: true,
+        state: location.state,
+      });
+      return;
+    }
+    if (pathMode === 'company') {
+      setSubmissionMode('COMPANY_REPRESENTATIVE');
+      setHasChosenPath(true);
+      setEditingSubmissionMode(false);
+      if (preselectedCompanyId) {
+        setSelectedCompanyId(preselectedCompanyId);
+      }
+      setErrors((prev) => {
+        if (!prev.submissionMode) return prev;
+        const copy = { ...prev };
+        delete copy.submissionMode;
+        return copy;
+      });
+      setActiveStep(0);
+    } else if (pathMode === 'individual') {
+      setSubmissionMode('INDIVIDUAL_WALK_IN');
+      setHasChosenPath(true);
+      setEditingSubmissionMode(false);
+      setSelectedCompanyId('');
+      setErrors((prev) => {
+        if (!prev.submittingCompanyId && !prev.submissionMode) return prev;
+        const copy = { ...prev };
+        delete copy.submittingCompanyId;
+        delete copy.submissionMode;
+        return copy;
+      });
+      setActiveStep(0);
+    } else {
+      setHasChosenPath(false);
+      setEditingSubmissionMode(true);
+      setSelectedCompanyId('');
+      setActiveStep(0);
+    }
+  }, [pathMode, resolvedModeFromUrl, preselectedCompanyId, routeCaseId, navigate, location.state]);
 
   // FM07 Simulated Payment controls & idempotency guard
   const [paymentChannel, setPaymentChannel] = useState<'ONLINE' | 'BRANCH'>('ONLINE');
@@ -250,9 +308,11 @@ const LegacyAssistedIntakePage: React.FC = () => {
     if (rec) {
       setDraftCaseId(rec.caseId);
       setDraftRecord(rec);
-      setSubmissionMode(
-        rec.submissionMode ?? (rec.submittingCompanyId ? 'COMPANY_REPRESENTATIVE' : 'INDIVIDUAL_WALK_IN'),
-      );
+      const resolvedRecordMode =
+        rec.submissionMode ?? (rec.submittingCompanyId ? 'COMPANY_REPRESENTATIVE' : 'INDIVIDUAL_WALK_IN');
+      setSubmissionMode(resolvedRecordMode);
+      setHasChosenPath(true);
+      setEditingSubmissionMode(false);
       setSelectedCompanyId(rec.submittingCompanyId ?? '');
       setRecruitingAgencyName(rec.recruitingAgencyName ?? '');
       setRecruitingAgencyLicenseNumber(rec.recruitingAgencyLicenseNumber ?? '');
@@ -727,6 +787,13 @@ const LegacyAssistedIntakePage: React.FC = () => {
   };
 
   const handleNextStep = () => {
+    if (activeStep === 0 && !hasChosenPath) {
+      setErrors((prev) => ({
+        ...prev,
+        submissionMode: t('applyAsSubtitle'),
+      }));
+      return;
+    }
     if (activeStep === 0 && submissionMode === 'COMPANY_REPRESENTATIVE' && !selectedCompanyId) {
       setErrors((prev) => ({
         ...prev,
@@ -855,7 +922,9 @@ const LegacyAssistedIntakePage: React.FC = () => {
     if (activeCompanyLicense) studioMetaParts.push(activeCompanyLicense);
     studioMetaParts.push(t('intakeModeCompanyMeta'));
     if (draftRecord?.reference) studioMetaParts.push(draftRecord.reference);
-  } else if (submissionMode === 'COMPANY_REPRESENTATIVE' && activeStep === 0) {
+  } else if (!hasChosenPath) {
+    studioMetaParts.push(t('applyAsHeading'));
+  } else if (submissionMode === 'COMPANY_REPRESENTATIVE') {
     studioMetaParts.push(t('intakeModeCompanyMeta'));
   } else {
     studioMetaParts.push(t('intakeModeIndividualMeta'));
@@ -1309,7 +1378,10 @@ const LegacyAssistedIntakePage: React.FC = () => {
           subtitle={editingSubmissionMode ? t('applyAsSubtitle') : undefined}
         >
           <Stack spacing="24px">
-            {!editingSubmissionMode ? (
+            {errors.submissionMode && (
+              <Alert severity="warning">{errors.submissionMode}</Alert>
+            )}
+            {hasChosenPath && !editingSubmissionMode ? (
               <Box
                 data-testid="apply-as-readonly-summary"
                 sx={{
@@ -1390,25 +1462,37 @@ const LegacyAssistedIntakePage: React.FC = () => {
             ) : (
               <Box id="fm02-submission-mode">
                 <ApplyAsSelector
-                  value={submissionMode}
+                  value={hasChosenPath ? submissionMode : null}
                   labelId="fm02-submission-mode"
                   onChange={(mode) => {
+                    const nextSegment = mode === 'COMPANY_REPRESENTATIVE' ? 'company' : 'individual';
                     setSubmissionMode(mode);
+                    setHasChosenPath(true);
                     if (mode === 'INDIVIDUAL_WALK_IN') {
                       setSelectedCompanyId('');
                       setErrors((prev) => {
                         const copy = { ...prev };
                         delete copy.submittingCompanyId;
+                        delete copy.submissionMode;
+                        return copy;
+                      });
+                    } else {
+                      setErrors((prev) => {
+                        const copy = { ...prev };
+                        delete copy.submissionMode;
                         return copy;
                       });
                     }
                     setEditingSubmissionMode(false);
+                    if (!draftCaseId && !routeCaseId) {
+                      navigate(`/bangladesh/assisted-intake/${nextSegment}`, { replace: true });
+                    }
                   }}
                 />
               </Box>
             )}
 
-            {submissionMode === 'COMPANY_REPRESENTATIVE' && (
+            {hasChosenPath && submissionMode === 'COMPANY_REPRESENTATIVE' && (
               <Box
                 sx={{
                   p: OW09_SPACE.cardPad,
@@ -1520,7 +1604,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
               </Box>
             )}
 
-            {submissionMode === 'INDIVIDUAL_WALK_IN' && (
+            {hasChosenPath && submissionMode === 'INDIVIDUAL_WALK_IN' && (
               <Box>
                 <OwButton
                   intent="text"

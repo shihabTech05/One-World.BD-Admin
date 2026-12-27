@@ -513,7 +513,14 @@ export const BangladeshCaseDetailPage: React.FC = () => {
         description:
           'This application is still a draft. Complete the remaining intake fields and lock it before review can start.',
         actionLabel: t('resumeDraft'),
-        onAction: () => navigate(`/bangladesh/assisted-intake/${record.caseId}`),
+        onAction: () =>
+          navigate(
+            `/bangladesh/assisted-intake/${
+              record.submittingCompanyId || record.submissionMode === 'COMPANY_REPRESENTATIVE'
+                ? 'company'
+                : 'individual'
+            }/${record.caseId}`,
+          ),
       };
     }
     if (openEvidenceResponses > 0) {
@@ -727,7 +734,15 @@ export const BangladeshCaseDetailPage: React.FC = () => {
             {record.reviewStatus === 'DRAFT' && !record.locked && (
               <OwButton
                 intent="primary"
-                onClick={() => navigate(`/bangladesh/assisted-intake/${record.caseId}`)}
+                onClick={() =>
+                  navigate(
+                    `/bangladesh/assisted-intake/${
+                      record.submittingCompanyId || record.submissionMode === 'COMPANY_REPRESENTATIVE'
+                        ? 'company'
+                        : 'individual'
+                    }/${record.caseId}`,
+                  )
+                }
               >
                 {t('resumeDraft')}
               </OwButton>

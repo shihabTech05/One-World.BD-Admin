@@ -85,6 +85,8 @@ export const INTAKE_SERBIAN: Record<string,string> = {
   'I verified this license belongs to this agency and is current for this case.':'Потврђујем да ова лиценца припада овој агенцији и да важи за овај предмет.',
   'Link verified license':'Повежи проверену лиценцу',
   'Payment status unavailable':'Статус плаћања није доступан',
+  'Create company applicant draft':'Направи нацрт за пријаву компаније',
+  'Select Individual or Company to open the matching intake studio.':'Изаберите Појединац или Компанија да бисте отворили одговарајући студио за унос.',
 };
 
 export function intakeText(locale:AppLocale,en:string,bn:string):string {

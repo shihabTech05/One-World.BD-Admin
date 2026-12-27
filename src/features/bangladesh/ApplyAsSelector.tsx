@@ -10,7 +10,7 @@ import { useLocalization } from '../../localization/LocalizationContext';
 import type { SubmissionMode } from '../../api/contracts/types';
 
 export interface ApplyAsSelectorProps {
-  value: SubmissionMode;
+  value: SubmissionMode | null;
   onChange: (mode: SubmissionMode) => void;
   disabled?: boolean;
   labelId?: string;
