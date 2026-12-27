@@ -43,6 +43,19 @@ test('flags a future applicant date of birth before intake is saved',()=>{
   const issues = validateConnectedIntake({ ...valid, dateOfBirth: tomorrow }, 'EMAIL', docs, true);
   assert.ok(issues.some(issue => issue.field === 'dateOfBirth' && issue.code === 'INVALID'));
 });
+test('flags employer fields that exceed the API field limits before saving',()=>{
+  const issues=validateConnectedIntake({...valid,
+    employerLegalName:'x'.repeat(151),
+    employerRegistrationNumber:'x'.repeat(41),
+    jobTitle:'x'.repeat(151),
+  },'EMAIL',docs,true);
+  for(const field of ['employerLegalName','employerRegistrationNumber','jobTitle'])
+    assert.ok(issues.some(issue=>issue.field===field&&issue.step===2&&issue.code==='INVALID'),field);
+});
+test('flags control characters in employer text before the API rejects the draft',()=>{
+  const issues=validateConnectedIntake({...valid,employerRegisteredAddress:'Synthetic\u0007 address'},'EMAIL',docs,true);
+  assert.ok(issues.some(issue=>issue.field==='employerRegisteredAddress'&&issue.step===2&&issue.code==='INVALID'));
+});
 test('accepts Bangladesh mobile formats and sends the API country-code format',()=>{
   for (const value of ['01712345678','০১৭১২৩৪৫৬৭৮','+880 1712-345678','8801712345678','008801712345678']) {
     assert.equal(normalizeIntakePhone(value),'+8801712345678',value);
