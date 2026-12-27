@@ -26,4 +26,7 @@ function AttachmentFixture() {
     </>
   );
 }
-createRoot(document.getElementById('root')!).render(<AttachmentFixture/>);
+const root = document.createElement('div');
+root.id = 'intake-attachment-fixture';
+document.body.replaceChildren(root);
+createRoot(root).render(<AttachmentFixture/>);

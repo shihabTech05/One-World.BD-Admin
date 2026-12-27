@@ -5,7 +5,9 @@ const assert = require('node:assert/strict');
   const browser=await chromium.launch({executablePath:process.env.CHROME||undefined});
   const page=await browser.newPage();
   try {
-    await page.goto('http://127.0.0.1:3000/scripts/fixtures/intake-attachment.html');
+    await page.goto('http://127.0.0.1:3000/login');
+    await page.locator('#staff-login-email').waitFor();
+    await page.evaluate(async()=>{await import('/scripts/fixtures/intake-attachment.tsx');});
     const choose=async(label,name,mimeType)=>{
       const chooser=page.waitForEvent('filechooser');
       await page.getByRole('button',{name:label,exact:true}).click();
