@@ -4,8 +4,8 @@ const assert = require('node:assert/strict');
 const next=()=>p.getByTestId('intake-next-step-btn').click();
 const fill=async (id,v)=>{await p.locator('input#'+id).fill(v)};
 try{
-await p.goto('http://127.0.0.1:3000/');await p.locator('#staff-login-email').click();await p.getByTestId('dev-profile-option-BD_LEAD').click();await p.locator('button[type=submit]').click();await p.getByTestId('desktop-admin-sidebar').waitFor({timeout:30000});await p.goto('http://127.0.0.1:3000/bangladesh/assisted-intake');
-await p.locator('#fm02-submission-mode').getByText('Company',{exact:true}).click();
+await p.goto('http://127.0.0.1:3000/login');await p.locator('#staff-login-email[role=combobox]').waitFor();await p.locator('#staff-login-email').fill('farhana.lead@oneworldbd.test');await p.getByTestId('dev-profile-option-BD_LEAD').click();assert.ok((await p.locator('input[type=password]').inputValue()).length >= 6);await p.locator('button[type=submit]').click();await p.getByTestId('desktop-admin-sidebar').waitFor({timeout:30000});await p.goto('http://127.0.0.1:3000/bangladesh/assisted-intake');
+await p.getByTestId('apply-as-company').click();await p.waitForURL('**/bangladesh/assisted-intake/company');
 await p.locator('#fm02-submitting-company').click();await p.getByRole('option').first().click();await next();
 for(let i=0;i<2;i++){
 for(const [id,v] of Object.entries({'fm03-given-names':['Nasrin','Awlad'][i],'fm03-surname':'Test','fm03-dob':'1994-06-15','fm03-pob':'Dhaka','fm03-passport-number':'BA889900'+i,'fm03-issue-date':'2023-02-10','fm03-expiry-date':'2033-02-09','fm03-mobile':'+880171199887'+i,'fm03-email':'test'+i+'@example.test','fm03-postal':'1213','fm03-address-line':'House 21 Dhaka'})){if(await p.locator('input#'+id).count())await fill(id,v)}
