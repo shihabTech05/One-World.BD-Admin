@@ -52,7 +52,8 @@ import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { serializeAssistedIntakeSnapshot } from './assistedIntakeSerializer';
 import { validateConnectedIntake } from './connectedIntakeValidation';
 import { isValidIntakePhone, normalizeIntakePhone } from './connectedIntakePhone';
-import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OW09_VAR } from '../../design-system/tokens/workspaceThemes';
 import { ApplyAsSelector } from './ApplyAsSelector';
 import { AgencyLicensePanel, type LicenseChoice } from './AgencyLicensePanel';
 import { canRunSimulatedPayment, extractValidReceipt, mergeConnectedRosterItems } from './connectedQueueMappers';
@@ -235,6 +236,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const [pathChosen,setPathChosen] = useState(Boolean(resolvedModeFromUrl || caseId));
   const [editingMode,setEditingMode] = useState(!resolvedModeFromUrl && !caseId);
   const [rosterCollapsed,setRosterCollapsed] = useState(false);
+  const [collapsedSections,setCollapsedSections] = useState<Record<string,boolean>>({});
+  const toggleSection = (key: string) => setCollapsedSections(prev => ({ ...prev, [key]: !prev[key] }));
   const [createNew,setCreateNew] = useState(false);
   const [selected,setSelected] = useState<OfficeCompany | null>(() => {
     const company=(location.state as {selectedCompany?:OfficeCompany} | null)?.selectedCompany;
@@ -479,9 +482,6 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const issues=validateConnectedIntake(snapshot,contact,view?.documents??[],licenseReady,{isIndividual:isIndividualCase,acceptedSimRefFields});
   const issueText=(field:string) => {
     const issue=attempted ? issues.find(i=>i.field===field) : undefined;
-    if (issue?.code==='INVALID' && (field==='applicantMobile' || field==='employerContactPhone'))
-      return tr('Enter a valid phone number with its country code, or a Bangladesh mobile number.',
-        'দেশের কোডসহ সঠিক ফোন নম্বর অথবা বাংলাদেশের মোবাইল নম্বর লিখুন।');
     return issue ? issue.code==='REQUIRED' ? tr('Required','আবশ্যক') : tr('Invalid value','অবৈধ মান') : undefined;
   };
   const requiredFields=new Set(['dateOfBirth','currentNationalities','passportType','passportNumber',
@@ -505,30 +505,52 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     if (field==='otherPassportType' && snapshot.passportType!=='OTHER') return null;
     if ((kind==='division'||kind==='district') && snapshot.addressCountry!=='BD') return null;
     const label=tr(en,bn),value=snapshot[field],controlId='office-'+id;
+    const isFullSpan = kind === 'multiline';
+    let control: React.ReactNode;
     if (kind==='nationalities') {
       const opts=refOptions('project_country');
       const codes=value.split(';').map(x=>x.trim()).filter(Boolean);
-      return <Autocomplete key={id} multiple options={opts} disabled={busy}
+      control = <Autocomplete multiple options={opts} disabled={busy}
         value={codes.flatMap(code=>opts.filter(o=>o.value===code))} getOptionLabel={o=>o.label}
         isOptionEqualToValue={(a,b)=>a.value===b.value}
         onChange={(_,v)=>{ if(v.length<=5) update(field,v.map(x=>x.value).join(';')); }}
         renderInput={p=><TextField {...p} id={controlId} label={label} required
           error={!!issueText(field)} helperText={issueText(field)}/>} />;
-    }
-    if (['country','division','district','passport','currency'].includes(kind))
-      return <OwSelectField key={id} id={controlId} label={label} value={value}
+    } else if (['country','division','district','passport','currency'].includes(kind)) {
+      control = <OwSelectField id={controlId} label={label} value={value}
         options={options(kind)} disabled={busy || (kind==='district'&&!snapshot.division)}
         required={requiredFields.has(field)} errorText={issueText(field)} onChange={v=>update(field,v)} />;
-    const phone=field==='applicantMobile'||field==='employerContactPhone';
-    return <OwTextField key={id} id={controlId} label={label} value={value}
-      type={kind==='date'?'date':phone?'tel':'text'} multiline={kind==='multiline'} minRows={kind==='multiline'?3:undefined}
-      disabled={busy} required={requiredFields.has(field)} errorText={issueText(field)} onChange={e=>update(field,e.target.value)}
-      helperText={phone ? tr('Use a country code or a Bangladesh mobile number.','দেশের কোড অথবা বাংলাদেশের মোবাইল নম্বর লিখুন।') : undefined}
-      onBlur={phone ? () => {
-        const normalized=normalizeIntakePhone(value);
-        if (normalized!==value && isValidIntakePhone(value)) update(field,normalized);
-      } : undefined}
-      slotProps={kind==='date'?{inputLabel:{shrink:true}}:undefined}/>;
+    } else {
+      const phone=field==='applicantMobile'||field==='employerContactPhone';
+      control = <OwTextField id={controlId} label={label} value={value}
+        type={kind==='date'?'date':phone?'tel':'text'} multiline={kind==='multiline'} minRows={kind==='multiline'?3:undefined}
+        disabled={busy} required={requiredFields.has(field)} errorText={issueText(field)} onChange={e=>update(field,e.target.value)}
+        helperText={phone ? tr('Use a country code or a Bangladesh mobile number.','দেশের কোড অথবা বাংলাদেশের মোবাইল নম্বর লিখুন।') : undefined}
+        onBlur={phone ? () => {
+          const normalized=normalizeIntakePhone(value);
+          if (normalized!==value && isValidIntakePhone(value)) update(field,normalized);
+        } : undefined}
+        slotProps={kind==='date'?{inputLabel:{shrink:true}}:undefined}/>;
+    }
+    return isFullSpan
+      ? <Box key={id} sx={{ gridColumn: { xs: 'auto', sm: '1 / -1' }, minWidth: 0 }}>{control}</Box>
+      : <Box key={id} sx={{ minWidth: 0 }}>{control}</Box>;
+  };
+  const expandSectionForField = (field: string) => {
+    const identityFields = new Set(applicant.slice(0, 9).map(([name]) => name as string));
+    const passportFields = new Set(applicant.slice(9, 17).map(([name]) => name as string));
+    const contactFields = new Set(['contactRoute', ...applicant.slice(17).map(([name]) => name as string)]);
+    const employerFields = new Set(['representativeActing', ...employer.map(([name]) => name as string)]);
+    const sectionKey = identityFields.has(field)
+      ? 'identity'
+      : passportFields.has(field)
+        ? 'passport'
+        : contactFields.has(field)
+          ? 'contact'
+          : employerFields.has(field)
+            ? 'employer'
+            : 'documents';
+    setCollapsedSections(prev => (prev[sectionKey] ? { ...prev, [sectionKey]: false } : prev));
   };
   const profileUpdate = (id:string,value:string) => {
     setProfileFields(prev=>{
@@ -605,6 +627,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     if (invalidField) {
       setAttempted(true);
       setStep(invalidField.step);
+      expandSectionForField(invalidField.field);
       throw new IntakeFieldValidationError();
     }
     if (!dirty) return view;
@@ -859,7 +882,9 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const studioMaxWidth = isTwoColumnActive ? 1480 : 1080;
   const grid = {
     display: 'grid',
-    gridTemplateColumns: isTwoColumnActive && !rosterCollapsed ? { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' } : { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+    gridTemplateColumns: isTwoColumnActive && !rosterCollapsed
+      ? { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }
+      : { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' },
     gap: OW09_SPACE.gridGap,
   };
   const studioTitle =
@@ -903,7 +928,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         zIndex: 1200,
         display: 'flex',
         flexDirection: 'column',
-        backgroundColor: '#F4F7F7',
+        backgroundColor: OW09_VAR.pageBackground,
         overflow: 'hidden',
       }}
     >
@@ -912,8 +937,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         component="header"
         sx={{
           flexShrink: 0,
-          backgroundColor: OW09_COLORS.surface,
-          borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+          backgroundColor: OW09_VAR.surface,
+          borderBottom: `1px solid ${OW09_VAR.borderSubtle}`,
           position: 'relative',
         }}
       >
@@ -937,9 +962,9 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                 display: { xs: 'inline-flex', sm: 'none' },
                 width: 44,
                 height: 44,
-                border: `1px solid ${OW09_COLORS.border}`,
+                border: `1px solid ${OW09_VAR.border}`,
                 borderRadius: `${OW09_RADIUS.control}px`,
-                color: OW09_COLORS.mainText,
+                color: OW09_VAR.mainText,
                 flexShrink: 0,
               }}
             >
@@ -967,7 +992,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
               orientation="vertical"
               flexItem
               sx={{
-                borderColor: OW09_COLORS.borderSubtle,
+                borderColor: OW09_VAR.borderSubtle,
                 my: 0.75,
                 display: { xs: 'none', sm: 'block' },
               }}
@@ -979,7 +1004,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                 component="h1"
                 sx={{
                   fontWeight: 700,
-                  color: OW09_COLORS.mainText,
+                  color: OW09_VAR.mainText,
                   lineHeight: 1.2,
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
@@ -992,7 +1017,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                 variant="caption"
                 className="tabular-nums"
                 sx={{
-                  color: OW09_COLORS.secondaryText,
+                  color: OW09_VAR.secondaryText,
                   display: { xs: 'none', sm: 'block' },
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
@@ -1017,9 +1042,9 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                     display: { xs: 'inline-flex', sm: 'none' },
                     width: 44,
                     height: 44,
-                    border: `1px solid ${OW09_COLORS.border}`,
+                    border: `1px solid ${OW09_VAR.border}`,
                     borderRadius: `${OW09_RADIUS.control}px`,
-                    color: OW09_COLORS.mainText,
+                    color: OW09_VAR.mainText,
                     flexShrink: 0,
                   }}
                 >
@@ -1077,10 +1102,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                 width: 44,
                 height: 44,
                 borderRadius: `${OW09_RADIUS.control}px`,
-                color: OW09_COLORS.secondaryText,
+                color: OW09_VAR.secondaryText,
                 '&:hover': {
-                  color: OW09_COLORS.mainText,
-                  backgroundColor: OW09_COLORS.surfaceSubtle,
+                  color: OW09_VAR.mainText,
+                  backgroundColor: OW09_VAR.surfaceSubtle,
                 },
               }}
             >
@@ -1102,14 +1127,14 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           sx={{
             width: '100%',
             height: 3,
-            backgroundColor: OW09_COLORS.borderSubtle,
+            backgroundColor: OW09_VAR.borderSubtle,
           }}
         >
           <Box
             sx={{
               width: `${progressPct}%`,
               height: '100%',
-              backgroundColor: OW09_COLORS.primary,
+              backgroundColor: OW09_VAR.primary,
               transition: 'width 240ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           />
@@ -1122,8 +1147,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         aria-label={t('navBdAssistedIntake')}
         sx={{
           flexShrink: 0,
-          backgroundColor: OW09_COLORS.surface,
-          borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+          backgroundColor: OW09_VAR.surface,
+          borderBottom: `1px solid ${OW09_VAR.borderSubtle}`,
         }}
       >
         <Box
@@ -1172,12 +1197,12 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                   py: 0.9,
                   borderRadius: `${OW09_RADIUS.control}px`,
                   border: 'none',
-                  backgroundColor: isActive ? '#EDF6F5' : 'transparent',
+                  backgroundColor: isActive ? OW09_VAR.primaryActiveBg : 'transparent',
                   color: isActive
-                    ? OW09_COLORS.primary
+                    ? OW09_VAR.primary
                     : isCompleted
-                      ? OW09_COLORS.mainText
-                      : OW09_COLORS.secondaryText,
+                      ? OW09_VAR.mainText
+                      : OW09_VAR.secondaryText,
                   fontFamily: 'inherit',
                   fontSize: '0.84375rem',
                   fontWeight: isActive ? 700 : isCompleted ? 600 : 500,
@@ -1188,16 +1213,16 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                   opacity: !isActive && !isCompleted && !isClickable ? 0.7 : 1,
                   transition: 'background-color 140ms ease, color 140ms ease',
                   '&:hover': isClickable && !isActive
-                    ? { backgroundColor: OW09_COLORS.surfaceSubtle, color: OW09_COLORS.mainText }
+                    ? { backgroundColor: OW09_VAR.surfaceSubtle, color: OW09_VAR.mainText }
                     : undefined,
                   '&:focus-visible': {
-                    outline: `2px solid ${OW09_COLORS.primary}`,
+                    outline: `2px solid ${OW09_VAR.primary}`,
                     outlineOffset: -2,
                   },
                 }}
               >
                 {isCompleted && !isActive ? (
-                  <CheckCircleRoundedIcon sx={{ fontSize: 15, color: OW09_COLORS.primary }} />
+                  <CheckCircleRoundedIcon sx={{ fontSize: 15, color: OW09_VAR.primary }} />
                 ) : (
                   <Box
                     component="span"
@@ -1211,8 +1236,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                       justifyContent: 'center',
                       fontSize: '0.6875rem',
                       fontWeight: 700,
-                      backgroundColor: isActive ? OW09_COLORS.primary : OW09_COLORS.surfaceSubtle,
-                      color: isActive ? '#FFFFFF' : OW09_COLORS.secondaryText,
+                      backgroundColor: isActive ? OW09_VAR.primary : OW09_VAR.surfaceSubtle,
+                      color: isActive ? '#FFFFFF' : OW09_VAR.secondaryText,
                     }}
                   >
                     {formatNumber(idx + 1)}
@@ -1292,17 +1317,17 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                     gap: 1.5,
                     mb: 2.5,
                     p: '14px 18px',
-                    backgroundColor: OW09_COLORS.surface,
-                    border: `1px solid ${OW09_COLORS.studioHairline}`,
+                    backgroundColor: OW09_VAR.surface,
+                    border: `1px solid ${OW09_VAR.studioHairline}`,
                     borderRadius: `${OW09_RADIUS.card}px`,
-                    boxShadow: OW09_LAYOUT.cardShadow,
+                    boxShadow: OW09_VAR.cardShadow,
                   }}
                 >
                   <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 700, color: OW09_COLORS.mainText }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, color: OW09_VAR.mainText }}>
                       {selected?.legalName || t('intakeModeCompanyMeta')}
                     </Typography>
-                    <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText }}>
+                    <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_VAR.secondaryText }}>
                       {t('batchRosterTitle')} ({formatNumber(Math.max(1, connectedRosterItems.length))})
                     </Typography>
                   </Box>
@@ -1329,10 +1354,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                     mb: '20px',
                     px: '20px',
                     py: '12px',
-                    backgroundColor: OW09_COLORS.surface,
-                    border: `1px solid ${OW09_COLORS.studioHairline}`,
+                    backgroundColor: OW09_VAR.surface,
+                    border: `1px solid ${OW09_VAR.studioHairline}`,
                     borderRadius: `${OW09_RADIUS.card}px`,
-                    boxShadow: OW09_LAYOUT.cardShadow,
+                    boxShadow: OW09_VAR.cardShadow,
                   }}
                 >
                   <OwButton
@@ -1343,7 +1368,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                   >
                     {t('intakeExpandRoster', { count: formatNumber(Math.max(1, connectedRosterItems.length)) })}
                   </OwButton>
-                  <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, fontWeight: 500 }}>
+                  <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText, fontWeight: 500 }}>
                     {selected?.legalName || view?.reference}
                   </Typography>
                 </Box>
@@ -1362,8 +1387,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                         sx={{
                           p: OW09_SPACE.cardPad,
                           borderRadius: `${OW09_RADIUS.card}px`,
-                          border: `1.5px solid ${OW09_COLORS.primary}`,
-                          backgroundColor: OW09_COLORS.studioGuideBg,
+                          border: `1.5px solid ${OW09_VAR.primary}`,
+                          backgroundColor: OW09_VAR.studioGuideBg,
                           display: 'flex',
                           flexWrap: 'wrap',
                           alignItems: 'center',
@@ -1378,7 +1403,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                               width: 48,
                               height: 48,
                               borderRadius: '12px',
-                              backgroundColor: OW09_COLORS.primary,
+                              backgroundColor: OW09_VAR.primary,
                               color: '#FFFFFF',
                               display: 'flex',
                               alignItems: 'center',
@@ -1396,7 +1421,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                             <Typography
                               variant="caption"
                               sx={{
-                                color: OW09_COLORS.primary,
+                                color: OW09_VAR.primary,
                                 fontWeight: 700,
                                 letterSpacing: 0.4,
                                 textTransform: 'uppercase',
@@ -1407,11 +1432,11 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                             </Typography>
                             <Typography
                               variant="subtitle1"
-                              sx={{ fontWeight: 700, color: OW09_COLORS.mainText, mt: '2px' }}
+                              sx={{ fontWeight: 700, color: OW09_VAR.mainText, mt: '2px' }}
                             >
                               {!walkInMode ? t('applyAsCompanyTitle') : t('applyAsIndividualTitle')}
                             </Typography>
-                            <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, mt: '2px' }}>
+                            <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText, mt: '2px' }}>
                               {!walkInMode ? t('applyAsCompanyDesc') : t('applyAsIndividualDesc')}
                             </Typography>
                           </Box>
@@ -1424,7 +1449,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                             size="small"
                             startIcon={<EditOutlinedIcon sx={{ fontSize: '16px !important' }} />}
                             onClick={() => setEditingMode(true)}
-                            sx={{ flexShrink: 0, whiteSpace: 'nowrap', backgroundColor: OW09_COLORS.surface }}
+                            sx={{ flexShrink: 0, whiteSpace: 'nowrap', backgroundColor: OW09_VAR.surface }}
                           >
                             {t('intakeEditPathAction')}
                           </OwButton>
@@ -1480,8 +1505,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                         sx={{
                           p: OW09_SPACE.cardPad,
                           borderRadius: `${OW09_RADIUS.control}px`,
-                          backgroundColor: OW09_COLORS.surfaceSubtle,
-                          border: `1px solid ${OW09_COLORS.studioHairline}`,
+                          backgroundColor: OW09_VAR.surfaceSubtle,
+                          border: `1px solid ${OW09_VAR.studioHairline}`,
                           display: 'flex',
                           flexDirection: 'column',
                           gap: 2.5,
@@ -1553,15 +1578,15 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                 sx={{
                                   p: '16px 20px',
                                   borderRadius: `${OW09_RADIUS.control}px`,
-                                  backgroundColor: OW09_COLORS.surface,
-                                  border: `1px solid ${OW09_COLORS.studioHairline}`,
+                                  backgroundColor: OW09_VAR.surface,
+                                  border: `1px solid ${OW09_VAR.studioHairline}`,
                                   display: 'grid',
                                   gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
                                   gap: '14px',
                                 }}
                               >
                                 <Box>
-                                  <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText, display: 'block' }}>
+                                  <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>
                                     {t('labelSubmittingCompany')}
                                   </Typography>
                                   <Typography variant="body2" sx={{ fontWeight: 700, mt: '2px' }}>
@@ -1569,7 +1594,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                   </Typography>
                                 </Box>
                                 <Box>
-                                  <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText, display: 'block' }}>
+                                  <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>
                                     {t('intakeCompanyRegLabel')}
                                   </Typography>
                                   <Typography variant="body2" className="tabular-nums" sx={{ fontWeight: 600, mt: '2px' }}>
@@ -1577,10 +1602,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                   </Typography>
                                 </Box>
                                 <Box>
-                                  <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText, display: 'block' }}>
+                                  <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>
                                     {t('applicationsCountLabel')}
                                   </Typography>
-                                  <Typography variant="body2" className="tabular-nums" sx={{ fontWeight: 600, color: OW09_COLORS.primary, mt: '2px' }}>
+                                  <Typography variant="body2" className="tabular-nums" sx={{ fontWeight: 600, color: OW09_VAR.primary, mt: '2px' }}>
                                     {t('companyContextLinkedCount', { count: formatNumber(selected.caseCount) })}
                                   </Typography>
                                 </Box>
@@ -1628,7 +1653,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                           </>
                         )}
 
-                        <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                        <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText }}>
                           {t('companySameFieldsNote')}
                         </Typography>
                       </Box>
@@ -1646,7 +1671,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                       />
                     )}
 
-                    <Divider sx={{ borderColor: OW09_COLORS.borderSubtle }} />
+                    <Divider sx={{ borderColor: OW09_VAR.borderSubtle }} />
 
                     <Box
                       sx={{
@@ -1657,13 +1682,13 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                         gap: OW09_SPACE.inlineGap,
                       }}
                     >
-                      <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
-                        <Box component="span" sx={{ color: OW09_COLORS.mainText, fontWeight: 600 }}>
+                      <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText }}>
+                        <Box component="span" sx={{ color: OW09_VAR.mainText, fontWeight: 600 }}>
                           {t('programScopeLabel')}:
                         </Box>{' '}
                         {t('programScopeSummary')}
                       </Typography>
-                      <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText }}>
+                      <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText }}>
                         {t('intakeRoleDistinctionNotice')}
                       </Typography>
                     </Box>
@@ -1698,10 +1723,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                       <Box
                         data-testid="company-roster-panel"
                         sx={{
-                          backgroundColor: OW09_COLORS.surface,
-                          border: `1px solid ${OW09_COLORS.studioHairline}`,
+                          backgroundColor: OW09_VAR.surface,
+                          border: `1px solid ${OW09_VAR.studioHairline}`,
                           borderRadius: `${OW09_RADIUS.card}px`,
-                          boxShadow: OW09_LAYOUT.cardShadow,
+                          boxShadow: OW09_VAR.cardShadow,
                           display: 'flex',
                           flexDirection: 'column',
                           overflow: 'hidden',
@@ -1714,7 +1739,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                           sx={{
                             px: '24px',
                             py: '20px',
-                            borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
+                            borderBottom: `1px solid ${OW09_VAR.studioHairline}`,
                             display: 'flex',
                             flexDirection: 'column',
                             gap: '14px',
@@ -1724,7 +1749,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                           <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}>
                             <Box sx={{ minWidth: 0 }}>
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                                <Typography variant="h3" component="h2" sx={{ fontWeight: 700, color: OW09_COLORS.mainText }}>
+                                <Typography variant="h3" component="h2" sx={{ fontWeight: 700, color: OW09_VAR.mainText }}>
                                   {t('batchRosterTitle')}
                                 </Typography>
                                 <Box
@@ -1734,8 +1759,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                     px: '10px',
                                     py: '3px',
                                     borderRadius: '999px',
-                                    backgroundColor: OW09_COLORS.primarySoft,
-                                    color: OW09_COLORS.primary,
+                                    backgroundColor: OW09_VAR.primarySoft,
+                                    color: OW09_VAR.primary,
                                     fontSize: '0.78125rem',
                                     fontWeight: 600,
                                     whiteSpace: 'nowrap',
@@ -1746,7 +1771,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                     : t('batchApplicantsCount', { count: formatNumber(Math.max(1, connectedRosterItems.length)) })}
                                 </Box>
                               </Box>
-                              <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, mt: '4px' }}>
+                              <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText, mt: '4px' }}>
                                 {selected ? `${selected.legalName} · ${selected.registrationNumber}` : t('intakeModeCompanyMeta')}
                               </Typography>
                             </Box>
@@ -1759,8 +1784,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                 width: 34,
                                 height: 34,
                                 borderRadius: '10px',
-                                border: `1px solid ${OW09_COLORS.studioHairline}`,
-                                color: OW09_COLORS.secondaryText,
+                                border: `1px solid ${OW09_VAR.studioHairline}`,
+                                color: OW09_VAR.secondaryText,
                               }}
                             >
                               {rosterCollapsed ? (
@@ -1788,13 +1813,13 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                           <Box sx={{ flex: 1, overflowY: 'auto' }}>
                             {connectedRoster.isLoading ? (
                               <Box sx={{ p: 3 }}>
-                                <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                                <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText }}>
                                   {t('loadingCompanyApplications')}
                                 </Typography>
                               </Box>
                             ) : connectedRosterItems.length === 0 ? (
                               <Box sx={{ p: 3 }}>
-                                <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+                                <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText }}>
                                   {view?.reference ?? tr('Company applicant','প্রতিষ্ঠানের আবেদনকারী')}
                                 </Typography>
                               </Box>
@@ -1820,19 +1845,19 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                       textAlign: 'left',
                                       fontFamily: 'inherit',
                                       border: 'none',
-                                      borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+                                      borderBottom: `1px solid ${OW09_VAR.borderSubtle}`,
                                       px: '24px',
                                       py: '16px',
-                                      backgroundColor: isActive ? '#EDF6F5' : OW09_COLORS.surface,
+                                      backgroundColor: isActive ? OW09_VAR.primaryActiveBg : OW09_VAR.surface,
                                       cursor: isActive ? 'default' : 'pointer',
                                       display: 'flex',
                                       flexDirection: 'column',
                                       gap: 0.75,
-                                      '&:hover': isActive ? undefined : { backgroundColor: OW09_COLORS.surfaceSubtle },
+                                      '&:hover': isActive ? undefined : { backgroundColor: OW09_VAR.surfaceSubtle },
                                     }}
                                   >
                                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
-                                      <Typography variant="body2" sx={{ fontWeight: isActive ? 700 : 600, color: OW09_COLORS.mainText }}>
+                                      <Typography variant="body2" sx={{ fontWeight: isActive ? 700 : 600, color: OW09_VAR.mainText }}>
                                         #{formatNumber(idx + 1)} · {title}
                                       </Typography>
                                       <OwStatusChip
@@ -1841,7 +1866,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                         label={formatStatusLabel(item.reviewStatus, locale)}
                                       />
                                     </Box>
-                                    <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText }}>
+                                    <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_VAR.secondaryText }}>
                                       {item.reference}
                                     </Typography>
                                   </Box>
@@ -1855,36 +1880,76 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                   )}
 
                   {/* Right Column (60%) / Single Column: Main Intake Step Form */}
-                  <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                  <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
                     {step === 1 && (
-                      <OwSurfaceCard title={labels[1]}>
-                        <Box sx={grid}>
-                          {applicant.map(fieldControl)}
-                          <OwSelectField
-                            id="contact-route"
-                            label={tr('Preferred contact route','পছন্দের যোগাযোগ মাধ্যম')}
-                            value={contact}
-                            options={[
-                              { value: 'EMAIL', label: tr('Email','ইমেইল') },
-                              { value: 'PHONE', label: tr('Phone','ফোন') },
-                            ]}
-                            onChange={v => {
-                              setContact(v as 'EMAIL' | 'PHONE');
-                              setConsent(false);
-                              setDirty(true);
-                            }}
-                            disabled={busy}
-                            required
-                            errorText={issueText('contactRoute')}
-                          />
-                        </Box>
-                      </OwSurfaceCard>
+                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
+                        <OwSurfaceCard
+                          title={t('bdAssistedStep2')}
+                          collapsible
+                          collapsed={Boolean(collapsedSections.identity)}
+                          onToggleCollapsed={() => toggleSection('identity')}
+                          collapseAriaLabel={t('intakeCollapseSection')}
+                          expandAriaLabel={t('intakeExpandSection')}
+                        >
+                          <Box sx={grid}>{applicant.slice(0, 9).map(fieldControl)}</Box>
+                        </OwSurfaceCard>
+
+                        <OwSurfaceCard
+                          title={tr('Passport details','পাসপোর্টের তথ্য')}
+                          collapsible
+                          collapsed={Boolean(collapsedSections.passport)}
+                          onToggleCollapsed={() => toggleSection('passport')}
+                          collapseAriaLabel={t('intakeCollapseSection')}
+                          expandAriaLabel={t('intakeExpandSection')}
+                        >
+                          <Box sx={grid}>{applicant.slice(9, 17).map(fieldControl)}</Box>
+                        </OwSurfaceCard>
+
+                        <OwSurfaceCard
+                          title={tr('Contact & residential address','যোগাযোগ ও আবাসিক ঠিকানা')}
+                          collapsible
+                          collapsed={Boolean(collapsedSections.contact)}
+                          onToggleCollapsed={() => toggleSection('contact')}
+                          collapseAriaLabel={t('intakeCollapseSection')}
+                          expandAriaLabel={t('intakeExpandSection')}
+                        >
+                          <Box sx={grid}>
+                            <Box sx={{ minWidth: 0 }}>
+                              <OwSelectField
+                                id="contact-route"
+                                label={tr('Preferred contact route','পছন্দের যোগাযোগ মাধ্যম')}
+                                value={contact}
+                                options={[
+                                  { value: 'EMAIL', label: tr('Email','ইমেইল') },
+                                  { value: 'PHONE', label: tr('Phone','ফোন') },
+                                ]}
+                                onChange={v => {
+                                  setContact(v as 'EMAIL' | 'PHONE');
+                                  setConsent(false);
+                                  setDirty(true);
+                                }}
+                                disabled={busy}
+                                required
+                                errorText={issueText('contactRoute')}
+                              />
+                            </Box>
+                            {applicant.slice(17).map(fieldControl)}
+                          </Box>
+                        </OwSurfaceCard>
+                      </Box>
                     )}
 
                     {step === 2 && (
-                      <OwSurfaceCard title={labels[2]}>
+                      <OwSurfaceCard
+                        title={labels[2]}
+                        collapsible
+                        collapsed={Boolean(collapsedSections.employer)}
+                        onToggleCollapsed={() => toggleSection('employer')}
+                        collapseAriaLabel={t('intakeCollapseSection')}
+                        expandAriaLabel={t('intakeExpandSection')}
+                      >
                         <Box sx={grid}>{employer.map(fieldControl)}</Box>
-                        <Box sx={{ mt: 2 }}>
+                        <Box sx={{ mt: 3.5 }}>
                           <OwCheckboxField
                             id="representation"
                             label={tr('Authorized representative is acting','অনুমোদিত প্রতিনিধি আবেদন করছেন')}
@@ -1901,205 +1966,406 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                       </OwSurfaceCard>
                     )}
 
-                    {step === 3 && (
-                      <OwSurfaceCard title={labels[3]} subtitle={t('intakeDocsSubtitle')}>
-                        {useOfficeIntake && (
-                          <Alert severity="info" sx={{ mb: 3 }}>
-                            {tr(
-                              'Record the reference and result after physically checking each document.',
-                              'প্রতিটি নথি সরাসরি যাচাই করে রেফারেন্স ও ফলাফল সংরক্ষণ করুন।',
-                            )}
-                          </Alert>
-                        )}
-                        <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>{t('intakeRequiredDocsHeading')}</Typography>
-                        {slots.filter(s => s[3]).map(([id, en, bn]) => {
-                          const doc = view?.documents.find(d => d.fieldId === id);
-                          const recorded = simRefs.filter(r => r.fieldId === id);
-                          const lastRef = recorded.at(-1);
-                          const draftRef = refDrafts[id] ?? { reference: '', result: 'ACCEPTED' as SimulatedReferenceResult };
-                          const optionalForSelf = isIndividualCase && (id === 'OW14-F02' || (id === 'F-0264' && !snapshot.representativeActing));
-                          return (
-                            <Box key={id} sx={{ mb: 4 }}>
-                              <Typography variant="subtitle2">{tr(en, bn)}{optionalForSelf ? '' : ' *'}</Typography>
-                              {issueText(id) && <Typography color="error" variant="body2">{issueText(id)}</Typography>}
-                              {useOfficeIntake ? (
-                                <Stack spacing={1.5} sx={{ mt: 1 }}>
-                                  {recorded.map(r => (
-                                    <Typography key={r.fileId + r.reference} variant="body2" sx={{ color: r.result === 'ACCEPTED' ? OW09_COLORS.primary : 'error.main' }}>
-                                      {r.result} · {r.reference}
-                                    </Typography>
-                                  ))}
-                                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'flex-end' }}>
-                                    <Box sx={{ flex: 1, minWidth: 220 }}>
-                                      <OwTextField
-                                        id={'sim-ref-' + id}
-                                        label={tr('Manual reference','ম্যানুয়াল রেফারেন্স')}
-                                        value={draftRef.reference}
-                                        disabled={busy}
-                                        onChange={e => setRefDrafts(prev => ({ ...prev, [id]: { ...draftRef, reference: e.target.value } }))}
-                                      />
-                                    </Box>
-                                    <OwSelectField
-                                      id={'sim-result-' + id}
-                                      label={tr('Review result','যাচাই ফলাফল')}
-                                      value={draftRef.result}
-                                      disabled={busy}
-                                      options={[{ value: 'ACCEPTED', label: 'ACCEPTED' }, { value: 'REJECTED', label: 'REJECTED' }]}
-                                      onChange={v => setRefDrafts(prev => ({ ...prev, [id]: { ...draftRef, result: v as SimulatedReferenceResult } }))}
-                                    />
-                                    <OwButton
-                                      intent="secondary"
-                                      disabled={busy || !draftRef.reference.trim()}
-                                      onClick={() => void run(() => recordSimRef(id as SimulatedIntakeSlot, lastRef?.fileId ?? undefined))}
-                                    >
-                                      {lastRef ? tr('Replace reference','রেফারেন্স প্রতিস্থাপন') : tr('Record reference','রেফারেন্স সংরক্ষণ')}
-                                    </OwButton>
-                                  </Box>
-                                </Stack>
-                              ) : (
-                                <>
-                                  {doc && (
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                                      <Typography>{doc.filename}</Typography>
-                                      <OwButton intent="text" disabled={busy} onClick={() => run(() => openDocument(doc))}>{tr('Download','ডাউনলোড')}</OwButton>
-                                      <OwButton intent="text" disabled={busy} onClick={() => setConfirmAction({ kind: 'remove', doc })}>{tr('Remove','সরান')}</OwButton>
-                                    </Box>
-                                  )}
-                                  <input
-                                    aria-label={tr(en, bn)}
-                                    type="file"
-                                    accept="application/pdf,image/jpeg,image/png"
-                                    disabled={busy}
-                                    onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void run(() => attach(id, f)); }}
-                                  />
-                                </>
-                              )}
-                            </Box>
-                          );
-                        })}
-                        <Typography variant="subtitle1" sx={{ fontWeight: 700, mt: 3, mb: 2 }}>{t('intakeOptionalDocsHeading')}</Typography>
-                        {slots.filter(s => !s[3]).map(([id, en, bn]) => {
-                          const doc = view?.documents.find(d => d.fieldId === id);
-                          const recorded = simRefs.filter(r => r.fieldId === id);
-                          const lastRef = recorded.at(-1);
-                          const draftRef = refDrafts[id] ?? { reference: '', result: 'ACCEPTED' as SimulatedReferenceResult };
-                          return (
-                            <Box key={id} sx={{ mb: 4 }}>
-                              <Typography variant="subtitle2">{tr(en, bn)}</Typography>
-                              {useOfficeIntake ? (
-                                <Stack spacing={1.5} sx={{ mt: 1 }}>
-                                  {recorded.map(r => (
-                                    <Typography key={r.fileId + r.reference} variant="body2" sx={{ color: r.result === 'ACCEPTED' ? OW09_COLORS.primary : 'error.main' }}>
-                                      {r.result} · {r.reference}
-                                    </Typography>
-                                  ))}
-                                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'flex-end' }}>
-                                    <Box sx={{ flex: 1, minWidth: 220 }}>
-                                      <OwTextField
-                                        id={'sim-ref-' + id}
-                                        label={tr('Manual reference','ম্যানুয়াল রেফারেন্স')}
-                                        value={draftRef.reference}
-                                        disabled={busy}
-                                        onChange={e => setRefDrafts(prev => ({ ...prev, [id]: { ...draftRef, reference: e.target.value } }))}
-                                      />
-                                    </Box>
-                                    <OwSelectField
-                                      id={'sim-result-' + id}
-                                      label={tr('Review result','যাচাই ফলাফল')}
-                                      value={draftRef.result}
-                                      disabled={busy}
-                                      options={[{ value: 'ACCEPTED', label: 'ACCEPTED' }, { value: 'REJECTED', label: 'REJECTED' }]}
-                                      onChange={v => setRefDrafts(prev => ({ ...prev, [id]: { ...draftRef, result: v as SimulatedReferenceResult } }))}
-                                    />
-                                    <OwButton
-                                      intent="secondary"
-                                      disabled={busy || !draftRef.reference.trim()}
-                                      onClick={() => void run(() => recordSimRef(id as SimulatedIntakeSlot, lastRef?.fileId ?? undefined))}
-                                    >
-                                      {lastRef ? tr('Replace reference','রেফারেন্স প্রতিস্থাপন') : tr('Record reference','রেফারেন্স সংরক্ষণ')}
-                                    </OwButton>
-                                  </Box>
-                                </Stack>
-                              ) : (
-                                <>
-                                  {doc && (
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                                      <Typography>{doc.filename}</Typography>
-                                      <OwButton intent="text" disabled={busy} onClick={() => run(() => openDocument(doc))}>{tr('Download','ডাউনলোড')}</OwButton>
-                                      <OwButton intent="text" disabled={busy} onClick={() => setConfirmAction({ kind: 'remove', doc })}>{tr('Remove','সরান')}</OwButton>
-                                    </Box>
-                                  )}
-                                  <input
-                                    aria-label={tr(en, bn)}
-                                    type="file"
-                                    accept="application/pdf,image/jpeg,image/png"
-                                    disabled={busy}
-                                    onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void run(() => attach(id, f)); }}
-                                  />
-                                </>
-                              )}
-                            </Box>
-                          );
-                        })}
-                        {view && !isIndividualCase && (
-                          <AgencyLicensePanel
-                            key={view.caseId + '-' + (view.officeAgencyLicense?.linkId ?? 'new') + '-' + (agencyDocument?.fileId ?? 'reuse')}
-                            view={view}
-                            busy={busy}
-                            onLink={choice => void run(() => linkLicense(choice))}
-                          />
-                        )}
-                      </OwSurfaceCard>
-                    )}
+                    {step === 3 && (() => {
+                      const requiredSlotRows = slots.filter(s => s[3]);
+                      const optionalSlotRows = slots.filter(s => !s[3]);
+                      const isSlotComplete = (id: string) => {
+                        if (id === 'OW14-F02') {
+                          return Boolean(view?.officeAgencyLicense) || Boolean(view?.documents.some(d => d.fieldId === id));
+                        }
+                        return simRefs.some(r => r.fieldId === id && r.result === 'ACCEPTED') || Boolean(view?.documents.some(d => d.fieldId === id));
+                      };
+                      const requiredReadyCount = requiredSlotRows.filter(([id]) => isSlotComplete(id)).length;
+                      const optionalReadyCount = optionalSlotRows.filter(([id]) => isSlotComplete(id)).length;
 
-                    {step === 4 && (
-                      <OwSurfaceCard title={labels[4]}>
-                        {view?.officeIntakeKind === 'COMPANY' && (
-                          <Alert severity="info" sx={{ mb: 2 }}>
-                            {tr(
-                              'This is an individual company case. Consolidated submission and payment require the company submission API.',
-                              'এটি প্রতিষ্ঠানের একটি ব্যক্তিগত কেস। সম্মিলিত আবেদন ও পেমেন্টের জন্য প্রতিষ্ঠানের সাবমিশন API প্রয়োজন।',
+                      const renderSlotCard = ([id, en, bn, isRequired]: readonly [string, string, string, boolean]) => {
+                        const doc = view?.documents.find(d => d.fieldId === id);
+                        const recorded = simRefs.filter(r => r.fieldId === id);
+                        const lastRef = recorded.at(-1);
+                        const draftRef = refDrafts[id] ?? { reference: '', result: 'ACCEPTED' as SimulatedReferenceResult };
+                        const optionalForSelf = isIndividualCase && (id === 'OW14-F02' || (id === 'F-0264' && !snapshot.representativeActing));
+                        const err = issueText(id);
+                        const chipTone: 'success' | 'danger' | 'warning' | 'neutral' =
+                          lastRef?.result === 'ACCEPTED' || Boolean(doc)
+                            ? 'success'
+                            : lastRef?.result === 'REJECTED'
+                              ? 'danger'
+                              : isRequired && !optionalForSelf
+                                ? 'warning'
+                                : 'neutral';
+                        const chipLabel = lastRef
+                          ? (lastRef.result === 'ACCEPTED' ? tr('Accepted','গৃহীত') : tr('Rejected','প্রত্যাখ্যাত'))
+                          : doc
+                            ? tr('Uploaded','আপলোড হয়েছে')
+                            : isRequired && !optionalForSelf
+                              ? tr('Missing required','প্রয়োজনীয় নথি বাকি')
+                              : tr('Optional','ঐচ্ছিক');
+
+                        return (
+                          <Box
+                            key={id}
+                            sx={{
+                              p: '20px',
+                              borderRadius: `${OW09_RADIUS.control}px`,
+                              border: `1px solid ${err ? OW09_COLORS.danger : OW09_VAR.border}`,
+                              backgroundColor: OW09_VAR.surface,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '14px',
+                            }}
+                          >
+                            <Box
+                              sx={{
+                                display: 'flex',
+                                flexWrap: 'wrap',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: OW09_SPACE.inlineGap,
+                              }}
+                            >
+                              <Box sx={{ minWidth: 0 }}>
+                                <Typography variant="subtitle1" sx={{ fontWeight: 700, color: OW09_VAR.mainText }}>
+                                  {tr(en, bn)}{optionalForSelf || !isRequired ? '' : ' *'}
+                                </Typography>
+                                {err ? (
+                                  <Typography color="error" variant="body2" sx={{ mt: 0.25 }}>
+                                    {err}
+                                  </Typography>
+                                ) : (
+                                  <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText, mt: 0.25 }}>
+                                    {lastRef
+                                      ? `${lastRef.result} · ${lastRef.reference}`
+                                      : doc
+                                        ? doc.filename
+                                        : tr('No reference recorded yet','এখনও কোনো রেফারেন্স সংরক্ষিত হয়নি')}
+                                  </Typography>
+                                )}
+                              </Box>
+                              <OwStatusChip size="compact" tone={chipTone} label={chipLabel} />
+                            </Box>
+
+                            {useOfficeIntake ? (
+                              <Stack spacing={1.5}>
+                                {recorded.length > 0 && (
+                                  <Stack spacing={1}>
+                                    {recorded.map(r => (
+                                      <Box
+                                        key={r.fileId + r.reference}
+                                        sx={{
+                                          px: '14px',
+                                          py: '10px',
+                                          borderRadius: `${OW09_RADIUS.control}px`,
+                                          backgroundColor: OW09_VAR.surfaceSubtle,
+                                          border: `1px solid ${OW09_VAR.border}`,
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'space-between',
+                                          gap: 1.5,
+                                          flexWrap: 'wrap',
+                                        }}
+                                      >
+                                        <Typography
+                                          variant="body2"
+                                          className="tabular-nums"
+                                          sx={{ fontWeight: 600, color: r.result === 'ACCEPTED' ? OW09_COLORS.success : OW09_COLORS.danger }}
+                                        >
+                                          {r.result} · {r.reference}
+                                        </Typography>
+                                      </Box>
+                                    ))}
+                                  </Stack>
+                                )}
+                                <Box
+                                  sx={{
+                                    display: 'grid',
+                                    gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) 170px auto' },
+                                    gap: OW09_SPACE.inlineGap,
+                                    alignItems: 'end',
+                                  }}
+                                >
+                                  <Box sx={{ minWidth: 0 }}>
+                                    <OwTextField
+                                      id={'sim-ref-' + id}
+                                      label={tr('Manual reference','ম্যানুয়াল রেফারেন্স')}
+                                      value={draftRef.reference}
+                                      disabled={busy}
+                                      onChange={e => setRefDrafts(prev => ({ ...prev, [id]: { ...draftRef, reference: e.target.value } }))}
+                                    />
+                                  </Box>
+                                  <Box sx={{ minWidth: 0 }}>
+                                    <OwSelectField
+                                      id={'sim-result-' + id}
+                                      label={tr('Review result','যাচাই ফলাফল')}
+                                      value={draftRef.result}
+                                      disabled={busy}
+                                      options={[{ value: 'ACCEPTED', label: 'ACCEPTED' }, { value: 'REJECTED', label: 'REJECTED' }]}
+                                      onChange={v => setRefDrafts(prev => ({ ...prev, [id]: { ...draftRef, result: v as SimulatedReferenceResult } }))}
+                                    />
+                                  </Box>
+                                  <OwButton
+                                    intent="secondary"
+                                    disabled={busy || !draftRef.reference.trim()}
+                                    onClick={() => void run(() => recordSimRef(id as SimulatedIntakeSlot, lastRef?.fileId ?? undefined))}
+                                    sx={{ minHeight: 44, whiteSpace: 'nowrap' }}
+                                  >
+                                    {lastRef ? tr('Replace reference','রেফারেন্স প্রতিস্থাপন') : tr('Record reference','রেফারেন্স সংরক্ষণ')}
+                                  </OwButton>
+                                </Box>
+                              </Stack>
+                            ) : (
+                              <>
+                                {doc && (
+                                  <Box
+                                    sx={{
+                                      p: '12px 14px',
+                                      borderRadius: `${OW09_RADIUS.control}px`,
+                                      backgroundColor: OW09_VAR.surfaceSubtle,
+                                      border: `1px solid ${OW09_VAR.border}`,
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'space-between',
+                                      gap: 2,
+                                      flexWrap: 'wrap',
+                                    }}
+                                  >
+                                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{doc.filename}</Typography>
+                                    <Box sx={{ display: 'flex', gap: 1 }}>
+                                      <OwButton intent="text" disabled={busy} onClick={() => run(() => openDocument(doc))}>{tr('Download','ডাউনলোড')}</OwButton>
+                                      <OwButton intent="text" disabled={busy} onClick={() => setConfirmAction({ kind: 'remove', doc })}>{tr('Remove','সরান')}</OwButton>
+                                    </Box>
+                                  </Box>
+                                )}
+                                <input
+                                  aria-label={tr(en, bn)}
+                                  type="file"
+                                  accept="application/pdf,image/jpeg,image/png"
+                                  disabled={busy}
+                                  onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void run(() => attach(id, f)); }}
+                                />
+                              </>
                             )}
-                          </Alert>
-                        )}
-                        {view && (
-                          <Alert severity="info" sx={{ mb: 3 }}>
-                            {t('versionHistoryTitle')}: Rev {view.revision} ({view.applicationVersionId}) · {t('intakeRoleDistinctionNotice')}
-                          </Alert>
-                        )}
-                        <Stack spacing={1}>
-                          {rows.filter(([f,,, , kind]) => !(f === 'otherPassportType' && snapshot.passportType !== 'OTHER') &&
-                            !((kind === 'division' || kind === 'district') && snapshot.addressCountry !== 'BD')).map(([f, id, en, bn]) => (
-                            <Typography key={id} variant="body2">
-                              <strong>{tr(en, bn)}</strong>{' — ' + (snapshot[f] || '—')}
+                          </Box>
+                        );
+                      };
+
+                      return (
+                        <OwSurfaceCard
+                          title={labels[3]}
+                          subtitle={t('intakeDocsSubtitle')}
+                          collapsible
+                          collapsed={Boolean(collapsedSections.documents)}
+                          onToggleCollapsed={() => toggleSection('documents')}
+                          collapseAriaLabel={t('intakeCollapseSection')}
+                          expandAriaLabel={t('intakeExpandSection')}
+                          headerActions={
+                            <OwStatusChip
+                              label={`${formatNumber(requiredReadyCount)}/${formatNumber(requiredSlotRows.length)} ${t('requiredLabel')} · ${formatNumber(optionalReadyCount)}/${formatNumber(optionalSlotRows.length)} ${t('optionalLabel')}`}
+                              tone={requiredReadyCount === requiredSlotRows.length ? 'success' : 'warning'}
+                              size="compact"
+                            />
+                          }
+                        >
+                          <Box sx={{ display: 'flex', flexDirection: 'column', gap: OW09_SPACE.sectionGap }}>
+                            {useOfficeIntake && (
+                              <Alert severity="info">
+                                {tr(
+                                  'Record the reference and result after physically checking each document.',
+                                  'প্রতিটি নথি সরাসরি যাচাই করে রেফারেন্স ও ফলাফল সংরক্ষণ করুন।',
+                                )}
+                              </Alert>
+                            )}
+
+                            <Box>
+                              <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: '14px', color: OW09_VAR.mainText }}>
+                                {t('intakeRequiredDocsHeading')} ({formatNumber(requiredReadyCount)}/{formatNumber(requiredSlotRows.length)})
+                              </Typography>
+                              <Stack spacing="16px">
+                                {requiredSlotRows.map(renderSlotCard)}
+                              </Stack>
+                            </Box>
+
+                            <Divider sx={{ borderColor: OW09_VAR.borderSubtle }} />
+
+                            <Box>
+                              <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: '14px', color: OW09_VAR.mainText }}>
+                                {t('intakeOptionalDocsHeading')} ({formatNumber(optionalReadyCount)}/{formatNumber(optionalSlotRows.length)})
+                              </Typography>
+                              <Stack spacing="16px">
+                                {optionalSlotRows.map(renderSlotCard)}
+                              </Stack>
+                            </Box>
+
+                            {view && !isIndividualCase && (
+                              <Box
+                                sx={{
+                                  p: '20px',
+                                  borderRadius: `${OW09_RADIUS.control}px`,
+                                  border: `1px solid ${OW09_VAR.border}`,
+                                  backgroundColor: OW09_VAR.surfaceSubtle,
+                                }}
+                              >
+                                <AgencyLicensePanel
+                                  key={view.caseId + '-' + (view.officeAgencyLicense?.linkId ?? 'new') + '-' + (agencyDocument?.fileId ?? 'reuse')}
+                                  view={view}
+                                  busy={busy}
+                                  onLink={choice => void run(() => linkLicense(choice))}
+                                />
+                              </Box>
+                            )}
+                          </Box>
+                        </OwSurfaceCard>
+                      );
+                    })()}
+
+                    {step === 4 && (() => {
+                      const visibleRows = rows.filter(([f,,,, kind]) =>
+                        !(f === 'otherPassportType' && snapshot.passportType !== 'OTHER') &&
+                        !((kind === 'division' || kind === 'district') && snapshot.addressCountry !== 'BD'),
+                      );
+                      const applicantKeys = new Set(applicant.slice(0, 9).map(([name]) => name as string));
+                      const passportAndContactKeys = new Set(applicant.slice(9).map(([name]) => name as string));
+                      const groupOne = visibleRows.filter(([f]) => applicantKeys.has(f));
+                      const groupTwo = visibleRows.filter(([f]) => passportAndContactKeys.has(f));
+                      const groupThree = visibleRows.filter(([f]) => !applicantKeys.has(f) && !passportAndContactKeys.has(f));
+
+                      const renderGroupList = (title: string, items: Row[], withDivider = false) => (
+                        <Stack
+                          spacing={1}
+                          sx={withDivider ? { pl: { xs: 0, md: 3 }, borderLeft: { xs: 'none', md: `1px solid ${OW09_VAR.borderSubtle}` } } : undefined}
+                        >
+                          <Typography variant="caption" sx={{ fontWeight: 700, color: OW09_VAR.secondaryText, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                            {title}
+                          </Typography>
+                          {items.map(([f, id, en, bn]) => (
+                            <Typography key={id} variant="body2" sx={{ color: OW09_VAR.mainText, overflowWrap: 'anywhere' }}>
+                              <Box component="span" sx={{ color: OW09_VAR.secondaryText }}>{tr(en, bn)}:</Box>{' '}
+                              <strong>{snapshot[f] || '—'}</strong>
                             </Typography>
                           ))}
-                          {slots.map(([id, en, bn]) => {
-                            const latestRef=simRefs.filter(r=>r.fieldId===id).at(-1);
-                            const docName = view?.documents.find(d => d.fieldId === id)?.filename;
-                            const summary = id === 'OW14-F02' && view?.officeAgencyLicense
-                              ? view.officeAgencyLicense.licenseNumber
-                              : latestRef
-                                ? `${latestRef.result} · ${latestRef.reference}`
-                                : (docName ?? '—');
-                            return <Typography key={id} variant="body2">{tr(en, bn) + ' — ' + summary}</Typography>;
-                          })}
                         </Stack>
-                        {consentInfo && (
-                          <Box sx={{ mt: 4 }}>
-                            <Typography variant="subtitle1">{resolveLocalizedRecordLabel(locale, { en: consentInfo.titleEn, bn: consentInfo.titleBn })}</Typography>
-                            <Typography variant="body2">{resolveLocalizedRecordLabel(locale, { en: consentInfo.bodyEn, bn: consentInfo.bodyBn })}</Typography>
-                            <OwCheckboxField
-                              id="intake-consent"
-                              label={tr('Accept the published application consent','প্রকাশিত আবেদনের সম্মতিতে সম্মতি দিন')}
-                              checked={consent}
-                              onChange={setConsent}
-                              disabled={busy}
-                            />
-                          </Box>
-                        )}
-                      </OwSurfaceCard>
-                    )}
+                      );
+
+                      return (
+                        <OwSurfaceCard
+                          title={labels[4]}
+                          subtitle={t('reviewFeeSectionSubtitle')}
+                          collapsible
+                          collapsed={Boolean(collapsedSections.review)}
+                          onToggleCollapsed={() => toggleSection('review')}
+                          collapseAriaLabel={t('intakeCollapseSection')}
+                          expandAriaLabel={t('intakeExpandSection')}
+                        >
+                          <Stack spacing={3}>
+                            {view?.officeIntakeKind === 'COMPANY' && (
+                              <Alert severity="info">
+                                {tr(
+                                  'This is an individual company case. Consolidated submission and payment require the company submission API.',
+                                  'এটি প্রতিষ্ঠানের একটি ব্যক্তিগত কেস। সম্মিলিত আবেদন ও পেমেন্টের জন্য প্রতিষ্ঠানের সাবমিশন API প্রয়োজন।',
+                                )}
+                              </Alert>
+                            )}
+                            {view && (
+                              <Alert severity="info">
+                                {t('versionHistoryTitle')}: Rev {view.revision} ({view.applicationVersionId}) · {t('intakeRoleDistinctionNotice')}
+                              </Alert>
+                            )}
+
+                            <Box
+                              sx={{
+                                display: 'grid',
+                                gridTemplateColumns: isTwoColumnActive && !rosterCollapsed ? '1fr' : { xs: '1fr', md: 'repeat(3, minmax(0, 1fr))' },
+                                gap: OW09_SPACE.gridGap,
+                                pb: 3,
+                                borderBottom: `1px solid ${OW09_VAR.borderSubtle}`,
+                              }}
+                            >
+                              {renderGroupList(tr('Applicant identity','আবেদনকারীর পরিচয়'), groupOne)}
+                              {renderGroupList(tr('Passport details','পাসপোর্টের তথ্য'), groupTwo, !(isTwoColumnActive && !rosterCollapsed))}
+                              {renderGroupList(tr('Employer & offer','নিয়োগকর্তা ও প্রস্তাব'), groupThree, !(isTwoColumnActive && !rosterCollapsed))}
+                            </Box>
+
+                            <Box>
+                              <Typography variant="caption" sx={{ fontWeight: 700, color: OW09_VAR.secondaryText, textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', mb: 1.5 }}>
+                                {tr('Documents summary','নথির সারসংক্ষেপ')}
+                              </Typography>
+                              <Box
+                                sx={{
+                                  display: 'grid',
+                                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
+                                  gap: 1.5,
+                                }}
+                              >
+                                {slots.map(([id, en, bn]) => {
+                                  const latestRef=simRefs.filter(r=>r.fieldId===id).at(-1);
+                                  const docName = view?.documents.find(d => d.fieldId === id)?.filename;
+                                  const summary = id === 'OW14-F02' && view?.officeAgencyLicense
+                                    ? view.officeAgencyLicense.licenseNumber
+                                    : latestRef
+                                      ? `${latestRef.result} · ${latestRef.reference}`
+                                      : (docName ?? '—');
+                                  const isReady = (id === 'OW14-F02' && Boolean(view?.officeAgencyLicense)) || latestRef?.result === 'ACCEPTED' || Boolean(docName);
+                                  return (
+                                    <Box
+                                      key={id}
+                                      sx={{
+                                        px: '14px',
+                                        py: '12px',
+                                        borderRadius: `${OW09_RADIUS.control}px`,
+                                        backgroundColor: OW09_VAR.surfaceSubtle,
+                                        border: `1px solid ${OW09_VAR.border}`,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: 1.5,
+                                      }}
+                                    >
+                                      <Box sx={{ minWidth: 0 }}>
+                                        <Typography variant="body2" sx={{ fontWeight: 600, color: OW09_VAR.mainText }}>
+                                          {tr(en, bn)}
+                                        </Typography>
+                                        <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_VAR.secondaryText, overflowWrap: 'anywhere' }}>
+                                          {summary}
+                                        </Typography>
+                                      </Box>
+                                      <OwStatusChip
+                                        size="compact"
+                                        tone={isReady ? 'success' : latestRef?.result === 'REJECTED' ? 'danger' : 'neutral'}
+                                        label={isReady ? tr('Accepted','গৃহীত') : (latestRef?.result ?? '—')}
+                                      />
+                                    </Box>
+                                  );
+                                })}
+                              </Box>
+                            </Box>
+
+                            {consentInfo && (
+                              <Box
+                                sx={{
+                                  p: '20px',
+                                  borderRadius: `${OW09_RADIUS.control}px`,
+                                  border: `1px solid ${OW09_VAR.border}`,
+                                  backgroundColor: OW09_VAR.studioGuideBg,
+                                }}
+                              >
+                                <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 0.5 }}>
+                                  {resolveLocalizedRecordLabel(locale, { en: consentInfo.titleEn, bn: consentInfo.titleBn })}
+                                </Typography>
+                                <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText, mb: 1.5 }}>
+                                  {resolveLocalizedRecordLabel(locale, { en: consentInfo.bodyEn, bn: consentInfo.bodyBn })}
+                                </Typography>
+                                <OwCheckboxField
+                                  id="intake-consent"
+                                  label={tr('Accept the published application consent','প্রকাশিত আবেদনের সম্মতিতে সম্মতি দিন')}
+                                  checked={consent}
+                                  onChange={setConsent}
+                                  disabled={busy}
+                                />
+                              </Box>
+                            )}
+                          </Stack>
+                        </OwSurfaceCard>
+                      );
+                    })()}
 
                     {step === 5 && (
                       <OwSurfaceCard title={labels[5]}>
@@ -2120,17 +2386,17 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                             {isCandidateSim ? (
                               <Stack spacing={2} sx={{ mb: 2 }} data-testid="connected-simulated-access-handoff">
                                 {simAccess && view && simAccess.caseId === view.caseId && (
-                                  <Box sx={{ p: 2.5, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_COLORS.studioGuideBg, border: `1px solid ${OW09_COLORS.primary}` }}>
-                                    <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText, display: 'block' }}>
+                                  <Box sx={{ p: 2.5, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_VAR.studioGuideBg, border: `1px solid ${OW09_VAR.primary}` }}>
+                                    <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>
                                       {tr('Authorized single-case simulated access (expires in 24h, cleared on navigation/logout)','অনুমোদিত একক-আবেদনের অনুকরণ অ্যাক্সেস (২৪ ঘণ্টা মেয়াদ, প্রস্থান বা লগআউটে মুছে যাবে)')}
                                     </Typography>
                                     <Typography variant="body2" sx={{ mt: 0.5 }}>
                                       <strong>{tr('Receipt','রসিদ')}:</strong> {simAccess.receipt ?? simAccess.receiptRef ?? simAccess.receiptReference}
                                     </Typography>
-                                    <Typography data-testid="connected-simulated-login-code" variant="h1" component="div" className="tabular-nums" sx={{ fontSize: '2rem', lineHeight: 1.2, fontWeight: 800, letterSpacing: 4, color: OW09_COLORS.primary, mt: 0.5 }}>
+                                    <Typography data-testid="connected-simulated-login-code" variant="h1" component="div" className="tabular-nums" sx={{ fontSize: '2rem', lineHeight: 1.2, fontWeight: 800, letterSpacing: 4, color: OW09_VAR.primary, mt: 0.5 }}>
                                       {simAccess.loginCode}
                                     </Typography>
-                                    <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText }}>
+                                    <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText }}>
                                       {tr('Expires','মেয়াদ শেষ')}: {simAccess.expiresAt}
                                     </Typography>
                                   </Box>
@@ -2263,8 +2529,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           component="footer"
           sx={{
             flexShrink: 0,
-            backgroundColor: OW09_COLORS.surface,
-            borderTop: `1px solid ${OW09_COLORS.borderSubtle}`,
+            backgroundColor: OW09_VAR.surface,
+            borderTop: `1px solid ${OW09_VAR.borderSubtle}`,
           }}
         >
           <Box
@@ -2286,7 +2552,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
               className="tabular-nums"
               sx={{
                 display: { xs: 'none', sm: 'block' },
-                color: OW09_COLORS.secondaryText,
+                color: OW09_VAR.secondaryText,
                 fontWeight: 500,
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -2348,9 +2614,15 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                         setAttempted(true);
                         setStep(currentStepIssues[0].step);
                         const field = currentStepIssues[0].field;
+                        expandSectionForField(field);
                         const fieldId = rows.find(([name]) => name === field)?.[1] ?? field;
                         window.requestAnimationFrame(() => {
-                          const input = document.getElementById(`office-${fieldId}`);
+                          const input =
+                            field === 'contactRoute'
+                              ? document.getElementById('contact-route')
+                              : field === 'representativeActing'
+                                ? document.getElementById('representation')
+                                : document.getElementById(`office-${fieldId}`) ?? document.getElementById(`sim-ref-${fieldId}`);
                           input?.focus();
                           input?.scrollIntoView({ block: 'center', behavior: 'smooth' });
                         });

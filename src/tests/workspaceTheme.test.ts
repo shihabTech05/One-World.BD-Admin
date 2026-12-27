@@ -136,3 +136,29 @@ test('WorkspaceThemeBridge and AdminShell preserve dual emblems and immutable OW
   assert.ok(shellSrc.includes('sidebar-workspace-badge'), 'AdminShell must render country workspace badge');
   assert.ok(shellSrc.includes('bangladesh-emblem.svg') && shellSrc.includes('serbia-coat-of-arms.svg'));
 });
+
+test('ConnectedAssistedIntakePage uses OW09_VAR workspace tokens and Studio UI parity layout', () => {
+  const connectedSrc = fs.readFileSync(
+    path.join(ROOT, 'src/features/bangladesh/ConnectedAssistedIntakePage.tsx'),
+    'utf8',
+  );
+
+  assert.ok(connectedSrc.includes('OW09_VAR.pageBackground'));
+  assert.ok(connectedSrc.includes('OW09_VAR.surface'));
+  assert.ok(connectedSrc.includes('OW09_VAR.studioHairline'));
+  assert.ok(connectedSrc.includes('OW09_VAR.cardShadow'));
+  assert.ok(!connectedSrc.includes('#F4F7F7'), 'Must use OW09_VAR workspace tokens instead of hardcoded #F4F7F7');
+  assert.ok(!connectedSrc.includes('#EDF6F5'), 'Must use OW09_VAR workspace tokens instead of hardcoded #EDF6F5');
+
+  // Step 2 matches Studio 3-card collapsible layout + responsive 3-column grid
+  assert.ok(connectedSrc.includes("toggleSection('identity')"));
+  assert.ok(connectedSrc.includes("toggleSection('passport')"));
+  assert.ok(connectedSrc.includes("toggleSection('contact')"));
+  assert.ok(connectedSrc.includes("md: 'repeat(3, minmax(0, 1fr))'"));
+  assert.ok(connectedSrc.includes("gridColumn: { xs: 'auto', sm: '1 / -1' }"));
+
+  // Step 4 uses horizontal grid and OwStatusChip status indicators
+  assert.ok(connectedSrc.includes("md: 'minmax(0, 1fr) 170px auto'"));
+  assert.ok(connectedSrc.includes('<OwStatusChip'));
+});
+

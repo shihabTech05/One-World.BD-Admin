@@ -87,6 +87,18 @@ export const INTAKE_SERBIAN: Record<string,string> = {
   'Payment status unavailable':'Статус плаћања није доступан',
   'Create company applicant draft':'Направи нацрт за пријаву компаније',
   'Select Individual or Company to open the matching intake studio.':'Изаберите Појединац или Компанија да бисте отворили одговарајући студио за унос.',
+  'Use a country code or a Bangladesh mobile number.':'Користите позивни број државе или бангладешки мобилни број.',
+  'Passport details':'Подаци о пасошу',
+  'Contact & residential address':'Контакт и адреса становања',
+  'Applicant identity':'Идентитет подносиоца',
+  'Employer & offer':'Послодавац и понуда',
+  'Documents summary':'Преглед докумената',
+  'Accepted':'Прихваћено',
+  'Rejected':'Одбијено',
+  'Missing required':'Недостаје обавезно',
+  'Optional':'Опционо',
+  'Uploaded':'Отпремљено',
+  'No reference recorded yet':'Још нема уписане референце',
 };
 
 export function intakeText(locale:AppLocale,en:string,bn:string):string {
