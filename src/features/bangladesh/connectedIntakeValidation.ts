@@ -53,7 +53,7 @@ export function validateConnectedIntake(
     postalCode:{max:255,step:1},addressLine:{max:255,step:1},
     employerLegalName:{max:150,step:2},employerRegistrationNumber:{max:40,step:2},
     employerTaxIdentifier:{max:255,step:2},employerRegisteredAddress:{max:500,step:2},
-    employerContactPerson:{max:255,step:2},jobTitle:{max:150,step:2},applicationComments:{max:2000,step:3},
+    employerContactPerson:{max:255,step:2},jobTitle:{max:150,step:2},applicationComments:{max:2000,step:2},
   };
   const controlChars=/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
   for(const [field,rule] of Object.entries(textLimits) as [keyof ApplicationIntakeSnapshot,{max:number;step:1|2|3}][]) {
