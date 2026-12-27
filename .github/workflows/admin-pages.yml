@@ -171,6 +171,7 @@ jobs:
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:3000/login >/dev/null
           node scripts/smoke.cjs http://127.0.0.1:3000/ --dev-login
           node scripts/company-submission-browser.cjs
+          node scripts/intake-attachment-browser.cjs
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
