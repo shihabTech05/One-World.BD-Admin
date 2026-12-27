@@ -923,8 +923,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
               size="small"
               sx={{
                 display: { xs: 'inline-flex', sm: 'none' },
-                width: 36,
-                height: 36,
+                width: 44,
+                height: 44,
                 border: `1px solid ${OW09_COLORS.border}`,
                 borderRadius: `${OW09_RADIUS.control}px`,
                 color: OW09_COLORS.mainText,
@@ -944,7 +944,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
                 display: { xs: 'none', sm: 'inline-flex' },
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
-                minHeight: 36,
+                minHeight: 44,
                 px: 1.75,
               }}
             >
@@ -964,6 +964,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
             <Box sx={{ minWidth: 0 }}>
               <Typography
                 variant="subtitle1"
+                component="h1"
                 sx={{
                   fontWeight: 700,
                   color: OW09_COLORS.mainText,
@@ -1002,7 +1003,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
                 sx={{
                   whiteSpace: 'nowrap',
                   display: { xs: 'none', md: 'inline-flex' },
-                  minHeight: 36,
+                  minHeight: 44,
                 }}
               >
                 {t('intakeChangeCompanyMode')}
@@ -1017,8 +1018,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
                   size="small"
                   sx={{
                     display: { xs: 'inline-flex', sm: 'none' },
-                    width: 36,
-                    height: 36,
+                    width: 44,
+                    height: 44,
                     border: `1px solid ${OW09_COLORS.border}`,
                     borderRadius: `${OW09_RADIUS.control}px`,
                     color: OW09_COLORS.mainText,
@@ -1036,7 +1037,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
                   sx={{
                     display: { xs: 'none', sm: 'inline-flex' },
                     whiteSpace: 'nowrap',
-                    minHeight: 36,
+                    minHeight: 44,
                     px: 1.75,
                   }}
                 >
@@ -1052,7 +1053,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
                 sx={{
                   whiteSpace: 'nowrap',
                   display: { xs: 'none', lg: 'inline-flex' },
-                  minHeight: 36,
+                  minHeight: 44,
                 }}
               >
                 {t('bdAssistedCancelDraft')}
@@ -1064,8 +1065,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
               onClick={() => navigate('/bangladesh')}
               size="small"
               sx={{
-                width: 36,
-                height: 36,
+                width: 44,
+                height: 44,
                 borderRadius: `${OW09_RADIUS.control}px`,
                 color: OW09_COLORS.secondaryText,
                 '&:hover': {
@@ -1158,6 +1159,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
                 sx={{
                   display: 'inline-flex',
                   alignItems: 'center',
+                  minHeight: 40,
                   gap: 0.75,
                   px: { xs: 1.25, sm: 1.75 },
                   py: 0.9,

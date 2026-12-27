@@ -57,7 +57,7 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
               onClick={onBack}
               startIcon={<ArrowBackRoundedIcon fontSize="small" />}
               sx={{
-                minHeight: 36,
+                minHeight: 44,
                 px: 2,
                 ml: -1.5,
                 color: OW09_COLORS.primary,

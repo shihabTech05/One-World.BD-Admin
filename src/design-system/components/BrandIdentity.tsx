@@ -56,6 +56,8 @@ export const BrandIdentity: React.FC<BrandIdentityProps> = ({
         component="img"
         src={bangladeshEmblemUrl}
         alt={t('brandEmblemBangladeshAlt')}
+        loading="eager"
+        decoding="sync"
         referrerPolicy="no-referrer"
         sx={{
           height: { xs: Math.min(cfg.emblemHeight, 24), sm: cfg.emblemHeight },
@@ -81,6 +83,8 @@ export const BrandIdentity: React.FC<BrandIdentityProps> = ({
         component="img"
         src={serbiaCoatOfArmsUrl}
         alt={t('brandEmblemSerbiaAlt')}
+        loading="eager"
+        decoding="sync"
         referrerPolicy="no-referrer"
         sx={{
           height: { xs: Math.min(cfg.emblemHeight, 24), sm: cfg.emblemHeight },

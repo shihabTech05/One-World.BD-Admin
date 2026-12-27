@@ -479,7 +479,11 @@ const SerbiaDashboardLegacy: React.FC = () => {
         <Box
           sx={{
             display: 'grid',
-            gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' },
+            gridTemplateColumns: {
+              xs: '1fr',
+              sm: 'repeat(2, minmax(0, 1fr))',
+              xl: 'repeat(4, minmax(0, 1fr))',
+            },
             gap: OW09_SPACE.gridGap,
             mb: OW09_SPACE.sectionGap,
           }}

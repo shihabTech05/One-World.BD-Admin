@@ -1,7 +1,7 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { AdminWorkspaceId, OfficeCode, ServerActionCode } from '../../api/contracts/types';
 import { DEV_STAFF_PROFILES } from '../../api/client/fixtures';
 import { getAppEnvironment } from '../configuration/env';
@@ -120,6 +120,26 @@ const AliasRedirect: React.FC<{ targetTemplate: string }> = ({ targetTemplate })
   return <Navigate to={`${path}${location.search}${location.hash}`} replace />;
 };
 
+/**
+ * Renders LoginPage immediately while replacing the URL with /login so React Router v7
+ * transitions never expose an empty #root frame during sign-out or unauthenticated redirects.
+ */
+const LoginRedirect: React.FC<{ preserveFrom?: boolean }> = ({ preserveFrom = false }) => {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    navigate('/login', {
+      replace: true,
+      state: preserveFrom
+        ? { from: location.pathname + location.search + location.hash }
+        : undefined,
+    });
+  }, [location.hash, location.pathname, location.search, navigate, preserveFrom]);
+
+  return <LoginPage />;
+};
+
 const RouteLoadingFallback: React.FC = () => {
   const { t } = useLocalization();
   return (
@@ -147,7 +167,6 @@ const WorkspaceGuard: React.FC<{
     workspaceTransitioning,
     switchWorkspace,
   } = useAuth();
-  const location = useLocation();
   const [transitionDenied, setTransitionDenied] = useState(false);
 
   const scopeAligned = Boolean(
@@ -184,13 +203,7 @@ const WorkspaceGuard: React.FC<{
   }
 
   if (!session) {
-    return (
-      <Navigate
-        to="/login"
-        state={{ from: location.pathname + location.search + location.hash }}
-        replace
-      />
-    );
+    return <LoginRedirect preserveFrom />;
   }
 
   if (!canAccessWorkspace(session, workspace) || transitionDenied) {
@@ -240,7 +253,7 @@ const RootRedirect: React.FC = () => {
   }
 
   if (!session) {
-    return <Navigate to="/login" replace />;
+    return <LoginRedirect />;
   }
   return <Navigate to={getDefaultWorkspaceRoute(session)} replace />;
 };
@@ -253,7 +266,7 @@ const CatchAllRoute: React.FC = () => {
   }
 
   if (!session) {
-    return <Navigate to="/login" replace />;
+    return <LoginRedirect />;
   }
 
   return <NotFoundPage />;
