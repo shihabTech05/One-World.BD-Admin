@@ -9,6 +9,7 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { isOfficeConflictError } from '../../api/office/officeWorkflow';
 import { downloadOfficeFile, officeLocaleFor } from '../../api/office/officeWorkflows';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import BalanceRoundedIcon from '@mui/icons-material/BalanceRounded';
@@ -47,6 +48,9 @@ export const LegalAssessmentPage: React.FC = () => {
   const [enFile, setEnFile] = useState<File>();
   const [srFile, setSrFile] = useState<File>();
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [loadedRevision, setLoadedRevision] = useState<number | null>(null);
+  const [conflictDetected, setConflictDetected] = useState(false);
+  const [draftDirty, setDraftDirty] = useState(false);
 
   const legalQuery = useQuery({
     queryKey: createScopedQueryKey(session, 'serbia', 'rs-legal-detail', { caseId, locale }),
@@ -68,33 +72,75 @@ export const LegalAssessmentPage: React.FC = () => {
     setSrSummary('');
     setEnFile(undefined);
     setSrFile(undefined);
+    setLoadedRevision(null);
+    setConflictDetected(false);
+    setDraftDirty(false);
+    setConfirmSubmitOpen(false);
   }, [caseId]);
 
   useEffect(() => {
-    if (legal) {
+    if (!legal) return;
+    if (loadedRevision === null) {
       setEnSummary(legal.enSummary);
       setSrSummary(legal.srSummary);
+      setLoadedRevision(legal.revision);
+      setDraftDirty(false);
+      return;
     }
-  }, [legal?.caseId, legal?.revision]);
+    if (legal.revision !== loadedRevision) {
+      if (draftDirty || enFile || srFile) {
+        setConflictDetected(true);
+      } else {
+        setEnSummary(legal.enSummary);
+        setSrSummary(legal.srSummary);
+        setLoadedRevision(legal.revision);
+        setConflictDetected(false);
+      }
+    }
+  }, [legal?.caseId, legal?.revision, loadedRevision, draftDirty, enFile, srFile]);
+
+  const reloadLatestDraft = () => {
+    if (!legal) return;
+    setEnSummary(legal.enSummary);
+    setSrSummary(legal.srSummary);
+    setEnFile(undefined);
+    setSrFile(undefined);
+    setLoadedRevision(legal.revision);
+    setDraftDirty(false);
+    setConflictDetected(false);
+  };
 
   const saveDraftMutation = useMutation({
     mutationFn: () =>
       adminApi.saveLegalDraft({
         caseId,
-        expectedRevision: legal?.revision ?? 0,
+        expectedRevision: loadedRevision ?? legal?.revision ?? 0,
         enSummary,
         srSummary,
         enFile, srFile, enFileName: enFile?.name, srFileName: srFile?.name, view: legal?.officeView,
         actor: session!,
       }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       setEnFile(undefined);
       setSrFile(undefined);
+      setDraftDirty(false);
+      setConflictDetected(false);
+      if (res?.data) {
+        setEnSummary(res.data.enSummary);
+        setSrSummary(res.data.srSummary);
+        setLoadedRevision(res.data.revision);
+      } else {
+        setLoadedRevision(null);
+      }
       notify(t('ow14LegalSaveDraft'), 'success');
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'rs-legal-detail') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'rs-legal-queue') });
     },
     onError: (err) => {
+      if (isOfficeConflictError(err)) {
+        setConflictDetected(true);
+        void legalQuery.refetch();
+      }
       notify(resolveLocalizedErrorMessage(err, t), 'error');
     },
   });
@@ -103,19 +149,28 @@ export const LegalAssessmentPage: React.FC = () => {
     mutationFn: () =>
       adminApi.submitLegalAssessment({
         caseId,
-        expectedRevision: legal?.revision ?? 0,
+        expectedRevision: loadedRevision ?? legal?.revision ?? 0,
         view: legal?.officeView,
         actor: session!,
       }),
     onSuccess: () => {
       setConfirmSubmitOpen(false);
+      setDraftDirty(false);
+      setConflictDetected(false);
       notify(t('ow14LegalSubmitBoth'), 'success');
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'rs-legal-queue') });
+      void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'rs-legal-detail') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'rs-case-for-legal') });
+      void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'office-final-queue') });
+      void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'office-final-view') });
       navigate('/serbia/legal');
     },
     onError: (err) => {
       setConfirmSubmitOpen(false);
+      if (isOfficeConflictError(err)) {
+        setConflictDetected(true);
+        void legalQuery.refetch();
+      }
       notify(resolveLocalizedErrorMessage(err, t), 'error');
     },
   });
@@ -124,6 +179,7 @@ export const LegalAssessmentPage: React.FC = () => {
   const canSubmitAtomically = Boolean(
     legal &&
       !isSubmitted &&
+      !conflictDetected &&
       enSummary.trim().length >= 10 &&
       srSummary.trim().length >= 10 &&
       legal.enFile &&
@@ -208,7 +264,7 @@ export const LegalAssessmentPage: React.FC = () => {
               <Box>
                 <Typography variant="h6">{t('ow14LegalPinnedReport')}</Typography>
                 <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, mt: 0.5, mb: 1.5 }}>
-                  {legal.pinnedPhysicalReportFileName} · Source v{legal.sourceVersion}
+                  {legal.pinnedPhysicalReportFileName} · {t('ow14LegalSourceVersion')}{legal.sourceVersion}
                 </Typography>
                   {legal.officeView?.physicalFile && (
                     <Box sx={{ mb: 1.5 }}>
@@ -242,6 +298,19 @@ export const LegalAssessmentPage: React.FC = () => {
             )}
           </OwSurfaceCard>
 
+          {conflictDetected && (
+            <Alert
+              severity="warning"
+              action={
+                <OwButton size="small" intent="text" onClick={reloadLatestDraft}>
+                  {t('ow14ReloadLatestDraft')}
+                </OwButton>
+              }
+            >
+              {t('connectedVersionConflictNotice')}
+            </Alert>
+          )}
+
           <Alert severity="info">{t('ow14LegalAtomicWarning')}</Alert>
 
           <Grid container spacing={3}>
@@ -258,14 +327,14 @@ export const LegalAssessmentPage: React.FC = () => {
                     minRows={4}
                     value={enSummary}
                     disabled={isSubmitted}
-                    onChange={(e) => setEnSummary(e.target.value)}
+                    onChange={(e) => { setEnSummary(e.target.value); setDraftDirty(true); }}
                   />
                   <OwPdfPicker label={t('officeLegalEnglishPdf')} file={enFile}
-                    disabled={isSubmitted} onChange={setEnFile} />
+                    disabled={isSubmitted} onChange={(f) => { setEnFile(f); setDraftDirty(true); }} />
                   <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                     {legal.enFile
                       ? `${legal.enFile.fileName} (${legal.enFile.sha256})`
-                      : 'No EN legal artifact attached yet.'}
+                      : t('ow14LegalNoEnFile')}
                   </Typography>
                   {legal.officeView && legal.enFile && <OwButton intent="secondary" startIcon={<DownloadRoundedIcon />} onClick={() => {
                     const file = legal.enFile!;
@@ -302,14 +371,14 @@ export const LegalAssessmentPage: React.FC = () => {
                     minRows={4}
                     value={srSummary}
                     disabled={isSubmitted}
-                    onChange={(e) => setSrSummary(e.target.value)}
+                    onChange={(e) => { setSrSummary(e.target.value); setDraftDirty(true); }}
                   />
                   <OwPdfPicker label={t('officeLegalSerbianPdf')} file={srFile}
-                    disabled={isSubmitted} onChange={setSrFile} />
+                    disabled={isSubmitted} onChange={(f) => { setSrFile(f); setDraftDirty(true); }} />
                   <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                     {legal.srFile
                       ? `${legal.srFile.fileName} (${legal.srFile.sha256})`
-                      : 'No SR legal artifact attached yet.'}
+                      : t('ow14LegalNoSrFile')}
                   </Typography>
                   {legal.officeView && legal.srFile && <OwButton intent="secondary" startIcon={<DownloadRoundedIcon />} onClick={() => {
                     const file = legal.srFile!;
@@ -365,12 +434,16 @@ export const LegalAssessmentPage: React.FC = () => {
       <OwConfirmDialog
         open={confirmSubmitOpen}
         title={t('ow14LegalSubmitBoth')}
-        description={t('ow14LegalAtomicWarning')}
+        description={
+          legal
+            ? `${t('ow14LegalAtomicWarning')} ${caseRec ? `${caseRec.clientReference} · ` : ''}${legal.pinnedPhysicalReportFileName} (${t('ow14LegalSourceVersion')}${legal.sourceVersion}) · EN: ${legal.enFile?.fileName ?? '—'} · SR: ${legal.srFile?.fileName ?? '—'}`
+            : t('ow14LegalAtomicWarning')
+        }
         confirmLabel={t('ow14LegalSubmitBoth')}
         cancelLabel={t('cancel')}
         loading={submitMutation.isPending}
         onClose={() => setConfirmSubmitOpen(false)}
-        onConfirm={() => submitMutation.mutate()}
+        onConfirm={() => { if (!submitMutation.isPending) submitMutation.mutate(); }}
       />
     </Box>
   );

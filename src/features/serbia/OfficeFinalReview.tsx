@@ -7,8 +7,8 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
-import { readOfficeQueue } from '../../api/office/officeWorkflows';
-import { downloadOfficeFile } from '../../api/office/officeWorkflows';
+import { isOfficeConflictError } from '../../api/office/officeWorkflow';
+import { readOfficeQueue, downloadOfficeFile } from '../../api/office/officeWorkflows';
 import type { OfficeQueueRow } from '../../api/office/office-client.mjs';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type { FinalCheckerAction } from '../../api/contracts/types';
@@ -17,6 +17,7 @@ import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
+import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { OwDataTable, type OwTableColumn } from '../../shared/tables/OwDataTable';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
@@ -87,22 +88,34 @@ export function OfficeFinalReview() {
   const [comment, setComment] = useState('');
   const [policy, setPolicy] = useState('');
   const [reason, setReason] = useState('');
+  const [confirmDecisionOpen, setConfirmDecisionOpen] = useState(false);
+  const [confirmReferralOpen, setConfirmReferralOpen] = useState(false);
+  const [conflictDetected, setConflictDetected] = useState(false);
   useEffect(() => {
     setAction('ACCEPT');
     setComment('');
     setPolicy('');
     setReason('');
+    setConfirmDecisionOpen(false);
+    setConfirmReferralOpen(false);
+    setConflictDetected(false);
   }, [caseId]);
   const query = useQuery({
     queryKey: createScopedQueryKey(session, 'serbia', 'office-final-view', { caseId, role }),
     queryFn: () => adminApi.getOfficeReviewView(caseId, role), enabled: Boolean(session && caseId),
   });
   const view = query.data?.data;
-  const finish = () => {
+  const finish = (referred = false) => {
     void cache.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'office-final-queue') });
     void cache.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'office-final-view') });
     void cache.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'office-pending-notices') });
     void cache.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'clock-notices') });
+    void cache.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'serbia', 'office-policy-queue') });
+    if (referred) {
+      void cache.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-gov-queue') });
+      void cache.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-translation-queue') });
+      void cache.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'office-policy-queue') });
+    }
     navigate('/serbia');
   };
   const decide = useMutation({
@@ -111,21 +124,51 @@ export function OfficeFinalReview() {
       return adminApi.submitFinalCheckerDecision({ caseId, expectedRevision: view.revision, view, action,
         comment, pendingOptionId: action === 'PENDING' ? policy : undefined, actor: session });
     },
-    onSuccess: () => { notify(t('ow14FinalCheckerSubmit'), 'success'); finish(); },
-    onError: err => notify(resolveLocalizedErrorMessage(err, t), 'error'),
+    onSuccess: () => {
+      setConfirmDecisionOpen(false);
+      setConflictDetected(false);
+      notify(t('ow14FinalCheckerSubmit'), 'success');
+      finish(false);
+    },
+    onError: err => {
+      setConfirmDecisionOpen(false);
+      if (isOfficeConflictError(err)) {
+        setConflictDetected(true);
+        void query.refetch();
+      }
+      notify(resolveLocalizedErrorMessage(err, t), 'error');
+    },
   });
   const refer = useMutation({
     mutationFn: () => {
       if (!session || !view) throw Error('Missing office view');
       return adminApi.submitCaseReferral({ caseId, expectedRevision: view.revision, view, reason, actor: session });
     },
-    onSuccess: () => { notify(t('ow14ReferralSubmit'), 'success'); finish(); },
-    onError: err => notify(resolveLocalizedErrorMessage(err, t), 'error'),
+    onSuccess: () => {
+      setConfirmReferralOpen(false);
+      setConflictDetected(false);
+      notify(t('ow14ReferralSubmit'), 'success');
+      finish(true);
+    },
+    onError: err => {
+      setConfirmReferralOpen(false);
+      if (isOfficeConflictError(err)) {
+        setConflictDetected(true);
+        void query.refetch();
+      }
+      notify(resolveLocalizedErrorMessage(err, t), 'error');
+    },
   });
   const download = (file?: { fileId: string; fileName: string } | null) => file && (
     <OwButton intent="secondary" onClick={() => void downloadOfficeFile(file.fileId, file.fileName, role)
       .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'))}>{t('officeDownloadPdf')}</OwButton>
   );
+  const caseLabel = view?.caseSummary ? `${view.caseSummary.clientReference} · ${view.caseSummary.applicantName}` : caseId;
+  const packagePreview = view
+    ? `EN: ${view.legalEnFile?.fileName ?? '—'} · SR: ${view.legalSrFile?.fileName ?? '—'} · ${t('ow14LegalPinnedReport')}: ${view.physicalFile?.fileName ?? '—'}`
+    : '';
+  const selectedPolicy = view?.options?.find(o => o.id === policy);
+  const actionLabel = action === 'ACCEPT' ? t('ow14FinalCheckerAccept') : action === 'REJECT' ? t('ow14FinalCheckerReject') : t('ow14FinalCheckerPending');
   return <Box>
     <OwPageHeader title={pageTitle}
       subtitle={view?.caseSummary ? view.caseSummary.clientReference + ' · ' + view.caseSummary.applicantName : undefined}
@@ -133,13 +176,20 @@ export function OfficeFinalReview() {
     {query.isError && <Alert severity="error" action={<OwButton intent="text" onClick={() => void query.refetch()}>{t('retry')}</OwButton>}>
       {resolveLocalizedErrorMessage(query.error, t)}
     </Alert>}
+    {conflictDetected && <Alert severity="warning" sx={{ mb: 2 }} action={<OwButton size="small" intent="text" onClick={() => { setConflictDetected(false); void query.refetch(); }}>{t('ow14ReloadLatestDraft')}</OwButton>}>
+      {t('errorRevisionConflict')}
+    </Alert>}
     {view && <Stack spacing={3}>
       <OwSurfaceCard title={t('ow14LegalDetailTitle')}>
         <Stack spacing={2}>
-          {view.physicalFile && <><Typography>{view.physicalFile.fileName}</Typography>{download(view.physicalFile)}</>}
+          {view.physicalFile && <><Typography>{view.physicalFile.fileName}</Typography>
+            <Typography variant="caption" sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{view.physicalFile.sha256}</Typography>
+            {download(view.physicalFile)}</>}
           {view.legalEnFile && <><Typography variant="subtitle2">EN · {view.legalEnFile.fileName}</Typography>
+            <Typography variant="caption" sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{view.legalEnFile.sha256}</Typography>
             <Typography>{view.enSummary}</Typography>{download(view.legalEnFile)}</>}
           {view.legalSrFile && <><Typography variant="subtitle2">SR · {view.legalSrFile.fileName}</Typography>
+            <Typography variant="caption" sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{view.legalSrFile.sha256}</Typography>
             <Typography>{view.srSummary}</Typography>{download(view.legalSrFile)}</>}
         </Stack>
       </OwSurfaceCard>
@@ -153,24 +203,45 @@ export function OfficeFinalReview() {
               { value: 'REJECT', label: t('ow14FinalCheckerReject') },
               { value: 'PENDING', label: t('ow14FinalCheckerPending'), disabled: !view.options?.length },
             ]} />
-          {action === 'PENDING' && <OwSelectField id="office-pending-policy"
+          {!view.options?.length && <Alert severity="info">{t('ow14FinalCheckerPendingUnavailable')}</Alert>}
+          {action === 'PENDING' && Boolean(view.options?.length) && <OwSelectField id="office-pending-policy"
             label={t('ow14FinalCheckerPendingOptionLabel')} value={policy} onChange={setPolicy}
             options={(view.options ?? []).map(o => ({ value: o.id, label: `${o.code} · ${formatPendingDuration(o.seconds)}` }))} />}
           <OwTextField id="office-final-comment" label={t('ow14FinalCheckerCommentLabel')}
             required={action === 'REJECT'} multiline minRows={3} value={comment} onChange={e => setComment(e.target.value)} />
           <OwButton loading={decide.isPending} disabled={(action === 'REJECT' && !comment.trim()) ||
-            (action === 'PENDING' && !view.options?.some(o => o.id === policy))}
-            onClick={() => decide.mutate()}>{t('ow14FinalCheckerSubmit')}</OwButton>
+            (action === 'PENDING' && !view.options?.some(o => o.id === policy)) || decide.isPending}
+            onClick={() => setConfirmDecisionOpen(true)}>{t('ow14FinalCheckerSubmit')}</OwButton>
         </Stack>
       </OwSurfaceCard>}
       {role === 'RS_FINAL' && view.allowedActions.includes('N04') && <OwSurfaceCard title={t('ow14ReferralTitle')}>
         <Stack spacing={2}>
           <OwTextField id="office-referral-reason" label={t('ow14ReferralReasonLabel')} required multiline
             minRows={2} value={reason} onChange={e => setReason(e.target.value)} />
-          <OwButton intent="secondary" loading={refer.isPending} disabled={!reason.trim()}
-            onClick={() => refer.mutate()}>{t('ow14ReferralSubmit')}</OwButton>
+          <OwButton intent="secondary" loading={refer.isPending} disabled={!reason.trim() || refer.isPending}
+            onClick={() => setConfirmReferralOpen(true)}>{t('ow14ReferralSubmit')}</OwButton>
         </Stack>
       </OwSurfaceCard>}
     </Stack>}
+    <OwConfirmDialog
+      open={confirmDecisionOpen}
+      title={t('ow14FinalCheckerSubmit')}
+      description={`${caseLabel} · ${actionLabel}${selectedPolicy ? ` (${selectedPolicy.code} · ${formatPendingDuration(selectedPolicy.seconds)})` : ''}${packagePreview ? ` · ${packagePreview}` : ''}`}
+      confirmLabel={t('ow14FinalCheckerSubmit')}
+      cancelLabel={t('cancel')}
+      loading={decide.isPending}
+      onClose={() => setConfirmDecisionOpen(false)}
+      onConfirm={() => { if (!decide.isPending) decide.mutate(); }}
+    />
+    <OwConfirmDialog
+      open={confirmReferralOpen}
+      title={t('ow14ReferralSubmit')}
+      description={`${caseLabel} · ${reason.trim()}${packagePreview ? ` · ${packagePreview}` : ''}`}
+      confirmLabel={t('ow14ReferralSubmit')}
+      cancelLabel={t('cancel')}
+      loading={refer.isPending}
+      onClose={() => setConfirmReferralOpen(false)}
+      onConfirm={() => { if (!refer.isPending) refer.mutate(); }}
+    />
   </Box>;
 }

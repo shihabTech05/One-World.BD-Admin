@@ -65,13 +65,32 @@ export function officeFailure(operationId: string, error: unknown): never {
   const status = rawStatus ?? (
     code === 'UNAUTHENTICATED' ? 401 :
     code === 'FORBIDDEN' || code === 'ACCESS_DENIED' || code === 'ROLE_NOT_ALLOWED' ? 403 :
-    code === 'STALE_VERSION' || code === 'VERSION_CONFLICT' || code === 'CONFLICT' || code === 'IDEMPOTENCY_CONFLICT' ? 409 :
+    code === 'STALE_VERSION' || code === 'VERSION_CONFLICT' || code === 'CONFLICT' || code === 'IDEMPOTENCY_CONFLICT' || code === 'STALE_SOURCE' || code === 'ALREADY_RECORDED' || code === 'DUPLICATE_REFERRAL' ? 409 :
     code === 'VALIDATION_FAILED' ? 422 :
     code === 'RATE_LIMITED' ? 429 :
     code === 'TEMPORARILY_UNAVAILABLE' ? 503 :
     undefined
   );
   throw new OwbdApiError({ operationId, code, status, message: 'The office request could not be completed. Reload and retry.' });
+}
+
+export function isOfficeConflictError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { status?: unknown; code?: unknown };
+  if (candidate.status === 409) return true;
+  if (typeof candidate.code === 'string') {
+    return [
+      'REVISION_CONFLICT',
+      'STALE_VERSION',
+      'VERSION_CONFLICT',
+      'CONFLICT',
+      'IDEMPOTENCY_CONFLICT',
+      'STALE_SOURCE',
+      'ALREADY_RECORDED',
+      'DUPLICATE_REFERRAL',
+    ].includes(candidate.code.trim().toUpperCase());
+  }
+  return false;
 }
 
 export async function runOffice<T>(operationId: string, work: () => Promise<T>): Promise<T> {

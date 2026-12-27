@@ -96,6 +96,11 @@ export function resolveErrorTranslationKey(
       case 'REVISION_CONFLICT':
       case 'CONFLICT':
       case 'STALE_REVISION':
+      case 'STALE_VERSION':
+      case 'VERSION_CONFLICT':
+      case 'STALE_SOURCE':
+      case 'ALREADY_RECORDED':
+      case 'DUPLICATE_REFERRAL':
       case 'IDEMPOTENCY_CONFLICT':
         return 'errorRevisionConflict';
       case 'VALIDATION_FAILED':

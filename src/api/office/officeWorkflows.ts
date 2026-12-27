@@ -8,9 +8,20 @@ export function readOfficeLegal(caseId: string, locale: OfficeLocale): Promise<A
     const { client } = createConnectedOfficeWorkflow();
     const response = await client.legalView(caseId, locale);
     const view = response.data;
-    if (view.caseId !== caseId || !view.legalAssessment || view.legalAssessment.caseId !== caseId ||
-        !Array.isArray(view.legalAssessment.enHistory) || !Array.isArray(view.legalAssessment.srHistory)) throw Error('INVALID_OFFICE_RESPONSE');
-    return officeEnvelope('N01', response, { ...view.legalAssessment, officeView: view });
+    const legal = view.legalAssessment;
+    if (
+      view.caseId !== caseId ||
+      !legal ||
+      legal.caseId !== caseId ||
+      !legal.pinnedPhysicalReportFileId?.trim() ||
+      !legal.pinnedPhysicalReportFileName?.trim() ||
+      !legal.pinnedPhysicalReportDigest?.trim() ||
+      !Number.isSafeInteger(legal.sourceVersion) ||
+      legal.sourceVersion < 0 ||
+      !Array.isArray(legal.enHistory) ||
+      !Array.isArray(legal.srHistory)
+    ) throw Error('INVALID_OFFICE_RESPONSE');
+    return officeEnvelope('N01', response, { ...legal, officeView: view });
   });
 }
 
@@ -19,9 +30,18 @@ export function readOfficeTranslation(caseId: string, locale: OfficeLocale): Pro
     const { client } = createConnectedOfficeWorkflow();
     const response = await client.translationView(caseId, locale);
     const view = response.data;
-    if (view.caseId !== caseId || !view.translationRecord || view.translationRecord.caseId !== caseId ||
-        !Array.isArray(view.translationRecord.history)) throw Error('INVALID_OFFICE_RESPONSE');
-    return officeEnvelope('N05', response, { ...view.translationRecord, officeView: view });
+    const tr = view.translationRecord;
+    if (
+      view.caseId !== caseId ||
+      !tr ||
+      tr.caseId !== caseId ||
+      !tr.sourceLegalEnDigest?.trim() ||
+      !tr.sourceLegalSrDigest?.trim() ||
+      !tr.sourceLegalEnFileName?.trim() ||
+      !tr.sourceLegalSrFileName?.trim() ||
+      !Array.isArray(tr.history)
+    ) throw Error('INVALID_OFFICE_RESPONSE');
+    return officeEnvelope('N05', response, { ...tr, officeView: view });
   });
 }
 
@@ -105,12 +125,17 @@ export function readOfficeQueue(role: OfficeQueueRole, signal?: AbortSignal): Pr
     const { client } = createConnectedOfficeWorkflow();
     const items: OfficeQueueRow[] = [];
     const seen = new Set<string>();
+    const seenCaseIds = new Set<string>();
     let after: string | undefined;
     for (;;) {
       const response = await client.queue(role, { after, signal });
       const page = response.data;
       if (!Array.isArray(page.items) || page.items.some(row => !row.caseId || typeof row.clientReference !== 'string' ||
           typeof row.applicantName !== 'string' || typeof row.receivedAt !== 'string')) throw Error('INVALID_OFFICE_RESPONSE');
+      for (const row of page.items) {
+        if (seenCaseIds.has(row.caseId)) throw Error('INVALID_OFFICE_RESPONSE');
+        seenCaseIds.add(row.caseId);
+      }
       items.push(...page.items);
       if (!page.nextCursor) return officeEnvelope('OFFICE', response, items);
       if (seen.has(page.nextCursor) || page.items.length === 0) throw Error('INVALID_OFFICE_RESPONSE');

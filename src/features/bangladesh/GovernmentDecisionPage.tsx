@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Skeleton from '@mui/material/Skeleton';
@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { isOfficeConflictError } from '../../api/office/officeWorkflow';
 import { downloadOfficeFile } from '../../api/office/officeWorkflows';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import type { GovernmentDecisionOutcome } from '../../api/contracts/types';
@@ -27,6 +28,7 @@ import { OwTextField } from '../../shared/forms/OwTextField';
 import { OwDateField } from '../../shared/forms/OwDateField';
 import { OwConfirmDialog } from '../../shared/overlays/OwConfirmDialog';
 import { useAuth } from '../authentication/AuthContext';
+import { canPerformAction } from '../authentication/permissions';
 import { formatDateTime12h, formatStatusLabel } from '../../utilities/formatters';
 
 /**
@@ -46,6 +48,17 @@ export const GovernmentDecisionPage: React.FC = () => {
   const [sourceDecisionDate, setSourceDecisionDate] = useState('');
   const [evidenceFileName, setEvidenceFileName] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [conflictDetected, setConflictDetected] = useState(false);
+
+  useEffect(() => {
+    setOutcome('GOV_APPROVED');
+    setProvenanceReference('');
+    setEvidenceNote('');
+    setSourceDecisionDate('');
+    setEvidenceFileName('');
+    setConfirmOpen(false);
+    setConflictDetected(false);
+  }, [caseId]);
 
   const caseQuery = useQuery({
     queryKey: createScopedQueryKey(session, 'bangladesh', 'bd-gov-case-detail', { caseId }),
@@ -61,6 +74,12 @@ export const GovernmentDecisionPage: React.FC = () => {
   });
   const office = officeQuery.data?.data;
   const summary = office?.caseSummary;
+  const connected = adminApi.isOfficeConnected();
+  const canRecordRole = canPerformAction({
+    session,
+    action: 'BD_RECORD_GOV_DECISION',
+    requiredOffice: 'BD',
+  });
   
   const recordMutation = useMutation({
     mutationFn: () =>
@@ -77,23 +96,28 @@ export const GovernmentDecisionPage: React.FC = () => {
       }),
     onSuccess: () => {
       setConfirmOpen(false);
+      setConflictDetected(false);
       notify(t('ow14GovRecordAction'), 'success');
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-gov-office-view') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-gov-queue') });
+      void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'office-policy-queue') });
       navigate('/bangladesh/referrals');
     },
     onError: (err) => {
       setConfirmOpen(false);
+      if (isOfficeConflictError(err)) {
+        setConflictDetected(true);
+        void (connected ? officeQuery.refetch() : caseQuery.refetch());
+      }
       notify(resolveLocalizedErrorMessage(err, t), 'error');
     },
   });
 
-  const connected = adminApi.isOfficeConnected();
   const isDetailLoading = connected ? officeQuery.isLoading : caseQuery.isLoading;
   const isDetailError = caseQuery.isError || officeQuery.isError;
   const locked = Boolean(caseRec?.governmentDecision);
   const officeReadOnly = connected && Boolean(office && !office.allowedActions.includes('N08'));
-  const isDoneOrLocked = locked || officeReadOnly;
+  const isDoneOrLocked = locked || officeReadOnly || (connected && Boolean(office) && !canRecordRole);
 
   return (
     <Box>
@@ -182,7 +206,46 @@ export const GovernmentDecisionPage: React.FC = () => {
               void downloadOfficeFile(file.fileId, file.fileName, 'BD_GOV_RECORDER')
                 .catch(err => notify(resolveLocalizedErrorMessage(err, t), 'error'));
             }}>{t('officeDownloadPdf')}</OwButton></Box>}
+            {(office?.legalEnFile || office?.legalSrFile || office?.physicalFile) && (
+              <Stack spacing={1} sx={{ mt: 2 }}>
+                {office.physicalFile && (
+                  <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
+                    {t('ow14LegalPinnedReport')}: {office.physicalFile.fileName} · {office.physicalFile.sha256}
+                  </Typography>
+                )}
+                {office.legalEnFile && (
+                  <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
+                    {t('ow14TranslationSourceEn')}: {office.legalEnFile.fileName} · {office.legalEnFile.sha256}
+                  </Typography>
+                )}
+                {office.legalSrFile && (
+                  <Typography variant="caption" sx={{ fontFamily: 'monospace', color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
+                    {t('ow14TranslationSourceSr')}: {office.legalSrFile.fileName} · {office.legalSrFile.sha256}
+                  </Typography>
+                )}
+              </Stack>
+            )}
           </OwSurfaceCard>
+
+          {conflictDetected && (
+            <Alert
+              severity="warning"
+              action={
+                <OwButton
+                  size="small"
+                  intent="text"
+                  onClick={() => {
+                    setConflictDetected(false);
+                    void (connected ? officeQuery.refetch() : caseQuery.refetch());
+                  }}
+                >
+                  {t('ow14ReloadLatestDraft')}
+                </OwButton>
+              }
+            >
+              {t('errorRevisionConflict')}
+            </Alert>
+          )}
 
           {locked && caseRec?.governmentDecision ? (
             <OwSurfaceCard>
@@ -251,7 +314,7 @@ export const GovernmentDecisionPage: React.FC = () => {
                 />
                 <OwTextField
                   id="sc59-gov-file"
-                  label="Evidence letter filename (optional)"
+                  label={t('ow14GovEvidenceFileLabel')}
                   value={evidenceFileName}
                   onChange={(e) => setEvidenceFileName(e.target.value)}
                   placeholder="ministry-simulated-letter.pdf"
@@ -261,10 +324,12 @@ export const GovernmentDecisionPage: React.FC = () => {
                     intent="primary"
                     startIcon={<GavelRoundedIcon />}
                     disabled={
+                      !canRecordRole ||
                       provenanceReference.trim().length < 4 ||
                       evidenceNote.trim().length < 10 ||
-                      (adminApi.isOfficeConnected() && !sourceDecisionDate) ||
-                      recordMutation.isPending || (adminApi.isOfficeConnected() && !office?.allowedActions.includes('N08'))
+                      (connected && !sourceDecisionDate) ||
+                      recordMutation.isPending ||
+                      (connected && !office?.allowedActions.includes('N08'))
                     }
                     onClick={() => setConfirmOpen(true)}
                   >
@@ -280,12 +345,12 @@ export const GovernmentDecisionPage: React.FC = () => {
       <OwConfirmDialog
         open={confirmOpen}
         title={t('ow14GovRecordAction')}
-        description={t('ow14GovDetailSubtitle')}
+        description={`${t('ow14GovSimulatedNotice')} ${summary ? `${summary.clientReference} · ` : caseRec ? `${caseRec.clientReference} · ` : ''}${outcome === 'GOV_APPROVED' ? t('ow14GovApprove') : t('ow14GovReject')} · ${t('ow14GovProvenanceLabel')}: ${provenanceReference.trim() || '—'}${sourceDecisionDate ? ` · ${sourceDecisionDate}` : ''}`}
         confirmLabel={t('ow14GovRecordAction')}
         cancelLabel={t('cancel')}
         loading={recordMutation.isPending}
         onClose={() => setConfirmOpen(false)}
-        onConfirm={() => recordMutation.mutate()}
+        onConfirm={() => { if (!recordMutation.isPending) recordMutation.mutate(); }}
       />
     </Box>
   );

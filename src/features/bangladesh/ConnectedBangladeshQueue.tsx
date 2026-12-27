@@ -48,10 +48,12 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
   const [selected,setSelected] = useState<{caseId:string;reference:string} | null>(null);
   const [registry,setRegistry] = useState(false);
   const [companySearch,setCompanySearch] = useState('');
+  const [companyCursors,setCompanyCursors] = useState<string[]>([]);
   const [selectedCompany,setSelectedCompany] = useState<OfficeCompany | null>(null);
   const [downloadError,setDownloadError] = useState(false);
   const [holdReason,setHoldReason] = useState('');
   const holdRequest = useRef<{signature:string;key:string}|null>(null);
+  const companyAfter = companyCursors.at(-1);
   const client = useMemo(() => createConnectedOfficeWorkflow().client, []);
   const lang = ({en:'EN','bn-BD':'BN','sr-Cyrl-RS':'EN'} as const)[locale];
   const canCreate = canUseConnectedIntake(session);
@@ -89,30 +91,31 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     onError:()=>{void hold.refetch();},
   });
   const companies=useQuery({
-    queryKey:createScopedQueryKey(session,'bangladesh','connected-company-directory',companySearch),
+    queryKey:createScopedQueryKey(session,'bangladesh','connected-company-directory',companySearch,companyAfter),
     enabled:!!session&&registry&&canCreate,
     queryFn:()=>runOffice('BD_COMPANIES',async()=>{
-      const rows=[] as import('../../api/office/office-client.mjs').OfficeCompany[];
-      const seen=new Set<string>();let after:string|undefined;
-      do {
-        const page=(await client.companies({search:companySearch,after})).data;
-        if(!Array.isArray(page))throw Error('INVALID_RESPONSE');
-        rows.push(...page);
-        if(page.length<20)break;
-        after=page[page.length-1].id;
-        if(!uuid.test(after)||seen.has(after))throw Error('INVALID_RESPONSE');seen.add(after);
-      } while(after);
-      return rows;
+      const page=(await client.companies({search:companySearch.trim().slice(0,128),after:companyAfter})).data;
+      if(!Array.isArray(page)||page.length>20)throw Error('INVALID_RESPONSE');
+      const seenIds=new Set<string>();
+      for(const row of page){
+        if(!row||!uuid.test(row.id)||seenIds.has(row.id))throw Error('INVALID_RESPONSE');
+        seenIds.add(row.id);
+      }
+      return page;
     }),
   });
   const roster=useQuery({
     queryKey:createScopedQueryKey(session,'bangladesh','connected-company-roster',selectedCompany?.id),
     enabled:!!session&&registry&&canCreate&&!!selectedCompany,
     queryFn:()=>runOffice('BD_COMPANY_ROSTER',async()=>{
-      const rows:{caseId:string;status:string;revision:number}[]=[];const seen=new Set<string>();let after:string|undefined;
+      const rows:{caseId:string;status:string;revision:number}[]=[];const seen=new Set<string>();const seenCases=new Set<string>();let after:string|undefined;
       do {
         const page=(await client.roster(selectedCompany!.id,after)).data;
         if(!Array.isArray(page)||page.some(r=>!r||!uuid.test(r.caseId)||typeof r.status!=='string'||!Number.isSafeInteger(r.revision))) throw Error('INVALID_RESPONSE');
+        for(const r of page){
+          if(seenCases.has(r.caseId))throw Error('INVALID_RESPONSE');
+          seenCases.add(r.caseId);
+        }
         rows.push(...page);
         if(page.length<20)break;
         const next:string=page[page.length-1].caseId;
@@ -183,10 +186,10 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     <OwPageHeader title={t('bdPageTitle')} subtitle={t('bdPageSubtitle')}
       breadcrumbs={[{label:t('workspaceBangladesh')},{label:t('navBdDashboard')}]}
       actions={canCreate&&<Stack direction="row" spacing={1.5} useFlexGap sx={{flexWrap:'wrap'}}>
-        <OwButton intent="secondary" startIcon={<BusinessRoundedIcon/>} onClick={()=>{setSelectedCompany(null);setRegistry(true);}}>{t('ow14OpenCompanyRegistry')}</OwButton>
+        <OwButton intent="secondary" startIcon={<BusinessRoundedIcon/>} onClick={()=>{setSelectedCompany(null);setCompanyCursors([]);setRegistry(true);}}>{t('ow14OpenCompanyRegistry')}</OwButton>
         <OwButton intent="primary" startIcon={<AddRoundedIcon/>} onClick={()=>navigate('/bangladesh/assisted-intake')}>{t('bdStartAssistedIntake')}</OwButton>
       </Stack>}/>
-    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(3,1fr)'},gap:OW09_SPACE.gridGap,mb:OW09_SPACE.sectionGap}}>
+    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(3, minmax(0, 1fr))'},gap:OW09_SPACE.gridGap,mb:OW09_SPACE.sectionGap}}>
       <OwMetricCard label={tr('Applications','আবেদন')} value={queue.isLoading?'—':formatNumber(rows.length)} icon={<InboxRoundedIcon/>} tone="primary"/>
       <OwMetricCard label={tr('Draft / unpaid','খসড়া / অপরিশোধিত')} value={queue.isLoading?'—':formatNumber(rows.filter(r=>r.status==='DRAFT'||!r.paid).length)} icon={<DraftsRoundedIcon/>} tone="warning"/>
       <OwMetricCard label={tr('Paid applications','পরিশোধিত আবেদন')} value={queue.isLoading?'—':formatNumber(rows.filter(r=>r.paid).length)} icon={<VerifiedRoundedIcon/>} tone="success"/>
@@ -241,11 +244,48 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     </OwDialog>
     <OwDialog open={registry} onClose={()=>setRegistry(false)} title={t('ow14OpenCompanyRegistry')} size="review" closeLabel={tr('Close','বন্ধ করুন')}>
       <Stack spacing={2}>
-        <OwTextField id="connected-company-search" label={t('searchLabel')} value={companySearch} onChange={e=>setCompanySearch(e.target.value)}/>
+        <OwTextField
+          id="connected-company-search"
+          label={t('searchLabel')}
+          value={companySearch}
+          slotProps={{ htmlInput: { maxLength: 128 } }}
+          onChange={e=>{
+            setCompanySearch(e.target.value.slice(0,128));
+            setCompanyCursors([]);
+            setSelectedCompany(null);
+          }}
+        />
+        <Typography variant="caption" color="text.secondary">
+          {tr(
+            'Submitting company directory (separate from recruiting agencies and Serbian employers).',
+            'জমাদানকারী কোম্পানির তালিকা (রিক্রুটিং এজেন্সি ও সার্বিয়ান নিয়োগকর্তা থেকে পৃথক)।',
+          )}
+        </Typography>
         {companies.isError&&<Alert severity="error" action={<OwButton intent="text" onClick={()=>void companies.refetch()}>{t('retry')}</OwButton>}>{tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।')}</Alert>}
-        {!selectedCompany&&(companies.data??[]).map(c=><Box key={c.id}>
-          <OwButton intent="secondary" onClick={()=>setSelectedCompany(c)}>{c.legalName} · {c.registrationNumber}</OwButton>
+        {!selectedCompany&&(companies.data??[]).map(c=><Box key={c.id} sx={{display:'flex',flexDirection:'column',gap:0.5}}>
+          <OwButton intent="secondary" onClick={()=>setSelectedCompany(c)}>
+            {c.legalName} · {c.registrationNumber}
+          </OwButton>
+          <Typography variant="caption" color="text.secondary" sx={{fontFamily:'monospace',overflowWrap:'anywhere'}}>
+            {t('labelSubmittingCompany')} · ID: {c.id} · {formatNumber(c.caseCount)} {t('applicationsCountLabel')}
+          </Typography>
         </Box>)}
+        {!selectedCompany&&!companies.isLoading&&!companies.isError&&(companies.data??[]).length===0&&(
+          <Typography variant="body2" color="text.secondary">{t('noMatchingRecords')}</Typography>
+        )}
+        {!selectedCompany&&(companyCursors.length>0||(companies.data??[]).length===20)&&(
+          <Stack direction="row" spacing={1}>
+            <OwButton intent="secondary" disabled={!companyCursors.length} onClick={()=>{setCompanyCursors(x=>x.slice(0,-1));setSelectedCompany(null);}}>
+              {tr('Previous','আগেরটি')}
+            </OwButton>
+            <OwButton intent="secondary" disabled={(companies.data??[]).length<20} onClick={()=>{
+              const last=(companies.data??[]).at(-1)?.id;
+              if(last&&uuid.test(last)){setCompanyCursors(x=>[...x,last]);setSelectedCompany(null);}
+            }}>
+              {tr('Next','পরবর্তী')}
+            </OwButton>
+          </Stack>
+        )}
         {selectedCompany&&<>
           <CompanyRosterPanel
             companyName={selectedCompany.legalName}

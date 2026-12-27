@@ -9,6 +9,7 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '../../api/endpoints/adminApi';
+import { isOfficeConflictError } from '../../api/office/officeWorkflow';
 import { downloadOfficeFile, officeLocaleFor } from '../../api/office/officeWorkflows';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
@@ -45,6 +46,9 @@ export const TranslationDetailPage: React.FC = () => {
   const [banglaText, setBanglaText] = useState('');
   const [banglaFile, setBanglaFile] = useState<File>();
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [loadedRevision, setLoadedRevision] = useState<number | null>(null);
+  const [conflictDetected, setConflictDetected] = useState(false);
+  const [draftDirty, setDraftDirty] = useState(false);
 
   const trQuery = useQuery({
     queryKey: createScopedQueryKey(session, 'bangladesh', 'bd-translation-detail', { caseId, locale }),
@@ -57,30 +61,68 @@ export const TranslationDetailPage: React.FC = () => {
   useEffect(() => {
     setBanglaText('');
     setBanglaFile(undefined);
+    setLoadedRevision(null);
+    setConflictDetected(false);
+    setDraftDirty(false);
+    setConfirmOpen(false);
   }, [caseId]);
 
   useEffect(() => {
-    if (tr) {
+    if (!tr) return;
+    if (loadedRevision === null) {
       setBanglaText(tr.banglaText);
+      setLoadedRevision(tr.revision);
+      setDraftDirty(false);
+      return;
     }
-  }, [tr?.caseId, tr?.revision]);
+    if (tr.revision !== loadedRevision) {
+      if (draftDirty || banglaFile) {
+        setConflictDetected(true);
+      } else {
+        setBanglaText(tr.banglaText);
+        setLoadedRevision(tr.revision);
+        setConflictDetected(false);
+      }
+    }
+  }, [tr?.caseId, tr?.revision, loadedRevision, draftDirty, banglaFile]);
+
+  const reloadLatestDraft = () => {
+    if (!tr) return;
+    setBanglaText(tr.banglaText);
+    setBanglaFile(undefined);
+    setLoadedRevision(tr.revision);
+    setDraftDirty(false);
+    setConflictDetected(false);
+  };
 
   const saveDraftMutation = useMutation({
     mutationFn: () =>
       adminApi.saveTranslationDraft({
         caseId,
-        expectedRevision: tr?.revision ?? 0,
+        expectedRevision: loadedRevision ?? tr?.revision ?? 0,
         banglaText,
         banglaFile, banglaFileName: banglaFile?.name, view: tr?.officeView,
         actor: session!,
       }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       setBanglaFile(undefined);
+      setDraftDirty(false);
+      setConflictDetected(false);
+      if (res?.data) {
+        setBanglaText(res.data.banglaText);
+        setLoadedRevision(res.data.revision);
+      } else {
+        setLoadedRevision(null);
+      }
       notify(t('ow14TranslationSaveDraft'), 'success');
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-translation-detail') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-translation-queue') });
     },
     onError: (err) => {
+      if (isOfficeConflictError(err)) {
+        setConflictDetected(true);
+        void trQuery.refetch();
+      }
       notify(resolveLocalizedErrorMessage(err, t), 'error');
     },
   });
@@ -89,7 +131,7 @@ export const TranslationDetailPage: React.FC = () => {
     mutationFn: () =>
       adminApi.submitTranslation({
         caseId,
-        expectedRevision: tr?.revision ?? 0,
+        expectedRevision: loadedRevision ?? tr?.revision ?? 0,
         expectedSourceEnDigest: tr?.sourceLegalEnDigest ?? '',
         expectedSourceSrDigest: tr?.sourceLegalSrDigest ?? '',
         view: tr?.officeView,
@@ -97,14 +139,21 @@ export const TranslationDetailPage: React.FC = () => {
       }),
     onSuccess: () => {
       setConfirmOpen(false);
+      setDraftDirty(false);
+      setConflictDetected(false);
       notify(t('ow14TranslationSubmit'), 'success');
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-translation-detail') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-translation-queue') });
       void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'bd-gov-queue') });
+      void queryClient.invalidateQueries({ queryKey: createScopedQueryPrefix(session, 'bangladesh', 'office-policy-queue') });
       navigate('/bangladesh/translation');
     },
     onError: (err) => {
       setConfirmOpen(false);
+      if (isOfficeConflictError(err)) {
+        setConflictDetected(true);
+        void trQuery.refetch();
+      }
       notify(resolveLocalizedErrorMessage(err, t), 'error');
     },
   });
@@ -187,7 +236,29 @@ export const TranslationDetailPage: React.FC = () => {
           />
 
           {tr.staleSourceDetected && (
-            <Alert severity="error">{t('ow14TranslationStaleWarning')}</Alert>
+            <Alert
+              severity="error"
+              action={
+                <OwButton size="small" intent="text" onClick={() => void trQuery.refetch()}>
+                  {t('ow14ReloadLatestDraft')}
+                </OwButton>
+              }
+            >
+              {t('ow14TranslationStaleWarning')}
+            </Alert>
+          )}
+
+          {conflictDetected && (
+            <Alert
+              severity="warning"
+              action={
+                <OwButton size="small" intent="text" onClick={reloadLatestDraft}>
+                  {t('ow14ReloadLatestDraft')}
+                </OwButton>
+              }
+            >
+              {t('connectedVersionConflictNotice')}
+            </Alert>
           )}
 
           <Grid container spacing={3}>
@@ -244,14 +315,14 @@ export const TranslationDetailPage: React.FC = () => {
                 minRows={5}
                 value={banglaText}
                 disabled={isSubmitted}
-                onChange={(e) => setBanglaText(e.target.value)}
+                onChange={(e) => { setBanglaText(e.target.value); setDraftDirty(true); }}
               />
               <OwPdfPicker label={t('officeBanglaPdf')} file={banglaFile}
-                disabled={isSubmitted} onChange={setBanglaFile} />
+                disabled={isSubmitted} onChange={(f) => { setBanglaFile(f); setDraftDirty(true); }} />
               <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, overflowWrap: 'anywhere' }}>
                 {tr.banglaFile
                   ? `${tr.banglaFile.fileName} (${tr.banglaFile.sha256})`
-                  : 'No Bangla PDF attached yet.'}
+                  : t('ow14TranslationNoBnFile')}
               </Typography>
               {tr.officeView && tr.banglaFile && <OwButton intent="secondary" startIcon={<DownloadRoundedIcon />} onClick={() => {
                 const file = tr.banglaFile!;
@@ -278,6 +349,7 @@ export const TranslationDetailPage: React.FC = () => {
                     startIcon={<SendRoundedIcon />}
                     disabled={
                       Boolean(tr.staleSourceDetected) ||
+                      conflictDetected ||
                       banglaText.trim().length < 10 ||
                       !tr.banglaFile ||
                       Boolean(banglaFile) ||
@@ -313,12 +385,16 @@ export const TranslationDetailPage: React.FC = () => {
       <OwConfirmDialog
         open={confirmOpen}
         title={t('ow14TranslationSubmit')}
-        description={t('ow14TranslationDetailSubtitle')}
+        description={
+          tr
+            ? `${t('ow14TranslationDetailSubtitle')} EN: ${tr.sourceLegalEnFileName} · SR: ${tr.sourceLegalSrFileName} · BN: ${tr.banglaFile?.fileName ?? '—'}`
+            : t('ow14TranslationDetailSubtitle')
+        }
         confirmLabel={t('ow14TranslationSubmit')}
         cancelLabel={t('cancel')}
         loading={submitMutation.isPending}
         onClose={() => setConfirmOpen(false)}
-        onConfirm={() => submitMutation.mutate()}
+        onConfirm={() => { if (!submitMutation.isPending) submitMutation.mutate(); }}
       />
     </Box>
   );
