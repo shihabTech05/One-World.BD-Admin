@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import type { ApplicationIntakeSnapshot } from '../api/contracts/types';
 import type { OfficeIntakeDocument } from '../api/office/office-client.mjs';
 import { REQUIRED_DOCUMENT_SLOTS, validateConnectedIntake } from '../features/bangladesh/connectedIntakeValidation';
+import { isValidIntakePhone, normalizeIntakePhone } from '../features/bangladesh/connectedIntakePhone';
+import { serializeAssistedIntakeSnapshot } from '../features/bangladesh/assistedIntakeSerializer';
 import { intakeText } from '../localization/connectedIntake';
 
 const valid:ApplicationIntakeSnapshot={
@@ -40,6 +42,27 @@ test('flags a future applicant date of birth before intake is saved',()=>{
   const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86400000).toISOString().slice(0,10);
   const issues = validateConnectedIntake({ ...valid, dateOfBirth: tomorrow }, 'EMAIL', docs, true);
   assert.ok(issues.some(issue => issue.field === 'dateOfBirth' && issue.code === 'INVALID'));
+});
+test('accepts Bangladesh mobile formats and sends the API country-code format',()=>{
+  for (const value of ['01712345678','০১৭১২৩৪৫৬৭৮','+880 1712-345678','8801712345678','008801712345678']) {
+    assert.equal(normalizeIntakePhone(value),'+8801712345678',value);
+    assert.equal(isValidIntakePhone(value),true,value);
+  }
+  assert.equal(isValidIntakePhone('017123'),false);
+  assert.equal(isValidIntakePhone('+88012abc4567'),false);
+  assert.equal(normalizeIntakePhone('+381 60 123 4567'),'+381601234567');
+  const snapshot={...valid,currentNationalities:'BD;BA;AX',contactRoute:'PHONE' as const,
+    applicantMobile:'০১৭১২৩৪৫৬৭৮',employerContactPhone:'01712-345678'};
+  assert.deepEqual(validateConnectedIntake(snapshot,'PHONE',docs,true),[]);
+  const fields=serializeAssistedIntakeSnapshot(snapshot);
+  assert.deepEqual(fields[0].fields['F-0010'],['BD','BA','AX']);
+  assert.equal(fields[0].fields['F-0068'],'+8801712345678');
+  assert.equal(fields[1].fields['F-0139'],'+8801712345678');
+});
+test('keeps an invalid phone attached to the correct intake step',()=>{
+  const issues=validateConnectedIntake({...valid,applicantMobile:'01712',employerContactPhone:'bad'},'EMAIL',docs,true);
+  assert.ok(issues.some(i=>i.field==='applicantMobile'&&i.step===1&&i.code==='INVALID'));
+  assert.ok(issues.some(i=>i.field==='employerContactPhone'&&i.step===2&&i.code==='INVALID'));
 });
 test('intake copy supports the three application languages',()=>{
   assert.equal(intakeText('en','Company','প্রতিষ্ঠান'),'Company');

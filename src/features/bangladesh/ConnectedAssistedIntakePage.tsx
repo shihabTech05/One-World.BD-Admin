@@ -51,6 +51,7 @@ import { useAuth } from '../authentication/AuthContext';
 import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { serializeAssistedIntakeSnapshot } from './assistedIntakeSerializer';
 import { validateConnectedIntake } from './connectedIntakeValidation';
+import { isValidIntakePhone, normalizeIntakePhone } from './connectedIntakePhone';
 import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { ApplyAsSelector } from './ApplyAsSelector';
 import { AgencyLicensePanel, type LicenseChoice } from './AgencyLicensePanel';
@@ -478,6 +479,9 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const issues=validateConnectedIntake(snapshot,contact,view?.documents??[],licenseReady,{isIndividual:isIndividualCase,acceptedSimRefFields});
   const issueText=(field:string) => {
     const issue=attempted ? issues.find(i=>i.field===field) : undefined;
+    if (issue?.code==='INVALID' && (field==='applicantMobile' || field==='employerContactPhone'))
+      return tr('Enter a valid phone number with its country code, or a Bangladesh mobile number.',
+        'দেশের কোডসহ সঠিক ফোন নম্বর অথবা বাংলাদেশের মোবাইল নম্বর লিখুন।');
     return issue ? issue.code==='REQUIRED' ? tr('Required','আবশ্যক') : tr('Invalid value','অবৈধ মান') : undefined;
   };
   const requiredFields=new Set(['dateOfBirth','currentNationalities','passportType','passportNumber',
@@ -515,9 +519,15 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       return <OwSelectField key={id} id={controlId} label={label} value={value}
         options={options(kind)} disabled={busy || (kind==='district'&&!snapshot.division)}
         required={requiredFields.has(field)} errorText={issueText(field)} onChange={v=>update(field,v)} />;
+    const phone=field==='applicantMobile'||field==='employerContactPhone';
     return <OwTextField key={id} id={controlId} label={label} value={value}
-      type={kind==='date'?'date':'text'} multiline={kind==='multiline'} minRows={kind==='multiline'?3:undefined}
+      type={kind==='date'?'date':phone?'tel':'text'} multiline={kind==='multiline'} minRows={kind==='multiline'?3:undefined}
       disabled={busy} required={requiredFields.has(field)} errorText={issueText(field)} onChange={e=>update(field,e.target.value)}
+      helperText={phone ? tr('Use a country code or a Bangladesh mobile number.','দেশের কোড অথবা বাংলাদেশের মোবাইল নম্বর লিখুন।') : undefined}
+      onBlur={phone ? () => {
+        const normalized=normalizeIntakePhone(value);
+        if (normalized!==value && isValidIntakePhone(value)) update(field,normalized);
+      } : undefined}
       slotProps={kind==='date'?{inputLabel:{shrink:true}}:undefined}/>;
   };
   const profileUpdate = (id:string,value:string) => {
