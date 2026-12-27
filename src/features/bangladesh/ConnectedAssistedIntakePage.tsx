@@ -488,7 +488,20 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const issues=validateConnectedIntake(snapshot,contact,view?.documents??[],licenseReady,{isIndividual:isIndividualCase,acceptedSimRefFields});
   const issueText=(field:string) => {
     const issue=attempted ? issues.find(i=>i.field===field) : undefined;
+    if (issue?.field==='nameInBangla' && issue.code==='INVALID') {
+      return tr('Enter the name in Bangla or leave this optional field empty.','নাম বাংলায় লিখুন অথবা ঐচ্ছিক ঘরটি খালি রাখুন।');
+    }
     return issue ? issue.code==='REQUIRED' ? tr('Required','আবশ্যক') : tr('Invalid value','অবৈধ মান') : undefined;
+  };
+  const focusIntakeField=(field:string) => {
+    const fieldId=rows.find(([name])=>name===field)?.[1] ?? field;
+    window.requestAnimationFrame(()=>{
+      const input=field==='contactRoute' ? document.getElementById('contact-route')
+        : field==='representativeActing' ? document.getElementById('representation')
+        : document.getElementById('office-'+fieldId) ?? document.getElementById('sim-ref-'+fieldId);
+      input?.focus();
+      input?.scrollIntoView({block:'center',behavior:'smooth'});
+    });
   };
   const requiredFields=new Set(['dateOfBirth','currentNationalities','passportType','passportNumber',
     'passportIssuingCountry','passportIssueDate','passportExpiryDate','addressCountry','addressLine',
@@ -674,6 +687,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       setAttempted(true);
       setStep(invalidField.step);
       expandSectionForField(invalidField.field);
+      focusIntakeField(invalidField.field);
       throw new IntakeFieldValidationError();
     }
     if (!dirty) return view;
@@ -2670,17 +2684,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                         setStep(currentStepIssues[0].step);
                         const field = currentStepIssues[0].field;
                         expandSectionForField(field);
-                        const fieldId = rows.find(([name]) => name === field)?.[1] ?? field;
-                        window.requestAnimationFrame(() => {
-                          const input =
-                            field === 'contactRoute'
-                              ? document.getElementById('contact-route')
-                              : field === 'representativeActing'
-                                ? document.getElementById('representation')
-                                : document.getElementById(`office-${fieldId}`) ?? document.getElementById(`sim-ref-${fieldId}`);
-                          input?.focus();
-                          input?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-                        });
+                        focusIntakeField(field);
                         throw new IntakeFieldValidationError();
                       }
                       await saveAll();
