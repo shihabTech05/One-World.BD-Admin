@@ -1,5 +1,6 @@
 import type { ApplicationIntakeSnapshot } from '../../api/contracts/types';
 import type { OfficeIntakeDocument } from '../../api/office/office-client.mjs';
+import { isValidIntakePhone } from './connectedIntakePhone';
 
 export type IntakeIssue = {field:string;step:1|2|3;code:'REQUIRED'|'INVALID'};
 
@@ -28,7 +29,6 @@ export function validateConnectedIntake(
   if(route==='PHONE') required('applicantMobile',1);
   if(s.addressCountry==='BD') { required('division',1);required('district',1); }
   const email=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const phone=/^\+[0-9]{7,15}$/;
   const today=new Date().toISOString().slice(0,10);
   const validDate=(value:string)=>{
     if(!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -43,7 +43,7 @@ export function validateConnectedIntake(
   for(const f of ['applicantEmail','employerContactEmail'] as const)
     if(s[f].trim()&&(s[f].trim().length>254||!email.test(s[f].trim()))) invalid(f,f==='applicantEmail'?1:2);
   for(const f of ['applicantMobile','employerContactPhone'] as const)
-    if(s[f].trim()&&!phone.test(s[f].trim())) invalid(f,f==='applicantMobile'?1:2);
+    if(s[f].trim()&&!isValidIntakePhone(s[f])) invalid(f,f==='applicantMobile'?1:2);
   if(s.passportIssueDate&&s.passportExpiryDate&&s.passportIssueDate>s.passportExpiryDate) invalid('passportExpiryDate',1);
   for(const f of ['employerLegalName','employerRegistrationNumber','employerRegisteredAddress','jobTitle'] as const) required(f,2);
   if(Boolean(s.monthlySalary.trim())!==Boolean(s.salaryCurrency.trim()))

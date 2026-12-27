@@ -1,4 +1,5 @@
 import type { ApplicationIntakeSnapshot } from '../../api/contracts/types';
+import { normalizeIntakePhone } from './connectedIntakePhone';
 
 export type AssistedIntakeFormId = 'FM03' | 'FM04' | 'FM05';
 export type CanonicalIntakeFieldValue = string | string[] | null;
@@ -180,7 +181,7 @@ export function serializeAssistedIntakeSnapshot(
         'F-0107': textOrNull(snapshot.placeOfPassportIssue),
         'F-0020': textOrNull(snapshot.passportIssueDate),
         'F-0021': textOrNull(snapshot.passportExpiryDate),
-        'F-0068': textOrNull(snapshot.applicantMobile),
+        'F-0068': textOrNull(normalizeIntakePhone(snapshot.applicantMobile)),
         'F-0069': textOrNull(snapshot.applicantEmail),
         'F-0336': addressCountry,
         'F-0330': bangladeshAddress ? divisionCode(snapshot.division) : null,
@@ -197,7 +198,7 @@ export function serializeAssistedIntakeSnapshot(
         'F-0244': textOrNull(snapshot.employerTaxIdentifier),
         'F-0123': textOrNull(snapshot.employerRegisteredAddress),
         'F-0137': textOrNull(snapshot.employerContactPerson),
-        'F-0139': textOrNull(snapshot.employerContactPhone),
+        'F-0139': textOrNull(normalizeIntakePhone(snapshot.employerContactPhone)),
         'F-0140': textOrNull(snapshot.employerContactEmail),
         'F-0110': textOrNull(snapshot.jobTitle),
         'F-0111': textOrNull(snapshot.monthlySalary),
