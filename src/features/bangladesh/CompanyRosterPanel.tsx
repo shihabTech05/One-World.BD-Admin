@@ -100,6 +100,7 @@ export const CompanyRosterPanel: React.FC<CompanyRosterPanelProps> = ({
         </Box>
         {onAddApplicant && (
           <OwButton
+            data-testid="company-roster-panel-add-btn"
             intent="primary"
             startIcon={<AddRoundedIcon />}
             onClick={onAddApplicant}

@@ -690,6 +690,21 @@ export const EN_TRANSLATIONS = {
   contentReadOnlyAlert: 'Read-only view of published content records.',
   tableEmptyDescription: 'Authorized records will appear here when available.',
   tableNoResultsDescription: 'Adjust your search term or active filters to see matching records.',
+  companyRegistryTableTitle: 'Submitting companies',
+  companyCountLabel: 'companies',
+  companySearchPlaceholder: 'Search legal name, registration code, or RL license',
+  companyColRegistry: 'Registration & licenses',
+  companyColContact: 'Primary contact',
+  companyColApplications: 'Linked cases',
+  companyColStatus: 'Status',
+  companyConnectedRoleScopeNotice:
+    'On the live API, submitting company records and registrations are scoped to the active Bangladesh Intake Officer role.',
+  companyConnectedEditHint:
+    'The live directory returns summary metadata only. Saving updates publishes a new verified company profile version with uploaded registration and representative authorization documents.',
+  companyProfileVersionLabel: 'Profile record',
+  companyMetricTotalLabel: 'Registered companies',
+  companyMetricActiveLabel: 'Active companies',
+  companyMetricCasesLabel: 'Linked applications',
 } as const;
 
 export type TranslationKey = keyof typeof EN_TRANSLATIONS;

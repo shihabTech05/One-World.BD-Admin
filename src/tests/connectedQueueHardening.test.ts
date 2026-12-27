@@ -251,8 +251,10 @@ test('ConnectedAssistedIntakePage and ConnectedBangladeshQueue uphold state rese
   assert.match(intakeSrc, /const latestRef=simRefs\.filter\(r=>r\.fieldId===id\)\.at\(-1\)/);
   assert.ok((intakeSrc.match(/setConsent\(false\)/g) ?? []).length >= 9);
 
+  const companiesSrc = readRepoFile('src/features/bangladesh/BangladeshCompaniesPage.tsx');
+  assert.match(companiesSrc, /mergeConnectedRosterItems/);
+
   const queueSrc = readRepoFile('src/features/bangladesh/ConnectedBangladeshQueue.tsx');
-  assert.match(queueSrc, /mergeConnectedRosterItems/);
   assert.match(queueSrc, /formatStatusLabel\(r\.paid\?'PAID':'UNPAID',locale\)/);
   assert.doesNotMatch(queueSrc, /paidStatus:'UNPAID'/);
 });

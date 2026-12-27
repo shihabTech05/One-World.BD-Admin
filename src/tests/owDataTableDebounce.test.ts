@@ -232,6 +232,7 @@ test('OwDataTable and queue registers preserve debounce wiring, page resets, and
 
   const pageResetRegisters = [
     'src/features/bangladesh/BangladeshDashboardPage.tsx',
+    'src/features/bangladesh/BangladeshCompaniesPage.tsx',
     'src/features/bangladesh/TranslationQueuePage.tsx',
     'src/features/bangladesh/GovernmentReferralQueuePage.tsx',
     'src/features/serbia/SerbiaDashboardPage.tsx',

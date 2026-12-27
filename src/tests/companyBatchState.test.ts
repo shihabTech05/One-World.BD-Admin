@@ -480,3 +480,33 @@ test('Individual and Company assisted intake use separate routes and matching Fu
   assert.match(connectedSrc, /data-testid="company-roster-panel"/);
 });
 
+test('Company Registry lives under a dedicated sidebar route with reusable table, creation/edit drawers, and honest role scope', () => {
+  const routerSrc = readRepoFile('src/app/router/AppRouter.tsx');
+  const shellSrc = readRepoFile('src/app/layouts/AdminShell.tsx');
+  const companiesSrc = readRepoFile('src/features/bangladesh/BangladeshCompaniesPage.tsx');
+  const drawerSrc = readRepoFile('src/features/bangladesh/CompanyRegistryDrawer.tsx');
+  const legacyDashSrc = readRepoFile('src/features/bangladesh/BangladeshDashboardPage.tsx');
+  const connectedDashSrc = readRepoFile('src/features/bangladesh/ConnectedBangladeshQueue.tsx');
+
+  assert.match(routerSrc, /<Route path="companies" element=\{<BangladeshCompaniesPage \/>\} \/>/);
+  assert.match(shellSrc, /id:\s*'bd-companies'/);
+  assert.match(shellSrc, /to:\s*'\/bangladesh\/companies'/);
+
+  // Reusable UI components in dedicated registry page & drawer
+  assert.match(companiesSrc, /data-testid="bd-company-registry-table"/);
+  assert.match(companiesSrc, /<OwDataTable/);
+  assert.match(companiesSrc, /<OwMetricCard/);
+  assert.match(companiesSrc, /<CompanyRegistryDrawer/);
+  assert.match(companiesSrc, /<CompanyRosterPanel/);
+  assert.match(companiesSrc, /companyConnectedRoleScopeNotice/);
+  assert.match(drawerSrc, /<OwDrawer/);
+  assert.match(drawerSrc, /<OwTextField/);
+  assert.match(drawerSrc, /<OwSelectField/);
+  assert.match(drawerSrc, /<OwCheckboxField/);
+
+  // Inline popups cleanly removed from dashboard queue pages
+  assert.doesNotMatch(legacyDashSrc, /registryOpen/);
+  assert.doesNotMatch(connectedDashSrc, /setRegistry\(/);
+});
+
+

@@ -692,4 +692,19 @@ export const BN_BD_TRANSLATIONS: TranslationDictionary = {
   contentReadOnlyAlert: 'প্রকাশিত কনটেন্ট রেকর্ডের কেবল-পঠনযোগ্য তালিকা।',
   tableEmptyDescription: 'অনুমোদিত রেকর্ড উপলব্ধ হলে এখানে প্রদর্শিত হবে।',
   tableNoResultsDescription: 'মিলে যাওয়া রেকর্ড দেখতে অনুসন্ধান শব্দ বা সক্রিয় ফিল্টার পরিবর্তন করুন।',
+  companyRegistryTableTitle: 'জমাদানকারী প্রতিষ্ঠান',
+  companyCountLabel: 'টি প্রতিষ্ঠান',
+  companySearchPlaceholder: 'আইনি নাম, নিবন্ধন কোড বা আরএল লাইসেন্স দিয়ে খুঁজুন',
+  companyColRegistry: 'নিবন্ধন ও লাইসেন্স',
+  companyColContact: 'প্রাথমিক যোগাযোগ',
+  companyColApplications: 'সংযুক্ত আবেদন',
+  companyColStatus: 'অবস্থা',
+  companyConnectedRoleScopeNotice:
+    'লাইভ এপিআই-তে প্রতিষ্ঠানের তালিকা ও নিবন্ধন সক্রিয় বাংলাদেশ ইনটেক অফিসার ভূমিকার জন্য অনুমোদিত।',
+  companyConnectedEditHint:
+    'লাইভ ডিরেক্টরিতে কেবল সারসংক্ষেপ তথ্য দেখা যায়। পরিবর্তন সংরক্ষণ করলে নিবন্ধন ও প্রতিনিধির অনুমোদন নথিসহ একটি নতুন যাচাইকৃত প্রোফাইল সংস্করণ প্রকাশিত হবে।',
+  companyProfileVersionLabel: 'প্রোফাইল রেকর্ড',
+  companyMetricTotalLabel: 'নিবন্ধিত প্রতিষ্ঠান',
+  companyMetricActiveLabel: 'সক্রিয় প্রতিষ্ঠান',
+  companyMetricCasesLabel: 'সংযুক্ত আবেদন',
 };

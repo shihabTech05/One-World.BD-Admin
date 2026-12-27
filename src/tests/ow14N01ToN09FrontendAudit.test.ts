@@ -152,11 +152,18 @@ test('N01-N09 screens implement localized copy, conflict recovery, confirmation 
   assert.match(finalReview, /isOfficeConflictError/);
 
   const bdQueue = read('src/features/bangladesh/ConnectedBangladeshQueue.tsx');
-  assert.match(bdQueue, /maxLength: 128/);
-  assert.match(bdQueue, /companyCursors/);
   assert.match(bdQueue, /repeat\(3, minmax\(0, 1fr\)\)/);
-  assert.match(bdQueue, /seenCases/);
-  assert.match(bdQueue, /seenIds/);
+
+  const bdCompanies = read('src/features/bangladesh/BangladeshCompaniesPage.tsx');
+  assert.match(bdCompanies, /\.slice\(0, 128\)/);
+  assert.match(bdCompanies, /companyCursors/);
+  assert.match(bdCompanies, /seenCases/);
+  assert.match(bdCompanies, /seenIds/);
+
+  const companyDrawer = read('src/features/bangladesh/CompanyRegistryDrawer.tsx');
+  assert.match(companyDrawer, /saveProfile/);
+  assert.match(companyDrawer, /uploadRegistry/);
+  assert.match(companyDrawer, /confirmProfile/);
 
   const workflows = read('src/api/office/officeWorkflows.ts');
   assert.match(workflows, /pinnedPhysicalReportDigest/);

@@ -36,6 +36,11 @@ const AssistedIntakePage = React.lazy(() =>
     default: m.AssistedIntakePage,
   })),
 );
+const BangladeshCompaniesPage = React.lazy(() =>
+  import('../../features/bangladesh/BangladeshCompaniesPage').then((m) => ({
+    default: m.BangladeshCompaniesPage,
+  })),
+);
 const SerbiaDashboardPage = React.lazy(() =>
   import('../../features/serbia/SerbiaDashboardPage').then((m) => ({
     default: m.SerbiaDashboardPage,
@@ -294,6 +299,7 @@ export const AppRouter: React.FC = () => {
               }
             >
               <Route index element={<BangladeshDashboardPage />} />
+              <Route path="companies" element={<BangladeshCompaniesPage />} />
               <Route
                 path="assisted-intake"
                 element={

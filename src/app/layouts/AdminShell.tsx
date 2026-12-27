@@ -139,6 +139,12 @@ export const AdminShell: React.FC = () => {
           icon: <InboxRoundedIcon />,
           exact: true,
         },
+        {
+          id: 'bd-companies',
+          label: t('ow14OpenCompanyRegistry'),
+          to: '/bangladesh/companies',
+          icon: <BusinessRoundedIcon />,
+        },
       ];
       if (
         canPerformAction({

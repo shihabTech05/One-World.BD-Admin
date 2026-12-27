@@ -692,4 +692,19 @@ export const SR_CYRL_RS_TRANSLATIONS: TranslationDictionary = {
   contentReadOnlyAlert: 'Преглед објављених записа садржаја само за читање.',
   tableEmptyDescription: 'Овлашћени записи ће се приказати овде када буду доступни.',
   tableNoResultsDescription: 'Прилагодите претрагу или активне филтере да бисте видели одговарајуће записе.',
+  companyRegistryTableTitle: 'Компаније подносиоци',
+  companyCountLabel: 'компанија',
+  companySearchPlaceholder: 'Претражи назив, регистрациони број или лиценцу',
+  companyColRegistry: 'Регистрација и лиценце',
+  companyColContact: 'Главни контакт',
+  companyColApplications: 'Повезани предмети',
+  companyColStatus: 'Статус',
+  companyConnectedRoleScopeNotice:
+    'На живом API-ју листа компанија и регистрација су доступне активној улози службеника за пријем у Бангладешу.',
+  companyConnectedEditHint:
+    'Живи директоријум враћа само основне податке. Чување измена објављује нову потврђену верзију профила компаније са приложеним документима.',
+  companyProfileVersionLabel: 'Запис профила',
+  companyMetricTotalLabel: 'Регистроване компаније',
+  companyMetricActiveLabel: 'Активне компаније',
+  companyMetricCasesLabel: 'Повезане пријаве',
 };
