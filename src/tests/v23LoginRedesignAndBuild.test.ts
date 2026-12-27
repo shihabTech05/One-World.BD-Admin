@@ -111,8 +111,9 @@ test('V2.3 P02: dev login dropdown options filter by name, email, and localized 
   assert.equal(editedManualEmail.password, 'MyCustomSecret#99');
 });
 
-test('Connected production profile picker orders all eight roles without exposing passwords', () => {
-  const options = sortStaffProfilesByWorkflow(getConnectedStaffDirectoryOptions());
+test('Connected simulated profile picker fills the shared password for all eight roles', () => {
+  const testPassword = 'test-only-shared-password';
+  const options = sortStaffProfilesByWorkflow(getConnectedStaffDirectoryOptions(testPassword));
   assert.equal(options.length, 8);
   assert.deepEqual(options.map((profile) => profile.activeRole), [
     'BD_INTAKE',
@@ -124,17 +125,19 @@ test('Connected production profile picker orders all eight roles without exposin
     'BD_GOV_RECORDER',
     'SUPER_ADMIN',
   ]);
-  assert.equal(options.every((profile) => profile.syntheticPassword === ''), true);
+  assert.equal(options.every((profile) => profile.syntheticPassword === testPassword), true);
 
   const selected = applyDevProfileSelection(options[0]);
   assert.equal(selected.email, options[0].email);
-  assert.equal(selected.password, '');
-  assert.equal(selected.isSyntheticPasswordAutofill, false);
+  assert.equal(selected.password, testPassword);
+  assert.equal(selected.isSyntheticPasswordAutofill, true);
 
   const selectedSecond = applyDevProfileSelection(options[1]);
   assert.equal(selectedSecond.email, options[1].email);
-  assert.equal(selectedSecond.password, '');
-  assert.equal(selectedSecond.isSyntheticPasswordAutofill, false);
+  assert.equal(selectedSecond.password, testPassword);
+  assert.equal(selectedSecond.isSyntheticPasswordAutofill, true);
+  assert.equal(applyManualEmailEdit(selectedSecond, 'unlisted@example.test').password, '');
+  assert.equal(getConnectedStaffDirectoryOptions('').every((profile) => profile.syntheticPassword === ''), true);
 });
 
 test('Admin handoff controls use active role options, server assignment candidates, and RS_FINAL decision routing', () => {
@@ -170,7 +173,7 @@ test('Admin handoff controls use active role options, server assignment candidat
   assert.ok(finalReviewSrc.includes("const pageTitle = role === 'RS_FINAL' ? t('ow14FinalCheckerTitle') : t('ow14EvidenceReviewQueueTitle')"));
 });
 
-test('V2.3 P01/P02: LoginPage keeps fixture auth isolated and loads the password-free connected profile picker', async () => {
+test('V2.3 P01/P02: LoginPage keeps fixture auth isolated and loads the connected simulated picker', async () => {
   const loginSrc = readRepoFile('src/features/authentication/LoginPage.tsx');
   assert.equal(loginSrc.includes('DEV_STAFF_PROFILES'), false, 'LoginPage must not statically import DEV_STAFF_PROFILES');
   assert.equal(loginSrc.includes('loginDevProfileTitle'), false, 'Visible synthetic profile card heading must be removed');

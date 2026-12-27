@@ -112,11 +112,17 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run test
-      - run: bun run build && node scripts/pages.mjs
+      - name: Build connected simulated staff login
+        run: |
+          test -n "$VITE_OWBD_SIMULATED_PASSWORD" || { echo 'Missing simulated staff password'; exit 1; }
+          bun run build && node scripts/pages.mjs
         env:
           NODE_ENV: production
           VITE_OWBD_DATA_MODE: connected
           VITE_OWBD_ENABLE_STAFF_DIRECTORY: 'true'
+          # The user-approved simulation password is intentionally available to the
+          # public picker in the compiled site. Never use a real staff password here.
+          VITE_OWBD_SIMULATED_PASSWORD: ${{ secrets.OWBD_SIMULATED_PASSWORD }}
           VITE_OWBD_SUPABASE_PROJECT_REF: kxnwyeqyutuedowmrjll
           VITE_OWBD_SUPABASE_URL: ${{ vars.VITE_OWBD_SUPABASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co' }}
           VITE_OWBD_API_BASE_URL: ${{ vars.VITE_OWBD_API_BASE_URL || 'https://kxnwyeqyutuedowmrjll.supabase.co/functions/v1/owbd-api' }}
@@ -193,6 +199,7 @@ jobs:
       - name: Verify compiled production routes & isolation in Chrome
         env:
           SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/smoke-prod-diagnostics
+          OWBD_SIMULATED_PASSWORD: ${{ secrets.OWBD_SIMULATED_PASSWORD }}
         run: |
           npm install --prefix "$RUNNER_TEMP/check" playwright@1.56.1
           export NODE_PATH="$RUNNER_TEMP/check/node_modules"

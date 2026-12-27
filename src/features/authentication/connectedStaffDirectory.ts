@@ -1,8 +1,6 @@
 import type { DevLoginProfileOption } from './devLoginProfiles';
 
-/** Connected directory labels for the approved staff profiles.
- * It contains no passwords, tokens, or session data.
- */
+/** The approved simulated staff profiles shown in the connected login picker. */
 const CONNECTED_STAFF_DIRECTORY: readonly DevLoginProfileOption[] = [
   {
     staffId: 'stf-bd-lead-01', fullName: 'Farhana Rahman', email: 'farhana.lead@oneworldbd.test',
@@ -38,9 +36,16 @@ const CONNECTED_STAFF_DIRECTORY: readonly DevLoginProfileOption[] = [
   },
 ];
 
-export function getConnectedStaffDirectoryOptions(): DevLoginProfileOption[] {
+/**
+ * The published simulation uses a shared password for these profiles.
+ * Vite embeds the configured value in the public client bundle.
+ */
+export function getConnectedStaffDirectoryOptions(
+  simulatedPassword = import.meta.env?.VITE_OWBD_SIMULATED_PASSWORD ?? '',
+): DevLoginProfileOption[] {
   return CONNECTED_STAFF_DIRECTORY.map((profile) => ({
     ...profile,
     authorizedWorkspaces: [...profile.authorizedWorkspaces],
+    syntheticPassword: simulatedPassword,
   }));
 }
