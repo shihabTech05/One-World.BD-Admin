@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded';
+import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
 import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
@@ -41,6 +43,7 @@ import { serializeAssistedIntakeSnapshot } from './assistedIntakeSerializer';
 import { validateConnectedIntake } from './connectedIntakeValidation';
 import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
 import { ApplyAsSelector } from './ApplyAsSelector';
+import { getInitialIntakeSelection } from './intakeSubmissionMode';
 import { AgencyLicensePanel,type LicenseChoice } from './AgencyLicensePanel';
 import { canRunSimulatedPayment, extractValidReceipt } from './connectedQueueMappers';
 
@@ -158,6 +161,11 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const allowed = canUseConnectedIntake(session);
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationCompany = (location.state as {selectedCompany?:OfficeCompany} | null)?.selectedCompany;
+  const hasNavigationCompany = !!navigationCompany && uuid.test(navigationCompany.id) &&
+    uuid.test(navigationCompany.profileId) && typeof navigationCompany.legalName==='string' &&
+    typeof navigationCompany.registrationNumber==='string';
+  const initialSelection = getInitialIntakeSelection(location.search, hasNavigationCompany);
   const workflow = useMemo(() => createConnectedOfficeWorkflow(), []);
   const queryClient = useQueryClient();
   const invalidateQueue = () => {
@@ -192,11 +200,13 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const [authority,setAuthority] = useState(false);
   const [consent,setConsent] = useState(false);
   const [attempted,setAttempted] = useState(false);
-  const [walkInMode,setWalkInMode] = useState(false);
+  const [walkInMode,setWalkInMode] = useState(initialSelection.mode==='INDIVIDUAL_WALK_IN');
+  const [showSubmissionChoices,setShowSubmissionChoices] = useState(initialSelection.showChoices);
+  const handledCompanyNavigation = useRef<string | null>(null);
   const [createNew,setCreateNew] = useState(false);
   const [selected,setSelected] = useState<OfficeCompany | null>(() => {
     const company=(location.state as {selectedCompany?:OfficeCompany} | null)?.selectedCompany;
-    return company && uuid.test(company.id) && uuid.test(company.profileId) &&
+    return initialSelection.mode==='COMPANY_REPRESENTATIVE' && company && uuid.test(company.id) && uuid.test(company.profileId) &&
       typeof company.legalName==='string' && typeof company.registrationNumber==='string' ? company : null;
   });
   const [searchInput,setSearchInput] = useState('');
@@ -215,7 +225,22 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const [simAccess,setSimAccess] = useState<SimulatedAccessResponse | null>(null);
   const [accessKeyNonce,setAccessKeyNonce] = useState(0);
   const loaded = useRef<string | null>(null);
+  const previousLocation = useRef(location.key);
   const isIndividualCase = view?.officeIntakeKind === 'INDIVIDUAL' || view?.entryChannel === 'INDIVIDUAL' || view?.entryChannel === 'SELF' || (!view && walkInMode);
+
+  useEffect(() => {
+    if (previousLocation.current === location.key) return;
+    previousLocation.current = location.key;
+    handledCompanyNavigation.current = null;
+    if (!caseId) {
+      const selection = getInitialIntakeSelection(location.search, hasNavigationCompany);
+      setWalkInMode(selection.mode==='INDIVIDUAL_WALK_IN');
+      setShowSubmissionChoices(selection.showChoices);
+      setSelected(selection.mode==='COMPANY_REPRESENTATIVE' && hasNavigationCompany ? navigationCompany! : null);
+      setAuthority(false);
+      setConsent(false);
+    }
+  }, [location.key, location.search, caseId, hasNavigationCompany, navigationCompany]);
 
   // Clear case-scoped transient state from memory on case switch, session change, or unmount.
   useEffect(() => {
@@ -298,6 +323,11 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         setProfileFields({});
         setRegistryFiles({});
       }
+      if (handledCompanyNavigation.current === location.key) return;
+      if (new URLSearchParams(location.search).get('mode') === 'individual') {
+        handledCompanyNavigation.current = location.key;
+        return;
+      }
       const nextCompany = navState?.selectedCompany;
       if (
         nextCompany &&
@@ -308,14 +338,20 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       ) {
         setSelected(nextCompany);
         setWalkInMode(false);
+        setShowSubmissionChoices(false);
         setCreateNew(false);
+        handledCompanyNavigation.current = location.key;
       } else if (navState?.selectedCompanyId && uuid.test(navState.selectedCompanyId)) {
         const matched = (companies.data?.data ?? []).find((c) => c.id === navState.selectedCompanyId);
         if (matched) {
           setSelected(matched);
           setWalkInMode(false);
+          setShowSubmissionChoices(false);
           setCreateNew(false);
+          handledCompanyNavigation.current = location.key;
         }
+      } else {
+        handledCompanyNavigation.current = location.key;
       }
       return;
     }
@@ -326,7 +362,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     }
     // Preserve local edits when a background query refreshes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[caseId,draft.data,navState?.selectedCompany,navState?.selectedCompanyId,companies.data]);
+  },[caseId,draft.data,navState?.selectedCompany,navState?.selectedCompanyId,companies.data,location.key,location.search]);
 
   async function run(work: () => Promise<void>) {
     if (running.current) return;
@@ -762,16 +798,43 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         </Box>
       </OwSurfaceCard>
       <Box sx={{mt:4,display:'flex',flexDirection:'column',gap:4}}>
-      {step===0 && <OwSurfaceCard title={t('applyAsHeading')} subtitle={t('applyAsSubtitle')}>
+      {step===0 && <OwSurfaceCard title={t('applyAsHeading')} subtitle={showSubmissionChoices?t('applyAsSubtitle'):undefined}>
         <Stack spacing={3}>
-          <ApplyAsSelector
+          {showSubmissionChoices ? <ApplyAsSelector
             value={walkInMode?'INDIVIDUAL_WALK_IN':'COMPANY_REPRESENTATIVE'}
-            disabled={busy}
+            disabled={busy||!!profile}
             onChange={mode=>{
+              handledCompanyNavigation.current=location.key;
               if(mode==='INDIVIDUAL_WALK_IN'){setWalkInMode(true);setCreateNew(false);setSelected(null);setAuthority(false);}
               else{setWalkInMode(false);setAuthority(false);setConsent(false);}
+              setShowSubmissionChoices(false);
             }}
-          />
+          /> : <Box data-testid="connected-apply-as-summary" sx={{
+            p:3, borderRadius:`${OW09_RADIUS.card}px`, border:`1.5px solid ${OW09_COLORS.primary}`,
+            backgroundColor:OW09_COLORS.studioGuideBg, display:'flex', flexWrap:'wrap',
+            alignItems:'center', justifyContent:'space-between', gap:2
+          }}>
+            <Box sx={{display:'flex',alignItems:'center',gap:2,minWidth:0,flex:1}}>
+              <Box sx={{width:48,height:48,borderRadius:3,backgroundColor:OW09_COLORS.primary,
+                color:'#fff',display:'grid',placeItems:'center',flexShrink:0}}>
+                {walkInMode?<PersonOutlineRoundedIcon/>:<ApartmentRoundedIcon/>}
+              </Box>
+              <Box sx={{minWidth:0}}>
+                <Typography variant="caption" sx={{display:'block',fontWeight:700,color:OW09_COLORS.primary,textTransform:'uppercase'}}>
+                  {t('intakeSelectedPathLabel')}
+                </Typography>
+                <Typography variant="subtitle1" sx={{fontWeight:700}}>
+                  {t(walkInMode?'applyAsIndividualTitle':'applyAsCompanyTitle')}
+                </Typography>
+                <Typography variant="body2" sx={{color:OW09_COLORS.secondaryText}}>
+                  {t(walkInMode?'applyAsIndividualDesc':'applyAsCompanyDesc')}
+                </Typography>
+              </Box>
+            </Box>
+            <OwButton intent="secondary" size="small" disabled={busy||!!profile}
+              onClick={()=>setShowSubmissionChoices(true)}>{t('intakeEditPathAction')}</OwButton>
+          </Box>}
+          {!showSubmissionChoices && <>
           {walkInMode && <Alert severity="info">
             {tr('Self applications do not require a submitting company or agency license.',
               'ব্যক্তিগত আবেদনে প্রতিষ্ঠান বা এজেন্সির লাইসেন্স প্রয়োজন নেই।')}
@@ -821,6 +884,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
               onClick={()=>run(startCase)}>
               {tr('Create individual draft','ব্যক্তিগত খসড়া তৈরি করুন')}</OwButton>
           </Box>
+          </>}
         </Stack>
       </OwSurfaceCard>}
       {step===1 && <OwSurfaceCard title={labels[1]}>
