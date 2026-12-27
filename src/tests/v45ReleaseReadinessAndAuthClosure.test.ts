@@ -371,8 +371,10 @@ test('V4.5 P04-03 & P04-08: D10 workflow downloads admin-dist, verifies provenan
   assert.match(hostedAcceptanceSection, /ADM-121 hosted synthetic acceptance/);
   assert.match(hostedAcceptanceSection, /EXPECTED_SOURCE_COMMIT:\s*\$\{\{\s*github\.sha\s*\}\}/);
   assert.match(hostedAcceptanceSection, /secrets\.OWBD_TEST_BD_EMAIL/);
-  assert.match(hostedAcceptanceSection, /secrets\.OWBD_TEST_RS_PASSWORD/);
-  assert.match(hostedAcceptanceSection, /secrets\.OWBD_TEST_ADMIN_PASSWORD/);
+  for (const role of ['BD', 'RS', 'ADMIN', 'RS_INTAKE', 'RS_LEAD', 'RS_INSPECTOR', 'RS_LEGAL', 'RS_DECIDER', 'RS_RELEASER', 'CLIENT', 'FOREIGN_CLIENT']) {
+    const line = new RegExp('OWBD_TEST_' + role + '_PASSWORD:\\s*\\$\\{\\{\\s*secrets\\.OWBD_SIMULATED_PASSWORD\\s*\\}\\}');
+    assert.match(hostedAcceptanceSection, line, role + ' must use the shared simulated password secret');
+  }
   assert.match(hostedAcceptanceSection, /node scripts\/hosted-acceptance-handoff\.mjs/);
   assert.match(hostedAcceptanceSection, /actions\/upload-artifact@v4/);
   assert.doesNotMatch(releaseGateSection, /--skip-live-probe/);
