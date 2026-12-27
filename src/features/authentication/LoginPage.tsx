@@ -587,7 +587,7 @@ export const LoginPage: React.FC = () => {
           {error && <Alert severity="error">{error}</Alert>}
 
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 2.5, md: 4 } }}>
-            {showStaffProfilePicker && devProfiles.length > 0 ? (
+            {showStaffProfilePicker ? (
               <LoginEmailAutocomplete
                 id="staff-login-email"
                 label={t('loginEmailLabel')}

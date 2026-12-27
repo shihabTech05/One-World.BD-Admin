@@ -75,8 +75,14 @@ async function runCompiledProductionSmoke(browser) {
     // Detect compiled Pages staff directory mode vs strict connected production mode
     const loginEmail = page.locator('#staff-login-email');
     const password = page.locator('#staff-login-password');
-    const hasStaffDirectory = (await loginEmail.getAttribute('role')) === 'combobox';
     const loginMode = await page.locator('[data-testid="admin-login-form"]').getAttribute('data-login-mode');
+    const hasStaffDirectory = loginMode === 'connected-directory' || loginMode === 'fixture-directory';
+    if (hasStaffDirectory) {
+      await page.locator('#staff-login-email[role="combobox"]').waitFor({ timeout: 10000 });
+    } else {
+      assert.equal(loginMode, 'manual', 'Unknown login mode');
+      assert.notEqual(await loginEmail.getAttribute('role'), 'combobox');
+    }
 
     if (hasStaffDirectory) {
       await loginEmail.click();
