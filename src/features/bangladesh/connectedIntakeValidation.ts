@@ -46,6 +46,22 @@ export function validateConnectedIntake(
     if(s[f].trim()&&(s[f].trim().length>254||!email.test(s[f].trim()))) invalid(f,f==='applicantEmail'?1:2);
   for(const f of ['applicantMobile','employerContactPhone'] as const)
     if(s[f].trim()&&!isValidIntakePhone(s[f])) invalid(f,f==='applicantMobile'?1:2);
+  // Keep the UI aligned with owbd.intake_field_text() so the API never has
+  // to reject a draft for a length/control-character rule the form did not show.
+  const textLimits: Partial<Record<keyof ApplicationIntakeSnapshot,{max:number;step:1|2|3}>>={
+    givenNames:{max:150,step:1},surname:{max:150,step:1},surnameAtBirth:{max:150,step:1},
+    nameInBangla:{max:150,step:1},placeOfBirth:{max:150,step:1},otherPassportType:{max:100,step:1},
+    passportNumber:{max:40,step:1},passportIssuingAuthority:{max:150,step:1},placeOfPassportIssue:{max:150,step:1},
+    postalCode:{max:255,step:1},addressLine:{max:255,step:1},
+    employerLegalName:{max:150,step:2},employerRegistrationNumber:{max:40,step:2},
+    employerTaxIdentifier:{max:255,step:2},employerRegisteredAddress:{max:500,step:2},
+    employerContactPerson:{max:255,step:2},jobTitle:{max:150,step:2},applicationComments:{max:2000,step:2},
+  };
+  const controlChars=/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+  for(const [field,rule] of Object.entries(textLimits) as [keyof ApplicationIntakeSnapshot,{max:number;step:1|2|3}][]) {
+    const value=String(s[field]??'').trim();
+    if(value && (Array.from(value).length>rule.max || controlChars.test(value))) invalid(field,rule.step);
+  }
   if(s.passportIssueDate&&s.passportExpiryDate&&s.passportIssueDate>s.passportExpiryDate) invalid('passportExpiryDate',1);
   for(const f of ['employerLegalName','employerRegistrationNumber','employerRegisteredAddress','jobTitle'] as const) required(f,2);
   if(Boolean(s.monthlySalary.trim())!==Boolean(s.salaryCurrency.trim()))
