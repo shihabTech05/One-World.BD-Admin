@@ -122,5 +122,11 @@ async function run(){
  return {status:'PASS',scope:'two company cases, distinct receipts, re-login and scoped queue'};
 }
 try{console.log(JSON.stringify(await run()));}
-catch(e){console.error('Hosted queue acceptance failed:',e?.code??'unknown');process.exitCode=1;}
+catch(e){
+ const message=String(e?.message??'');
+ const signin=/^Managed sign-in failed or lacked verified subject identity: HTTP (\d{3})$/.exec(message);
+ const safe=signin?'MANAGED_SIGN_IN_HTTP_'+signin[1]:/^[A-Z_]{1,64}$/.test(String(e?.code??''))?e.code:
+  /^INVALID_[A-Z_]+$/.test(message)?message:'UNCLASSIFIED_ERROR';
+ console.error('Hosted queue acceptance failed:',safe);process.exitCode=1;
+}
 finally{await Promise.allSettled(sessions.map(logout));}
