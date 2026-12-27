@@ -5,7 +5,8 @@ import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import KeyboardArrowUpRoundedIcon from '@mui/icons-material/KeyboardArrowUpRounded';
-import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../tokens/ow09Tokens';
+import { OW09_RADIUS, OW09_SPACE } from '../tokens/ow09Tokens';
+import { OW09_VAR } from '../tokens/workspaceThemes';
 
 export interface OwSurfaceCardProps {
   title?: string;
@@ -56,10 +57,10 @@ export const OwSurfaceCard: React.FC<OwSurfaceCardProps> = ({
     <Box
       data-testid={testId}
       sx={{
-        backgroundColor: OW09_COLORS.surface,
-        border: `1px solid ${OW09_COLORS.studioHairline}`,
+        backgroundColor: OW09_VAR.surface,
+        border: `1px solid ${OW09_VAR.studioHairline}`,
         borderRadius: `${OW09_RADIUS.card}px`,
-        boxShadow: OW09_LAYOUT.cardShadow,
+        boxShadow: OW09_VAR.cardShadow,
         overflow: 'hidden',
       }}
     >
@@ -68,7 +69,7 @@ export const OwSurfaceCard: React.FC<OwSurfaceCardProps> = ({
           sx={{
             px: OW09_SPACE.cardHeaderX,
             py: OW09_SPACE.cardHeaderY,
-            borderBottom: !collapsible || !isCollapsed ? `1px solid ${OW09_COLORS.studioHairline}` : 'none',
+            borderBottom: !collapsible || !isCollapsed ? `1px solid ${OW09_VAR.studioHairline}` : 'none',
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
@@ -85,8 +86,8 @@ export const OwSurfaceCard: React.FC<OwSurfaceCardProps> = ({
                   height: 38,
                   borderRadius: '10px',
                   flexShrink: 0,
-                  backgroundColor: OW09_COLORS.studioTintedSurface,
-                  color: OW09_COLORS.primary,
+                  backgroundColor: OW09_VAR.studioTintedSurface,
+                  color: OW09_VAR.primary,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -103,7 +104,7 @@ export const OwSurfaceCard: React.FC<OwSurfaceCardProps> = ({
                 </Typography>
               )}
               {subtitle && (
-                <Typography variant="body2" sx={{ mt: '4px', color: OW09_COLORS.secondaryText }}>
+                <Typography variant="body2" sx={{ mt: '4px', color: OW09_VAR.secondaryText }}>
                   {subtitle}
                 </Typography>
               )}
@@ -122,13 +123,13 @@ export const OwSurfaceCard: React.FC<OwSurfaceCardProps> = ({
                     width: 34,
                     height: 34,
                     borderRadius: '10px',
-                    border: `1px solid ${OW09_COLORS.studioHairline}`,
-                    color: OW09_COLORS.secondaryText,
+                    border: `1px solid ${OW09_VAR.studioHairline}`,
+                    color: OW09_VAR.secondaryText,
                     flexShrink: 0,
                     '&:hover': {
-                      backgroundColor: OW09_COLORS.studioTintedSurface,
-                      color: OW09_COLORS.primary,
-                      borderColor: '#C5DDD9',
+                      backgroundColor: OW09_VAR.studioTintedSurface,
+                      color: OW09_VAR.primary,
+                      borderColor: OW09_VAR.studioActiveBorder,
                     },
                   }}
                 >

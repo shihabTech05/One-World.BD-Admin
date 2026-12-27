@@ -9,7 +9,8 @@ import { OwDialog } from '../overlays/OwDialog';
 import { BrandIdentity } from '../../design-system/components/BrandIdentity';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
-import { OW09_COLORS, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_VAR } from '../../design-system/tokens/workspaceThemes';
 import { useLocalization } from '../../localization/LocalizationContext';
 import {
   createTrackedObjectUrl,
@@ -144,7 +145,7 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
         <Box
           sx={{
             pb: 3,
-            borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+            borderBottom: `1px solid ${OW09_VAR.borderSubtle}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -160,8 +161,8 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
           sx={{
             p: 4,
             borderRadius: `${OW09_RADIUS.control}px`,
-            backgroundColor: OW09_COLORS.surfaceSubtle,
-            border: `1px solid ${OW09_COLORS.borderSubtle}`,
+            backgroundColor: OW09_VAR.surfaceSubtle,
+            border: `1px solid ${OW09_VAR.borderSubtle}`,
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
@@ -205,8 +206,8 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
             sx={{
               p: 2,
               borderRadius: `${OW09_RADIUS.control}px`,
-              border: `1px solid ${OW09_COLORS.border}`,
-              backgroundColor: OW09_COLORS.surfaceSubtle,
+              border: `1px solid ${OW09_VAR.border}`,
+              backgroundColor: OW09_VAR.surfaceSubtle,
               display: 'flex',
               justifyContent: 'center',
             }}
@@ -230,9 +231,9 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
             data-testid="ow-document-binary-pdf-preview"
             sx={{
               borderRadius: `${OW09_RADIUS.control}px`,
-              border: `1px solid ${OW09_COLORS.border}`,
+              border: `1px solid ${OW09_VAR.border}`,
               overflow: 'hidden',
-              backgroundColor: OW09_COLORS.surfaceSubtle,
+              backgroundColor: OW09_VAR.surfaceSubtle,
             }}
           >
             <Box
@@ -259,7 +260,7 @@ export const OwDocumentPreview: React.FC<OwDocumentPreviewProps> = ({
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             {doc.sections.map((section, idx) => (
               <Box key={`${section.heading}-${idx}`}>
-                <Typography variant="subtitle2" sx={{ color: OW09_COLORS.primary, mb: 1 }}>
+                <Typography variant="subtitle2" sx={{ color: OW09_VAR.primary, mb: 1 }}>
                   {section.heading}
                 </Typography>
                 <Typography variant="body1" sx={{ whiteSpace: 'pre-line' }}>

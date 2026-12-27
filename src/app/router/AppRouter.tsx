@@ -19,6 +19,7 @@ import {
 import { resolveRouterBasename } from '../../features/authentication/sessionSecurity';
 import { useLocalization } from '../../localization/LocalizationContext';
 import { OwErrorBoundary } from '../../shared/feedback/OwErrorBoundary';
+import { WorkspaceThemeBridge } from '../providers/WorkspaceThemeBridge';
 
 // Route-level code splitting (FINAL R3 Section 10 & 47)
 const BangladeshDashboardPage = React.lazy(() =>
@@ -283,7 +284,8 @@ export const AppRouter: React.FC = () => {
   return (
     <BrowserRouter basename={basename}>
       <OwErrorBoundary>
-        <Suspense fallback={<RouteLoadingFallback />}>
+        <WorkspaceThemeBridge>
+          <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>
             <Route path="/" element={<RootRedirect />} />
             <Route path="/login" element={<LoginPage />} />
@@ -449,7 +451,8 @@ export const AppRouter: React.FC = () => {
 
             <Route path="*" element={<CatchAllRoute />} />
           </Routes>
-        </Suspense>
+          </Suspense>
+        </WorkspaceThemeBridge>
       </OwErrorBoundary>
     </BrowserRouter>
   );

@@ -12,7 +12,8 @@ import LockClockRoundedIcon from '@mui/icons-material/LockClockRounded';
 import RadioButtonCheckedRoundedIcon from '@mui/icons-material/RadioButtonCheckedRounded';
 import RadioButtonUncheckedRoundedIcon from '@mui/icons-material/RadioButtonUncheckedRounded';
 import ViewSidebarRoundedIcon from '@mui/icons-material/ViewSidebarRounded';
-import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../tokens/ow09Tokens';
+import { OW09_COLORS, OW09_RADIUS } from '../tokens/ow09Tokens';
+import { OW09_VAR } from '../tokens/workspaceThemes';
 
 export interface StudioToolTile {
   id: string;
@@ -53,10 +54,10 @@ export interface OwStudioGuidePanelProps {
 
 const TILE_PALETTES = {
   primary: {
-    bg: '#EEF6F5',
-    hoverBg: '#E3EFED',
-    iconBg: '#DAEBE9',
-    iconColor: OW09_COLORS.primary,
+    bg: OW09_VAR.primaryTileBg,
+    hoverBg: OW09_VAR.primaryTileHoverBg,
+    iconBg: OW09_VAR.primarySoftAlt,
+    iconColor: OW09_VAR.primary,
   },
   success: {
     bg: '#EEF7F2',
@@ -71,10 +72,10 @@ const TILE_PALETTES = {
     iconColor: OW09_COLORS.warning,
   },
   neutral: {
-    bg: OW09_COLORS.studioTintedSurface,
-    hoverBg: OW09_COLORS.studioTileHover,
-    iconBg: '#E6EEEC',
-    iconColor: OW09_COLORS.secondaryText,
+    bg: OW09_VAR.studioTintedSurface,
+    hoverBg: OW09_VAR.studioTileHover,
+    iconBg: OW09_VAR.studioBadgeMuted,
+    iconColor: OW09_VAR.secondaryText,
   },
 } as const;
 
@@ -105,10 +106,10 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
     <Box
       data-testid={testId}
       sx={{
-        backgroundColor: OW09_COLORS.surface,
-        border: `1px solid ${OW09_COLORS.studioHairline}`,
+        backgroundColor: OW09_VAR.surface,
+        border: `1px solid ${OW09_VAR.studioHairline}`,
         borderRadius: `${OW09_RADIUS.studioPanel}px`,
-        boxShadow: OW09_LAYOUT.cardShadow,
+        boxShadow: OW09_VAR.cardShadow,
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
@@ -119,7 +120,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
         sx={{
           px: 4.5,
           py: 3.5,
-          borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
+          borderBottom: `1px solid ${OW09_VAR.studioHairline}`,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -144,7 +145,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
         ) : onToggleCollapse ? (
           <Tooltip title={collapseLabel}>
             <IconButton aria-label={collapseLabel} onClick={onToggleCollapse} size="small">
-              <ViewSidebarRoundedIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />
+              <ViewSidebarRoundedIcon fontSize="small" sx={{ color: OW09_VAR.secondaryText }} />
             </IconButton>
           </Tooltip>
         ) : null}
@@ -153,10 +154,10 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
       {/* Progress Indicator */}
       <Box sx={{ px: 4.5, pt: 3.5, pb: '20px' }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
-          <Typography variant="subtitle2" sx={{ color: OW09_COLORS.mainText }}>
+          <Typography variant="subtitle2" sx={{ color: OW09_VAR.mainText }}>
             {progressLabel}
           </Typography>
-          <Typography variant="subtitle2" className="tabular-nums" sx={{ color: OW09_COLORS.primary }}>
+          <Typography variant="subtitle2" className="tabular-nums" sx={{ color: OW09_VAR.primary }}>
             {completedCount}/{totalCount}
           </Typography>
         </Box>
@@ -166,10 +167,10 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
           sx={{
             height: 7,
             borderRadius: 99,
-            backgroundColor: OW09_COLORS.studioBadgeMuted,
+            backgroundColor: OW09_VAR.studioBadgeMuted,
             '& .MuiLinearProgress-bar': {
               borderRadius: 99,
-              backgroundColor: pct === 100 ? OW09_COLORS.success : OW09_COLORS.primary,
+              backgroundColor: pct === 100 ? OW09_COLORS.success : OW09_VAR.primary,
             },
           }}
         />
@@ -199,7 +200,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
                   p: '18px',
                   borderRadius: `${OW09_RADIUS.studioTile}px`,
                   backgroundColor: palette.bg,
-                  border: `1.5px solid ${tile.active ? OW09_COLORS.primary : 'transparent'}`,
+                  border: `1.5px solid ${tile.active ? OW09_VAR.primary : 'transparent'}`,
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'flex-start',
@@ -255,7 +256,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
                   sx={{
                     fontSize: '0.8125rem',
                     fontWeight: tile.active ? 700 : 600,
-                    color: OW09_COLORS.mainText,
+                    color: OW09_VAR.mainText,
                     lineHeight: 1.25,
                   }}
                 >
@@ -267,7 +268,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
         </Box>
       </Box>
 
-      <Divider sx={{ borderColor: OW09_COLORS.studioHairline }} />
+      <Divider sx={{ borderColor: OW09_VAR.studioHairline }} />
 
       {/* Guided Start-to-Finish Checklist */}
       <Box sx={{ px: 4.5, py: 3.5, display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -284,11 +285,11 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
           const stateIcon = isDone ? (
             <CheckCircleRoundedIcon sx={{ fontSize: 18, color: OW09_COLORS.success }} />
           ) : isCurrent ? (
-            <RadioButtonCheckedRoundedIcon sx={{ fontSize: 18, color: OW09_COLORS.primary }} />
+            <RadioButtonCheckedRoundedIcon sx={{ fontSize: 18, color: OW09_VAR.primary }} />
           ) : isBlocked ? (
             <LockClockRoundedIcon sx={{ fontSize: 18, color: OW09_COLORS.warning }} />
           ) : (
-            <RadioButtonUncheckedRoundedIcon sx={{ fontSize: 18, color: '#94A8A6' }} />
+            <RadioButtonUncheckedRoundedIcon sx={{ fontSize: 18, color: OW09_VAR.secondaryText }} />
           );
 
           const rowInner = (
@@ -299,7 +300,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
                   <Typography
                     variant="subtitle2"
                     sx={{
-                      color: isCurrent ? OW09_COLORS.primary : OW09_COLORS.mainText,
+                      color: isCurrent ? OW09_VAR.primary : OW09_VAR.mainText,
                       fontWeight: isCurrent ? 600 : 500,
                     }}
                   >
@@ -314,10 +315,10 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
                         color: isDone
                           ? OW09_COLORS.success
                           : isCurrent
-                            ? OW09_COLORS.primary
+                            ? OW09_VAR.primary
                             : isBlocked
                               ? OW09_COLORS.warning
-                              : OW09_COLORS.secondaryText,
+                              : OW09_VAR.secondaryText,
                         flexShrink: 0,
                       }}
                     >
@@ -336,12 +337,12 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
             p: 2.25,
             borderRadius: '12px',
             backgroundColor: isCurrent
-              ? OW09_COLORS.studioGuideBg
+              ? OW09_VAR.studioGuideBg
               : isDone
                 ? '#F7FBF8'
                 : 'transparent',
             border: isCurrent
-              ? `1px solid ${OW09_COLORS.studioGuideBorder}`
+              ? `1px solid ${OW09_VAR.studioGuideBorder}`
               : '1px solid transparent',
             width: '100%',
             transition: 'background-color 140ms ease',
@@ -349,7 +350,7 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
               ? {
                   cursor: 'pointer',
                   '&:hover': {
-                    backgroundColor: isCurrent ? OW09_COLORS.studioGuideBg : OW09_COLORS.studioTintedSurface,
+                    backgroundColor: isCurrent ? OW09_VAR.studioGuideBg : OW09_VAR.studioTintedSurface,
                   },
                 }
               : {}),
@@ -376,8 +377,8 @@ export const OwStudioGuidePanel: React.FC<OwStudioGuidePanelProps> = ({
             sx={{
               mt: 1,
               pt: '18px',
-              borderTop: `1px solid ${OW09_COLORS.studioHairline}`,
-              color: OW09_COLORS.secondaryText,
+              borderTop: `1px solid ${OW09_VAR.studioHairline}`,
+              color: OW09_VAR.secondaryText,
               lineHeight: 1.4,
             }}
           >

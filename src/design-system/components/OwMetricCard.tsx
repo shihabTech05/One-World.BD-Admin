@@ -3,7 +3,8 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
-import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../tokens/ow09Tokens';
+import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../tokens/ow09Tokens';
+import { OW09_VAR } from '../tokens/workspaceThemes';
 
 export interface OwMetricCardProps {
   label: string;
@@ -22,16 +23,16 @@ const TONE_PALETTE: Record<
   { valueColor: string; iconBg: string; iconColor: string; activeBg: string }
 > = {
   default: {
-    valueColor: OW09_COLORS.mainText,
-    iconBg: OW09_COLORS.studioTintedSurface,
-    iconColor: OW09_COLORS.secondaryText,
-    activeBg: OW09_COLORS.studioTintedSurface,
+    valueColor: OW09_VAR.mainText,
+    iconBg: OW09_VAR.studioTintedSurface,
+    iconColor: OW09_VAR.secondaryText,
+    activeBg: OW09_VAR.studioTintedSurface,
   },
   primary: {
-    valueColor: OW09_COLORS.primary,
-    iconBg: '#E4F0EF',
-    iconColor: OW09_COLORS.primary,
-    activeBg: '#EFF6F5',
+    valueColor: OW09_VAR.primary,
+    iconBg: OW09_VAR.primaryIconBg,
+    iconColor: OW09_VAR.primary,
+    activeBg: OW09_VAR.primaryActiveBg,
   },
   warning: {
     valueColor: OW09_COLORS.warning,
@@ -81,19 +82,19 @@ export const OwMetricCard: React.FC<OwMetricCardProps> = ({
     px: { xs: '20px', md: '24px' },
     py: { xs: '18px', md: '20px' },
     borderRadius: `${OW09_RADIUS.card}px`,
-    backgroundColor: active ? palette.activeBg : OW09_COLORS.surface,
-    border: `1.5px solid ${active ? OW09_COLORS.primary : OW09_COLORS.studioHairline}`,
-    boxShadow: active ? '0 4px 16px rgba(45, 106, 106, 0.10)' : OW09_LAYOUT.cardShadow,
+    backgroundColor: active ? palette.activeBg : OW09_VAR.surface,
+    border: `1.5px solid ${active ? OW09_VAR.primary : OW09_VAR.studioHairline}`,
+    boxShadow: active ? OW09_VAR.activeCardShadow : OW09_VAR.cardShadow,
     transition: 'border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease',
     ...(onClick
       ? {
           cursor: 'pointer',
           '&:hover': {
-            borderColor: OW09_COLORS.primary,
-            boxShadow: '0 6px 20px rgba(45, 106, 106, 0.10)',
+            borderColor: OW09_VAR.primary,
+            boxShadow: OW09_VAR.activeCardShadow,
           },
           '&:focus-visible': {
-            outline: `2px solid ${OW09_COLORS.focus}`,
+            outline: `2px solid ${OW09_VAR.focus}`,
             outlineOffset: '2px',
           },
         }
@@ -122,7 +123,7 @@ export const OwMetricCard: React.FC<OwMetricCardProps> = ({
               lineHeight: '2.125rem',
               fontWeight: 700,
               letterSpacing: '-0.025em',
-              color: active ? palette.valueColor : OW09_COLORS.mainText,
+              color: active ? palette.valueColor : OW09_VAR.mainText,
             }}
           >
             {value}
@@ -132,7 +133,7 @@ export const OwMetricCard: React.FC<OwMetricCardProps> = ({
         <Typography
           variant="body2"
           component="span"
-          sx={{ color: OW09_COLORS.secondaryText, fontWeight: 500, lineHeight: 1.3 }}
+          sx={{ color: OW09_VAR.secondaryText, fontWeight: 500, lineHeight: 1.3 }}
         >
           {label}
         </Typography>
@@ -141,7 +142,7 @@ export const OwMetricCard: React.FC<OwMetricCardProps> = ({
           <Typography
             variant="caption"
             component="span"
-            sx={{ mt: '2px', color: OW09_COLORS.secondaryText, lineHeight: 1.3, opacity: 0.85 }}
+            sx={{ mt: '2px', color: OW09_VAR.secondaryText, lineHeight: 1.3, opacity: 0.85 }}
           >
             {helperText}
           </Typography>

@@ -1,7 +1,6 @@
 import { createTheme, type Theme } from '@mui/material/styles';
 import {
   normalizeLocale,
-  OW09_COLORS,
   OW09_FONTS,
   OW09_LAYOUT,
   OW09_RADIUS,
@@ -9,13 +8,26 @@ import {
   OW09_SPACING,
   type AppLocale,
 } from '../tokens/ow09Tokens';
+import {
+  resolveWorkspacePalette,
+  type WorkspaceThemeId,
+} from '../tokens/workspaceThemes';
 
 /**
- * Centralized One World.BD Material UI theme (FINAL R3 OW09 — Soothing Studio Palette).
- * Deep calm eucalyptus-teal (#2D6A6A) paired with a restful soft-mist studio surface aesthetic.
+ * Centralized One World.BD Material UI theme (FINAL R3 OW09 — Country-Aware Studio Palette).
+ * Supports distinct studio palettes per country office:
+ * - Bangladesh Office: deep calm eucalyptus-teal (#2D6A6A) on misty jade studio canvas (#EEF3F2).
+ * - Serbia Office: Danube sapphire-indigo (#284B8C) on cool slate-blue studio canvas (#ECEFF6).
+ * - Administration: sovereign charcoal slate (#394960) on soft dove canvas (#EEEFF3).
  */
-export function createOwbdTheme(locale: AppLocale | string): Theme {
+export function createOwbdTheme(
+  locale: AppLocale | string,
+  workspace: WorkspaceThemeId = 'bangladesh',
+): Theme {
   const fontFamily = OW09_FONTS[normalizeLocale(locale)];
+  const p = resolveWorkspacePalette(workspace);
+  const floatingElevation = `0 6px 24px rgba(${p.shadowRgb}, 0.06)`;
+  const cardShadow = `0 1px 3px rgba(${p.shadowRgb}, 0.03), 0 6px 18px rgba(${p.shadowRgb}, 0.025)`;
 
   return createTheme({
     spacing: OW09_SPACING.unit,
@@ -34,50 +46,50 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
     palette: {
       mode: 'light',
       primary: {
-        main: OW09_COLORS.primary,
-        dark: OW09_COLORS.primaryHover,
-        light: OW09_COLORS.primarySoft,
+        main: p.primary,
+        dark: p.primaryHover,
+        light: p.primarySoft,
         contrastText: '#FFFFFF',
       },
       error: {
-        main: OW09_COLORS.danger,
-        light: OW09_COLORS.statusDangerBg,
+        main: p.danger,
+        light: p.statusDangerBg,
         contrastText: '#FFFFFF',
       },
       success: {
-        main: OW09_COLORS.success,
-        light: OW09_COLORS.statusSuccessBg,
+        main: p.success,
+        light: p.statusSuccessBg,
         contrastText: '#FFFFFF',
       },
       warning: {
-        main: OW09_COLORS.warning,
-        light: OW09_COLORS.statusWarningBg,
+        main: p.warning,
+        light: p.statusWarningBg,
         contrastText: '#FFFFFF',
       },
       info: {
-        main: OW09_COLORS.info,
-        light: OW09_COLORS.primarySelected,
+        main: p.info,
+        light: p.primarySelected,
         contrastText: '#FFFFFF',
       },
       background: {
-        default: OW09_COLORS.studioCanvas,
-        paper: OW09_COLORS.surface,
+        default: p.studioCanvas,
+        paper: p.surface,
       },
       text: {
-        primary: OW09_COLORS.mainText,
-        secondary: OW09_COLORS.secondaryText,
+        primary: p.mainText,
+        secondary: p.secondaryText,
       },
-      divider: OW09_COLORS.studioHairline,
+      divider: p.studioHairline,
     },
     typography: {
       fontFamily,
       fontSize: 16,
       htmlFontSize: 16,
       h1: {
-        fontSize: '1.625rem', // 26px crisp desktop page title
+        fontSize: '1.625rem',
         lineHeight: '2.125rem',
         fontWeight: 600,
-        color: OW09_COLORS.mainText,
+        color: p.mainText,
         letterSpacing: '-0.02em',
         '@media (max-width:767.95px)': {
           fontSize: '1.375rem',
@@ -85,54 +97,54 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
         },
       },
       h2: {
-        fontSize: '1.25rem', // 20px section title
+        fontSize: '1.25rem',
         lineHeight: '1.75rem',
         fontWeight: 600,
         letterSpacing: '-0.015em',
-        color: OW09_COLORS.mainText,
+        color: p.mainText,
       },
       h3: {
-        fontSize: '1.0625rem', // 17px card/group title
+        fontSize: '1.0625rem',
         lineHeight: '1.5rem',
         fontWeight: 600,
         letterSpacing: '-0.01em',
-        color: OW09_COLORS.mainText,
+        color: p.mainText,
       },
       h6: {
         fontSize: '1rem',
         lineHeight: '1.45rem',
         fontWeight: 600,
-        color: OW09_COLORS.mainText,
+        color: p.mainText,
       },
       subtitle1: {
         fontSize: '0.9375rem',
         lineHeight: '1.4rem',
         fontWeight: 600,
-        color: OW09_COLORS.mainText,
+        color: p.mainText,
       },
       subtitle2: {
         fontSize: '0.8125rem',
         lineHeight: '1.2rem',
         fontWeight: 600,
-        color: OW09_COLORS.mainText,
+        color: p.mainText,
       },
       body1: {
         fontSize: '0.9375rem',
         lineHeight: '1.45rem',
         fontWeight: 400,
-        color: OW09_COLORS.mainText,
+        color: p.mainText,
       },
       body2: {
         fontSize: '0.84375rem',
         lineHeight: '1.3rem',
         fontWeight: 400,
-        color: OW09_COLORS.secondaryText,
+        color: p.secondaryText,
       },
       caption: {
         fontSize: '0.8125rem',
         lineHeight: '1.2rem',
         fontWeight: 400,
-        color: OW09_COLORS.secondaryText,
+        color: p.secondaryText,
       },
       button: {
         fontSize: '0.875rem',
@@ -145,15 +157,15 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
       MuiCssBaseline: {
         styleOverrides: {
           body: {
-            backgroundColor: OW09_COLORS.studioCanvas,
-            color: OW09_COLORS.mainText,
+            backgroundColor: p.studioCanvas,
+            color: p.mainText,
             fontFamily,
             fontSize: '15px',
             lineHeight: '22px',
             WebkitFontSmoothing: 'antialiased',
           },
           '*:focus-visible': {
-            outline: `2px solid ${OW09_COLORS.focus}`,
+            outline: `2px solid ${p.focus}`,
             outlineOffset: '2px',
           },
         },
@@ -172,7 +184,7 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
             fontWeight: 500,
             transition: 'background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease',
             '&:focus-visible': {
-              outline: `2px solid ${OW09_COLORS.focus}`,
+              outline: `2px solid ${p.focus}`,
               outlineOffset: '2px',
             },
           },
@@ -184,36 +196,36 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
           },
           contained: {
             '&.MuiButton-colorPrimary:not(.Mui-disabled)': {
-              backgroundColor: OW09_COLORS.primary,
+              backgroundColor: p.primary,
               color: '#FFFFFF',
               '&:hover': {
-                backgroundColor: OW09_COLORS.primaryHover,
-                boxShadow: '0 2px 8px rgba(45, 106, 106, 0.22)',
+                backgroundColor: p.primaryHover,
+                boxShadow: `0 2px 8px rgba(${p.primaryRgb}, 0.22)`,
               },
             },
             '&.Mui-disabled': {
-              backgroundColor: '#E5EEEC',
-              color: '#788C8C',
-              border: `1px solid ${OW09_COLORS.studioHairline}`,
+              backgroundColor: p.disabledBg,
+              color: p.disabledText,
+              border: `1px solid ${p.studioHairline}`,
             },
           },
           outlined: {
-            borderColor: OW09_COLORS.border,
-            color: OW09_COLORS.mainText,
-            backgroundColor: OW09_COLORS.surface,
+            borderColor: p.border,
+            color: p.mainText,
+            backgroundColor: p.surface,
             '&:hover': {
-              borderColor: OW09_COLORS.primary,
-              backgroundColor: OW09_COLORS.studioTintedSurface,
+              borderColor: p.primary,
+              backgroundColor: p.studioTintedSurface,
             },
             '&.Mui-disabled': {
-              backgroundColor: OW09_COLORS.surfaceSubtle,
-              borderColor: OW09_COLORS.borderSubtle,
-              color: OW09_COLORS.secondaryText,
+              backgroundColor: p.surfaceSubtle,
+              borderColor: p.borderSubtle,
+              color: p.secondaryText,
             },
           },
           text: {
             '&:hover': {
-              backgroundColor: OW09_COLORS.studioTintedSurface,
+              backgroundColor: p.studioTintedSurface,
             },
           },
         },
@@ -226,10 +238,10 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
             borderRadius: OW09_RADIUS.control,
             transition: 'background-color 140ms ease',
             '&:hover': {
-              backgroundColor: OW09_COLORS.studioTintedSurface,
+              backgroundColor: p.studioTintedSurface,
             },
             '&:focus-visible': {
-              outline: `2px solid ${OW09_COLORS.focus}`,
+              outline: `2px solid ${p.focus}`,
               outlineOffset: '2px',
             },
           },
@@ -240,28 +252,28 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
           root: {
             minHeight: OW09_LAYOUT.controlMinHeight,
             borderRadius: OW09_RADIUS.control,
-            backgroundColor: OW09_COLORS.surface,
+            backgroundColor: p.surface,
             fontSize: '0.9375rem',
             lineHeight: '1.4rem',
             transition: 'border-color 140ms ease, box-shadow 140ms ease',
             '& .MuiOutlinedInput-notchedOutline': {
-              borderColor: OW09_COLORS.border,
+              borderColor: p.border,
             },
             '&:hover .MuiOutlinedInput-notchedOutline': {
-              borderColor: '#98B4B1',
+              borderColor: p.inputHoverBorder,
             },
             '&.Mui-focused': {
-              boxShadow: '0 0 0 3px rgba(45, 106, 106, 0.12)',
+              boxShadow: `0 0 0 3px rgba(${p.primaryRgb}, 0.12)`,
             },
             '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-              borderColor: OW09_COLORS.focus,
+              borderColor: p.focus,
               borderWidth: '1.5px',
             },
             '&.Mui-error .MuiOutlinedInput-notchedOutline': {
-              borderColor: OW09_COLORS.danger,
+              borderColor: p.danger,
             },
             '&.Mui-disabled': {
-              backgroundColor: OW09_COLORS.studioTintedSurface,
+              backgroundColor: p.studioTintedSurface,
             },
           },
           input: {
@@ -275,7 +287,7 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
             fontSize: '0.8125rem',
             lineHeight: '1.2rem',
             fontWeight: 600,
-            color: OW09_COLORS.mainText,
+            color: p.mainText,
           },
         },
       },
@@ -286,9 +298,9 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
             lineHeight: '1.2rem',
             marginLeft: 0,
             marginTop: 5,
-            color: OW09_COLORS.secondaryText,
+            color: p.secondaryText,
             '&.Mui-error': {
-              color: OW09_COLORS.danger,
+              color: p.danger,
             },
           },
         },
@@ -300,9 +312,9 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
         styleOverrides: {
           root: {
             borderRadius: OW09_RADIUS.card,
-            border: `1px solid ${OW09_COLORS.studioHairline}`,
-            backgroundColor: OW09_COLORS.surface,
-            boxShadow: OW09_LAYOUT.cardShadow,
+            border: `1px solid ${p.studioHairline}`,
+            backgroundColor: p.surface,
+            boxShadow: cardShadow,
           },
         },
       },
@@ -312,13 +324,13 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
             borderRadius: OW09_RADIUS.card,
           },
           elevation1: {
-            boxShadow: OW09_LAYOUT.floatingElevation,
+            boxShadow: floatingElevation,
           },
           elevation2: {
-            boxShadow: OW09_LAYOUT.floatingElevation,
+            boxShadow: floatingElevation,
           },
           elevation8: {
-            boxShadow: '0 12px 36px rgba(30, 46, 46, 0.10)',
+            boxShadow: `0 12px 36px rgba(${p.shadowRgb}, 0.10)`,
           },
         },
       },
@@ -326,8 +338,8 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
         styleOverrides: {
           paper: {
             borderRadius: OW09_RADIUS.dialog,
-            boxShadow: '0 16px 48px rgba(30, 46, 46, 0.14)',
-            border: `1px solid ${OW09_COLORS.studioHairline}`,
+            boxShadow: `0 16px 48px rgba(${p.shadowRgb}, 0.14)`,
+            border: `1px solid ${p.studioHairline}`,
           },
         },
       },
@@ -335,20 +347,20 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
         styleOverrides: {
           root: {
             padding: `${OW09_SPACE.cellY} ${OW09_SPACE.cellX}`,
-            borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
+            borderBottom: `1px solid ${p.studioHairline}`,
             borderRight: 'none',
             borderLeft: 'none',
             fontSize: '0.9375rem',
             lineHeight: '1.4rem',
-            color: OW09_COLORS.mainText,
+            color: p.mainText,
           },
           head: {
             fontSize: '0.8125rem',
             lineHeight: '1.2rem',
             fontWeight: 600,
-            color: OW09_COLORS.secondaryText,
-            backgroundColor: OW09_COLORS.studioTintedSurface,
-            borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
+            color: p.secondaryText,
+            backgroundColor: p.studioTintedSurface,
+            borderBottom: `1px solid ${p.studioHairline}`,
             whiteSpace: 'nowrap',
             paddingTop: OW09_SPACE.headCellY,
             paddingBottom: OW09_SPACE.headCellY,
@@ -358,11 +370,11 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
       MuiLink: {
         styleOverrides: {
           root: {
-            color: OW09_COLORS.primary,
-            textDecorationColor: 'rgba(45, 106, 106, 0.35)',
+            color: p.primary,
+            textDecorationColor: `rgba(${p.primaryRgb}, 0.35)`,
             '&:hover': {
-              color: OW09_COLORS.primaryHover,
-              textDecorationColor: OW09_COLORS.primaryHover,
+              color: p.primaryHover,
+              textDecorationColor: p.primaryHover,
             },
           },
         },
@@ -373,7 +385,7 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
             minHeight: 44,
           },
           indicator: {
-            backgroundColor: OW09_COLORS.primary,
+            backgroundColor: p.primary,
             height: 2.5,
             borderRadius: '2px 2px 0 0',
           },
@@ -389,13 +401,13 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
             textTransform: 'none',
             fontSize: '0.8125rem',
             fontWeight: 500,
-            color: OW09_COLORS.secondaryText,
+            color: p.secondaryText,
             '&:hover': {
-              color: OW09_COLORS.mainText,
-              backgroundColor: OW09_COLORS.studioTintedSurface,
+              color: p.mainText,
+              backgroundColor: p.studioTintedSurface,
             },
             '&.Mui-selected': {
-              color: OW09_COLORS.primary,
+              color: p.primary,
               fontWeight: 600,
             },
           },
@@ -404,9 +416,9 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
       MuiCheckbox: {
         styleOverrides: {
           root: {
-            color: OW09_COLORS.secondaryText,
+            color: p.secondaryText,
             '&.Mui-checked': {
-              color: OW09_COLORS.primary,
+              color: p.primary,
             },
           },
         },
@@ -414,9 +426,9 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
       MuiRadio: {
         styleOverrides: {
           root: {
-            color: OW09_COLORS.secondaryText,
+            color: p.secondaryText,
             '&.Mui-checked': {
-              color: OW09_COLORS.primary,
+              color: p.primary,
             },
           },
         },
@@ -429,19 +441,19 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
               '&.Mui-checked': {
                 color: '#FFFFFF',
                 '& + .MuiSwitch-track': {
-                  backgroundColor: OW09_COLORS.primary,
+                  backgroundColor: p.primary,
                   opacity: 1,
                 },
               },
               '&.Mui-focusVisible': {
-                outline: `2px solid ${OW09_COLORS.focus}`,
+                outline: `2px solid ${p.focus}`,
                 outlineOffset: '2px',
               },
             },
           },
           track: {
             borderRadius: 12,
-            backgroundColor: OW09_COLORS.border,
+            backgroundColor: p.border,
             opacity: 1,
           },
         },
@@ -450,8 +462,8 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
         styleOverrides: {
           paper: {
             borderRadius: 14,
-            border: `1px solid ${OW09_COLORS.studioHairline}`,
-            boxShadow: '0 10px 30px rgba(30, 46, 46, 0.10)',
+            border: `1px solid ${p.studioHairline}`,
+            boxShadow: `0 10px 30px rgba(${p.shadowRgb}, 0.10)`,
             marginTop: 6,
           },
         },
@@ -465,11 +477,11 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
             marginRight: 6,
             fontSize: '0.875rem',
             '&.Mui-selected': {
-              backgroundColor: OW09_COLORS.primarySelected,
-              color: OW09_COLORS.primary,
+              backgroundColor: p.primarySelected,
+              color: p.primary,
               fontWeight: 600,
               '&:hover': {
-                backgroundColor: OW09_COLORS.primarySelected,
+                backgroundColor: p.primarySelected,
               },
             },
           },
@@ -480,10 +492,10 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
           root: {
             borderRadius: OW09_RADIUS.control,
             '&.Mui-selected': {
-              backgroundColor: OW09_COLORS.primarySelected,
-              color: OW09_COLORS.primary,
+              backgroundColor: p.primarySelected,
+              color: p.primary,
               '&:hover': {
-                backgroundColor: OW09_COLORS.primarySelected,
+                backgroundColor: p.primarySelected,
               },
             },
           },
@@ -508,23 +520,23 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
             lineHeight: '1.35rem',
             alignItems: 'center',
             '&.MuiAlert-standardInfo': {
-              backgroundColor: OW09_COLORS.studioGuideBg,
-              color: OW09_COLORS.mainText,
-              border: `1px solid ${OW09_COLORS.studioGuideBorder}`,
+              backgroundColor: p.studioGuideBg,
+              color: p.mainText,
+              border: `1px solid ${p.studioGuideBorder}`,
               '& .MuiAlert-icon': {
-                color: OW09_COLORS.primary,
+                color: p.primary,
               },
             },
             '&.MuiAlert-standardWarning': {
-              backgroundColor: OW09_COLORS.statusWarningBg,
+              backgroundColor: p.statusWarningBg,
               border: '1px solid #EED8A8',
             },
             '&.MuiAlert-standardSuccess': {
-              backgroundColor: OW09_COLORS.statusSuccessBg,
+              backgroundColor: p.statusSuccessBg,
               border: '1px solid #C5E2D1',
             },
             '&.MuiAlert-standardError': {
-              backgroundColor: OW09_COLORS.statusDangerBg,
+              backgroundColor: p.statusDangerBg,
               border: '1px solid #EBC8C8',
             },
           },
@@ -533,7 +545,7 @@ export function createOwbdTheme(locale: AppLocale | string): Theme {
       MuiTooltip: {
         styleOverrides: {
           tooltip: {
-            backgroundColor: '#233838',
+            backgroundColor: p.tooltipBg,
             borderRadius: 8,
             fontSize: '0.8125rem',
             padding: '6px 10px',

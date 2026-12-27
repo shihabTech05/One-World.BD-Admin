@@ -7,6 +7,7 @@ import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
 import { OwButton } from './OwButton';
 import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../tokens/ow09Tokens';
+import { OW09_VAR } from '../tokens/workspaceThemes';
 
 export interface OwNextActionBannerProps {
   eyebrow?: string;
@@ -43,10 +44,10 @@ export const OwNextActionBanner: React.FC<OwNextActionBannerProps> = ({
 }) => {
   const palette = {
     primary: {
-      bg: OW09_COLORS.studioGuideBg,
-      border: OW09_COLORS.studioGuideBorder,
-      badgeBg: '#DBEBE9',
-      accent: OW09_COLORS.primary,
+      bg: OW09_VAR.studioGuideBg,
+      border: OW09_VAR.studioGuideBorder,
+      badgeBg: OW09_VAR.primarySoftAlt,
+      accent: OW09_VAR.primary,
     },
     warning: {
       bg: '#FDF7E9',
@@ -61,10 +62,10 @@ export const OwNextActionBanner: React.FC<OwNextActionBannerProps> = ({
       accent: OW09_COLORS.success,
     },
     neutral: {
-      bg: OW09_COLORS.studioTintedSurface,
-      border: OW09_COLORS.studioHairline,
-      badgeBg: '#E6EEEC',
-      accent: OW09_COLORS.secondaryText,
+      bg: OW09_VAR.studioTintedSurface,
+      border: OW09_VAR.studioHairline,
+      badgeBg: OW09_VAR.studioBadgeMuted,
+      accent: OW09_VAR.secondaryText,
     },
   }[tone];
 
@@ -124,10 +125,10 @@ export const OwNextActionBanner: React.FC<OwNextActionBannerProps> = ({
               {eyebrow}
             </Typography>
           )}
-          <Typography variant="subtitle1" sx={{ color: OW09_COLORS.mainText, fontWeight: 600 }}>
+          <Typography variant="subtitle1" sx={{ color: OW09_VAR.mainText, fontWeight: 600 }}>
             {title}
           </Typography>
-          <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText, mt: 0.4 }}>
+          <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText, mt: 0.4 }}>
             {description}
           </Typography>
         </Box>

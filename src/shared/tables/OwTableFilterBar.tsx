@@ -12,7 +12,8 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import FilterListRoundedIcon from '@mui/icons-material/FilterListRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { OwButton } from '../../design-system/components/OwButton';
-import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OW09_VAR } from '../../design-system/tokens/workspaceThemes';
 import { OwSelectField, type OwSelectOption } from '../forms/OwSelectField';
 import { useLocalization } from '../../localization/LocalizationContext';
 
@@ -160,7 +161,7 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
               input: {
                 startAdornment: (
                   <InputAdornment position="start">
-                    <SearchRoundedIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />
+                    <SearchRoundedIcon fontSize="small" sx={{ color: OW09_VAR.secondaryText }} />
                   </InputAdornment>
                 ),
                 endAdornment: searchValue ? (
@@ -171,7 +172,7 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
                       edge="end"
                       aria-label={clearSearchAriaLabel}
                       onClick={handleClearSearch}
-                      sx={{ minWidth: 40, minHeight: 40, mr: '-6px', color: OW09_COLORS.secondaryText }}
+                      sx={{ minWidth: 40, minHeight: 40, mr: '-6px', color: OW09_VAR.secondaryText }}
                     >
                       <CloseRoundedIcon fontSize="small" />
                     </IconButton>
@@ -183,7 +184,7 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
               '& .MuiOutlinedInput-root': {
                 minHeight: 44,
                 fontSize: '0.875rem',
-                backgroundColor: OW09_COLORS.surface,
+                backgroundColor: OW09_VAR.surface,
               },
             }}
           />
@@ -207,15 +208,15 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
           minHeight: 44,
           px: '14px',
           borderColor:
-            filtersOpen || activeFilterCount > 0 ? OW09_COLORS.primary : OW09_COLORS.border,
+            filtersOpen || activeFilterCount > 0 ? OW09_VAR.primary : OW09_VAR.border,
           backgroundColor:
-            filtersOpen || activeFilterCount > 0 ? OW09_COLORS.primarySoft : OW09_COLORS.surface,
+            filtersOpen || activeFilterCount > 0 ? OW09_VAR.primarySoft : OW09_VAR.surface,
           color:
-            filtersOpen || activeFilterCount > 0 ? OW09_COLORS.primary : OW09_COLORS.mainText,
+            filtersOpen || activeFilterCount > 0 ? OW09_VAR.primary : OW09_VAR.mainText,
           fontWeight: filtersOpen || activeFilterCount > 0 ? 600 : 500,
           '&:hover': {
-            borderColor: OW09_COLORS.primary,
-            backgroundColor: OW09_COLORS.primarySoft,
+            borderColor: OW09_VAR.primary,
+            backgroundColor: OW09_VAR.primarySoft,
           },
         }}
       >
@@ -230,7 +231,7 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
               py: '1px',
               minWidth: 20,
               borderRadius: '999px',
-              backgroundColor: OW09_COLORS.primary,
+              backgroundColor: OW09_VAR.primary,
               color: '#FFFFFF',
               fontSize: '0.75rem',
               lineHeight: '1.1rem',
@@ -299,7 +300,7 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
   return (
     <Box
       sx={{
-        borderBottom: variant === 'toolbar' && !hasTabs ? `1px solid ${OW09_COLORS.studioHairline}` : 'none',
+        borderBottom: variant === 'toolbar' && !hasTabs ? `1px solid ${OW09_VAR.studioHairline}` : 'none',
       }}
     >
       {/* Row 1 — Unified Table Card Header: Title + count pill | Compact search + Filter toggle */}
@@ -315,7 +316,7 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
             gap: OW09_SPACE.controlGap,
             borderBottom:
               variant === 'toolbar' && (hasTabs || (!useCollapsible && hasAnyFilterControls))
-                ? `1px solid ${OW09_COLORS.studioHairline}`
+                ? `1px solid ${OW09_VAR.studioHairline}`
                 : 'none',
           }}
         >
@@ -334,7 +335,7 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
                 <Typography
                   variant="h3"
                   component="h2"
-                  sx={{ fontWeight: 600, color: OW09_COLORS.mainText, letterSpacing: '-0.01em' }}
+                  sx={{ fontWeight: 600, color: OW09_VAR.mainText, letterSpacing: '-0.01em' }}
                 >
                   {title}
                 </Typography>
@@ -347,8 +348,8 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
                     px: '10px',
                     py: '3px',
                     borderRadius: '999px',
-                    backgroundColor: OW09_COLORS.primarySoft,
-                    color: OW09_COLORS.primary,
+                    backgroundColor: OW09_VAR.primarySoft,
+                    color: OW09_VAR.primary,
                     fontSize: '0.78125rem',
                     fontWeight: 600,
                     lineHeight: 1.35,
@@ -389,8 +390,8 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
           sx={{
             px: variant === 'toolbar' ? OW09_SPACE.toolbarPadX : 0,
             py: '16px',
-            backgroundColor: OW09_COLORS.surfaceSubtle,
-            borderBottom: hasTabs ? `1px solid ${OW09_COLORS.studioHairline}` : 'none',
+            backgroundColor: OW09_VAR.surfaceSubtle,
+            borderBottom: hasTabs ? `1px solid ${OW09_VAR.studioHairline}` : 'none',
           }}
         >
           {renderExpandedFilterGrid()}
@@ -410,8 +411,8 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
             overflowX: 'auto',
             scrollbarWidth: 'none',
             '&::-webkit-scrollbar': { display: 'none' },
-            borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
-            backgroundColor: OW09_COLORS.surface,
+            borderBottom: `1px solid ${OW09_VAR.studioHairline}`,
+            backgroundColor: OW09_VAR.surface,
           }}
         >
           {tabs!.map((tab) => {
@@ -440,15 +441,15 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
                   fontFamily: 'inherit',
                   fontSize: '0.84375rem',
                   fontWeight: isActive ? 600 : 500,
-                  color: isActive ? OW09_COLORS.primary : OW09_COLORS.secondaryText,
+                  color: isActive ? OW09_VAR.primary : OW09_VAR.secondaryText,
                   whiteSpace: 'nowrap',
                   flexShrink: 0,
                   transition: 'color 140ms ease',
                   '&:hover': {
-                    color: isActive ? OW09_COLORS.primary : OW09_COLORS.mainText,
+                    color: isActive ? OW09_VAR.primary : OW09_VAR.mainText,
                   },
                   '&:focus-visible': {
-                    outline: `2px solid ${OW09_COLORS.focus}`,
+                    outline: `2px solid ${OW09_VAR.focus}`,
                     outlineOffset: '-2px',
                     borderRadius: '8px 8px 0 0',
                   },
@@ -461,7 +462,7 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
                         bottom: 0,
                         height: '2.5px',
                         borderRadius: '2px 2px 0 0',
-                        backgroundColor: OW09_COLORS.primary,
+                        backgroundColor: OW09_VAR.primary,
                       }
                     : undefined,
                 }}
@@ -480,9 +481,9 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
                       lineHeight: '1.1rem',
                       fontWeight: 600,
                       backgroundColor: isActive
-                        ? OW09_COLORS.primarySoft
-                        : OW09_COLORS.studioBadgeMuted,
-                      color: isActive ? OW09_COLORS.primary : OW09_COLORS.secondaryText,
+                        ? OW09_VAR.primarySoft
+                        : OW09_VAR.studioBadgeMuted,
+                      color: isActive ? OW09_VAR.primary : OW09_VAR.secondaryText,
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -505,8 +506,8 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
             sx={{
               px: variant === 'toolbar' ? OW09_SPACE.toolbarPadX : 0,
               py: '18px',
-              backgroundColor: OW09_COLORS.surfaceSubtle,
-              borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
+              backgroundColor: OW09_VAR.surfaceSubtle,
+              borderBottom: `1px solid ${OW09_VAR.studioHairline}`,
             }}
           >
             {renderExpandedFilterGrid()}
@@ -524,11 +525,11 @@ export const OwTableFilterBar: React.FC<OwTableFilterBarProps> = ({
             alignItems: 'center',
             flexWrap: 'wrap',
             gap: OW09_SPACE.inlineGap,
-            backgroundColor: OW09_COLORS.primarySoft,
-            borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
+            backgroundColor: OW09_VAR.primarySoft,
+            borderBottom: `1px solid ${OW09_VAR.studioHairline}`,
           }}
         >
-          <Typography variant="subtitle2" className="tabular-nums" sx={{ color: OW09_COLORS.primary }}>
+          <Typography variant="subtitle2" className="tabular-nums" sx={{ color: OW09_VAR.primary }}>
             {t('tableSelectedCount').replace('{count}', formatNumber(selectedCount))}
           </Typography>
           {bulkActionsSlot}

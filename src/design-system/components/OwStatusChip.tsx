@@ -1,6 +1,7 @@
 import React from 'react';
 import Box from '@mui/material/Box';
 import { OW09_COLORS } from '../tokens/ow09Tokens';
+import { OW09_VAR } from '../tokens/workspaceThemes';
 
 export type OwStatusTone = 'neutral' | 'success' | 'warning' | 'danger' | 'orange';
 
@@ -13,10 +14,10 @@ export interface OwStatusChipProps {
 
 const TONE_STYLES: Record<OwStatusTone, { bg: string; color: string; border: string; dot: string }> = {
   neutral: {
-    bg: OW09_COLORS.statusNeutralBg,
-    color: OW09_COLORS.mainText,
-    border: '#D5E0DE',
-    dot: '#6A7E7E',
+    bg: OW09_VAR.statusNeutralBg,
+    color: OW09_VAR.mainText,
+    border: OW09_VAR.statusNeutralBorder,
+    dot: OW09_VAR.statusNeutralDot,
   },
   success: {
     bg: OW09_COLORS.statusSuccessBg,

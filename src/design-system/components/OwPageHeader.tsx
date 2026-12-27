@@ -7,7 +7,8 @@ import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import NavigateNextRoundedIcon from '@mui/icons-material/NavigateNextRounded';
 import { Link as RouterLink } from 'react-router-dom';
 import { OwButton } from './OwButton';
-import { OW09_COLORS, OW09_SPACE } from '../tokens/ow09Tokens';
+import { OW09_SPACE } from '../tokens/ow09Tokens';
+import { OW09_VAR } from '../tokens/workspaceThemes';
 import { useLocalization } from '../../localization/LocalizationContext';
 
 export interface BreadcrumbItem {
@@ -60,7 +61,7 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
                 minHeight: 44,
                 px: 2,
                 ml: -1.5,
-                color: OW09_COLORS.primary,
+                color: OW09_VAR.primary,
               }}
             >
               {backLabel}
@@ -69,7 +70,7 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
           {breadcrumbs && breadcrumbs.length > 0 && (
             <Breadcrumbs
               aria-label={t('breadcrumbAria')}
-              separator={<NavigateNextRoundedIcon fontSize="small" sx={{ color: OW09_COLORS.secondaryText }} />}
+              separator={<NavigateNextRoundedIcon fontSize="small" sx={{ color: OW09_VAR.secondaryText }} />}
             >
               {breadcrumbs.map((crumb, index) => {
                 const isLast = index === breadcrumbs.length - 1;
@@ -83,7 +84,7 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
                       sx={{
                         fontSize: '0.8125rem',
                         lineHeight: '1.25rem',
-                        color: OW09_COLORS.secondaryText,
+                        color: OW09_VAR.secondaryText,
                         fontWeight: 500,
                       }}
                     >
@@ -96,7 +97,7 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
                     key={`${crumb.label}-${index}`}
                     variant="caption"
                     sx={{
-                      color: isLast ? OW09_COLORS.mainText : OW09_COLORS.secondaryText,
+                      color: isLast ? OW09_VAR.mainText : OW09_VAR.secondaryText,
                       fontWeight: isLast ? 600 : 400,
                     }}
                   >
@@ -123,7 +124,7 @@ export const OwPageHeader: React.FC<OwPageHeaderProps> = ({
             {title}
           </Typography>
           {subtitle && (
-            <Typography variant="body2" sx={{ mt: '6px', color: OW09_COLORS.secondaryText, maxWidth: 740 }}>
+            <Typography variant="body2" sx={{ mt: '6px', color: OW09_VAR.secondaryText, maxWidth: 740 }}>
               {subtitle}
             </Typography>
           )}

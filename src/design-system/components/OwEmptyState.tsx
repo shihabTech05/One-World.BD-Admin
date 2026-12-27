@@ -6,6 +6,7 @@ import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
 import SearchOffRoundedIcon from '@mui/icons-material/SearchOffRounded';
 import { OwButton } from './OwButton';
 import { OW09_COLORS } from '../tokens/ow09Tokens';
+import { OW09_VAR } from '../tokens/workspaceThemes';
 
 export interface OwEmptyStateProps {
   variant?: 'empty' | 'no-results' | 'error';
@@ -53,8 +54,8 @@ export const OwEmptyState: React.FC<OwEmptyStateProps> = ({
           height: 56,
           borderRadius: '16px',
           backgroundColor:
-            variant === 'error' ? OW09_COLORS.statusDangerBg : OW09_COLORS.studioTintedSurface,
-          border: `1px solid ${variant === 'error' ? '#EBC8C8' : OW09_COLORS.studioHairline}`,
+            variant === 'error' ? OW09_COLORS.statusDangerBg : OW09_VAR.studioTintedSurface,
+          border: `1px solid ${variant === 'error' ? '#EBC8C8' : OW09_VAR.studioHairline}`,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -64,11 +65,11 @@ export const OwEmptyState: React.FC<OwEmptyStateProps> = ({
         <Icon
           sx={{
             fontSize: 28,
-            color: variant === 'error' ? OW09_COLORS.danger : OW09_COLORS.primary,
+            color: variant === 'error' ? OW09_COLORS.danger : OW09_VAR.primary,
           }}
         />
       </Box>
-      <Typography variant="h3" component="p" sx={{ color: OW09_COLORS.mainText }}>
+      <Typography variant="h3" component="p" sx={{ color: OW09_VAR.mainText }}>
         {title}
       </Typography>
       {description && (
@@ -77,7 +78,7 @@ export const OwEmptyState: React.FC<OwEmptyStateProps> = ({
           sx={{
             mt: 1.5,
             maxWidth: 480,
-            color: OW09_COLORS.secondaryText,
+            color: OW09_VAR.secondaryText,
           }}
         >
           {description}

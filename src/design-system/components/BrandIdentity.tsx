@@ -3,7 +3,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import bangladeshEmblemUrl from '../../assets/emblems/bangladesh-emblem.svg';
 import serbiaCoatOfArmsUrl from '../../assets/emblems/serbia-coat-of-arms.svg';
-import { OW09_COLORS } from '../tokens/ow09Tokens';
+import { OW09_VAR } from '../tokens/workspaceThemes';
 import { useLocalization } from '../../localization/LocalizationContext';
 
 export type BrandIdentityVariant = 'header' | 'sidebar' | 'compact' | 'login' | 'report';
@@ -74,7 +74,7 @@ export const BrandIdentity: React.FC<BrandIdentityProps> = ({
         sx={{
           width: '1px',
           height: { xs: Math.min(cfg.dividerHeight, 18), sm: cfg.dividerHeight },
-          backgroundColor: OW09_COLORS.border,
+          backgroundColor: OW09_VAR.border,
           flexShrink: 0,
         }}
       />
@@ -103,7 +103,7 @@ export const BrandIdentity: React.FC<BrandIdentityProps> = ({
             sx={{
               width: '1px',
               height: { xs: Math.min(cfg.dividerHeight, 18), sm: cfg.dividerHeight },
-              backgroundColor: OW09_COLORS.border,
+              backgroundColor: OW09_VAR.border,
               flexShrink: 0,
             }}
           />
@@ -115,7 +115,7 @@ export const BrandIdentity: React.FC<BrandIdentityProps> = ({
               sx={{
                 fontWeight: 700,
                 fontSize: variant === 'login' ? { xs: '0.95rem', sm: undefined } : undefined,
-                color: OW09_COLORS.primary,
+                color: OW09_VAR.primary,
                 letterSpacing: '-0.01em',
                 lineHeight: 1.2,
               }}
@@ -130,7 +130,7 @@ export const BrandIdentity: React.FC<BrandIdentityProps> = ({
                 sx={{
                   display: { xs: 'none', sm: 'inline' },
                   fontWeight: 600,
-                  color: OW09_COLORS.secondaryText,
+                  color: OW09_VAR.secondaryText,
                   lineHeight: 1.2,
                 }}
               >

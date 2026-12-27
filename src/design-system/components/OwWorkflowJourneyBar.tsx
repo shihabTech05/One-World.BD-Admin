@@ -5,7 +5,8 @@ import Typography from '@mui/material/Typography';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
 import RadioButtonUncheckedRoundedIcon from '@mui/icons-material/RadioButtonUncheckedRounded';
-import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../tokens/ow09Tokens';
+import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../tokens/ow09Tokens';
+import { OW09_VAR } from '../tokens/workspaceThemes';
 
 export type WorkflowJourneyStepStatus = 'completed' | 'active' | 'pending' | 'attention';
 
@@ -39,17 +40,17 @@ export const OwWorkflowJourneyBar: React.FC<OwWorkflowJourneyBarProps> = ({
       sx={{
         p: OW09_SPACE.cardPad,
         mb: OW09_SPACE.sectionGap,
-        backgroundColor: OW09_COLORS.surface,
-        border: `1px solid ${OW09_COLORS.studioHairline}`,
+        backgroundColor: OW09_VAR.surface,
+        border: `1px solid ${OW09_VAR.studioHairline}`,
         borderRadius: `${OW09_RADIUS.card}px`,
-        boxShadow: OW09_LAYOUT.cardShadow,
+        boxShadow: OW09_VAR.cardShadow,
       }}
     >
       {title && (
         <Typography
           variant="subtitle2"
           sx={{
-            color: OW09_COLORS.secondaryText,
+            color: OW09_VAR.secondaryText,
             fontWeight: 600,
             mb: '14px',
             letterSpacing: '0.01em',
@@ -75,28 +76,28 @@ export const OwWorkflowJourneyBar: React.FC<OwWorkflowJourneyBarProps> = ({
           const isAttention = step.status === 'attention';
 
           const bgColor = isActive
-            ? OW09_COLORS.studioGuideBg
+            ? OW09_VAR.studioGuideBg
             : isCompleted
               ? '#F1F8F4'
               : isAttention
                 ? '#FDF7E9'
-                : OW09_COLORS.studioTintedSurface;
+                : OW09_VAR.studioTintedSurface;
 
           const borderColor = isActive
-            ? OW09_COLORS.primary
+            ? OW09_VAR.primary
             : isCompleted
               ? '#C5E2D1'
               : isAttention
                 ? '#EBD39D'
-                : OW09_COLORS.studioHairline;
+                : OW09_VAR.studioHairline;
 
           const accentColor = isActive
-            ? OW09_COLORS.primary
+            ? OW09_VAR.primary
             : isCompleted
               ? OW09_COLORS.success
               : isAttention
                 ? OW09_COLORS.warning
-                : OW09_COLORS.secondaryText;
+                : OW09_VAR.secondaryText;
 
           const content = (
             <Box
@@ -118,12 +119,12 @@ export const OwWorkflowJourneyBar: React.FC<OwWorkflowJourneyBarProps> = ({
                   alignItems: 'center',
                   justifyContent: 'center',
                   backgroundColor: isActive
-                    ? OW09_COLORS.primary
+                    ? OW09_VAR.primary
                     : isCompleted
                       ? OW09_COLORS.statusSuccessBg
                       : isAttention
                         ? OW09_COLORS.statusWarningBg
-                        : OW09_COLORS.surface,
+                        : OW09_VAR.surface,
                   color: isActive ? '#FFFFFF' : accentColor,
                   border: isActive ? 'none' : `1px solid ${borderColor}`,
                   fontSize: '0.8125rem',
@@ -146,7 +147,7 @@ export const OwWorkflowJourneyBar: React.FC<OwWorkflowJourneyBarProps> = ({
                 <Typography
                   variant="subtitle2"
                   sx={{
-                    color: isActive ? OW09_COLORS.primary : OW09_COLORS.mainText,
+                    color: isActive ? OW09_VAR.primary : OW09_VAR.mainText,
                     fontWeight: isActive ? 600 : 500,
                     lineHeight: 1.3,
                   }}
@@ -159,7 +160,7 @@ export const OwWorkflowJourneyBar: React.FC<OwWorkflowJourneyBarProps> = ({
                     sx={{
                       display: 'block',
                       mt: 0.4,
-                      color: isActive || isAttention ? accentColor : OW09_COLORS.secondaryText,
+                      color: isActive || isAttention ? accentColor : OW09_VAR.secondaryText,
                       lineHeight: 1.25,
                     }}
                   >
@@ -183,8 +184,8 @@ export const OwWorkflowJourneyBar: React.FC<OwWorkflowJourneyBarProps> = ({
               ? {
                   cursor: 'pointer',
                   '&:hover': {
-                    borderColor: OW09_COLORS.primary,
-                    backgroundColor: isActive ? OW09_COLORS.studioGuideBg : OW09_COLORS.studioTileHover,
+                    borderColor: OW09_VAR.primary,
+                    backgroundColor: isActive ? OW09_VAR.studioGuideBg : OW09_VAR.studioTileHover,
                   },
                 }
               : {}),

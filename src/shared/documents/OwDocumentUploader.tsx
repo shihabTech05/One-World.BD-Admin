@@ -10,6 +10,7 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OW09_VAR } from '../../design-system/tokens/workspaceThemes';
 import type { StaffSession, UploadedFileSlotRecord } from '../../api/contracts/types';
 import { adminApi } from '../../api/endpoints/adminApi';
 import { validateDocumentUploadFile } from '../../utilities/validation';
@@ -212,8 +213,8 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
       sx={{
         p: '20px',
         borderRadius: `${OW09_RADIUS.control}px`,
-        border: `1px solid ${errorText || localError ? OW09_COLORS.danger : OW09_COLORS.border}`,
-        backgroundColor: OW09_COLORS.surface,
+        border: `1px solid ${errorText || localError ? OW09_COLORS.danger : OW09_VAR.border}`,
+        backgroundColor: OW09_VAR.surface,
         display: 'flex',
         flexDirection: 'column',
         gap: '14px',
@@ -229,11 +230,11 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
         }}
       >
         <Box>
-          <Typography variant="subtitle1" sx={{ color: OW09_COLORS.mainText }}>
+          <Typography variant="subtitle1" sx={{ color: OW09_VAR.mainText }}>
             {label}
             {required ? ' *' : ''}
           </Typography>
-          <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+          <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText }}>
             {helperText ?? t('docSupportedFormatsHint')}
           </Typography>
         </Box>
@@ -292,8 +293,8 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
               sx={{
                 p: '14px 16px',
                 borderRadius: `${OW09_RADIUS.control}px`,
-                backgroundColor: OW09_COLORS.surfaceSubtle,
-                border: `1px solid ${OW09_COLORS.border}`,
+                backgroundColor: OW09_VAR.surfaceSubtle,
+                border: `1px solid ${OW09_VAR.border}`,
                 display: 'flex',
                 flexWrap: 'wrap',
                 alignItems: 'center',
@@ -302,15 +303,15 @@ export const OwDocumentUploader: React.FC<OwDocumentUploaderProps> = ({
               }}
             >
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 }}>
-                <InsertDriveFileOutlinedIcon sx={{ color: OW09_COLORS.primary }} />
+                <InsertDriveFileOutlinedIcon sx={{ color: OW09_VAR.primary }} />
                 <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 600, color: OW09_COLORS.mainText }}>
+                  <Typography variant="body2" sx={{ fontWeight: 600, color: OW09_VAR.mainText }}>
                     {file.fileName}
                   </Typography>
                   <Typography
                     variant="body2"
                     className="tabular-nums"
-                    sx={{ color: OW09_COLORS.secondaryText, fontSize: '0.875rem', wordBreak: 'break-all' }}
+                    sx={{ color: OW09_VAR.secondaryText, fontSize: '0.875rem', wordBreak: 'break-all' }}
                   >
                     {formatBytes(file.sizeBytes)} · SHA-256: {file.sha256}
                   </Typography>

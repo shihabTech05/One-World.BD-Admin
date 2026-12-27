@@ -4,7 +4,8 @@ import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import { OW09_COLORS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OW09_VAR } from '../../design-system/tokens/workspaceThemes';
 import { useLocalization } from '../../localization/LocalizationContext';
 
 export interface OwDrawerProps {
@@ -32,7 +33,7 @@ export const OwDrawer: React.FC<OwDrawerProps> = ({
   subtitle,
   width = 520,
   hideHeader = false,
-  surfaceColor = OW09_COLORS.surface,
+  surfaceColor = OW09_VAR.surface,
   bodyPadding,
   dataTestId,
   footer,
@@ -64,7 +65,7 @@ export const OwDrawer: React.FC<OwDrawerProps> = ({
           sx={{
             px: OW09_SPACE.overlayX,
             py: OW09_SPACE.overlayHeaderY,
-            borderBottom: `1px solid ${OW09_COLORS.border}`,
+            borderBottom: `1px solid ${OW09_VAR.border}`,
             display: 'flex',
             alignItems: 'flex-start',
             justifyContent: 'space-between',
@@ -72,11 +73,11 @@ export const OwDrawer: React.FC<OwDrawerProps> = ({
           }}
         >
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="h2" component="h2" sx={{ color: OW09_COLORS.mainText }}>
+            <Typography variant="h2" component="h2" sx={{ color: OW09_VAR.mainText }}>
               {title}
             </Typography>
             {subtitle && (
-              <Typography variant="body2" sx={{ mt: '6px', color: OW09_COLORS.secondaryText }}>
+              <Typography variant="body2" sx={{ mt: '6px', color: OW09_VAR.secondaryText }}>
                 {subtitle}
               </Typography>
             )}
@@ -102,7 +103,7 @@ export const OwDrawer: React.FC<OwDrawerProps> = ({
           sx={{
             px: OW09_SPACE.overlayX,
             py: '18px',
-            borderTop: `1px solid ${OW09_COLORS.border}`,
+            borderTop: `1px solid ${OW09_VAR.border}`,
             display: 'flex',
             flexWrap: 'wrap',
             justifyContent: 'flex-end',

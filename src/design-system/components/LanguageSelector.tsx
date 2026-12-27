@@ -8,7 +8,8 @@ import ListItemText from '@mui/material/ListItemText';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import { OwButton } from './OwButton';
-import { OW09_COLORS, SUPPORTED_LOCALES, type AppLocale } from '../tokens/ow09Tokens';
+import { SUPPORTED_LOCALES, type AppLocale } from '../tokens/ow09Tokens';
+import { OW09_VAR } from '../tokens/workspaceThemes';
 import { useLocalization } from '../../localization/LocalizationContext';
 
 export interface LanguageSelectorProps {
@@ -61,23 +62,23 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
           borderRadius: '10px',
           border: 'none',
           backgroundColor: 'transparent',
-          color: OW09_COLORS.mainText,
+          color: OW09_VAR.mainText,
           fontFamily: 'inherit',
           fontSize: '0.875rem',
           fontWeight: 500,
           cursor: 'pointer',
           transition: 'background-color 140ms ease',
           '&:hover': {
-            backgroundColor: OW09_COLORS.studioTintedSurface,
+            backgroundColor: OW09_VAR.studioTintedSurface,
           },
           '&:focus-visible': {
-            outline: `2px solid ${OW09_COLORS.primary}`,
+            outline: `2px solid ${OW09_VAR.primary}`,
             outlineOffset: -2,
           },
         }}
       >
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-          <LanguageIcon sx={{ fontSize: 19, color: OW09_COLORS.secondaryText, flexShrink: 0 }} />
+          <LanguageIcon sx={{ fontSize: 19, color: OW09_VAR.secondaryText, flexShrink: 0 }} />
           <span>{t('languageLabel')}</span>
         </Box>
         <Box
@@ -86,11 +87,11 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
             px: '8px',
             py: '3px',
             borderRadius: '6px',
-            backgroundColor: OW09_COLORS.studioTintedSurface,
-            border: `1px solid ${OW09_COLORS.studioHairline}`,
+            backgroundColor: OW09_VAR.studioTintedSurface,
+            border: `1px solid ${OW09_VAR.studioHairline}`,
             fontSize: '0.75rem',
             fontWeight: 600,
-            color: OW09_COLORS.mainText,
+            color: OW09_VAR.mainText,
             lineHeight: 1.3,
             whiteSpace: 'nowrap',
             flexShrink: 0,
@@ -112,18 +113,18 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
           width: 40,
           height: 40,
           borderRadius: '10px',
-          border: `1px solid ${OW09_COLORS.studioHairline}`,
-          backgroundColor: OW09_COLORS.surface,
-          color: OW09_COLORS.primary,
+          border: `1px solid ${OW09_VAR.studioHairline}`,
+          backgroundColor: OW09_VAR.surface,
+          color: OW09_VAR.primary,
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
           cursor: 'pointer',
           '&:hover': {
-            backgroundColor: OW09_COLORS.studioTintedSurface,
+            backgroundColor: OW09_VAR.studioTintedSurface,
           },
           '&:focus-visible': {
-            outline: `2px solid ${OW09_COLORS.primary}`,
+            outline: `2px solid ${OW09_VAR.primary}`,
             outlineOffset: -2,
           },
         }}
@@ -138,7 +139,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
         aria-haspopup="menu"
         aria-expanded={open}
         data-testid={testId}
-        startIcon={<LanguageIcon fontSize="small" sx={{ color: OW09_COLORS.primary }} />}
+        startIcon={<LanguageIcon fontSize="small" sx={{ color: OW09_VAR.primary }} />}
         endIcon={<KeyboardArrowDownIcon fontSize="small" />}
         sx={{
           minWidth: compact ? 84 : 112,
@@ -183,8 +184,8 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
               mt: variant === 'default' ? '8px' : 0,
               minWidth: 168,
               borderRadius: '14px',
-              border: `1px solid ${OW09_COLORS.studioHairline}`,
-              boxShadow: '0 14px 34px rgba(15, 42, 41, 0.14)',
+              border: `1px solid ${OW09_VAR.studioHairline}`,
+              boxShadow: OW09_VAR.menuShadow,
             },
           },
         }}
@@ -198,7 +199,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
               data-testid={`language-option-${item.code}`}
               onClick={() => handleSelect(item.code)}
             >
-              <ListItemIcon sx={{ minWidth: 28, color: OW09_COLORS.primary }}>
+              <ListItemIcon sx={{ minWidth: 28, color: OW09_VAR.primary }}>
                 {selected ? <CheckIcon fontSize="small" /> : null}
               </ListItemIcon>
               <ListItemText
@@ -207,7 +208,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
                   primary: {
                     sx: {
                       fontWeight: selected ? 600 : 400,
-                      color: selected ? OW09_COLORS.primary : OW09_COLORS.mainText,
+                      color: selected ? OW09_VAR.primary : OW09_VAR.mainText,
                     },
                   },
                 }}

@@ -26,7 +26,8 @@ import { OwButton } from '../../design-system/components/OwButton';
 import { OwMetricCard } from '../../design-system/components/OwMetricCard';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
-import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OW09_VAR } from '../../design-system/tokens/workspaceThemes';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
 import { OwTextField } from '../../shared/forms/OwTextField';
@@ -249,11 +250,11 @@ const SerbiaDashboardLegacy: React.FC = () => {
             <Typography
               variant="subtitle2"
               className="tabular-nums"
-              sx={{ whiteSpace: 'nowrap', fontSize: '0.84375rem', fontWeight: 600, color: OW09_COLORS.mainText }}
+              sx={{ whiteSpace: 'nowrap', fontSize: '0.84375rem', fontWeight: 600, color: OW09_VAR.mainText }}
             >
               {row.clientReference}
             </Typography>
-            <Typography variant="caption" className="tabular-nums" sx={{ whiteSpace: 'nowrap', color: OW09_COLORS.secondaryText }}>
+            <Typography variant="caption" className="tabular-nums" sx={{ whiteSpace: 'nowrap', color: OW09_VAR.secondaryText }}>
               Rev {row.revision} · {formatDate(row.receivedAt, 'Europe/Belgrade')}
             </Typography>
           </Box>
@@ -265,7 +266,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
         minWidth: 128,
         render: (row) => (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-            <Typography variant="body2" sx={{ fontWeight: 600, color: OW09_COLORS.mainText, lineHeight: 1.35 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600, color: OW09_VAR.mainText, lineHeight: 1.35 }}>
               {row.applicantName}
             </Typography>
             {row.submittingCompanyId && row.submittingCompanyName && (
@@ -280,7 +281,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
                 sx={{
                   alignSelf: { xs: 'flex-end', md: 'flex-start' },
                   textAlign: { xs: 'right', md: 'left' },
-                  color: OW09_COLORS.primary,
+                  color: OW09_VAR.primary,
                   fontWeight: 500,
                   fontSize: '0.75rem',
                   lineHeight: 1.3,
@@ -301,10 +302,10 @@ const SerbiaDashboardLegacy: React.FC = () => {
         render: (row) =>
           row.verifiedEmployerName ? (
             <Box>
-              <Typography variant="body2" sx={{ fontWeight: 500, color: OW09_COLORS.mainText, lineHeight: 1.35 }}>
+              <Typography variant="body2" sx={{ fontWeight: 500, color: OW09_VAR.mainText, lineHeight: 1.35 }}>
                 {row.verifiedEmployerName}
               </Typography>
-              <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_COLORS.secondaryText }}>
+              <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_VAR.secondaryText }}>
                 {row.verifiedEmployerRegistryCode}
               </Typography>
             </Box>
@@ -357,7 +358,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
               tone={getAgingTone(row.agingBand)}
               size="compact"
             />
-            <Typography variant="caption" sx={{ color: OW09_COLORS.secondaryText, whiteSpace: 'nowrap' }}>
+            <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, whiteSpace: 'nowrap' }}>
               {formatStatusLabel(row.source, locale)}
             </Typography>
           </Box>
@@ -467,7 +468,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
                 )
               }
               onClick={() => setSummaryVisible((prev) => !prev)}
-              sx={{ color: OW09_COLORS.secondaryText, fontWeight: 500 }}
+              sx={{ color: OW09_VAR.secondaryText, fontWeight: 500 }}
             >
               {summaryVisible ? t('hideSummary') : t('showSummary')}
             </OwButton>
@@ -711,7 +712,7 @@ const SerbiaDashboardLegacy: React.FC = () => {
         }
       >
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <Typography variant="body2" sx={{ color: OW09_COLORS.secondaryText }}>
+          <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText }}>
             {companyCases.length} Serbia verification case(s) submitted by this Bangladesh recruiting company. Each case retains independent inspection and decision lifecycle.
           </Typography>
           <Divider />
@@ -721,8 +722,8 @@ const SerbiaDashboardLegacy: React.FC = () => {
               sx={{
                 p: '18px 20px',
                 borderRadius: `${OW09_RADIUS.control}px`,
-                border: `1px solid ${OW09_COLORS.border}`,
-                backgroundColor: OW09_COLORS.surfaceSubtle,
+                border: `1px solid ${OW09_VAR.border}`,
+                backgroundColor: OW09_VAR.surfaceSubtle,
                 display: 'flex',
                 flexDirection: 'column',
                 gap: OW09_SPACE.inlineGap,

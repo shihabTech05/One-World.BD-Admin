@@ -9,7 +9,8 @@ import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OW09_VAR } from '../../design-system/tokens/workspaceThemes';
 import { useLocalization } from '../../localization/LocalizationContext';
 
 export type OwDialogSize = 'small' | 'standard' | 'review';
@@ -103,7 +104,7 @@ export const OwDialog: React.FC<OwDialogProps> = ({
         sx={{
           px: OW09_SPACE.overlayX,
           py: OW09_SPACE.overlayHeaderY,
-          borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+          borderBottom: `1px solid ${OW09_VAR.borderSubtle}`,
           display: 'flex',
           alignItems: 'flex-start',
           justifyContent: 'space-between',
@@ -115,7 +116,7 @@ export const OwDialog: React.FC<OwDialogProps> = ({
             {title}
           </Typography>
           {subtitle && (
-            <Typography variant="body2" sx={{ mt: '4px', color: OW09_COLORS.secondaryText }}>
+            <Typography variant="body2" sx={{ mt: '4px', color: OW09_VAR.secondaryText }}>
               {subtitle}
             </Typography>
           )}
@@ -126,7 +127,7 @@ export const OwDialog: React.FC<OwDialogProps> = ({
           sx={{
             mt: '-4px',
             mr: '-8px',
-            color: OW09_COLORS.secondaryText,
+            color: OW09_VAR.secondaryText,
           }}
         >
           <CloseRoundedIcon />
@@ -147,7 +148,7 @@ export const OwDialog: React.FC<OwDialogProps> = ({
           sx={{
             px: OW09_SPACE.overlayX,
             py: '18px',
-            borderTop: `1px solid ${OW09_COLORS.borderSubtle}`,
+            borderTop: `1px solid ${OW09_VAR.borderSubtle}`,
             gap: OW09_SPACE.inlineGap,
             flexWrap: 'wrap',
           }}

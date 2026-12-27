@@ -8,8 +8,9 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background-color: #eef3f2;
-  color: #1e2e2e;
+  background-color: var(--ow-studio-canvas, #eef3f2);
+  color: var(--ow-main-text, #1e2e2e);
+  transition: background-color 180ms ease, color 180ms ease;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

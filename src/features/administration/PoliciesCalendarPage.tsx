@@ -22,7 +22,8 @@ import { OwButton } from '../../design-system/components/OwButton';
 import { OwPageHeader } from '../../design-system/components/OwPageHeader';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
-import { OW09_COLORS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OW09_VAR } from '../../design-system/tokens/workspaceThemes';
 import { useNotification } from '../../shared/feedback/NotificationContext';
 import { OwDateField } from '../../shared/forms/OwDateField';
 import { OwSelectField } from '../../shared/forms/OwSelectField';
@@ -892,7 +893,7 @@ export const PoliciesCalendarPage: React.FC = () => {
                       justifyContent: 'space-between',
                       gap: '14px',
                       py: '16px',
-                      borderBottom: `1px solid ${OW09_COLORS.borderSubtle}`,
+                      borderBottom: `1px solid ${OW09_VAR.borderSubtle}`,
                     }}
                   >
                     <Box>
@@ -1025,7 +1026,7 @@ export const PoliciesCalendarPage: React.FC = () => {
                       justifyContent: 'space-between',
                       alignItems: 'center',
                       p: '16px',
-                      border: `1px solid ${OW09_COLORS.borderSubtle}`,
+                      border: `1px solid ${OW09_VAR.borderSubtle}`,
                       borderRadius: 1,
                     }}
                   >
@@ -1523,7 +1524,7 @@ export const PoliciesCalendarPage: React.FC = () => {
         {previewArticle && (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <Box>
-              <Typography variant="subtitle2" sx={{ color: OW09_COLORS.primary, mb: 1 }}>
+              <Typography variant="subtitle2" sx={{ color: OW09_VAR.primary, mb: 1 }}>
                 English preview
               </Typography>
               <Typography variant="h3" sx={{ mb: 1.5 }}>
@@ -1533,7 +1534,7 @@ export const PoliciesCalendarPage: React.FC = () => {
             </Box>
             <Divider />
             <Box>
-              <Typography variant="subtitle2" sx={{ color: OW09_COLORS.primary, mb: 1 }}>
+              <Typography variant="subtitle2" sx={{ color: OW09_VAR.primary, mb: 1 }}>
                 বাংলা প্রিভিউ
               </Typography>
               <Typography variant="h3" sx={{ mb: 1.5 }}>

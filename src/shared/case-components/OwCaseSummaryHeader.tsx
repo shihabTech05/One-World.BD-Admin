@@ -5,6 +5,7 @@ import AssignmentRoundedIcon from '@mui/icons-material/AssignmentRounded';
 import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded';
 import VerifiedUserRoundedIcon from '@mui/icons-material/VerifiedUserRounded';
 import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
+import { OW09_VAR } from '../../design-system/tokens/workspaceThemes';
 import { OwStatusChip, type OwStatusTone } from '../../design-system/components/OwStatusChip';
 
 export interface OwCaseSummaryHeaderProps {
@@ -51,10 +52,10 @@ export const OwCaseSummaryHeader: React.FC<OwCaseSummaryHeaderProps> = ({
       sx={{
         p: OW09_SPACE.cardPad,
         mb: OW09_SPACE.sectionGap,
-        backgroundColor: OW09_COLORS.surface,
-        border: `1px solid ${OW09_COLORS.studioHairline}`,
+        backgroundColor: OW09_VAR.surface,
+        border: `1px solid ${OW09_VAR.studioHairline}`,
         borderRadius: `${OW09_RADIUS.card}px`,
-        boxShadow: OW09_LAYOUT.cardShadow,
+        boxShadow: OW09_VAR.cardShadow,
       }}
     >
       <Box
@@ -65,7 +66,7 @@ export const OwCaseSummaryHeader: React.FC<OwCaseSummaryHeaderProps> = ({
           justifyContent: 'space-between',
           gap: OW09_SPACE.controlGap,
           pb: '20px',
-          borderBottom: `1px solid ${OW09_COLORS.studioHairline}`,
+          borderBottom: `1px solid ${OW09_VAR.studioHairline}`,
         }}
       >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: OW09_SPACE.inlineGap, minWidth: 0 }}>
@@ -75,8 +76,8 @@ export const OwCaseSummaryHeader: React.FC<OwCaseSummaryHeaderProps> = ({
               width: 42,
               height: 42,
               borderRadius: '12px',
-              backgroundColor: OW09_COLORS.studioGuideBg,
-              color: OW09_COLORS.primary,
+              backgroundColor: OW09_VAR.studioGuideBg,
+              color: OW09_VAR.primary,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -109,15 +110,15 @@ export const OwCaseSummaryHeader: React.FC<OwCaseSummaryHeaderProps> = ({
           sx={{
             p: '16px 18px',
             borderRadius: '12px',
-            backgroundColor: OW09_COLORS.studioTintedSurface,
+            backgroundColor: OW09_VAR.studioTintedSurface,
             display: 'flex',
             alignItems: 'flex-start',
             gap: OW09_SPACE.inlineGap,
           }}
         >
-          <BusinessRoundedIcon sx={{ fontSize: 20, color: OW09_COLORS.secondaryText, mt: '2px' }} />
+          <BusinessRoundedIcon sx={{ fontSize: 20, color: OW09_VAR.secondaryText, mt: '2px' }} />
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="subtitle2" sx={{ color: OW09_COLORS.secondaryText }}>
+            <Typography variant="subtitle2" sx={{ color: OW09_VAR.secondaryText }}>
               {labels.submittingCompany}
             </Typography>
             <Typography variant="body1" sx={{ mt: '4px', fontWeight: 500 }}>
@@ -130,7 +131,7 @@ export const OwCaseSummaryHeader: React.FC<OwCaseSummaryHeaderProps> = ({
           sx={{
             p: '16px 18px',
             borderRadius: '12px',
-            backgroundColor: verifiedEmployerName ? '#F1F8F4' : OW09_COLORS.studioTintedSurface,
+            backgroundColor: verifiedEmployerName ? '#F1F8F4' : OW09_VAR.studioTintedSurface,
             display: 'flex',
             alignItems: 'flex-start',
             gap: OW09_SPACE.inlineGap,
@@ -139,12 +140,12 @@ export const OwCaseSummaryHeader: React.FC<OwCaseSummaryHeaderProps> = ({
           <VerifiedUserRoundedIcon
             sx={{
               fontSize: 20,
-              color: verifiedEmployerName ? OW09_COLORS.success : OW09_COLORS.secondaryText,
+              color: verifiedEmployerName ? OW09_COLORS.success : OW09_VAR.secondaryText,
               mt: 0.25,
             }}
           />
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="subtitle2" sx={{ color: OW09_COLORS.secondaryText }}>
+            <Typography variant="subtitle2" sx={{ color: OW09_VAR.secondaryText }}>
               {labels.verifiedEmployer}
             </Typography>
             <Typography variant="body1" className="tabular-nums" sx={{ mt: 0.4, fontWeight: 500 }}>

@@ -37,6 +37,7 @@ import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwStudioGuidePanel } from '../../design-system/components/OwStudioGuidePanel';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
 import { OW09_COLORS, OW09_LAYOUT, OW09_RADIUS } from '../../design-system/tokens/ow09Tokens';
+import { OW09_VAR } from '../../design-system/tokens/workspaceThemes';
 import { OwCaseSummaryHeader } from '../../shared/case-components/OwCaseSummaryHeader';
 import {
   OwDocumentPreview,
@@ -1157,7 +1158,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
         }}
       >
         <Box sx={{ minWidth: 0 }}>
-          <Box sx={{ borderBottom: `1px solid ${OW09_COLORS.studioHairline}`, mb: 4 }}>
+          <Box sx={{ borderBottom: `1px solid ${OW09_VAR.studioHairline}`, mb: 4 }}>
             <Tabs
               value={activeTab}
               onChange={(_e, val) => setActiveTab(val)}
@@ -1191,8 +1192,8 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                   sx={{
                     p: 3.5,
                     borderRadius: `${OW09_RADIUS.control}px`,
-                    backgroundColor: OW09_COLORS.surfaceSubtle,
-                    border: `1px solid ${OW09_COLORS.borderSubtle}`,
+                    backgroundColor: OW09_VAR.surfaceSubtle,
+                    border: `1px solid ${OW09_VAR.borderSubtle}`,
                   }}
                 >
                   <Typography variant="subtitle2">{formatStatusLabel(duty, locale)}</Typography>
@@ -1247,8 +1248,8 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                     sx={{
                       p: 4,
                       borderRadius: `${OW09_RADIUS.control}px`,
-                      border: `1px solid ${OW09_COLORS.borderSubtle}`,
-                      backgroundColor: OW09_COLORS.surfaceSubtle,
+                      border: `1px solid ${OW09_VAR.borderSubtle}`,
+                      backgroundColor: OW09_VAR.surfaceSubtle,
                     }}
                   >
                     <Box
@@ -1328,8 +1329,8 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                   sx={{
                     p: 4,
                     borderRadius: `${OW09_RADIUS.control}px`,
-                    border: `1px solid ${OW09_COLORS.borderSubtle}`,
-                    backgroundColor: OW09_COLORS.surfaceSubtle,
+                    border: `1px solid ${OW09_VAR.borderSubtle}`,
+                    backgroundColor: OW09_VAR.surfaceSubtle,
                   }}
                 >
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '14px', mb: 1 }}>
@@ -1364,7 +1365,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                     </Typography>
                   )}
                   {req.resolutionReason && (
-                    <Typography variant="body2" sx={{ mt: 1, color: OW09_COLORS.primary }}>
+                    <Typography variant="body2" sx={{ mt: 1, color: OW09_VAR.primary }}>
                       Resolution ({req.resolutionDisposition}): {req.resolutionReason}
                     </Typography>
                   )}
@@ -1696,7 +1697,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
                     sx={{
                       p: 3.5,
                       borderRadius: `${OW09_RADIUS.control}px`,
-                      border: `1px solid ${OW09_COLORS.borderSubtle}`,
+                      border: `1px solid ${OW09_VAR.borderSubtle}`,
                       display: 'flex',
                       flexWrap: 'wrap',
                       alignItems: 'center',
@@ -1773,7 +1774,7 @@ const SerbiaCaseDetailLegacy: React.FC = () => {
         title={t('guideTitle')}
         hideHeader
         width={{ xs: '92vw', sm: 370 }}
-        surfaceColor={OW09_COLORS.studioCanvas}
+        surfaceColor={OW09_VAR.studioCanvas}
         bodyPadding="20px"
       >
         {buildSerbiaGuidePanel(true)}
