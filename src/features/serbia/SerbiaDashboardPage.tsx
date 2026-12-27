@@ -111,13 +111,14 @@ export const SerbiaDashboardPage: React.FC = () => {
   const connected = adminApi.isOfficeConnected();
   if (connected && session?.activeRole === 'RS_LEAD') return <>
     <OfficePendingNotices /><OfficeEscalationsPanel mode="LEAD" /><OfficePolicyQueue kind="transfer"/><OfficeLeadCases />
+    <OfficePolicyQueue kind="referral" role="RS_LEAD"/>
   </>;
   if(connected&&session?.activeRole==='RS_INTAKE')return <OfficePolicyQueue kind="transfer"/>;
   if(connected&&session?.activeRole==='RS_INSPECTOR')return <OfficePolicyQueue kind="physical"/>;
   if(connected&&session?.activeRole==='RS_RELEASER')return <OfficePolicyQueue kind="release"/>;
   return <>
-    {connected && session?.activeRole==='RS_FINAL'&&<OfficePolicyQueue kind="referral" role="RS_FINAL"/>}
-    {connected && session?.activeRole === 'RS_FINAL' && <OfficePendingNotices />}
+    {connected && session?.activeRole==='RS_DECIDER'&&<OfficePolicyQueue kind="referral" role="RS_DECIDER"/>}
+    {connected && (session?.activeRole === 'RS_DECIDER' || session?.activeRole === 'RS_FINAL' || session?.activeRole === 'RS_LEAD') && <OfficePendingNotices />}
     {connected && (session?.activeRole === 'RS_DECIDER' || session?.activeRole === 'RS_FINAL')
       ? <OfficeFinalQueue /> : <SerbiaDashboardLegacy />}
   </>;

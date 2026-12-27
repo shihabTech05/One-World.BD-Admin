@@ -63,6 +63,19 @@ const rsFinalSession: StaffSession = {
   expiresAt: '2026-12-20T08:00:00.000Z',
 };
 
+const rsDeciderSession: StaffSession = {
+  staffId: 'stf-rs-decider-test',
+  email: 'decider@owbd.test',
+  fullName: 'Serbia Evidence Requester',
+  authorizedRoles: ['RS_DECIDER'],
+  activeRole: 'RS_DECIDER',
+  authorizedWorkspaces: ['serbia'],
+  office: 'RS',
+  status: 'ACTIVE',
+  sessionId: 'sess-rs-decider-test',
+  expiresAt: '2026-12-20T08:00:00.000Z',
+};
+
 const bdTransSession: StaffSession = {
   staffId: 'stf-bd-trans-08',
   email: 'trans@owbd.test',
@@ -181,6 +194,20 @@ describe('OW14 Admin Frontend Closure & Safety Invariants', () => {
       canPerformAction({ session: rsFinalSession, action: 'RS_REFER_TO_GOV', requiredOffice: 'RS' }),
       true,
     );
+    assert.equal(canPerformAction({ session: rsDeciderSession, action: 'RS_FINAL_DECIDE', requiredOffice: 'RS' }), false);
+    assert.equal(canPerformAction({ session: rsDeciderSession, action: 'RS_REFER_TO_GOV', requiredOffice: 'RS' }), false);
+    assert.equal(canPerformAction({ session: rsDeciderSession, action: 'BD_ISSUE_EVIDENCE_REQUEST', requiredOffice: 'RS' }), true);
+    assert.equal(canPerformAction({ session: rsDeciderSession, action: 'RS_RESOLVE_REQUEST', requiredOffice: 'RS' }), true);
+
+    const dashboard = readFileSync(resolve(process.cwd(), 'src/features/serbia/SerbiaDashboardPage.tsx'), 'utf8');
+    const caseDetail = readFileSync(resolve(process.cwd(), 'src/features/serbia/SerbiaCaseDetailPage.tsx'), 'utf8');
+    const finalReview = readFileSync(resolve(process.cwd(), 'src/features/serbia/OfficeFinalReview.tsx'), 'utf8');
+    const pendingNotices = readFileSync(resolve(process.cwd(), 'src/features/serbia/OfficePendingNotices.tsx'), 'utf8');
+    assert.match(dashboard, /session\?\.activeRole === 'RS_DECIDER' \|\| session\?\.activeRole === 'RS_FINAL'/);
+    assert.match(caseDetail, /session\?\.activeRole === 'RS_DECIDER' \|\| session\?\.activeRole === 'RS_FINAL'/);
+    assert.match(finalReview, /role === 'RS_FINAL' && view\.allowedActions\.includes\('A42'\)/);
+    assert.match(finalReview, /role === 'RS_FINAL' && view\.allowedActions\.includes\('N04'\)/);
+    assert.match(pendingNotices, /session\?\.activeRole === 'RS_FINAL'/);
     assert.equal(
       canPerformAction({ session: bdTransSession, action: 'BD_TRANSLATION_EDIT', requiredOffice: 'BD' }),
       true,
