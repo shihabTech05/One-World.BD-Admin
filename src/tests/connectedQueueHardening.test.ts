@@ -245,7 +245,9 @@ test('validateConnectedIntake accepts physical simulated references and applies 
 test('ConnectedAssistedIntakePage and ConnectedBangladeshQueue uphold state reset, consent invalidation, payment guards, and roster fidelity', () => {
   const intakeSrc = readRepoFile('src/features/bangladesh/ConnectedAssistedIntakePage.tsx');
   assert.match(intakeSrc, /if \(!caseId\) \{[\s\S]*setStep\(0\)/);
-  assert.match(intakeSrc, /selectedCompanyId:view\.submittingCompanyId\?\?selected\?\.id\?\?null/);
+  assert.match(intakeSrc, /resolveIntakeCompany\(\s*view\.submittingCompanyId/);
+  assert.match(intakeSrc, /key\('add-company-applicant', \[company\.id, current\.caseId\]\)/);
+  assert.match(intakeSrc, /navigate\('\/bangladesh\/assisted-intake\/company\/' \+ next\.caseId/);
   assert.match(intakeSrc, /canRunSimulatedPayment\(payment,paymentMethod\)/);
   assert.match(intakeSrc, /extractValidReceipt/);
   assert.match(intakeSrc, /const latestRef=simRefs\.filter\(r=>r\.fieldId===id\)\.at\(-1\)/);

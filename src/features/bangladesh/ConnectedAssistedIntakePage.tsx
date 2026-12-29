@@ -52,6 +52,7 @@ import { useAuth } from '../authentication/AuthContext';
 import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { serializeAssistedIntakeSnapshot } from './assistedIntakeSerializer';
 import { validateConnectedIntake } from './connectedIntakeValidation';
+import { resolveIntakeCompany } from './resolveIntakeCompany';
 import { IntakeAttachmentControl, isIntakeAttachmentFile, isValidIntakeAttachment } from './IntakeAttachmentControl';
 import { isValidIntakePhone, normalizeIntakePhone } from './connectedIntakePhone';
 import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
@@ -993,9 +994,26 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const isDraft = !view || view.status === 'DRAFT';
 
   const handleAddCompanyApplicant = () => {
-    if (!view) return;
-    navigate('/bangladesh/assisted-intake/company', {
-      state: { selectedCompany: selected, selectedCompanyId: view.submittingCompanyId ?? selected?.id ?? null },
+    void run(async () => {
+      if (!view?.submittingCompanyId || isIndividualCase) throw Error('INVALID_STATE');
+      const current = view.status === 'DRAFT' ? await saveAll() : view;
+      const company = await resolveIntakeCompany(
+        view.submittingCompanyId, selected,
+        async after => (await client.companies({ after })).data,
+      );
+      // Scope the request to the current case so retries cannot create duplicates,
+      // and adding a third applicant creates a distinct draft.
+      const next = validView((await client.createIntake(company.id, {
+        profileId: company.profileId,
+        authorityAccepted: true,
+        requestKey: key('add-company-applicant', [company.id, current.caseId]),
+      })).data);
+      if (next.caseId === current.caseId || next.submittingCompanyId !== company.id ||
+          next.status !== 'DRAFT') throw Error('INVALID_RESPONSE');
+      invalidateQueue();
+      navigate('/bangladesh/assisted-intake/company/' + next.caseId, {
+        state: { selectedCompany: company },
+      });
     });
   };
 
@@ -2493,7 +2511,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                   intent="secondary"
                                   startIcon={<PersonAddAlt1RoundedIcon />}
                                   disabled={busy}
-                                  onClick={()=>navigate('/bangladesh/assisted-intake/company',{state:{selectedCompany:selected,selectedCompanyId:view.submittingCompanyId??selected?.id??null}})}
+                                  onClick={handleAddCompanyApplicant}
                                 >
                                   {tr('Add next applicant','পরবর্তী আবেদনকারী যোগ করুন')}
                                 </OwButton>
