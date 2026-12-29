@@ -72,7 +72,7 @@ export function AgencyLicensePanel({view,busy,onLink}:{view:OfficeIntakeResult;b
     {directory.isError&&<Alert severity="error" action={<OwButton intent="text" onClick={()=>void directory.refetch()}>{t('retry')}</OwButton>}>{tr('License directory unavailable.','লাইসেন্সের তালিকা পাওয়া যায়নি।')}</Alert>}
     {mode==='REUSE'?<OwSelectField id="existing-license" label={tr('Current license','বর্তমান লাইসেন্স')} value={license}
       options={currentOptions.map(l=>({value:l.id,label:l.number+' · '+l.issuer+' · '+l.validUntil}))}
-      onChange={v=>{setLicense(v);setConfirmed(false);}} disabled={busy}/>:<>
+      onChange={v=>{setLicense(v);}} disabled={busy}/>:<>
      {!doc&&<Alert severity="info">{tr('Attach the agency license above before verifying it.','যাচাইয়ের আগে উপরে এজেন্সির লাইসেন্স সংযুক্ত করুন।')}</Alert>}
      <OwTextField id="license-number" label={tr('License number','লাইসেন্স নম্বর')} value={number} onChange={e=>setNumber(e.target.value)} disabled={busy}/>
      <OwTextField id="license-issuer" label={tr('Issuing authority','প্রদানকারী কর্তৃপক্ষ')} value={issuer} onChange={e=>setIssuer(e.target.value)} disabled={busy}/>
