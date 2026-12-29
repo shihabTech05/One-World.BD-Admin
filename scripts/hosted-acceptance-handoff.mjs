@@ -297,15 +297,28 @@ export async function activateHostedSyntheticApplicant({cfg,intakeToken,state,ma
     ownedCase.json?.data?.caseId!==caseId) {
     throw new Error('Activated synthetic applicant could not read its own case.');
   }
+  const verifyMyApplications=async token=>{
+    const response=await callApi(cfg.apiBaseUrl,cfg.anonKey,token,'GET',
+      '/me/cases?locale=EN&limit=50',undefined,fetchImpl);
+    const page=response.json?.data;
+    if(response.status!==200||response.json?.meta?.contractVersion!=='1.1'||
+      !Array.isArray(page?.items)||!Number.isSafeInteger(page.total)||page.total<page.items.length||
+      !page.items.some(item=>item?.caseId===caseId)) {
+      throw new Error('Activated synthetic applicant could not find the paid case in My applications.');
+    }
+  };
+  await verifyMyApplications(accessToken);
   if(manual){
     const login=await callApi(cfg.apiBaseUrl,cfg.anonKey,'','POST','/account/simulation/login',
       {phone,password},fetchImpl);
-    if(login.status!==200||login.json?.data?.next!=='PROFILE'||!login.json?.data?.session?.access_token){
+    const returningToken=login.json?.data?.session?.access_token;
+    if(login.status!==200||login.json?.data?.next!=='PROFILE'||typeof returningToken!=='string'||!returningToken){
       throw new Error('The paid applicant could not sign in with the configured password.');
     }
-    const own=await callApi(cfg.apiBaseUrl,cfg.anonKey,login.json.data.session.access_token,'GET',
+    const own=await callApi(cfg.apiBaseUrl,cfg.anonKey,returningToken,'GET',
       '/cases/'+encodeURIComponent(caseId)+'?locale=EN',undefined,fetchImpl);
     if(own.status!==200||own.json?.data?.caseId!==caseId)throw new Error('Returning applicant could not read the case.');
+    await verifyMyApplications(returningToken);
   }
   return accessToken;
 }
