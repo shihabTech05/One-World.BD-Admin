@@ -434,7 +434,7 @@ test('office-client and officeFailure preserve HTTP 401/403/409/422/429/503 stat
   }
 });
 
-test('connectedIntakeValidation relaxes representative/agency rules only for individual self-applications', () => {
+test('connected intake requires representation for companies without requiring agency verification', () => {
   const verifiedDocs = ['F-0260', 'F-0261', 'F-0262', 'F-0263'].map((fieldId, i) => ({
     fileId: uuid(80 + i),
     linkId: uuid(180 + i),
@@ -451,7 +451,6 @@ test('connectedIntakeValidation relaxes representative/agency rules only for ind
     validSnapshot({ representativeActing: false }),
     'EMAIL',
     verifiedDocs,
-    false,
     { isIndividual: true },
   );
   assert.deepEqual(individualIssues, []);
@@ -460,12 +459,11 @@ test('connectedIntakeValidation relaxes representative/agency rules only for ind
     validSnapshot({ representativeActing: false }),
     'EMAIL',
     verifiedDocs,
-    false,
     { isIndividual: false },
   );
   assert.ok(companyIssues.some((i) => i.field === 'representativeActing'));
   assert.ok(companyIssues.some((i) => i.field === 'F-0264'));
-  assert.ok(companyIssues.some((i) => i.field === 'OW14-F02'));
+  assert.ok(!companyIssues.some((i) => i.field === 'OW14-F02'));
 });
 
 test('three-case synthetic story keeps self and company receipts, codes, and idempotency keys independent', async () => {
