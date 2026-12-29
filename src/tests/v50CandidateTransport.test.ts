@@ -434,7 +434,7 @@ test('office-client and officeFailure preserve HTTP 401/403/409/422/429/503 stat
   }
 });
 
-test('connectedIntakeValidation relaxes representative and license-document rules only for individual self-applications', () => {
+test('connectedIntakeValidation relaxes representative/agency rules only for individual self-applications', () => {
   const verifiedDocs = ['F-0260', 'F-0261', 'F-0262', 'F-0263'].map((fieldId, i) => ({
     fileId: uuid(80 + i),
     linkId: uuid(180 + i),
@@ -451,6 +451,7 @@ test('connectedIntakeValidation relaxes representative and license-document rule
     validSnapshot({ representativeActing: false }),
     'EMAIL',
     verifiedDocs,
+    false,
     { isIndividual: true },
   );
   assert.deepEqual(individualIssues, []);
@@ -459,6 +460,7 @@ test('connectedIntakeValidation relaxes representative and license-document rule
     validSnapshot({ representativeActing: false }),
     'EMAIL',
     verifiedDocs,
+    false,
     { isIndividual: false },
   );
   assert.ok(companyIssues.some((i) => i.field === 'representativeActing'));
