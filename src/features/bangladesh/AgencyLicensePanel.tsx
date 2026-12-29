@@ -7,7 +7,7 @@ import Typography from '@mui/material/Typography';
 import {useQuery} from '@tanstack/react-query';
 import {createScopedQueryKey} from '../../api/client/queryKeys';
 import {createConnectedOfficeWorkflow,runOffice} from '../../api/office/officeWorkflow';
-import type {OfficeCompany,OfficeIntakeResult} from '../../api/office/office-client.mjs';
+import type {AgencyLicense,OfficeCompany,OfficeIntakeResult} from '../../api/office/office-client.mjs';
 import {OwButton} from '../../design-system/components/OwButton';
 import {OwSelectField} from '../../shared/forms/OwSelectField';
 import {OwTextField} from '../../shared/forms/OwTextField';
@@ -18,6 +18,11 @@ import {useAuth} from '../authentication/AuthContext';
 
 export type LicenseChoice={agencyId:string;profileId:string;verified:true;licenseId?:string;documentId?:string;
  number?:string;issuer?:string;validFrom?:string;validUntil?:string};
+
+export function currentAgencyLicenses(licenses:readonly AgencyLicense[],today:string):AgencyLicense[]{
+ return licenses.filter(item=>item.validFrom<=today&&today<=item.validUntil)
+  .sort((a,b)=>b.validUntil.localeCompare(a.validUntil));
+}
 
 export function AgencyLicensePanel({view,busy,onLink}:{view:OfficeIntakeResult;busy:boolean;onLink:(choice:LicenseChoice)=>void}){
  const {session}=useAuth();const {locale,t}=useLocalization();
@@ -35,8 +40,7 @@ export function AgencyLicensePanel({view,busy,onLink}:{view:OfficeIntakeResult;b
  const doc=view.documents.find(d=>d.fieldId==='OW14-F02'&&d.status==='VERIFIED');
  const options=directory.data?.data.licenses??[];
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dhaka'}).format(new Date());
- const currentOptions=options.filter(item=>item.validFrom<=today&&today<=item.validUntil)
-  .sort((a,b)=>b.validUntil.localeCompare(a.validUntil));
+ const currentOptions=currentAgencyLicenses(options,today);
  useEffect(()=>{
   if(!agency||directory.isLoading||directory.isError)return;
   if(!doc&&currentOptions.length){setMode('REUSE');setLicense(currentOptions[0].id);}
