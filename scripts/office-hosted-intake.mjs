@@ -220,7 +220,7 @@ export async function exerciseOfficeIntake({
     const handoffReceipt = handoff.receipt ?? handoff.receiptRef ?? handoff.receiptReference;
     const handoffExpiry = Date.parse(handoff.expiresAt);
     const checkedAt = Date.now();
-    ensure(handoff.caseId===view.caseId && /^\\d{6}$/.test(String(handoff.loginCode ?? '')) &&
+    ensure(handoff.caseId===view.caseId && /^\d{6}$/.test(String(handoff.loginCode ?? '')) &&
       typeof handoffReceipt==='string' && Boolean(handoffReceipt.trim()) &&
       Number.isFinite(handoffExpiry) && handoffExpiry>checkedAt && handoffExpiry<=checkedAt+25*60*60*1000,
       'Server-issued single-case access code or receipt handoff was invalid.');
