@@ -252,6 +252,7 @@ test('ConnectedAssistedIntakePage and ConnectedBangladeshQueue uphold state rese
   assert.match(intakeSrc, /extractValidReceipt/);
   assert.match(intakeSrc, /async function requestSimulatedAccess\(replace=false\)\s*\{\s*if\(!view\) throw Error\('INVALID_STATE'\)/);
   assert.match(intakeSrc, /client\.issueManualAccess\(view\.caseId/);
+  assert.match(intakeSrc, /const isLinkedCaseCopy=choice\.licenseId[\s\S]*?if\(!isLinkedCaseCopy\)[\s\S]*?client\.removeIntakeFile\(attached\.linkId,current\.revision,[\s\S]*?client\.linkAgencyLicense/);
   assert.match(intakeSrc, /data-testid="connected-simulated-access-handoff"/);
   assert.match(intakeSrc, /data-testid="connected-simulated-login-code"/);
   assert.doesNotMatch(intakeSrc, /connectedSimulationCodeBackendNotice/);

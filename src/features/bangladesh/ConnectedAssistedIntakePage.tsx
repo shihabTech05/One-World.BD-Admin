@@ -766,7 +766,19 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       : tr('Manual reference recorded as rejected.','ম্যানুয়াল রেফারেন্স প্রত্যাখ্যাত হিসেবে সংরক্ষিত হয়েছে।'));
   }
   async function linkLicense(choice:LicenseChoice) {
-    const current=await saveAll();
+    let current=await saveAll();
+    const attached=current.documents.find(d=>d.fieldId==='OW14-F02'&&d.status==='VERIFIED');
+    if(attached) {
+      const isLinkedCaseCopy=choice.licenseId
+        ? current.officeAgencyLicense?.licenseId===choice.licenseId&&attached.fileId===current.officeAgencyLicense?.documentId
+        : attached.fileId===choice.documentId;
+      if(!isLinkedCaseCopy) {
+        await client.removeIntakeFile(attached.linkId,current.revision,
+          key('replace-agency-license-document',[current.caseId,current.revision,attached.linkId,choice.licenseId]));
+        current=await readCurrentIntake(current.caseId);
+        setView(current);
+      }
+    }
     await client.linkAgencyLicense(current.caseId,{...choice,expectedVersion:current.revision,
       requestKey:key('agency-license',[current.caseId,current.revision,choice])});
     const refreshed=validView((await client.readIntake(current.caseId,lang)).data,current.caseId);
