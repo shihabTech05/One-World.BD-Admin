@@ -187,6 +187,7 @@ export interface OfficeApiClient{
  intakeCommand<T=unknown>(caseId:string,body:{operation:SimulatedIntakeOperation;args:Record<string,unknown>;resourceId?:string}):Promise<OfficeEnvelope<T>>;
  recordSimulatedReference(caseId:string,body:{expectedVersion:number;fieldId:SimulatedIntakeSlot;reference:string;result:SimulatedReferenceResult;requestKey:string;previousFileId?:string}):Promise<OfficeEnvelope<SimulatedReferenceRecord>>;
  simulatedReferences(caseId:string):Promise<OfficeEnvelope<SimulatedReferencesResponse>>;
+ issueManualAccess(caseId:string,body:{requestKey:string}):Promise<OfficeEnvelope<{caseId:string;receiptId:string;loginCode:string;expiresAt:string}>>;
  issueSimulatedAccess(caseId:string,body:{requestKey:string}):Promise<OfficeEnvelope<SimulatedAccessResponse>>;
  recordSimulatedReviewReference(caseId:string,body:{inspectionId:string;expectedVersion:number;category:SimulatedReviewCategory;reference:string;requestKey:string}):Promise<OfficeEnvelope<SimulatedReviewReferenceResponse>>;
  prepareSimulatedReport(caseId:string,body:{decisionId:string;expectedVersion:number;requestKey:string}):Promise<OfficeEnvelope<SimulatedReportPrepareResponse>>;
