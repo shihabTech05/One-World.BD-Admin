@@ -1,6 +1,12 @@
 import {useState} from 'react';
 import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
+import Table from '@mui/material/Table';
+import TableBody from '@mui/material/TableBody';
+import TableCell from '@mui/material/TableCell';
+import TableContainer from '@mui/material/TableContainer';
+import TableHead from '@mui/material/TableHead';
+import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import {useQuery} from '@tanstack/react-query';
 import {createScopedQueryKey} from '../../api/client/queryKeys';
@@ -11,7 +17,7 @@ import {OwSurfaceCard} from '../../design-system/components/OwSurfaceCard';
 import {OwDialog} from '../../shared/overlays/OwDialog';
 import {useAuth} from '../authentication/AuthContext';
 import {PhysicalPolicyPanel} from './PhysicalPolicyPanel';
-import {GovernmentPolicyPanel,ReferralPolicyPanel,ReleasePolicyPanel} from './OfficePolicyPanels';
+import {GovernmentPolicyPanel,ReferralPolicyPanel,ReleasePolicyPanel,SerbiaPreparationPanel} from './OfficePolicyPanels';
 import {PolicyField,PolicyQueryState,usePolicyClient,usePolicyCommand,usePolicyWords} from './PolicyTools';
 
 export function OfficePolicyQueue({kind,role}:{kind:PolicyQueueKind;role?:PolicyRole}){
@@ -37,7 +43,22 @@ export function OfficePolicyQueue({kind,role}:{kind:PolicyQueueKind;role?:Policy
   {command.notice}
   <PolicyQueryState loading={query.isLoading} error={query.isError} retry={()=>void query.refetch()}/>
   {query.data?.items.length===0&&<Typography>{tr('No cases found.','কোনো আবেদন পাওয়া যায়নি।','Нема предмета.')}</Typography>}
-  {query.data?.items.map(r=><Stack key={r.caseId} direction="row" spacing={2} sx={{alignItems:'center'}}>
+  {kind==='physical'&&!!query.data?.items.length&&<TableContainer><Table size="small" aria-label={tr('Physical review applications','শারীরিক পর্যালোচনার আবেদন','Предмети за физички преглед')}>
+   <TableHead><TableRow>
+    <TableCell>{tr('Reference','রেফারেন্স','Референца')}</TableCell>
+    <TableCell>{tr('Applicant','আবেদনকারী','Подносилац')}</TableCell>
+    <TableCell>{tr('Status','অবস্থা','Статус')}</TableCell>
+    <TableCell align="right">{tr('Action','কাজ','Радња')}</TableCell>
+   </TableRow></TableHead>
+   <TableBody>{query.data.items.map(r=><TableRow key={r.caseId}>
+    <TableCell sx={{overflowWrap:'anywhere'}}>{r.reference}</TableCell>
+    <TableCell>{r.applicantName||'—'}</TableCell>
+    <TableCell>{r.status}</TableCell>
+    <TableCell align="right"><OwButton size="small" intent="secondary" onClick={()=>setSelected(r.caseId)}>
+     {tr('Open review','পর্যালোচনা খুলুন','Отвори преглед')}</OwButton></TableCell>
+   </TableRow>)}</TableBody>
+  </Table></TableContainer>}
+  {kind!=='physical'&&query.data?.items.map(r=><Stack key={r.caseId} direction="row" spacing={2} sx={{alignItems:'center'}}>
    <Typography sx={{flex:1}}>{r.reference} · {r.applicantName??r.outcome??r.stage??r.status??''}</Typography>
    {kind==='transfer'&&r.transferId
     ?<OwButton intent="secondary" disabled={command.busy} onClick={()=>void command.run('RECEIVE_TRANSFER',
@@ -54,7 +75,10 @@ export function OfficePolicyQueue({kind,role}:{kind:PolicyQueueKind;role?:Policy
   </Stack>
   <OwDialog open={!!row} onClose={()=>setSelected('')} title={row?.reference??''} size="review"
    closeLabel={tr('Close','বন্ধ করুন','Затвори')}>
-   {row&&kind==='physical'&&<PhysicalPolicyPanel key={row.caseId} caseId={row.caseId}/>}
+   {row&&kind==='physical'&&<>
+    <SerbiaPreparationPanel key={'prep-'+row.caseId} caseId={row.caseId}/>
+    <PhysicalPolicyPanel key={row.caseId} caseId={row.caseId}/>
+   </>}
    {row&&kind==='government'&&<GovernmentPolicyPanel key={row.caseId} caseId={row.caseId}/>}
    {row&&kind==='referral'&&role&&<ReferralPolicyPanel key={row.caseId} caseId={row.caseId} role={role}/>}
    {row&&kind==='release'&&<ReleasePolicyPanel key={row.caseId} row={row} refresh={()=>void query.refetch()}/>}
