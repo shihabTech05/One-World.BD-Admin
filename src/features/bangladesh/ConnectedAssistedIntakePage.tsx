@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 36972)
+Total output lines: 2735
+
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
@@ -30,7 +33,6 @@ import type {
   OfficeIntakeDocument,
   OfficeIntakeResult,
   OfficePaymentView,
-  SimulatedAccessResponse,
   SimulatedIntakeSlot,
   SimulatedReferenceRecord,
   SimulatedReferenceResult,
@@ -261,7 +263,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const [refDrafts,setRefDrafts] = useState<Record<string,{reference:string;result:SimulatedReferenceResult}>>({});
   const [uploadingField,setUploadingField] = useState<string|null>(null);
   const [attachmentErrors,setAttachmentErrors] = useState<Record<string,string>>({});
-  const [simAccess,setSimAccess] = useState<SimulatedAccessResponse | null>(null);
+  const [simAccess,setSimAccess] = useState<{caseId:string;receipt:string;loginCode:string;expiresAt:string} | null>(null);
   const [accessKeyNonce,setAccessKeyNonce] = useState(0);
   const loaded = useRef<string | null>(null);
   const isIndividualCase = view?.officeIntakeKind === 'INDIVIDUAL' || view?.entryChannel === 'INDIVIDUAL' || view?.entryChannel === 'SELF' || (!view && walkInMode);
@@ -861,6 +863,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     invalidateQueue();
     setPayment(p);
     if(p.orderStatus==='PAID'&&p.receiptId&&view) {
+      try { await requestSimulatedAccess(false); }
+      catch { setNotice(tr('Payment settled. Issue the login code to complete the handoff.','পেমেন্ট সম্পন্ন। হস্তান্তরের জন্য লগইন কোড ইস্যু করুন।')); }
       try {
         const res = (await (
           useOfficeIntake
@@ -909,6 +913,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','connected-intake-queue')});
           void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','connected-company-roster')});
           void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','connected-intake-company-roster')});
+          if(next.orderStatus==='PAID'&&next.receiptId) {
+            try { await requestSimulatedAccess(false); }
+            catch { /* The explicit issue action remains available. */ }
+          }
           if(next.receiptId) {
             try {
               const receiptRes=await client.intakeCommand<{receiptRef:string;total:string;currency:string}>(currentCase,{
@@ -927,16 +935,16 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   },[payment?.orderId,payment?.orderStatus,view?.caseId,client,queryClient,session,lang]);
 
   async function requestSimulatedAccess(replace=false) {
-    if(!view||!isCandidateSim) throw Error('INVALID_STATE');
+    if(!view) throw Error('INVALID_STATE');
     const nextNonce=replace?accessKeyNonce+1:accessKeyNonce;
     if(replace) setAccessKeyNonce(nextNonce);
-    const res=await client.issueSimulatedAccess(view.caseId,{
+    const res=await client.issueManualAccess(view.caseId,{
       requestKey:key('sim-access',[view.caseId,nextNonce]),
     });
-    setSimAccess(res.data);
+    setSimAccess({...res.data,receipt:receipt?.receiptRef ?? res.data.receiptId});
     setNotice(replace
-      ? tr('Replacement simulation access code issued.','প্রতিস্থাপিত অনুকরণ কোড ইস্যু হয়েছে।')
-      : tr('Simulation access code retrieved for staff handoff.','স্টাফ হস্তান্তরের জন্য অনুকরণ কোড পাওয়া গেছে।'));
+      ? tr('Replacement login code issued.','প্রতিস্থাপিত অনুকরণ কোড ইস্যু হয়েছে।')
+      : tr('Login code ready for the applicant.','স্টাফ হস্তান্তরের জন্য অনুকরণ কোড পাওয়া গেছে।'));
   }
 
   const connectedRosterItems = useMemo(
@@ -1140,601 +1148,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                   disabled={busy}
                   onClick={() => run(async () => { await saveAll(); setNotice(tr('Draft saved.','খসড়া সংরক্ষিত হয়েছে।')); })}
                   sx={{
-                    display: { xs: 'none', sm: 'inline-flex' },
-                    whiteSpace: 'nowrap',
-                    minHeight: 44,
-                    px: 1.75,
-                  }}
-                >
-                  {tr('Save draft','খসড়া সংরক্ষণ')}
-                </OwButton>
-                <OwButton
-                  intent="text"
-                  size="small"
-                  disabled={busy}
-                  onClick={() => setConfirmAction({ kind: 'reload' })}
-                  sx={{
-                    whiteSpace: 'nowrap',
-                    display: { xs: 'none', md: 'inline-flex' },
-                    minHeight: 44,
-                  }}
-                >
-                  {tr('Reload saved draft','সংরক্ষিত খসড়া খুলুন')}
-                </OwButton>
-                <OwButton
-                  intent="text"
-                  size="small"
-                  disabled={busy}
-                  onClick={() => setConfirmAction({ kind: 'cancel' })}
-                  sx={{
-                    whiteSpace: 'nowrap',
-                    display: { xs: 'none', lg: 'inline-flex' },
-                    minHeight: 44,
-                  }}
-                >
-                  {t('bdAssistedCancelDraft')}
-                </OwButton>
-              </>
-            )}
-            <IconButton
-              aria-label={t('close')}
-              data-testid="intake-close-studio"
-              onClick={() => navigate('/bangladesh')}
-              size="small"
-              sx={{
-                width: 44,
-                height: 44,
-                borderRadius: `${OW09_RADIUS.control}px`,
-                color: OW09_VAR.secondaryText,
-                '&:hover': {
-                  color: OW09_VAR.mainText,
-                  backgroundColor: OW09_VAR.surfaceSubtle,
-                },
-              }}
-            >
-              <CloseRoundedIcon fontSize="small" />
-            </IconButton>
-          </Box>
-        </Box>
-
-        {/* Thin 3px progress strip */}
-        <Box
-          role="progressbar"
-          aria-valuemin={1}
-          aria-valuemax={labels.length}
-          aria-valuenow={step + 1}
-          aria-label={t('intakeStepOfTotal', {
-            current: formatNumber(step + 1),
-            total: formatNumber(labels.length),
-          })}
-          sx={{
-            width: '100%',
-            height: 3,
-            backgroundColor: OW09_VAR.borderSubtle,
-          }}
-        >
-          <Box
-            sx={{
-              width: `${progressPct}%`,
-              height: '100%',
-              backgroundColor: OW09_VAR.primary,
-              transition: 'width 240ms cubic-bezier(0.22, 1, 0.36, 1)',
-            }}
-          />
-        </Box>
-      </Box>
-
-      {/* Clean Horizontal Step Navigation Strip */}
-      <Box
-        component="nav"
-        aria-label={t('navBdAssistedIntake')}
-        sx={{
-          flexShrink: 0,
-          backgroundColor: OW09_VAR.surface,
-          borderBottom: `1px solid ${OW09_VAR.borderSubtle}`,
-        }}
-      >
-        <Box
-          sx={{
-            maxWidth: studioMaxWidth,
-            mx: 'auto',
-            px: { xs: '16px', sm: '32px' },
-            display: 'flex',
-            alignItems: 'center',
-            gap: { xs: '6px', sm: OW09_SPACE.tightGap },
-            overflowX: 'auto',
-            scrollbarWidth: 'none',
-            '&::-webkit-scrollbar': { display: 'none' },
-            py: '12px',
-            transition: 'max-width 180ms ease',
-          }}
-        >
-          {labels.map((label, idx) => {
-            const isActive = idx === step;
-            const isCompleted = idx < step || (idx === 5 && (Boolean(receipt) || Boolean(view?.receiptId) || payment?.orderStatus === 'PAID'));
-            const isClickable = Boolean(view) && (!isDraft ? idx === 5 : (idx >= 1 && idx < step) || (idx === step + 1 && step >= 1 && step < 4));
-
-            return (
-              <Box
-                key={label}
-                component="button"
-                type="button"
-                aria-current={isActive ? 'step' : undefined}
-                disabled={!isClickable && !isActive}
-                onClick={() => {
-                  if (isActive || busy) return;
-                  if (idx >= 1 && idx < step && isDraft) {
-                    setStep(idx);
-                  } else if (idx === step + 1 && step >= 1 && step < 4 && isDraft) {
-                    void run(async () => { await saveAll(); setStep(idx); });
-                  } else if (idx === 5 && !isDraft) {
-                    setStep(5);
-                  }
-                }}
-                sx={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  minHeight: 40,
-                  gap: 0.75,
-                  px: { xs: 1.25, sm: 1.75 },
-                  py: 0.9,
-                  borderRadius: `${OW09_RADIUS.control}px`,
-                  border: 'none',
-                  backgroundColor: isActive ? OW09_VAR.primaryActiveBg : 'transparent',
-                  color: isActive
-                    ? OW09_VAR.primary
-                    : isCompleted
-                      ? OW09_VAR.mainText
-                      : OW09_VAR.secondaryText,
-                  fontFamily: 'inherit',
-                  fontSize: '0.84375rem',
-                  fontWeight: isActive ? 700 : isCompleted ? 600 : 500,
-                  lineHeight: 1.2,
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                  cursor: isClickable ? 'pointer' : 'default',
-                  opacity: !isActive && !isCompleted && !isClickable ? 0.7 : 1,
-                  transition: 'background-color 140ms ease, color 140ms ease',
-                  '&:hover': isClickable && !isActive
-                    ? { backgroundColor: OW09_VAR.surfaceSubtle, color: OW09_VAR.mainText }
-                    : undefined,
-                  '&:focus-visible': {
-                    outline: `2px solid ${OW09_VAR.primary}`,
-                    outlineOffset: -2,
-                  },
-                }}
-              >
-                {isCompleted && !isActive ? (
-                  <CheckCircleRoundedIcon sx={{ fontSize: 15, color: OW09_VAR.primary }} />
-                ) : (
-                  <Box
-                    component="span"
-                    className="tabular-nums"
-                    sx={{
-                      width: 18,
-                      height: 18,
-                      borderRadius: '50%',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '0.6875rem',
-                      fontWeight: 700,
-                      backgroundColor: isActive ? OW09_VAR.primary : OW09_VAR.surfaceSubtle,
-                      color: isActive ? '#FFFFFF' : OW09_VAR.secondaryText,
-                    }}
-                  >
-                    {formatNumber(idx + 1)}
-                  </Box>
-                )}
-                <span>{label}</span>
-              </Box>
-            );
-          })}
-        </Box>
-      </Box>
-
-      {/* Scrollable Centered Studio Workspace */}
-      <Box
-        ref={scrollContainerRef}
-        sx={{
-          flex: 1,
-          overflowY: 'auto',
-          WebkitOverflowScrolling: 'touch',
-        }}
-      >
-        <Box
-          sx={{
-            maxWidth: studioMaxWidth,
-            mx: 'auto',
-            width: '100%',
-            px: { xs: '16px', sm: '32px' },
-            py: { xs: '20px', sm: '28px' },
-            pb: { xs: '32px', sm: '48px' },
-            transition: 'max-width 180ms ease',
-          }}
-        >
-          {(error||draft.error||context.error||companies.error||methods.error) && (
-            <Alert
-              severity={isVersionConflict ? 'warning' : 'error'}
-              sx={{ mb: 3 }}
-              action={
-                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                  {isVersionConflict && view?.status === 'DRAFT' && (
-                    <OwButton intent="secondary" size="small" onClick={() => setConfirmAction({ kind: 'reload' })}>
-                      {tr('Reload saved draft','সংরক্ষিত খসড়া খুলুন')}
-                    </OwButton>
-                  )}
-                  <OwButton
-                    intent="text"
-                    onClick={() => {
-                      setError('');
-                      void context.refetch();
-                      if (caseId) void draft.refetch();
-                      else void companies.refetch();
-                    }}
-                  >
-                    {t('retry')}
-                  </OwButton>
-                </Box>
-              }
-            >
-              {isVersionConflict
-                ? t('connectedVersionConflictNotice')
-                : tr('Request could not be completed. Check the saved version and retry.','অনুরোধ সম্পন্ন হয়নি। সংরক্ষিত সংস্করণ যাচাই করে আবার চেষ্টা করুন।')}{' '}{error}
-            </Alert>
-          )}
-          {notice && <Alert severity="success" sx={{ mb: 3 }}>{notice}</Alert>}
-          {(loading||context.isLoading) && <Alert severity="info" sx={{ mb: 3 }}>{t('loadingOptions')}</Alert>}
-
-          {(!caseId || view) && (
-            <>
-              {/* Mobile / Tablet compact Company roster bar (< lg) */}
-              {isTwoColumnActive && (
-                <Box
-                  data-testid="company-intake-context-bar"
-                  sx={{
-                    display: { xs: 'flex', lg: 'none' },
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 1.5,
-                    mb: 2.5,
-                    p: '14px 18px',
-                    backgroundColor: OW09_VAR.surface,
-                    border: `1px solid ${OW09_VAR.studioHairline}`,
-                    borderRadius: `${OW09_RADIUS.card}px`,
-                    boxShadow: OW09_VAR.cardShadow,
-                  }}
-                >
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 700, color: OW09_VAR.mainText }}>
-                      {selected?.legalName || t('intakeModeCompanyMeta')}
-                    </Typography>
-                    <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_VAR.secondaryText }}>
-                      {t('batchRosterTitle')} ({formatNumber(Math.max(1, connectedRosterItems.length))})
-                    </Typography>
-                  </Box>
-                  <OwButton
-                    intent="secondary"
-                    size="small"
-                    startIcon={<AddRoundedIcon />}
-                    disabled={busy}
-                    onClick={handleAddCompanyApplicant}
-                  >
-                    {t('batchAddApplicant')}
-                  </OwButton>
-                </Box>
-              )}
-
-              {/* Desktop lg+ collapsed roster restore bar */}
-              {isTwoColumnActive && rosterCollapsed && (
-                <Box
-                  sx={{
-                    display: { xs: 'none', lg: 'flex' },
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: OW09_SPACE.inlineGap,
-                    mb: '20px',
-                    px: '20px',
-                    py: '12px',
-                    backgroundColor: OW09_VAR.surface,
-                    border: `1px solid ${OW09_VAR.studioHairline}`,
-                    borderRadius: `${OW09_RADIUS.card}px`,
-                    boxShadow: OW09_VAR.cardShadow,
-                  }}
-                >
-                  <OwButton
-                    intent="secondary"
-                    size="small"
-                    data-testid="roster-expand-bar-btn"
-                    onClick={() => setRosterCollapsed(false)}
-                  >
-                    {t('intakeExpandRoster', { count: formatNumber(Math.max(1, connectedRosterItems.length)) })}
-                  </OwButton>
-                  <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText, fontWeight: 500 }}>
-                    {selected?.legalName || view?.reference}
-                  </Typography>
-                </Box>
-              )}
-
-              {/* Step 0: Apply as — Read-only selected path or selector & path-specific controls */}
-              {step === 0 && (
-                <OwSurfaceCard
-                  title={t('applyAsHeading')}
-                  subtitle={!pathChosen || editingMode ? t('applyAsSubtitle') : undefined}
-                >
-                  <Stack spacing="24px">
-                    {pathChosen && !editingMode ? (
-                      <Box
-                        data-testid="apply-as-readonly-summary"
-                        sx={{
-                          p: OW09_SPACE.cardPad,
-                          borderRadius: `${OW09_RADIUS.card}px`,
-                          border: `1.5px solid ${OW09_VAR.primary}`,
-                          backgroundColor: OW09_VAR.studioGuideBg,
-                          display: 'flex',
-                          flexWrap: 'wrap',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: OW09_SPACE.controlGap,
-                        }}
-                      >
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: '16px', minWidth: 0, flex: 1 }}>
-                          <Box
-                            aria-hidden="true"
-                            sx={{
-                              width: 48,
-                              height: 48,
-                              borderRadius: '12px',
-                              backgroundColor: OW09_VAR.primary,
-                              color: '#FFFFFF',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0,
-                            }}
-                          >
-                            {!walkInMode ? (
-                              <ApartmentRoundedIcon sx={{ fontSize: 24 }} />
-                            ) : (
-                              <PersonOutlineRoundedIcon sx={{ fontSize: 24 }} />
-                            )}
-                          </Box>
-                          <Box sx={{ minWidth: 0 }}>
-                            <Typography
-                              variant="caption"
-                              sx={{
-                                color: OW09_VAR.primary,
-                                fontWeight: 700,
-                                letterSpacing: 0.4,
-                                textTransform: 'uppercase',
-                                display: 'block',
-                              }}
-                            >
-                              {t('intakeSelectedPathLabel')}
-                            </Typography>
-                            <Typography
-                              variant="subtitle1"
-                              sx={{ fontWeight: 700, color: OW09_VAR.mainText, mt: '2px' }}
-                            >
-                              {!walkInMode ? t('applyAsCompanyTitle') : t('applyAsIndividualTitle')}
-                            </Typography>
-                            <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText, mt: '2px' }}>
-                              {!walkInMode ? t('applyAsCompanyDesc') : t('applyAsIndividualDesc')}
-                            </Typography>
-                          </Box>
-                        </Box>
-
-                        {!view && (
-                          <OwButton
-                            data-testid="apply-as-edit-mode-btn"
-                            intent="secondary"
-                            size="small"
-                            startIcon={<EditOutlinedIcon sx={{ fontSize: '16px !important' }} />}
-                            onClick={() => setEditingMode(true)}
-                            sx={{ flexShrink: 0, whiteSpace: 'nowrap', backgroundColor: OW09_VAR.surface }}
-                          >
-                            {t('intakeEditPathAction')}
-                          </OwButton>
-                        )}
-                      </Box>
-                    ) : (
-                      <Box id="fm02-submission-mode">
-                        <ApplyAsSelector
-                          value={pathChosen ? (walkInMode ? 'INDIVIDUAL_WALK_IN' : 'COMPANY_REPRESENTATIVE') : null}
-                          disabled={busy}
-                          onChange={mode => {
-                            const nextSegment = mode === 'INDIVIDUAL_WALK_IN' ? 'individual' : 'company';
-                            setPathChosen(true);
-                            setEditingMode(false);
-                            if (mode === 'INDIVIDUAL_WALK_IN') {
-                              setWalkInMode(true);
-                              setCreateNew(false);
-                              setSelected(null);
-                              setAuthority(false);
-                            } else {
-                              setWalkInMode(false);
-                              setAuthority(false);
-                              setConsent(false);
-                            }
-                            if (!caseId) {
-                              navigate(`/bangladesh/assisted-intake/${nextSegment}`, { replace: true });
-                            }
-                          }}
-                        />
-                      </Box>
-                    )}
-
-                    {!pathChosen && (
-                      <Alert severity="info">
-                        {tr(
-                          'Select Individual or Company to open the matching intake studio.',
-                          'সংশ্লিষ্ট ইনটেক স্টুডিও খুলতে ব্যক্তিগত বা প্রতিষ্ঠান নির্বাচন করুন।',
-                        )}
-                      </Alert>
-                    )}
-
-                    {pathChosen && walkInMode && (
-                      <Alert severity="info">
-                        {tr(
-                          'Self applications do not require a submitting company or agency license.',
-                          'ব্যক্তিগত আবেদনে প্রতিষ্ঠান বা এজেন্সির লাইসেন্স প্রয়োজন নেই।',
-                        )}
-                      </Alert>
-                    )}
-
-                    {pathChosen && !walkInMode && (
-                      <Box
-                        sx={{
-                          p: OW09_SPACE.cardPad,
-                          borderRadius: `${OW09_RADIUS.control}px`,
-                          backgroundColor: OW09_VAR.surfaceSubtle,
-                          border: `1px solid ${OW09_VAR.studioHairline}`,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 2.5,
-                        }}
-                      >
-                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
-                          <OwButton
-                            size="small"
-                            intent={!createNew ? 'primary' : 'secondary'}
-                            disabled={busy}
-                            onClick={() => { setCreateNew(false); setAuthority(false); setConsent(false); }}
-                          >
-                            {tr('Existing company','বিদ্যমান প্রতিষ্ঠান')}
-                          </OwButton>
-                          <OwButton
-                            size="small"
-                            intent={createNew ? 'primary' : 'secondary'}
-                            disabled={busy || !!profile}
-                            onClick={() => { setCreateNew(true); setSelected(null); setAuthority(false); }}
-                          >
-                            {tr('Register company','প্রতিষ্ঠান নিবন্ধন')}
-                          </OwButton>
-                        </Box>
-
-                        {!createNew && (
-                          <>
-                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'flex-end' }}>
-                              <Box sx={{ flex: 1, minWidth: 220 }}>
-                                <OwTextField
-                                  id="company-search"
-                                  label={tr('Search company','প্রতিষ্ঠান খুঁজুন')}
-                                  value={searchInput}
-                                  onChange={e => setSearchInput(e.target.value)}
-                                />
-                              </Box>
-                              <OwButton
-                                intent="secondary"
-                                onClick={() => {
-                                  setSearch(searchInput.trim().slice(0, 128));
-                                  setAfter(undefined);
-                                  setSelected(null);
-                                }}
-                              >
-                                {tr('Search','অনুসন্ধান')}
-                              </OwButton>
-                            </Box>
-                            <OwSelectField
-                              id="company"
-                              label={t('labelSubmittingCompany')}
-                              value={selected?.id ?? ''}
-                              options={[
-                                ...(selected && !(companies.data?.data ?? []).some(c => c.id === selected.id) ? [selected] : []),
-                                ...(companies.data?.data ?? []),
-                              ].map(c => ({ value: c.id, label: c.legalName + ' · ' + c.registrationNumber }))}
-                              onChange={id => {
-                                setSelected(companies.data?.data.find(c => c.id === id) ?? (selected?.id === id ? selected : null));
-                                setAuthority(false);
-                              }}
-                              disabled={busy || companies.isLoading}
-                            />
-                            {(companies.data?.data.length ?? 0) >= 20 && (
-                              <OwButton intent="text" onClick={() => { setAfter(companies.data?.data.at(-1)?.id); }}>
-                                {tr('Next page','পরের পৃষ্ঠা')}
-                              </OwButton>
-                            )}
-                            {selected && (
-                              <Box
-                                data-testid="selected-company-summary-card"
-                                sx={{
-                                  p: '16px 20px',
-                                  borderRadius: `${OW09_RADIUS.control}px`,
-                                  backgroundColor: OW09_VAR.surface,
-                                  border: `1px solid ${OW09_VAR.studioHairline}`,
-                                  display: 'grid',
-                                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
-                                  gap: '14px',
-                                }}
-                              >
-                                <Box>
-                                  <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>
-                                    {t('labelSubmittingCompany')}
-                                  </Typography>
-                                  <Typography variant="body2" sx={{ fontWeight: 700, mt: '2px' }}>
-                                    {selected.legalName}
-                                  </Typography>
-                                </Box>
-                                <Box>
-                                  <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>
-                                    {t('intakeCompanyRegLabel')}
-                                  </Typography>
-                                  <Typography variant="body2" className="tabular-nums" sx={{ fontWeight: 600, mt: '2px' }}>
-                                    {selected.registrationNumber}
-                                  </Typography>
-                                </Box>
-                                <Box>
-                                  <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>
-                                    {t('applicationsCountLabel')}
-                                  </Typography>
-                                  <Typography variant="body2" className="tabular-nums" sx={{ fontWeight: 600, color: OW09_VAR.primary, mt: '2px' }}>
-                                    {t('companyContextLinkedCount', { count: formatNumber(selected.caseCount) })}
-                                  </Typography>
-                                </Box>
-                              </Box>
-                            )}
-                          </>
-                        )}
-
-                        {createNew && (
-                          <>
-                            <Box sx={grid}>{profileRows.map(profileControl)}</Box>
-                            {(['REGISTRATION', 'REP_AUTH'] as const).map(slot => (
-                              <Box key={slot}>
-                                <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
-                                  {slot === 'REGISTRATION'
-                                    ? tr('Registration document','নিবন্ধন নথি')
-                                    : tr('Representative authorization','প্রতিনিধির অনুমোদন')}
-                                </Typography>
-                                <input
-                                  aria-label={slot}
-                                  type="file"
-                                  accept="application/pdf,image/jpeg,image/png"
-                                  disabled={busy}
-                                  onChange={e => { const f = e.target.files?.[0]; if (f) setRegistryFiles(p => ({ ...p, [slot]: f })); }}
-                                />
-                              </Box>
-                            ))}
-                            {consentInfo && (
-                              <Box>
-                                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                                  {resolveLocalizedRecordLabel(locale, { en: consentInfo.titleEn, bn: consentInfo.titleBn })}
-                                </Typography>
-                                <Typography variant="body2" sx={{ mb: 1 }}>
-                                  {resolveLocalizedRecordLabel(locale, { en: consentInfo.bodyEn, bn: consentInfo.bodyBn })}
-                                </Typography>
-                                <OwCheckboxField
-                                  id="profile-consent"
-                                  label={tr('Accept the published company consent','প্রকাশিত প্রতিষ্ঠানের সম্মতিতে সম্মতি দিন')}
-                                  checked={consent}
-                                  onChange={setConsent}
-                                  disabled={busy}
-                                />
-                              </Box>
-                            )}
-                          </>
-                        )}
+                    display: { xs: 'n…6972 tokens truncated…                    )}
 
                         <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText }}>
                           {t('companySameFieldsNote')}
@@ -2452,15 +1866,15 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                             <Alert severity="success" sx={{ mb: 2 }}>
                               {receipt ? receipt.receiptRef + ' · ' + receipt.total + ' ' + receipt.currency : tr('Payment receipt issued.','পেমেন্ট রসিদ ইস্যু হয়েছে।')}
                             </Alert>
-                            {isCandidateSim ? (
+                            {(
                               <Stack spacing={2} sx={{ mb: 2 }} data-testid="connected-simulated-access-handoff">
                                 {simAccess && view && simAccess.caseId === view.caseId && (
                                   <Box sx={{ p: 2.5, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_VAR.studioGuideBg, border: `1px solid ${OW09_VAR.primary}` }}>
                                     <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>
-                                      {tr('Authorized single-case simulated access (expires in 24h, cleared on navigation/logout)','অনুমোদিত একক-আবেদনের অনুকরণ অ্যাক্সেস (২৪ ঘণ্টা মেয়াদ, প্রস্থান বা লগআউটে মুছে যাবে)')}
+                                      {tr('Applicant login code · Give this code and the receipt to the applicant.','অনুমোদিত একক-আবেদনের অনুকরণ অ্যাক্সেস (২৪ ঘণ্টা মেয়াদ, প্রস্থান বা লগআউটে মুছে যাবে)')}
                                     </Typography>
                                     <Typography variant="body2" sx={{ mt: 0.5 }}>
-                                      <strong>{tr('Receipt','রসিদ')}:</strong> {simAccess.receipt ?? simAccess.receiptRef ?? simAccess.receiptReference}
+                                      <strong>{tr('Receipt','রসিদ')}:</strong> {simAccess.receipt}
                                     </Typography>
                                     <Typography data-testid="connected-simulated-login-code" variant="h1" component="div" className="tabular-nums" sx={{ fontSize: '2rem', lineHeight: 1.2, fontWeight: 800, letterSpacing: 4, color: OW09_VAR.primary, mt: 0.5 }}>
                                       {simAccess.loginCode}
@@ -2472,7 +1886,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                 )}
                                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
                                   <OwButton intent="primary" disabled={busy} onClick={() => run(() => requestSimulatedAccess(false))}>
-                                    {simAccess ? tr('Retry code lookup','কোড পুনরায় আনুন') : tr('Get access code','অ্যাক্সেস কোড আনুন')}
+                                    {simAccess ? tr('Show issued code','কোড পুনরায় আনুন') : tr('Issue login code','অ্যাক্সেস কোড আনুন')}
                                   </OwButton>
                                   {simAccess && (
                                     <OwButton intent="secondary" disabled={busy} onClick={() => run(() => requestSimulatedAccess(true))}>
@@ -2481,11 +1895,9 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                   )}
                                 </Box>
                                 <Alert severity="info">
-                                  {tr('No SMS/email is sent. Staff hand the receipt and 6-digit code directly to the applicant.','কোনো SMS/ইমেইল পাঠানো হয় না। স্টাফ সরাসরি আবেদনকারীকে রসিদ ও ৬-সংখ্যার কোড হস্তান্তর করবেন।')}
+                                  {tr('Give the applicant the receipt and 6-digit code. They use their registered phone and code to create a password. No SMS or email is sent.','কোনো SMS/ইমেইল পাঠানো হয় না। স্টাফ সরাসরি আবেদনকারীকে রসিদ ও ৬-সংখ্যার কোড হস্তান্তর করবেন।')}
                                 </Alert>
                               </Stack>
-                            ) : (
-                              <Alert severity="warning" sx={{ mb: 2 }}>{t('connectedSimulationCodeBackendNotice')}</Alert>
                             )}
                             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
                               {view?.officeIntakeKind === 'COMPANY' && (
