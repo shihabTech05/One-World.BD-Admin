@@ -111,13 +111,15 @@ test('V2.3 P02: dev login dropdown options filter by name, email, and localized 
   assert.equal(editedManualEmail.password, 'MyCustomSecret#99');
 });
 
-test('Connected simulated profile picker fills the shared password for all eight roles', () => {
+test('Connected simulated profile picker fills the shared password for all ten roles', () => {
   const testPassword = 'test-only-shared-password';
   const options = sortStaffProfilesByWorkflow(getConnectedStaffDirectoryOptions(testPassword));
-  assert.equal(options.length, 8);
+  assert.equal(options.length, 10);
   assert.deepEqual(options.map((profile) => profile.activeRole), [
     'BD_INTAKE',
     'BD_LEAD',
+    'RS_INTAKE',
+    'RS_LEAD',
     'RS_INSPECTOR',
     'RS_LEGAL',
     'RS_RELEASER',

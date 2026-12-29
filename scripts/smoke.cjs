@@ -89,8 +89,8 @@ async function runCompiledProductionSmoke(browser) {
       await page.getByRole('listbox').waitFor({ timeout: 5000 });
       assert.equal(
         await page.locator('[data-testid^="dev-profile-option-"]').count(),
-        8,
-        'Compiled Pages staff directory must render all 8 staff profiles',
+        loginMode === 'connected-directory' ? 10 : 8,
+        'Compiled Pages staff directory must render all configured staff profiles',
       );
       await page.getByTestId('dev-profile-option-BD_LEAD').click();
       assert.equal(await loginEmail.inputValue(), 'farhana.lead@oneworldbd.test');
@@ -124,6 +124,8 @@ async function runCompiledProductionSmoke(browser) {
         const demoProfiles = [
           ['BD_INTAKE', 'mahmudul.intake@oneworldbd.test'],
           ['BD_LEAD', 'farhana.lead@oneworldbd.test'],
+          ['RS_INTAKE', 'owbd-rev14-20261212-rs-intake@example.invalid'],
+          ['RS_LEAD', 'owbd-rev14-20261212-rs-lead@example.invalid'],
           ['RS_INSPECTOR', 'marko.inspector@oneworldbd.test'],
           ['RS_LEGAL', 'ana.legal@oneworldbd.test'],
           ['RS_RELEASER', 'nikola.final@oneworldbd.test'],
@@ -144,7 +146,7 @@ async function runCompiledProductionSmoke(browser) {
         }
         await loginEmail.fill('unlisted.staff@example.test');
         assert.ok((await password.inputValue()) === '', 'Editing the selected email must clear the autofilled password');
-        console.log('PASS all 8 connected simulated profiles autofill and clear on manual email edit');
+        console.log('PASS all 10 connected simulated profiles autofill and clear on manual email edit');
       }
     } else {
       assert.equal(loginMode, 'manual');

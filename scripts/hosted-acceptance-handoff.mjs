@@ -1243,9 +1243,30 @@ async function executeAdminAcceptanceJourneys(cfg, tokens, anonKey, fetchImpl, r
   return state;
 }
 
+// Retry only transient responses for reads or commands carrying an idempotency key.
+// File uploads and authentication requests are deliberately excluded.
+export function retryHostedFetch(fetchImpl, sleep = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+  return async (url, options = {}) => {
+    const target = new URL(url);
+    const method = (options.method ?? 'GET').toUpperCase();
+    const gateway = target.pathname.startsWith('/functions/v1/owbd-api/');
+    let keyed = false;
+    if (gateway && ['POST','PATCH','DELETE'].includes(method) && typeof options.body === 'string') {
+      try { keyed = /^[0-9a-f-]{36}$/i.test(JSON.parse(options.body)?.requestKey ?? ''); } catch {}
+    }
+    const eligible = gateway && (method === 'GET' || keyed);
+    for (let attempt = 0; ; attempt++) {
+      const response = await fetchImpl(url, options);
+      if (!eligible || ![429,502,503,504].includes(response.status) || attempt >= 3) return response;
+      await response.body?.cancel().catch(() => {});
+      await sleep(1000 * 2 ** attempt);
+    }
+  };
+}
+
 export async function runHostedAcceptanceHandoff(options = {}) {
   const env = options.env ?? process.env;
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const fetchImpl = options.fetchImpl ?? retryHostedFetch(globalThis.fetch);
   const outputPath = options.outputPath ?? env.OWBD_HOSTED_ACCEPTANCE_OUTPUT_PATH ?? '';
 
   const validation = validateHostedHandoffConfig(env);

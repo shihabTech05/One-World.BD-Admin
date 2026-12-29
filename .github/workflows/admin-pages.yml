@@ -235,6 +235,11 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
+      - name: Verify connected Serbia receiving profiles
+        env:
+          VITE_OWBD_SUPABASE_ANON_KEY: ${{ vars.VITE_OWBD_SUPABASE_ANON_KEY || 'sb_publishable_IuJdJVxfH8_zoGgcw_hO5A_0GX7LQX-' }}
+          OWBD_SIMULATED_PASSWORD: ${{ secrets.OWBD_SIMULATED_PASSWORD }}
+        run: node --import tsx scripts/verify-receiving-profiles.mjs
       - name: Run all 16 canonical journeys against production with authorized synthetic accounts
         env:
           VITE_OWBD_DATA_MODE: connected
