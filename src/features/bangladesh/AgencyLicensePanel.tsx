@@ -43,11 +43,11 @@ export function AgencyLicensePanel({view,busy,onLink}:{view:OfficeIntakeResult;b
  const currentOptions=currentAgencyLicenses(options,today);
  useEffect(()=>{
   if(!agency||directory.isLoading||directory.isError)return;
-  if(!doc&&currentOptions.length){setMode('REUSE');setLicense(currentOptions[0].id);}
+  if(currentOptions.length){setMode('REUSE');setLicense(currentOptions[0].id);}
   else {setMode('NEW');setLicense('');}
  },[agency?.id,directory.isLoading,directory.isError,directory.data,doc?.fileId]);
  const ready=!!agency&&(mode==='REUSE'
-  ? !!license&&currentOptions.some(item=>item.id===license)&&!doc
+  ? !!license&&currentOptions.some(item=>item.id===license)
   : !!doc&&!!number.trim()&&!!issuer.trim()&&!!from&&!!until&&until>=from);
  const submit=()=>{
   if(!ready||!agency)return;
@@ -67,12 +67,14 @@ export function AgencyLicensePanel({view,busy,onLink}:{view:OfficeIntakeResult;b
    {agency&&<>
     <OwSelectField id="license-mode" label={tr('License source','লাইসেন্সের উৎস')} value={mode}
      options={[{value:'NEW',label:tr('Verify attached license','সংযুক্ত লাইসেন্স যাচাই')},
-      {value:'REUSE',label:tr('Link a current verified license','বর্তমান যাচাইকৃত লাইসেন্স যুক্ত করুন'),disabled:!!doc||!options.length}]}
+      {value:'REUSE',label:tr('Link a current verified license','বর্তমান যাচাইকৃত লাইসেন্স যুক্ত করুন'),disabled:!currentOptions.length}]}
      onChange={v=>{setMode(v as typeof mode);}} disabled={busy}/>
     {directory.isError&&<Alert severity="error" action={<OwButton intent="text" onClick={()=>void directory.refetch()}>{t('retry')}</OwButton>}>{tr('License directory unavailable.','লাইসেন্সের তালিকা পাওয়া যায়নি।')}</Alert>}
-    {mode==='REUSE'?<OwSelectField id="existing-license" label={tr('Current license','বর্তমান লাইসেন্স')} value={license}
+    {mode==='REUSE'?<>
+     {doc&&<Alert severity="info">{tr('The attached case copy will be replaced by the selected current agency license.','সংযুক্ত কেস কপিটি নির্বাচিত বর্তমান এজেন্সি লাইসেন্স দিয়ে প্রতিস্থাপিত হবে।')}</Alert>}
+     <OwSelectField id="existing-license" label={tr('Current license','বর্তমান লাইসেন্স')} value={license}
       options={currentOptions.map(l=>({value:l.id,label:l.number+' · '+l.issuer+' · '+l.validUntil}))}
-      onChange={v=>{setLicense(v);}} disabled={busy}/>:<>
+      onChange={v=>{setLicense(v);}} disabled={busy}/></>:<>
      {!doc&&<Alert severity="info">{tr('Attach the agency license above before verifying it.','যাচাইয়ের আগে উপরে এজেন্সির লাইসেন্স সংযুক্ত করুন।')}</Alert>}
      <OwTextField id="license-number" label={tr('License number','লাইসেন্স নম্বর')} value={number} onChange={e=>setNumber(e.target.value)} disabled={busy}/>
      <OwTextField id="license-issuer" label={tr('Issuing authority','প্রদানকারী কর্তৃপক্ষ')} value={issuer} onChange={e=>setIssuer(e.target.value)} disabled={busy}/>
