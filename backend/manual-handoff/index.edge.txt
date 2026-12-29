@@ -1,0 +1,22 @@
+import {createHandler} from './handler.mjs';
+import {configureReportRenderer} from './report-render-runtime.mjs';
+import {bundledFont,fontDigests} from './font-assets.mjs';
+import {Buffer} from 'node:buffer';
+import {scanFormat} from './scan-format.ts';
+const url=Deno.env.get('SUPABASE_URL')!;
+const publicKey=Deno.env.get('SUPABASE_ANON_KEY')!;
+const serviceKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const renderSecret=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('OWBD_REPORT_RENDER_V1:'+serviceKey))),x=>x.toString(16).padStart(2,'0')).join('');
+const renderConfig:Record<string,string>={OWBD_REPORT_RENDER_ENABLED:'1',OWBD_REPORT_RENDER_SECRET_HEX:renderSecret,OWBD_REPORT_RENDER_PROFILE:'OWBD-V1.2-RENDER-v1',OWBD_REPORT_EN_FONT_PATH:'/bundled/NotoSans-Regular.ttf',OWBD_REPORT_BN_FONT_PATH:'/bundled/NotoSansBengali-Regular.ttf',OWBD_REPORT_EN_FONT_SHA256:fontDigests.EN,OWBD_REPORT_BN_FONT_SHA256:fontDigests.BN};
+// Immutable bundled fonts verified by digest before accepting A45.
+let renderReport;
+try {
+ renderReport=await configureReportRenderer({env:(name:string)=>renderConfig[name],readFile:bundledFont,url,serviceKey,scanFormat,functionSlug:'owbd-api',loadDependencies:async()=>{
+  const fontkit=await import('npm:fontkit@2.0.4');
+  const {default:QR}=await import('npm:qrcode-terminal@0.12.0/vendor/QRCode/index.js');
+  return {createFont:(bytes:Uint8Array)=>fontkit.create(Buffer.from(bytes)),qrMatrix:(text:string)=>{const q=new QR(-1,0);q.addData(text);q.make();return Array.from({length:q.getModuleCount()},(_,r)=>Array.from({length:q.getModuleCount()},(_,c)=>q.isDark(r,c)));}};
+ }});
+}catch{console.error('OWBD_REPORT_RENDER_CONFIGURATION_UNAVAILABLE');}
+// Production source staging. Managed Auth + active session + scoped SQL authorization are mandatory.
+const handle=createHandler({url,publicKey,serviceKey,scanFormat,renderReport,functionSlug:'owbd-api',enableOfficeWorkflow:true,enableCompanyProfile:true,enableCompanyRoster:true,enableCompanyCreate:true,enableCompanyDocuments:true,enableCompanyCaseDocuments:true,enableCompanyGrants:true,enableCompanyDraft:true,enableCompanySubmission:true,enableCompanyContext:true,enableCompanyExistingCitizen:true,enableSimulationLogin:true,backendVersion:'owbd-api-manual-handoff-v1'});
+Deno.serve(handle);

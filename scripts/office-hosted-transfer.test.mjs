@@ -45,7 +45,7 @@ test('A mismatched transfer version cannot certify the journey',async()=>{
 });
 test('Office v3 and production login v4 require the complete hosted journey account matrix',async()=>{
   const {validateHostedHandoffConfig,usesFullOfficeWorkflowAcceptance}=await import('./hosted-acceptance-handoff.mjs');
-  for(const backendVersion of ['owbd-api-office-v3','owbd-api-login-v4']){
+  for(const backendVersion of ['owbd-api-office-v3','owbd-api-login-v4','owbd-api-manual-handoff-v1']){
     assert.equal(usesFullOfficeWorkflowAcceptance(backendVersion),true);
     const env={
       VITE_OWBD_DATA_MODE:'connected',
@@ -80,7 +80,7 @@ test('Main deployment requires successful ADM-121 hosted acceptance and D10 rele
   assert.match(workflow,/github\.ref == 'refs\/heads\/main' \|\| github\.event_name == 'pull_request' \|\| github\.event_name == 'workflow_dispatch'/);
   assert.match(workflow,/needs\.hosted-acceptance\.result == 'success' && needs\.release-gate\.result == 'success'/);
   assert.doesNotMatch(workflow,/needs\.hosted-acceptance\.result == 'success' \|\| needs\.hosted-acceptance\.result == 'skipped'/);
-  assert.match(hostedQueue,/OWBD_BACKEND_VERSION: \$\{\{ inputs\.expected_backend_version \|\| vars\.EXPECTED_BACKEND_VERSION \|\| 'owbd-api-login-v4' \}\}/);
+  assert.match(hostedQueue,/OWBD_BACKEND_VERSION: \$\{\{ inputs\.expected_backend_version \|\| vars\.EXPECTED_BACKEND_VERSION \|\| 'owbd-api-manual-handoff-v1' \}\}/);
   assert.match(queueRunner,/process\.env\.OWBD_BACKEND_VERSION/);
   assert.doesNotMatch(queueRunner,/owbd-api-queue-v3/);
 });

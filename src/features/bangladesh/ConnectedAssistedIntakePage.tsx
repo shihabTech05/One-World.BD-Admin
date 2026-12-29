@@ -30,7 +30,6 @@ import type {
   OfficeIntakeDocument,
   OfficeIntakeResult,
   OfficePaymentView,
-  SimulatedAccessResponse,
   SimulatedIntakeSlot,
   SimulatedReferenceRecord,
   SimulatedReferenceResult,
@@ -52,6 +51,7 @@ import { useAuth } from '../authentication/AuthContext';
 import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { serializeAssistedIntakeSnapshot } from './assistedIntakeSerializer';
 import { validateConnectedIntake } from './connectedIntakeValidation';
+import { resolveIntakeCompany } from './resolveIntakeCompany';
 import { IntakeAttachmentControl, isIntakeAttachmentFile, isValidIntakeAttachment } from './IntakeAttachmentControl';
 import { isValidIntakePhone, normalizeIntakePhone } from './connectedIntakePhone';
 import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
@@ -261,7 +261,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const [refDrafts,setRefDrafts] = useState<Record<string,{reference:string;result:SimulatedReferenceResult}>>({});
   const [uploadingField,setUploadingField] = useState<string|null>(null);
   const [attachmentErrors,setAttachmentErrors] = useState<Record<string,string>>({});
-  const [simAccess,setSimAccess] = useState<SimulatedAccessResponse | null>(null);
+  const [simAccess,setSimAccess] = useState<{caseId:string;receipt:string;loginCode:string;expiresAt:string} | null>(null);
   const [accessKeyNonce,setAccessKeyNonce] = useState(0);
   const loaded = useRef<string | null>(null);
   const isIndividualCase = view?.officeIntakeKind === 'INDIVIDUAL' || view?.entryChannel === 'INDIVIDUAL' || view?.entryChannel === 'SELF' || (!view && walkInMode);
@@ -861,6 +861,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     invalidateQueue();
     setPayment(p);
     if(p.orderStatus==='PAID'&&p.receiptId&&view) {
+      try { await requestSimulatedAccess(false); }
+      catch { setNotice(tr('Payment settled. Issue the login code to complete the handoff.','পেমেন্ট সম্পন্ন। হস্তান্তরের জন্য লগইন কোড ইস্যু করুন।')); }
+    }
+    if(p.orderStatus==='PAID'&&p.receiptId&&view) {
       try {
         const res = (await (
           useOfficeIntake
@@ -909,6 +913,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','connected-intake-queue')});
           void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','connected-company-roster')});
           void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','connected-intake-company-roster')});
+          if(next.orderStatus==='PAID'&&next.receiptId) {
+            try { await requestSimulatedAccess(false); }
+            catch { /* The explicit issue action remains available. */ }
+          }
           if(next.receiptId) {
             try {
               const receiptRes=await client.intakeCommand<{receiptRef:string;total:string;currency:string}>(currentCase,{
@@ -927,16 +935,16 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   },[payment?.orderId,payment?.orderStatus,view?.caseId,client,queryClient,session,lang]);
 
   async function requestSimulatedAccess(replace=false) {
-    if(!view||!isCandidateSim) throw Error('INVALID_STATE');
+    if(!view) throw Error('INVALID_STATE');
     const nextNonce=replace?accessKeyNonce+1:accessKeyNonce;
     if(replace) setAccessKeyNonce(nextNonce);
-    const res=await client.issueSimulatedAccess(view.caseId,{
+    const res=await client.issueManualAccess(view.caseId,{
       requestKey:key('sim-access',[view.caseId,nextNonce]),
     });
-    setSimAccess(res.data);
+    setSimAccess({...res.data,receipt:receipt?.receiptRef ?? res.data.receiptId});
     setNotice(replace
-      ? tr('Replacement simulation access code issued.','প্রতিস্থাপিত অনুকরণ কোড ইস্যু হয়েছে।')
-      : tr('Simulation access code retrieved for staff handoff.','স্টাফ হস্তান্তরের জন্য অনুকরণ কোড পাওয়া গেছে।'));
+      ? tr('Replacement login code issued.','প্রতিস্থাপিত লগইন কোড ইস্যু হয়েছে।')
+      : tr('Login code ready for the applicant.','আবেদনকারীর জন্য লগইন কোড প্রস্তুত।'));
   }
 
   const connectedRosterItems = useMemo(
@@ -993,9 +1001,24 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const isDraft = !view || view.status === 'DRAFT';
 
   const handleAddCompanyApplicant = () => {
-    if (!view) return;
-    navigate('/bangladesh/assisted-intake/company', {
-      state: { selectedCompany: selected, selectedCompanyId: view.submittingCompanyId ?? selected?.id ?? null },
+    void run(async () => {
+      if (!view?.submittingCompanyId || isIndividualCase) throw Error('INVALID_STATE');
+      const current = view.status === 'DRAFT' ? await saveAll() : view;
+      const company = await resolveIntakeCompany(
+        view.submittingCompanyId, selected,
+        async after => (await client.companies({ after })).data,
+      );
+      const next = validView((await client.createIntake(company.id, {
+        profileId: company.profileId,
+        authorityAccepted: true,
+        requestKey: key('add-company-applicant', [company.id, current.caseId]),
+      })).data);
+      if (next.caseId === current.caseId || next.submittingCompanyId !== company.id ||
+          next.status !== 'DRAFT') throw Error('INVALID_RESPONSE');
+      invalidateQueue();
+      navigate('/bangladesh/assisted-intake/company/' + next.caseId, {
+        state: { selectedCompany: company },
+      });
     });
   };
 
@@ -2452,15 +2475,14 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                             <Alert severity="success" sx={{ mb: 2 }}>
                               {receipt ? receipt.receiptRef + ' · ' + receipt.total + ' ' + receipt.currency : tr('Payment receipt issued.','পেমেন্ট রসিদ ইস্যু হয়েছে।')}
                             </Alert>
-                            {isCandidateSim ? (
-                              <Stack spacing={2} sx={{ mb: 2 }} data-testid="connected-simulated-access-handoff">
+                            <Stack spacing={2} sx={{ mb: 2 }} data-testid="connected-simulated-access-handoff">
                                 {simAccess && view && simAccess.caseId === view.caseId && (
                                   <Box sx={{ p: 2.5, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_VAR.studioGuideBg, border: `1px solid ${OW09_VAR.primary}` }}>
                                     <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>
-                                      {tr('Authorized single-case simulated access (expires in 24h, cleared on navigation/logout)','অনুমোদিত একক-আবেদনের অনুকরণ অ্যাক্সেস (২৪ ঘণ্টা মেয়াদ, প্রস্থান বা লগআউটে মুছে যাবে)')}
+                                      {tr('Applicant login code for this paid case (valid 24 hours; cleared on navigation/logout)','এই পরিশোধিত কেসের আবেদনকারী লগইন কোড (২৪ ঘণ্টা বৈধ; প্রস্থান বা লগআউটে মুছে যাবে)')}
                                     </Typography>
                                     <Typography variant="body2" sx={{ mt: 0.5 }}>
-                                      <strong>{tr('Receipt','রসিদ')}:</strong> {simAccess.receipt ?? simAccess.receiptRef ?? simAccess.receiptReference}
+                                      <strong>{tr('Receipt','রসিদ')}:</strong> {receipt?.receiptRef ?? simAccess.receipt}
                                     </Typography>
                                     <Typography data-testid="connected-simulated-login-code" variant="h1" component="div" className="tabular-nums" sx={{ fontSize: '2rem', lineHeight: 1.2, fontWeight: 800, letterSpacing: 4, color: OW09_VAR.primary, mt: 0.5 }}>
                                       {simAccess.loginCode}
@@ -2481,19 +2503,18 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                   )}
                                 </Box>
                                 <Alert severity="info">
-                                  {tr('No SMS/email is sent. Staff hand the receipt and 6-digit code directly to the applicant.','কোনো SMS/ইমেইল পাঠানো হয় না। স্টাফ সরাসরি আবেদনকারীকে রসিদ ও ৬-সংখ্যার কোড হস্তান্তর করবেন।')}
+                                  {simAccess
+                                    ? tr('Staff provide the receipt and 6-digit login code directly to the applicant.','স্টাফ রসিদ ও ৬-সংখ্যার লগইন কোড সরাসরি আবেদনকারীকে দেবেন।')
+                                    : tr('The server issues the code after simulated payment settles. Select Get access code if it is not shown.','অনুকরণ পেমেন্ট সম্পন্ন হলে সার্ভার কোড ইস্যু করে। কোড না দেখালে অ্যাক্সেস কোড আনুন নির্বাচন করুন।')}
                                 </Alert>
-                              </Stack>
-                            ) : (
-                              <Alert severity="warning" sx={{ mb: 2 }}>{t('connectedSimulationCodeBackendNotice')}</Alert>
-                            )}
+                            </Stack>
                             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
                               {view?.officeIntakeKind === 'COMPANY' && (
                                 <OwButton
                                   intent="secondary"
                                   startIcon={<PersonAddAlt1RoundedIcon />}
                                   disabled={busy}
-                                  onClick={()=>navigate('/bangladesh/assisted-intake/company',{state:{selectedCompany:selected,selectedCompanyId:view.submittingCompanyId??selected?.id??null}})}
+                                  onClick={handleAddCompanyApplicant}
                                 >
                                   {tr('Add next applicant','পরবর্তী আবেদনকারী যোগ করুন')}
                                 </OwButton>
