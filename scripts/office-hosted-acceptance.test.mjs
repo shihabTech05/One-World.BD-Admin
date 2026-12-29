@@ -137,14 +137,16 @@ test('Empty synthetic queues certify retrieval only',async()=>{
 test('Office intake exercises five omissions, private bytes, replacement, simulated payment and revocation',async()=>{
   const mock=officeMock(), cfg={supabaseUrl:origin,apiBaseUrl:base,anonKey:'public'};
   const tokens={bd:'bd',rs:'rs',admin:'admin'};
-  const {results,state}=await exerciseOfficeIntake({cfg,tokens,...mock,
+  const result=await exerciseOfficeIntake({cfg,tokens,...mock,
     makeSnapshot:()=>({contactRoute:'PHONE'}),
     makeForms:()=>[{formId:'FM03',fields:{}},{formId:'FM04',fields:{}},{formId:'FM05',fields:{}}],
     makePdf:lines=>Buffer.from(lines.join(' ')),sleep:async()=>{}});
+  const {results,state}=result;
   assert.equal(results.J07_ASSISTED_APPLICATION.status,'PASS',JSON.stringify(results));
   assert.equal(results.J08_PRIVATE_DOCUMENT_LIFECYCLE.status,'PASS',JSON.stringify(results));
   assert.equal(results.J09_SIMULATED_PAYMENTS.status,'PASS',JSON.stringify(results));
   assert.equal(mock.stats().omissions,5);
+  assert.ok(result.company?.companyId&&result.company?.profileId&&result.context?.consent?.version);
   assert.equal(mock.stats().cancelled,1);
   const rev=await checkOfficeGrantRevocation({cfg,tokens,...mock,fixture:state.lastDocument});
   assert.equal(rev.status,'PASS',JSON.stringify(rev));

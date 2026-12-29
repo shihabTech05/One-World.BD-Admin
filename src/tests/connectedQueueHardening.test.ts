@@ -236,13 +236,13 @@ test('validateConnectedIntake accepts physical simulated references and applies 
 test('ConnectedAssistedIntakePage and ConnectedBangladeshQueue uphold state reset, consent invalidation, payment guards, and roster fidelity', () => {
   const intakeSrc = readRepoFile('src/features/bangladesh/ConnectedAssistedIntakePage.tsx');
   assert.match(intakeSrc, /if \(!caseId\) \{[\s\S]*setStep\(0\)/);
-  assert.match(intakeSrc, /resolveIntakeCompany\(\s*view\.submittingCompanyId/);
-  assert.match(intakeSrc, /key\('add-company-applicant', \[company\.id, current\.caseId\]\)/);
-  assert.match(intakeSrc, /navigate\('\/bangladesh\/assisted-intake\/company\/' \+ next\.caseId/);
+  assert.match(intakeSrc, /client\.companySubmission\(current\.caseId,'READ'/);
+  assert.match(intakeSrc, /client\.companySubmission\(current\.caseId,'ADD'/);
+  assert.match(intakeSrc, /batch\.addedCaseId/);
   assert.match(intakeSrc, /canRunSimulatedPayment\(payment,paymentMethod\)/);
   assert.match(intakeSrc, /extractValidReceipt/);
-  assert.match(intakeSrc, /async function requestSimulatedAccess\(replace=false\)\s*\{\s*if\(!view\) throw Error\('INVALID_STATE'\)/);
-  assert.match(intakeSrc, /client\.issueManualAccess\(view\.caseId/);
+  assert.match(intakeSrc, /async function requestSimulatedAccess\(replace=false, targetCaseId=view\?\.caseId\)/);
+  assert.match(intakeSrc, /client\.issueManualAccess\(targetCaseId/);
   assert.match(intakeSrc, /data-testid="connected-simulated-access-handoff"/);
   assert.match(intakeSrc, /data-testid="connected-simulated-login-code"/);
   assert.doesNotMatch(intakeSrc, /connectedSimulationCodeBackendNotice/);
