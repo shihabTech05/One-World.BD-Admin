@@ -250,6 +250,15 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
    if(!d||!Array.isArray(d.references)||!Number.isSafeInteger(d.parentVersion))throw makeError('INVALID_RESPONSE');
    return env;
   },
+  issueManualAccess:async(caseId,body)=>{
+   id(caseId);const requestKey=id(body?.requestKey);
+   const env=assertEnvelope(await json('/office/cases/'+caseId+'/manual-access',{requestKey}));
+   const d=env.data;
+   if(!d||d.caseId!==caseId||!sixDigitCode.test(String(d.loginCode??''))||
+      !validId(d.receiptId)||typeof d.expiresAt!=='string'||Number.isNaN(Date.parse(d.expiresAt)))
+     throw makeError('INVALID_RESPONSE');
+   return env;
+  },
   issueSimulatedAccess:async(caseId,body)=>{
    id(caseId);
    const requestKey=id(body?.requestKey);
