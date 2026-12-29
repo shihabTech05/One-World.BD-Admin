@@ -927,7 +927,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   },[payment?.orderId,payment?.orderStatus,view?.caseId,client,queryClient,session,lang]);
 
   async function requestSimulatedAccess(replace=false) {
-    if(!view||!isCandidateSim) throw Error('INVALID_STATE');
+    if(!view) throw Error('INVALID_STATE');
     const nextNonce=replace?accessKeyNonce+1:accessKeyNonce;
     if(replace) setAccessKeyNonce(nextNonce);
     const res=await client.issueSimulatedAccess(view.caseId,{
@@ -2452,7 +2452,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                             <Alert severity="success" sx={{ mb: 2 }}>
                               {receipt ? receipt.receiptRef + ' · ' + receipt.total + ' ' + receipt.currency : tr('Payment receipt issued.','পেমেন্ট রসিদ ইস্যু হয়েছে।')}
                             </Alert>
-                            {isCandidateSim ? (
+                            <Stack spacing={2} sx={{ mb: 2 }} data-testid="connected-simulated-access-handoff">
                               <Stack spacing={2} sx={{ mb: 2 }} data-testid="connected-simulated-access-handoff">
                                 {simAccess && view && simAccess.caseId === view.caseId && (
                                   <Box sx={{ p: 2.5, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_VAR.studioGuideBg, border: `1px solid ${OW09_VAR.primary}` }}>
@@ -2481,12 +2481,11 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                   )}
                                 </Box>
                                 <Alert severity="info">
-                                  {tr('No SMS/email is sent. Staff hand the receipt and 6-digit code directly to the applicant.','কোনো SMS/ইমেইল পাঠানো হয় না। স্টাফ সরাসরি আবেদনকারীকে রসিদ ও ৬-সংখ্যার কোড হস্তান্তর করবেন।')}
+                                  {simAccess
+                                    ? tr('No SMS/email is sent. Staff hand the receipt and 6-digit code directly to the applicant.','কোনো SMS/ইমেইল পাঠানো হয় না। স্টাফ সরাসরি আবেদনকারীকে রসিদ ও ৬-সংখ্যার কোড হস্তান্তর করবেন।')
+                                    : tr('Request a server-issued code for eligible synthetic acceptance cases. Codes are never generated locally.','যোগ্য সিন্থেটিক অ্যাকসেপ্টেন্স কেসের জন্য সার্ভার-ইস্যু করা কোড অনুরোধ করুন। কোড কখনো স্থানীয়ভাবে তৈরি হয় না।')}
                                 </Alert>
                               </Stack>
-                            ) : (
-                              <Alert severity="warning" sx={{ mb: 2 }}>{t('connectedSimulationCodeBackendNotice')}</Alert>
-                            )}
                             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
                               {view?.officeIntakeKind === 'COMPANY' && (
                                 <OwButton
