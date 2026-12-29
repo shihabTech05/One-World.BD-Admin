@@ -22,13 +22,13 @@ const valid:ApplicationIntakeSnapshot={
 };
 const docs=REQUIRED_DOCUMENT_SLOTS.map(fieldId=>({fieldId,status:'VERIFIED'} as OfficeIntakeDocument));
 
-test('a single-part name and six verified slots satisfy the intake checks',()=>{
+test('a single-part name and five verified slots satisfy the intake checks',()=>{
   assert.deepEqual(validateConnectedIntake(valid,'EMAIL',docs,true),[]);
 });
 test('dependent fields, representation and exact required document slots are checked',()=>{
   const issues=validateConnectedIntake({...valid,passportType:'OTHER',district:'',monthlySalary:'10',
     representativeActing:false},'PHONE',docs.slice(0,-1));
-  for(const field of ['otherPassportType','district','applicantMobile','salaryCurrency','representativeActing','OW14-F02'])
+  for(const field of ['otherPassportType','district','applicantMobile','salaryCurrency','representativeActing','F-0264'])
     assert.ok(issues.some(i=>i.field===field),field);
 });
 test('rejects duplicate nationalities, malformed contacts, dates and salary',()=>{

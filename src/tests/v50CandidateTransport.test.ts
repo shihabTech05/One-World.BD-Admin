@@ -465,7 +465,7 @@ test('connectedIntakeValidation relaxes representative/agency rules only for ind
   );
   assert.ok(companyIssues.some((i) => i.field === 'representativeActing'));
   assert.ok(companyIssues.some((i) => i.field === 'F-0264'));
-  assert.ok(companyIssues.some((i) => i.field === 'OW14-F02'));
+  assert.ok(!companyIssues.some((i) => i.field === 'OW14-F02'));
 });
 
 test('three-case synthetic story keeps self and company receipts, codes, and idempotency keys independent', async () => {

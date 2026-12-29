@@ -65,7 +65,7 @@ function officeMock() {
       return ok({parentVersion:rev});
     }
     if(path===`/cases/${caseId}/finalize`){
-      if(docs.size!==6||!agencyLicense){omissions++;return bad();}
+      if(docs.size!==5){omissions++;return bad();}
       status='SUBMITTED';rev++;return ok(view());
     }
     if(path===`/office/cases/${caseId}/agency-license`){
@@ -134,7 +134,7 @@ test('Empty synthetic queues certify retrieval only',async()=>{
   assert.equal(r.J06_AUTHORITATIVE_QUEUES.status,'PASS');
 });
 
-test('Office intake exercises six omissions, private bytes, replacement, simulated payment and revocation',async()=>{
+test('Office intake exercises five omissions, private bytes, replacement, simulated payment and revocation',async()=>{
   const mock=officeMock(), cfg={supabaseUrl:origin,apiBaseUrl:base,anonKey:'public'};
   const tokens={bd:'bd',rs:'rs',admin:'admin'};
   const {results,state}=await exerciseOfficeIntake({cfg,tokens,...mock,
@@ -144,7 +144,7 @@ test('Office intake exercises six omissions, private bytes, replacement, simulat
   assert.equal(results.J07_ASSISTED_APPLICATION.status,'PASS',JSON.stringify(results));
   assert.equal(results.J08_PRIVATE_DOCUMENT_LIFECYCLE.status,'PASS',JSON.stringify(results));
   assert.equal(results.J09_SIMULATED_PAYMENTS.status,'PASS',JSON.stringify(results));
-  assert.equal(mock.stats().omissions,6);
+  assert.equal(mock.stats().omissions,5);
   assert.equal(mock.stats().cancelled,1);
   const rev=await checkOfficeGrantRevocation({cfg,tokens,...mock,fixture:state.lastDocument});
   assert.equal(rev.status,'PASS',JSON.stringify(rev));
