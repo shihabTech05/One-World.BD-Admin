@@ -22,7 +22,7 @@ import process from 'node:process';
 import { createHash, randomUUID } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 import { validateOfficeAccess, checkOfficeWorkspaces, checkOfficeGrantRevocation } from './office-hosted-workspaces.mjs';
-import { exerciseOfficeIntake } from './office-hosted-intake.mjs';
+import { exerciseOfficeIntake, exerciseCompanySubmission } from './office-hosted-intake.mjs';
 import { exerciseOfficeTransfer } from './office-hosted-transfer.mjs';
 import { exerciseOfficeEvidence } from './office-hosted-evidence.mjs';
 import { exerciseOfficeDecision, checkOfficePersistence } from './office-hosted-decision.mjs';
@@ -1431,6 +1431,16 @@ export async function runHostedAcceptanceHandoff(options = {}) {
           return snapshot;},
         makeForms:canonicalAssistedDraftForms,makePdf:makeSyntheticPdf});
       officeIntakeState = intake.state;
+      if(cfg.backendVersion==='owbd-api-manual-handoff-v1' && intake.results.J09_SIMULATED_PAYMENTS?.status==='PASS'){
+        try {
+          const detail=await exerciseCompanySubmission({cfg,tokens,fetchImpl,marker,
+            company:intake.company,agency:intake.agency,context:intake.context,
+            makeSnapshot:makeSyntheticApplicationSnapshot,makeForms:canonicalAssistedDraftForms,makePdf:makeSyntheticPdf});
+          intake.results.J09_SIMULATED_PAYMENTS.detail+=' '+detail;
+        } catch(error) {
+          intake.results.J09_SIMULATED_PAYMENTS={status:'FAIL',detail:'Company submission acceptance failed: '+(error instanceof Error?error.message:String(error))};
+        }
+      }
       for (const [id, result] of Object.entries(intake.results)) setJourney(results,journeyMetaById,id,result.status,result.detail,nowIso);
       const checks = await checkOfficeWorkspaces({call,tokens,scopes:{bd:bdScope,rs:rsScope,admin:adminScope},
         search:'Synthetic company '+marker,caseId:officeIntakeState?.caseId});

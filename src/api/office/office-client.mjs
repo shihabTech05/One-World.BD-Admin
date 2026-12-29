@@ -109,6 +109,10 @@ export function createOfficeApiClient({url,publicKey,getAccessToken,slug='owbd-a
     throw Error('INVALID_OFFICE_RESPONSE');
    return response;
   },
+  companySubmission:(caseId,operation,args={})=>{
+   choice(operation,['READ','ADD','FINALIZE','ORDER']);
+   return json('/office/cases/'+id(caseId)+'/company-submission',{operation,args});
+  },
   roster:(company,after)=>json('/office/companies/'+id(company)+'/roster'+(after?'?after='+id(after):'')),
   saveProfile:body=>json('/office/profiles',body),
   confirmProfile:(company,body)=>json('/office/companies/'+id(company)+'/confirm',body),

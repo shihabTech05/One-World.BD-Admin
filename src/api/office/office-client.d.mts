@@ -5,7 +5,7 @@ export type OfficeQueueRow={caseId:string;clientReference:string;applicantName:s
  legalStatus?:string;translationStatus?:string;decisionOutcome?:string;employerDeclaredName?:string};
 export type OfficeQueuePage={items:OfficeQueueRow[];nextCursor:string|null};
 export type BangladeshIntakeRole='BD_INTAKE'|'BD_REVIEWER'|'BD_LEAD';
-export type BangladeshIntakeRow={caseId:string;reference:string;companyId:string|null;companyName:string|null;
+export type BangladeshIntakeRow={submissionId?:string|null;caseId:string;reference:string;companyId:string|null;companyName:string|null;
  applicantName:string;status:string;revision:number;recordedAt:string;paid:boolean};
 export type BangladeshIntakePage={items:BangladeshIntakeRow[];nextCursor:string|null};
 
@@ -38,7 +38,7 @@ export type OfficeIntakeContext={consent:{version:string;titleEn:string;titleBn:
 export type OfficeCompany={id:string;profileId:string;registrationNumber:string;legalName:string;caseCount:number};
 export type OfficeProfileResult={companyId:string;profileId:string;status?:string};
 export type OfficeIntakeDocument={fileId:string;linkId:string;fieldId:string;filename:string;mimeType:string;sizeBytes:number;sha256:string;status:string;version:number};
-export type OfficeIntakeResult={officeIntakeKind?:'COMPANY'|'INDIVIDUAL';submittingCompanyId?:string|null;caseId:string;applicationVersionId:string;revision:number;reference:string;status:string;entryChannel:string;fields:Record<string,unknown>;documents:OfficeIntakeDocument[];allowedActions:string[];current:boolean;contactRoute?:'EMAIL'|'PHONE'|null;receiptId?:string;officeAgencyLicense?:AgencyLicenseLink|null};
+export type OfficeIntakeResult={submissionId?:string|null;officeIntakeKind?:'COMPANY'|'INDIVIDUAL';submittingCompanyId?:string|null;caseId:string;applicationVersionId:string;revision:number;reference:string;status:string;entryChannel:string;fields:Record<string,unknown>;documents:OfficeIntakeDocument[];allowedActions:string[];current:boolean;contactRoute?:'EMAIL'|'PHONE'|null;receiptId?:string;officeAgencyLicense?:AgencyLicenseLink|null};
 export type OfficePaymentView={orderId:string;revision:number;total:string;currency:string;orderStatus:string;receiptId?:string;attempt?:{attemptId:string;status:string};allowedActions:string[]};
 export type OfficeDuty='RS_INSPECTION'|'RS_LEGAL'|'RS_DECISION'|'BD_TRANSLATOR'|'BD_GOV_RECORDER'|'RS_RELEASE';
 export type OfficeAssignmentDirectory={caseId:string;caseRevision:number;duty:OfficeDuty;canChange:boolean;
@@ -48,7 +48,11 @@ export type OfficeEscalation={taskId:string;caseId:string;reference:string;revis
  dueAt:string;acknowledgeBy:string;designatedAdmin:string|null;acknowledgedAt:string|null;status:'OPEN'|'ACKNOWLEDGED';
  canDesignate:boolean;canAcknowledge:boolean};
 export type OfficeEscalations={items:OfficeEscalation[];admins:{id:string;name:string}[]};
+export type OfficeCompanySubmission={submissionId:string;state:'DRAFT'|'SUBMITTED'|'ORDERED'|'PAID';
+ members:{caseId:string;versionId:string;reference:string;name:string;status:string;revision:number;amount:string}[];
+ orderId?:string;addedCaseId?:string;total:string;currency:string;payment?:OfficePaymentView};
 export interface OfficeApiClient{
+ companySubmission(caseId:string,operation:'READ'|'ADD'|'FINALIZE'|'ORDER',args?:Record<string,unknown>):Promise<OfficeEnvelope<OfficeCompanySubmission>>;
  intakeContext():Promise<OfficeEnvelope<OfficeIntakeContext>>;
  intakeOptions(set:'passport_type'|'salary_currency',locale:OfficeLocale):Promise<OfficeEnvelope<{items:{code:string;label:string;enabled:boolean}[];nextCursor?:string}>>;
  paymentMethods(group:'MOBILE'|'BANKING'|'CARD'|'BRANCH',locale:OfficeLocale):Promise<OfficeEnvelope<{items:{code:string;label:string;enabled:boolean}[];nextCursor?:string}>>;
