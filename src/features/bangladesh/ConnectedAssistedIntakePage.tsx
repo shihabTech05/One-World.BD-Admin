@@ -2466,7 +2466,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                       {tr('Applicant login code for this paid case (valid 24 hours; cleared on navigation/logout)','এই পরিশোধিত কেসের আবেদনকারী লগইন কোড (২৪ ঘণ্টা বৈধ; প্রস্থান বা লগআউটে মুছে যাবে)')}
                                     </Typography>
                                     <Typography variant="body2" sx={{ mt: 0.5 }}>
-                                      <strong>{tr('Receipt','রসিদ')}:</strong> {simAccess.receipt ?? simAccess.receiptRef ?? simAccess.receiptReference}
+                                      <strong>{tr('Receipt','রসিদ')}:</strong> {receipt?.receiptRef ?? simAccess.receipt}
                                     </Typography>
                                     <Typography data-testid="connected-simulated-login-code" variant="h1" component="div" className="tabular-nums" sx={{ fontSize: '2rem', lineHeight: 1.2, fontWeight: 800, letterSpacing: 4, color: OW09_VAR.primary, mt: 0.5 }}>
                                       {simAccess.loginCode}
