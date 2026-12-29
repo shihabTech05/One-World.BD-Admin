@@ -14,11 +14,10 @@ const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 function officeMock() {
   const ids=Array.from({length:9},randomUUID);
   const [companyId,profileId,caseId,applicationVersionId,orderId,attemptId,receiptId,officeId]=ids;
-  let rev=1, status='DRAFT', orderStatus='OPEN', orderRevision=1, attempt, loggedOut=false, cancelled=0, agencyLicense;
+  let rev=1, status='DRAFT', orderStatus='OPEN', orderRevision=1, attempt, loggedOut=false, cancelled=0;
   const docs=new Map(), stages=new Map(), grants=new Map(), profiles=new Map(), requests=[];
   let revoked=false, omissions=0, uploads=0;
-  const view=()=>({caseId,applicationVersionId,revision:rev,status,documents:[...docs.values()],
-    ...(agencyLicense?{officeAgencyLicense:agencyLicense}:{})});
+  const view=()=>({caseId,applicationVersionId,revision:rev,status,documents:[...docs.values()]});
   const order=()=>({orderId,revision:orderRevision,orderStatus,...(attempt?{attempt}:{}),
     ...(orderStatus==='PAID'?{receiptId}:{})});
   const json=async(options)=>options.body ? JSON.parse(options.body) : {};
@@ -65,13 +64,8 @@ function officeMock() {
       return ok({parentVersion:rev});
     }
     if(path===`/cases/${caseId}/finalize`){
-      if(docs.size!==6||!agencyLicense){omissions++;return bad();}
+      if(!['F-0260','F-0261','F-0262','F-0263','F-0264'].every(slot=>docs.get(slot)?.status==='VERIFIED')){omissions++;return bad();}
       status='SUBMITTED';rev++;return ok(view());
-    }
-    if(path===`/office/cases/${caseId}/agency-license`){
-      const b=await json(options), agency=[...profiles.values()].find(p=>p.companyId===b.agencyId&&p.profileId===b.profileId);
-      if(!agency||agency.companyId===companyId||!b.verified||docs.get('OW14-F02')?.fileId!==b.documentId)return bad();
-      agencyLicense={agencyId:b.agencyId};rev++;return ok(agencyLicense);
     }
     if(path==='/reference/payment_method')return ok({items:[{code:'BANK_BRANCH',enabled:true}]});
     if(path===`/payments/${caseId}/order`)return ok(order());
@@ -134,7 +128,7 @@ test('Empty synthetic queues certify retrieval only',async()=>{
   assert.equal(r.J06_AUTHORITATIVE_QUEUES.status,'PASS');
 });
 
-test('Office intake exercises six omissions, private bytes, replacement, simulated payment and revocation',async()=>{
+test('Office intake checks five required documents without a separate agency verification',async()=>{
   const mock=officeMock(), cfg={supabaseUrl:origin,apiBaseUrl:base,anonKey:'public'};
   const tokens={bd:'bd',rs:'rs',admin:'admin'};
   const {results,state}=await exerciseOfficeIntake({cfg,tokens,...mock,
@@ -144,7 +138,8 @@ test('Office intake exercises six omissions, private bytes, replacement, simulat
   assert.equal(results.J07_ASSISTED_APPLICATION.status,'PASS',JSON.stringify(results));
   assert.equal(results.J08_PRIVATE_DOCUMENT_LIFECYCLE.status,'PASS',JSON.stringify(results));
   assert.equal(results.J09_SIMULATED_PAYMENTS.status,'PASS',JSON.stringify(results));
-  assert.equal(mock.stats().omissions,6);
+  assert.equal(mock.stats().omissions,5);
+  assert.ok(mock.requests.every(([,path])=>!path.endsWith('/agency-license')));
   assert.equal(mock.stats().cancelled,1);
   const rev=await checkOfficeGrantRevocation({cfg,tokens,...mock,fixture:state.lastDocument});
   assert.equal(rev.status,'PASS',JSON.stringify(rev));
