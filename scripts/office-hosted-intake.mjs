@@ -197,11 +197,11 @@ export async function exerciseOfficeIntake({
       reread.receiptId===receipt.receiptId && receipt.caseId===view.caseId, 'Receipt did not reconcile.');
     return `Simulated order ${order.orderId} and receipt ${receipt.receiptId} reconciled.`;
   });
-  return {results,state:{caseId:view.caseId,versionId:view.applicationVersionId,receiptId:receipt?.receiptId,lastDocument,applicantMobile:snapshot?.applicantMobile}};
+  return {results,company,context:ctx,state:{caseId:view.caseId,versionId:view.applicationVersionId,receiptId:receipt?.receiptId,lastDocument,applicantMobile:snapshot?.applicantMobile}};
 }
 
 export async function exerciseCompanySubmission({cfg,tokens,fetchImpl,makeSnapshot,makeForms,makePdf,
-  company,agency,context,marker,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}) {
+  company,context,marker,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}) {
   const id=randomUUID;
   const ensure=(condition,message)=>{if(!condition)throw Error(message);};
   const data=r=>{ensure(r?.meta?.contractVersion==='1.1'&&r.data,'Invalid company response.');return r.data;};

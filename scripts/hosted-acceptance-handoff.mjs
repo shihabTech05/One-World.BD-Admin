@@ -1434,7 +1434,7 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       if(cfg.backendVersion==='owbd-api-manual-handoff-v1' && intake.results.J09_SIMULATED_PAYMENTS?.status==='PASS'){
         try {
           const detail=await exerciseCompanySubmission({cfg,tokens,fetchImpl,marker,
-            company:intake.company,agency:intake.agency,context:intake.context,
+            company:intake.company,context:intake.context,
             makeSnapshot:makeSyntheticApplicationSnapshot,makeForms:canonicalAssistedDraftForms,makePdf:makeSyntheticPdf});
           intake.results.J09_SIMULATED_PAYMENTS.detail+=' '+detail;
         } catch(error) {
