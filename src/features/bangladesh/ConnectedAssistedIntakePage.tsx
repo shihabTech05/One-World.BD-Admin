@@ -30,9 +30,6 @@ import type {
   OfficeIntakeDocument,
   OfficeIntakeResult,
   OfficePaymentView,
-  SimulatedIntakeSlot,
-  SimulatedReferenceRecord,
-  SimulatedReferenceResult,
 } from '../../api/office/office-client.mjs';
 import type { ApplicationIntakeSnapshot } from '../../api/contracts/types';
 import { createScopedQueryKey, createScopedQueryPrefix } from '../../api/client/queryKeys';
@@ -57,7 +54,6 @@ import { isValidIntakePhone, normalizeIntakePhone } from './connectedIntakePhone
 import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { OW09_VAR } from '../../design-system/tokens/workspaceThemes';
 import { ApplyAsSelector } from './ApplyAsSelector';
-import { AgencyLicensePanel, type LicenseChoice } from './AgencyLicensePanel';
 import { canRunSimulatedPayment, extractValidReceipt, mergeConnectedRosterItems } from './connectedQueueMappers';
 
 type Field = Exclude<keyof ApplicationIntakeSnapshot, 'representativeActing' | 'contactRoute'>;
@@ -125,7 +121,7 @@ const slots = [
   ['F-0262','Invitation letter','আমন্ত্রণপত্র',true],
   ['F-0263','Employment contract','কর্মসংস্থান চুক্তিপত্র',true],
   ['F-0264','Power of attorney','ক্ষমতাপত্র',true],
-  ['OW14-F02','Agency license','এজেন্সির লাইসেন্স',true],
+  ['OW14-F02','Agency license','এজেন্সির লাইসেন্স',false],
   ['OW14-F01','Offer letter','অফার লেটার',false],
   ['OW14-F03','Demand letter','চাহিদাপত্র',false],
 ] as const;
@@ -257,8 +253,6 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const [paymentGroup,setPaymentGroup] = useState<'MOBILE'|'BANKING'|'CARD'|'BRANCH'>('MOBILE');
   const [paymentMethod,setPaymentMethod] = useState('');
   const [receipt,setReceipt] = useState<{receiptRef:string;total:string;currency:string} | null>(null);
-  const [simRefs,setSimRefs] = useState<SimulatedReferenceRecord[]>([]);
-  const [refDrafts,setRefDrafts] = useState<Record<string,{reference:string;result:SimulatedReferenceResult}>>({});
   const [uploadingField,setUploadingField] = useState<string|null>(null);
   const [attachmentErrors,setAttachmentErrors] = useState<Record<string,string>>({});
   const [simAccess,setSimAccess] = useState<{caseId:string;receipt:string;loginCode:string;expiresAt:string} | null>(null);
@@ -277,8 +271,6 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   useEffect(() => {
     setSimAccess(null);
     setAccessKeyNonce(0);
-    setSimRefs([]);
-    setRefDrafts({});
     setAttachmentErrors({});
     setUploadingField(null);
     setPayment(null);
@@ -313,16 +305,6 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         : client.readIntake(caseId!,lang)),
     enabled:!!session && allowed && !!caseId,
   });
-  const simRefsQuery = useQuery({
-    queryKey:createScopedQueryKey(session,'bangladesh','office-sim-refs',caseId),
-    queryFn:()=>runOffice('SIM_REFS',()=>client.simulatedReferences(caseId!)),
-    enabled:!!session && allowed && !!caseId && useOfficeIntake,
-  });
-  useEffect(() => {
-    if (simRefsQuery.data?.data?.references) {
-      setSimRefs(simRefsQuery.data.data.references);
-    }
-  }, [simRefsQuery.data]);
   const methods = useQuery({
     queryKey:createScopedQueryKey(session,'bangladesh','office-payment-methods',paymentGroup,lang),
     queryFn:()=>runOffice('PAYMENT_METHODS',()=>client.paymentMethods(paymentGroup,lang)),
@@ -382,8 +364,6 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         setStep(0);
         setPayment(null);
         setReceipt(null);
-        setSimRefs([]);
-        setRefDrafts({});
         setCreateNew(false);
         setProfile(null);
         setProfileFields({});
@@ -482,10 +462,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     setDirty(true);
   };
   const refs=context.data?.context.references ?? [];
-  const agencyDocument=view?.documents.find(d=>d.fieldId==='OW14-F02');
-  const licenseReady=!!view?.officeAgencyLicense&&(!agencyDocument||agencyDocument.fileId===view.officeAgencyLicense.documentId);
-  const acceptedSimRefFields=useMemo(()=>simRefs.filter(r=>r.result==='ACCEPTED'&&view?.documents.some(d=>d.fileId===r.fileId&&d.fieldId===r.fieldId&&d.status==='VERIFIED')).map(r=>r.fieldId),[simRefs,view]);
-  const issues=validateConnectedIntake(snapshot,contact,view?.documents??[],licenseReady,{isIndividual:isIndividualCase,acceptedSimRefFields});
+  const issues=validateConnectedIntake(snapshot,contact,view?.documents??[],{isIndividual:isIndividualCase});
   const issueText=(field:string) => {
     const issue=attempted ? issues.find(i=>i.field===field) : undefined;
     if (issue?.field==='nameInBangla' && issue.code==='INVALID') {
@@ -741,66 +718,15 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       throw error;
     } finally {setUploadingField(null);}
   }
-  async function recordSimRef(fieldId:SimulatedIntakeSlot,previousFileId?:string) {
-    const draftRef=refDrafts[fieldId];
-    if(!draftRef||!draftRef.reference.trim()) throw Error('VALIDATION_FAILED');
-    const current=await saveAll();
-    const res=await client.recordSimulatedReference(current.caseId,{
-      expectedVersion:current.revision,
-      fieldId,
-      reference:draftRef.reference.trim(),
-      result:draftRef.result,
-      requestKey:key('sim-ref',[current.caseId,current.revision,fieldId,draftRef.reference.trim(),draftRef.result,previousFileId??null]),
-      ...(previousFileId?{previousFileId}:{}),
-    });
-    const refreshedRefs=await client.simulatedReferences(current.caseId);
-    setSimRefs(refreshedRefs.data.references);
-    const refreshed=validView((await client.intakeCommand<OfficeIntakeResult>(current.caseId,{operation:'A17',args:{locale:lang}})).data,current.caseId);
-    setConsent(false);
-    setView(refreshed);
-    void queryClient.invalidateQueries({queryKey:createScopedQueryKey(session,'bangladesh','office-sim-refs',current.caseId)});
-    invalidateQueue();
-    setRefDrafts(prev=>({...prev,[fieldId]:{reference:'',result:'ACCEPTED'}}));
-    setNotice(res.data.result==='ACCEPTED'
-      ? tr('Simulated reference recorded (accepted).','অনুকরণভিত্তিক রেফারেন্স গৃহীত হয়েছে।')
-      : tr('Manual reference recorded as rejected.','ম্যানুয়াল রেফারেন্স প্রত্যাখ্যাত হিসেবে সংরক্ষিত হয়েছে।'));
-  }
-  async function linkLicense(choice:LicenseChoice) {
-    let current=await saveAll();
-    const attached=current.documents.find(d=>d.fieldId==='OW14-F02'&&d.status==='VERIFIED');
-    if(attached) {
-      const isLinkedCaseCopy=choice.licenseId
-        ? current.officeAgencyLicense?.licenseId===choice.licenseId&&attached.fileId===current.officeAgencyLicense?.documentId
-        : attached.fileId===choice.documentId;
-      if(!isLinkedCaseCopy) {
-        await client.removeIntakeFile(attached.linkId,current.revision,
-          key('replace-agency-license-document',[current.caseId,current.revision,attached.linkId,choice.licenseId]));
-        current=await readCurrentIntake(current.caseId);
-        setView(current);
-      }
-    }
-    await client.linkAgencyLicense(current.caseId,{...choice,expectedVersion:current.revision,
-      requestKey:key('agency-license',[current.caseId,current.revision,choice])});
-    const refreshed=validView((await client.readIntake(current.caseId,lang)).data,current.caseId);
-    if(!refreshed.officeAgencyLicense||refreshed.revision<=current.revision)throw Error('INVALID_RESPONSE');
-    setConsent(false);
-    invalidateQueue();
-    setView(refreshed);setNotice(tr('Agency license linked.','এজেন্সির লাইসেন্স যুক্ত হয়েছে।'));
-  }
   async function finalize() {
     const ctx=context.data?.context;
     setAttempted(true);
     if(issues.length) {setStep(issues[0].step);throw Error('VALIDATION_FAILED');}
     if(!ctx||!consent||!view||!contact||(!isIndividualCase&&!snapshot.representativeActing)) throw Error('VALIDATION_FAILED');
     const current=await saveAll();
-    const requiredSlotsReady=useOfficeIntake
-      ? slots.filter(x=>x[3]&&!(isIndividualCase&&(x[0]==='OW14-F02'||(x[0]==='F-0264'&&!snapshot.representativeActing))))
-          .every(([id])=>id==='OW14-F02'
-            ? Boolean(current.officeAgencyLicense)
-            : simRefs.some(r=>r.fieldId===id&&r.result==='ACCEPTED') || current.documents.some(d=>d.fieldId===id&&d.status==='VERIFIED'))
-      : (isIndividualCase||Boolean(current.officeAgencyLicense)) &&
-          slots.filter(x=>x[3]&&x[0]!=='OW14-F02'&&!(isIndividualCase&&x[0]==='F-0264'&&!snapshot.representativeActing))
-            .every(([id])=>current.documents.some(d=>d.fieldId===id&&d.status==='VERIFIED'));
+    const requiredSlotsReady=slots
+      .filter(([id,,,required])=>required && !(isIndividualCase && id==='F-0264' && !snapshot.representativeActing))
+      .every(([id])=>current.documents.some(d=>d.fieldId===id && d.status==='VERIFIED' && isIntakeAttachmentFile(d)));
     if(!requiredSlotsReady) throw Error('VALIDATION_FAILED');
     const finalizeArgs={
       expectedVersion:current.revision,consentVersion:ctx.consent.version,consentAccepted:true as const,
@@ -2086,42 +2012,23 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
 
                     {step === 3 && (() => {
                       const requiredSlotRows = slots.filter(s => s[3] && !(isIndividualCase &&
-                        (s[0] === 'OW14-F02' || (s[0] === 'F-0264' && !snapshot.representativeActing))));
+                        (s[0] === 'F-0264' && !snapshot.representativeActing)));
                       const optionalSlotRows = slots.filter(s => !requiredSlotRows.some(r => r[0] === s[0]));
                       const isSlotComplete = (id: string) => {
-                        if (id === 'OW14-F02') {
-                          return isIndividualCase
-                            ? Boolean(view?.documents.some(d => d.fieldId === id && d.status === 'VERIFIED'))
-                            : licenseReady;
-                        }
-                        return Boolean(view?.documents.some(d => d.fieldId === id && d.status === 'VERIFIED'));
+                        return Boolean(view?.documents.some(d => d.fieldId === id && d.status === 'VERIFIED' && isIntakeAttachmentFile(d)));
                       };
                       const requiredReadyCount = requiredSlotRows.filter(([id]) => isSlotComplete(id)).length;
                       const optionalReadyCount = optionalSlotRows.filter(([id]) => isSlotComplete(id)).length;
 
                       const renderSlotCard = ([id, en, bn, isRequired]: readonly [string, string, string, boolean]) => {
                         const doc = view?.documents.find(d => d.fieldId === id);
-                        const recorded = simRefs.filter(r => r.fieldId === id);
-                        const latestRef = recorded.at(-1);
-                        const lastRef = doc && !isIntakeAttachmentFile(doc) ? recorded.find(r => r.fileId === doc.fileId) : undefined;
-                        const draftRef = refDrafts[id] ?? { reference: '', result: 'ACCEPTED' as SimulatedReferenceResult };
-                        const optionalForSelf = isIndividualCase && (id === 'OW14-F02' || (id === 'F-0264' && !snapshot.representativeActing));
+                        const optionalForSelf = isIndividualCase && id === 'F-0264' && !snapshot.representativeActing;
                         const err = issueText(id);
-                        const chipTone: 'success' | 'danger' | 'warning' | 'neutral' =
-                          Boolean(doc?.status === 'VERIFIED')
-                            ? 'success'
-                            : latestRef?.result === 'REJECTED' && !doc
-                              ? 'danger'
-                              : isRequired && !optionalForSelf
-                                ? 'warning'
-                                : 'neutral';
-                        const chipLabel = lastRef
-                          ? (lastRef.result === 'ACCEPTED' ? tr('Accepted','গৃহীত') : tr('Rejected','প্রত্যাখ্যাত'))
-                          : doc
-                            ? (isIntakeAttachmentFile(doc) ? tr('Uploaded','আপলোড হয়েছে') : tr('Reference recorded','রেফারেন্স সংরক্ষিত'))
-                            : isRequired && !optionalForSelf
-                              ? tr('Missing required','প্রয়োজনীয় নথি বাকি')
-                              : tr('Optional','ঐচ্ছিক');
+                        const uploaded=isIntakeAttachmentFile(doc) && doc?.status==='VERIFIED';
+                        const chipTone: 'success' | 'warning' | 'neutral' =
+                          uploaded ? 'success' : isRequired && !optionalForSelf ? 'warning' : 'neutral';
+                        const chipLabel = uploaded ? tr('Uploaded','আপলোড হয়েছে')
+                          : isRequired && !optionalForSelf ? tr('Missing required','প্রয়োজনীয় নথি বাকি') : tr('Optional','ঐচ্ছিক');
 
                         return (
                           <Box
@@ -2155,11 +2062,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                   </Typography>
                                 ) : (
                                   <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText, mt: 0.25 }}>
-                                    {lastRef
-                                      ? `${lastRef.result} · ${lastRef.reference}`
-                                      : doc
-                                        ? doc.filename
-                                        : tr('No file attached yet','এখনও কোনো ফাইল সংযুক্ত হয়নি')}
+                                    {isIntakeAttachmentFile(doc) ? doc?.filename : tr('No file attached yet','এখনও কোনো ফাইল সংযুক্ত হয়নি')}
                                   </Typography>
                                 )}
                               </Box>
@@ -2173,80 +2076,6 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                               onDownload={document=>void run(()=>openDocument(document))}
                               onRemove={document=>setConfirmAction({kind:'remove',doc:document})}
                             />
-                            {useOfficeIntake && !isIntakeAttachmentFile(doc) && (
-                              <Box component="details">
-                                <Box component="summary" sx={{cursor:'pointer',color:OW09_VAR.secondaryText,mb:1}}>
-                                  {tr('Record a physical reference instead','এর পরিবর্তে সরাসরি যাচাইয়ের রেফারেন্স লিখুন')}
-                                </Box>
-                              <Stack spacing={1.5}>
-                                {recorded.length > 0 && (
-                                  <Stack spacing={1}>
-                                    {recorded.map(r => (
-                                      <Box
-                                        key={r.fileId + r.reference}
-                                        sx={{
-                                          px: '14px',
-                                          py: '10px',
-                                          borderRadius: `${OW09_RADIUS.control}px`,
-                                          backgroundColor: OW09_VAR.surfaceSubtle,
-                                          border: `1px solid ${OW09_VAR.border}`,
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'space-between',
-                                          gap: 1.5,
-                                          flexWrap: 'wrap',
-                                        }}
-                                      >
-                                        <Typography
-                                          variant="body2"
-                                          className="tabular-nums"
-                                          sx={{ fontWeight: 600, color: r.result === 'ACCEPTED' ? OW09_COLORS.success : OW09_COLORS.danger }}
-                                        >
-                                          {r.result} · {r.reference}
-                                        </Typography>
-                                      </Box>
-                                    ))}
-                                  </Stack>
-                                )}
-                                <Box
-                                  sx={{
-                                    display: 'grid',
-                                    gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) 170px auto' },
-                                    gap: OW09_SPACE.inlineGap,
-                                    alignItems: 'end',
-                                  }}
-                                >
-                                  <Box sx={{ minWidth: 0 }}>
-                                    <OwTextField
-                                      id={'sim-ref-' + id}
-                                      label={tr('Manual reference','ম্যানুয়াল রেফারেন্স')}
-                                      value={draftRef.reference}
-                                      disabled={busy}
-                                      onChange={e => setRefDrafts(prev => ({ ...prev, [id]: { ...draftRef, reference: e.target.value } }))}
-                                    />
-                                  </Box>
-                                  <Box sx={{ minWidth: 0 }}>
-                                    <OwSelectField
-                                      id={'sim-result-' + id}
-                                      label={tr('Review result','যাচাই ফলাফল')}
-                                      value={draftRef.result}
-                                      disabled={busy}
-                                      options={[{ value: 'ACCEPTED', label: 'ACCEPTED' }, { value: 'REJECTED', label: 'REJECTED' }]}
-                                      onChange={v => setRefDrafts(prev => ({ ...prev, [id]: { ...draftRef, result: v as SimulatedReferenceResult } }))}
-                                    />
-                                  </Box>
-                                  <OwButton
-                                    intent="secondary"
-                                    disabled={busy || !draftRef.reference.trim()}
-                                    onClick={() => void run(() => recordSimRef(id as SimulatedIntakeSlot, doc?.fileId))}
-                                    sx={{ minHeight: 44, whiteSpace: 'nowrap' }}
-                                  >
-                                    {lastRef ? tr('Replace reference','রেফারেন্স প্রতিস্থাপন') : tr('Record reference','রেফারেন্স সংরক্ষণ')}
-                                  </OwButton>
-                                </Box>
-                              </Stack>
-                              </Box>
-                            )}
                           </Box>
                         );
                       };
@@ -2254,7 +2083,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                       return (
                         <OwSurfaceCard
                           title={labels[3]}
-                          subtitle={tr('Attach supporting documents or record a physical reference after checking each document.','প্রতিটি নথি যাচাই করে ফাইল সংযুক্ত করুন অথবা সরাসরি যাচাইয়ের রেফারেন্স লিখুন।')}
+                          subtitle={tr('Attach the required documents. Optional files can be added if available.','প্রয়োজনীয় নথি সংযুক্ত করুন। ঐচ্ছিক ফাইল থাকলে যোগ করতে পারেন।')}
                           collapsible
                           collapsed={Boolean(collapsedSections.documents)}
                           onToggleCollapsed={() => toggleSection('documents')}
@@ -2272,8 +2101,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                             {useOfficeIntake && (
                               <Alert severity="info">
                                 {tr(
-                                  'Physically check each document before attaching it or recording its reference.',
-                                  'ফাইল বা রেফারেন্স সংরক্ষণের আগে প্রতিটি নথি সরাসরি যাচাই করুন।',
+                                  'Attach a PDF, JPG or PNG for each required document.',
+                                  'প্রতিটি আবশ্যিক নথির জন্য PDF, JPG বা PNG সংযুক্ত করুন।',
                                 )}
                               </Alert>
                             )}
@@ -2298,23 +2127,6 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                               </Stack>
                             </Box>
 
-                            {view && !isIndividualCase && (
-                              <Box
-                                sx={{
-                                  p: '20px',
-                                  borderRadius: `${OW09_RADIUS.control}px`,
-                                  border: `1px solid ${OW09_VAR.border}`,
-                                  backgroundColor: OW09_VAR.surfaceSubtle,
-                                }}
-                              >
-                                <AgencyLicensePanel
-                                  key={view.caseId + '-' + (view.officeAgencyLicense?.linkId ?? 'new') + '-' + (agencyDocument?.fileId ?? 'reuse')}
-                                  view={view}
-                                  busy={busy}
-                                  onLink={choice => void run(() => linkLicense(choice))}
-                                />
-                              </Box>
-                            )}
                           </Box>
                         </OwSurfaceCard>
                       );
@@ -2399,15 +2211,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                 }}
                               >
                                 {slots.map(([id, en, bn]) => {
-                                  const latestRef=simRefs.filter(r=>r.fieldId===id).at(-1);
                                   const currentDoc = view?.documents.find(d => d.fieldId === id);
                                   const docName = isIntakeAttachmentFile(currentDoc) ? currentDoc?.filename : undefined;
-                                  const summary = id === 'OW14-F02' && view?.officeAgencyLicense
-                                    ? view.officeAgencyLicense.licenseNumber
-                                    : docName ?? (latestRef && latestRef.fileId===currentDoc?.fileId
-                                      ? `${latestRef.result} · ${latestRef.reference}`
-                                      : '—');
-                                  const isReady = (id === 'OW14-F02' && Boolean(view?.officeAgencyLicense)) || Boolean(currentDoc?.status==='VERIFIED');
+                                  const summary = docName ?? '—';
+                                  const isReady = Boolean(docName && currentDoc?.status==='VERIFIED');
                                   return (
                                     <Box
                                       key={id}
@@ -2433,8 +2240,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                       </Box>
                                       <OwStatusChip
                                         size="compact"
-                                        tone={isReady ? 'success' : latestRef?.result === 'REJECTED' ? 'danger' : 'neutral'}
-                                        label={isReady ? tr('Accepted','গৃহীত') : (latestRef?.result ?? '—')}
+                                        tone={isReady ? 'success' : 'neutral'}
+                                        label={isReady ? tr('Uploaded','আপলোড হয়েছে') : '—'}
                                       />
                                     </Box>
                                   );

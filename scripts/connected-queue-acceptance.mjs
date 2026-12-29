@@ -72,7 +72,7 @@ async function run(){
    representativeId:rep.fileId,consentVersion:ctx.consent.version,requestKey:randomUUID()}));
   return company;
  }
- const company=await register('COMPANY'),agency=await register('AGENCY');
+ const company=await register('COMPANY');
  const cases=[],receipts=[];
  const command=async(caseId,operation,args,resourceId)=>data(await client.intakeCommand(caseId,
   {operation,args,...(resourceId?{resourceId}:{})}));
@@ -87,15 +87,11 @@ async function run(){
    v=await command(caseId,'A02',{formId:form.formId,fields:{...form.fields,...(form.formId==='FM04'?{R7X01:true}:{})},
     expectedVersion:v.revision,requestKey:randomUUID(),...(form.contactRoute?{contactRoute:form.contactRoute}:{})});
   }
-  for(const slot of ['F-0260','F-0261','F-0262','F-0263','F-0264','OW14-F02']){
-   data(await client.recordSimulatedReference(caseId,{expectedVersion:v.revision,fieldId:slot,
-    reference:'SYNTH-'+marker+'-'+i+'-'+slot,result:'ACCEPTED',requestKey:randomUUID()}));
+  for(const slot of ['F-0260','F-0261','F-0262','F-0263','F-0264']){
+   data(await client.uploadIntake(v.applicationVersionId,v.revision,slot,file('CASE-'+i+'-'+slot),randomUUID(),randomUUID()));
    v=await command(caseId,'A17',{locale:'EN'});
   }
-  data(await client.linkAgencyLicense(caseId,{expectedVersion:v.revision,requestKey:randomUUID(),
-   agencyId:agency.companyId,profileId:agency.profileId,verified:true,documentId:v.documents.find(d=>d.fieldId==='OW14-F02').fileId,
-   number:'SYNTH-LIC-'+marker+'-'+i,issuer:'Synthetic authority',validFrom:'2020-01-01',validUntil:'2099-12-31'}));
-  v=await command(caseId,'A17',{locale:'EN'});
+  assert.ok(!v.officeAgencyLicense,'Company intake must not need an agency link.');
   v=await command(caseId,'A08',{expectedVersion:v.revision,consentVersion:ctx.consent.version,
    consentAccepted:true,requestKey:randomUUID()});
   let order=await command(caseId,'A09',{expectedVersion:v.revision,requestKey:randomUUID()});

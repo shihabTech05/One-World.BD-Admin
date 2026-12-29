@@ -225,21 +225,12 @@ test('validateConnectedIntake accepts physical simulated references and applies 
     applicationComments: '',
   };
 
-  assert.deepEqual(
-    validateConnectedIntake(base, 'PHONE', [], false, {
-      isIndividual: true,
-      acceptedSimRefFields: ['F-0260', 'F-0261', 'F-0262', 'F-0263'],
-    }),
-    [],
-  );
-
-  assert.deepEqual(
-    validateConnectedIntake({ ...base, representativeActing: true }, 'PHONE', [], true, {
-      isIndividual: false,
-      acceptedSimRefFields: ['F-0260', 'F-0261', 'F-0262', 'F-0263', 'F-0264'],
-    }),
-    [],
-  );
+  const docs=['F-0260','F-0261','F-0262','F-0263','F-0264'].map(fieldId=>({
+    fieldId,status:'VERIFIED' as const,mimeType:'application/pdf',
+  } as Parameters<typeof validateConnectedIntake>[2][number]));
+  assert.deepEqual(validateConnectedIntake(base,'PHONE',docs,{isIndividual:true}),[]);
+  assert.deepEqual(validateConnectedIntake({...base,representativeActing:true},'PHONE',docs,{isIndividual:false}),[]);
+  assert.ok(validateConnectedIntake(base,'PHONE',[],{isIndividual:true}).some(i=>i.field==='F-0260'));
 });
 
 test('ConnectedAssistedIntakePage and ConnectedBangladeshQueue uphold state reset, consent invalidation, payment guards, and roster fidelity', () => {
@@ -252,12 +243,13 @@ test('ConnectedAssistedIntakePage and ConnectedBangladeshQueue uphold state rese
   assert.match(intakeSrc, /extractValidReceipt/);
   assert.match(intakeSrc, /async function requestSimulatedAccess\(replace=false\)\s*\{\s*if\(!view\) throw Error\('INVALID_STATE'\)/);
   assert.match(intakeSrc, /client\.issueManualAccess\(view\.caseId/);
-  assert.match(intakeSrc, /const isLinkedCaseCopy=choice\.licenseId[\s\S]*?if\(!isLinkedCaseCopy\)[\s\S]*?client\.removeIntakeFile\(attached\.linkId,current\.revision,[\s\S]*?client\.linkAgencyLicense/);
   assert.match(intakeSrc, /data-testid="connected-simulated-access-handoff"/);
   assert.match(intakeSrc, /data-testid="connected-simulated-login-code"/);
   assert.doesNotMatch(intakeSrc, /connectedSimulationCodeBackendNotice/);
   assert.doesNotMatch(intakeSrc, /Warning: truncated output/);
-  assert.match(intakeSrc, /const latestRef=simRefs\.filter\(r=>r\.fieldId===id\)\.at\(-1\)/);
+  assert.doesNotMatch(intakeSrc, /AgencyLicensePanel|Record a physical reference|Manual reference|recordSimRef/);
+  assert.match(intakeSrc, /\['OW14-F02','Agency license','এজেন্সির লাইসেন্স',false\]/);
+
   assert.ok((intakeSrc.match(/setConsent\(false\)/g) ?? []).length >= 9);
 
   const companiesSrc = readRepoFile('src/features/bangladesh/BangladeshCompaniesPage.tsx');
