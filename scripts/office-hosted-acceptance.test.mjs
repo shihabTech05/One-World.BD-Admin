@@ -87,6 +87,7 @@ function officeMock() {
       if(orderStatus==='PENDING'){orderStatus='PAID';orderRevision++;}return ok(order());
     }
     if(path===`/cases/${caseId}/receipt`)return ok({receiptId,caseId,isSimulated:true});
+    if(path===`/office/cases/${caseId}/simulated-access`)return ok({caseId,receipt:`SIM-${receiptId}`,loginCode:'654321',expiresAt:new Date(Date.now()+24*60*60*1000).toISOString()});
     if((m=path.match(/^\/files\/([^/]+)\/grant$/))){
       const doc=[...docs.values()].find(d=>d.fileId===m[1]);
       if(!doc||options.headers.Authorization==='Bearer rs')return bad('UNAVAILABLE',404);
