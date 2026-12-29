@@ -216,7 +216,15 @@ export async function exerciseOfficeIntake({
     const reread = data(await client.readReceipt(view.caseId,'BN'));
     ensure(receipt.isSimulated===true && receipt.receiptId===order.receiptId &&
       reread.receiptId===receipt.receiptId && receipt.caseId===view.caseId, 'Receipt did not reconcile.');
-    return `Simulated order ${order.orderId} and receipt ${receipt.receiptId} reconciled.`;
+    const handoff = data(await client.issueSimulatedAccess(view.caseId,{requestKey:newId()}));
+    const handoffReceipt = handoff.receipt ?? handoff.receiptRef ?? handoff.receiptReference;
+    const handoffExpiry = Date.parse(handoff.expiresAt);
+    const checkedAt = Date.now();
+    ensure(handoff.caseId===view.caseId && /^\\d{6}$/.test(String(handoff.loginCode ?? '')) &&
+      typeof handoffReceipt==='string' && Boolean(handoffReceipt.trim()) &&
+      Number.isFinite(handoffExpiry) && handoffExpiry>checkedAt && handoffExpiry<=checkedAt+25*60*60*1000,
+      'Server-issued single-case access code or receipt handoff was invalid.');
+    return `Simulated order ${order.orderId}, receipt ${receipt.receiptId}, and server-issued single-case handoff reconciled.`;
   });
   return {results,state:{caseId:view.caseId,versionId:view.applicationVersionId,receiptId:receipt?.receiptId,lastDocument,applicantMobile:snapshot?.applicantMobile}};
 }
