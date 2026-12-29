@@ -226,7 +226,7 @@ test('validateConnectedIntake accepts physical simulated references and applies 
   };
 
   assert.deepEqual(
-    validateConnectedIntake(base, 'PHONE', [], false, {
+    validateConnectedIntake(base, 'PHONE', [], {
       isIndividual: true,
       acceptedSimRefFields: ['F-0260', 'F-0261', 'F-0262', 'F-0263'],
     }),
@@ -234,9 +234,9 @@ test('validateConnectedIntake accepts physical simulated references and applies 
   );
 
   assert.deepEqual(
-    validateConnectedIntake({ ...base, representativeActing: true }, 'PHONE', [], true, {
+    validateConnectedIntake({ ...base, representativeActing: true }, 'PHONE', [], {
       isIndividual: false,
-      acceptedSimRefFields: ['F-0260', 'F-0261', 'F-0262', 'F-0263', 'F-0264'],
+      acceptedSimRefFields: ['F-0260', 'F-0261', 'F-0262', 'F-0263', 'F-0264', 'OW14-F02'],
     }),
     [],
   );
