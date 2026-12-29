@@ -199,3 +199,68 @@ export async function exerciseOfficeIntake({
   });
   return {results,state:{caseId:view.caseId,versionId:view.applicationVersionId,receiptId:receipt?.receiptId,lastDocument,applicantMobile:snapshot?.applicantMobile}};
 }
+
+export async function exerciseCompanySubmission({cfg,tokens,fetchImpl,makeSnapshot,makeForms,makePdf,
+  company,agency,context,marker,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}) {
+  const id=randomUUID;
+  const ensure=(condition,message)=>{if(!condition)throw Error(message);};
+  const data=r=>{ensure(r?.meta?.contractVersion==='1.1'&&r.data,'Invalid company response.');return r.data;};
+  const slug=cfg.acceptanceScope==='candidate'?'owbd-api-candidate':'owbd-api';
+  const client=createOfficeApiClient({url:cfg.supabaseUrl,publicKey:cfg.anonKey,slug,
+    getAccessToken:async()=>tokens.bd,fetchImpl});
+  const first=data(await client.createIntake(company.companyId,{profileId:company.profileId,authorityAccepted:true,requestKey:id()}));
+  const added=data(await client.companySubmission(first.caseId,'ADD',{requestKey:id()}));
+  const secondId=added.addedCaseId;
+  ensure(added.members.length===2&&secondId&&secondId!==first.caseId,'Company grouping failed.');
+  const division=context.references.find(r=>r.set==='project_division'&&r.code==='PBD-D03') ??
+    context.references.find(r=>r.set==='project_division');
+  const district=context.references.find(r=>r.set==='project_district'&&r.parentCode===division?.code);
+  ensure(division&&district,'Synthetic location references missing.');
+  for(const [index,caseId] of [first.caseId,secondId].entries()){
+    let v=data(await client.readIntake(caseId,'EN'));
+    const suffix=(index?'B':'A')+marker.slice(0,9);
+    const snapshot=makeSnapshot(suffix,'Synthetic company employer '+marker);
+    snapshot.passportNumber='SYNTH-'+suffix;
+    snapshot.applicantMobile='+88017'+String(parseInt(marker.slice(0,8),16)%100000000).padStart(7,'0').slice(-7)+String(index);
+    snapshot.contactRoute='PHONE';snapshot.division=division.code;snapshot.district=district.code;
+    snapshot.representativeActing=true;
+    for(const form of makeForms(snapshot)){
+      v=data(await client.saveIntakeForm(caseId,{formId:form.formId,
+        fields:{...form.fields,...(form.formId==='FM04'?{R7X01:true}:{})},
+        expectedVersion:v.revision,requestKey:id(),...(form.formId==='FM03'?{contactRoute:'PHONE'}:{})}));
+    }
+    for(const slot of SLOTS){
+      const file=new File([makePdf(['OWBD synthetic company',marker,String(index),slot])],
+        'synthetic-'+suffix+'-'+slot+'.pdf',{type:'application/pdf'});
+      const attached=data(await client.uploadIntake(v.applicationVersionId,v.revision,slot,file,id(),id()));
+      v=data(await client.readIntake(caseId,'EN'));
+      ensure(v.documents.some(d=>d.fileId===attached.fileId),'Company document did not persist.');
+    }
+
+  }
+  const review=data(await client.companySubmission(first.caseId,'READ'));
+  let rejected=false;
+  try{await client.companySubmission(first.caseId,'FINALIZE',{members:[review.members[0]],
+    consentVersion:context.consent.version,consentAccepted:true});}catch{rejected=true;}
+  ensure(rejected,'Partial company submission was accepted.');
+  const submitted=data(await client.companySubmission(first.caseId,'FINALIZE',{
+    members:review.members.map(m=>({caseId:m.caseId,revision:m.revision})),
+    consentVersion:context.consent.version,consentAccepted:true}));
+  ensure(submitted.state==='SUBMITTED','Company did not submit.');
+  const ordered=data(await client.companySubmission(first.caseId,'ORDER'));
+  const repeated=data(await client.companySubmission(first.caseId,'ORDER'));
+  ensure(ordered.orderId===repeated.orderId&&Number(ordered.total)===review.members.reduce((s,m)=>s+Number(m.amount),0),
+    'Consolidated order or total did not reconcile.');
+  let payment=data(await client.simulatePayment(ordered.orderId,{expectedVersion:ordered.payment.revision,
+    requestKey:id(),channel:'BRANCH',method:'BANK_BRANCH'}));
+  for(let i=0;i<45&&payment.orderStatus==='PENDING';i++){
+    await sleep(2000);payment=data(await client.paymentStatus(ordered.orderId));
+  }
+  ensure(payment.orderStatus==='PAID'&&payment.receiptId,'Consolidated payment did not settle.');
+  const receipts=await Promise.all([first.caseId,secondId].map(async c=>data(await client.readReceipt(c,'EN'))));
+  ensure(receipts.every(r=>r.receiptId===payment.receiptId&&Number(r.total)===Number(ordered.total)),
+    'Applicants did not share the consolidated receipt.');
+  const access=data(await client.issueManualAccess(secondId,{requestKey:id()}));
+  ensure(access.caseId===secondId&&/^\d{6}$/.test(access.loginCode),'Second applicant handoff failed.');
+  return 'Two synthetic applicants shared one order, payment and receipt; second applicant handoff passed.';
+}

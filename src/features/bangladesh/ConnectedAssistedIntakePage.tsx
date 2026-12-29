@@ -23,7 +23,6 @@ import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { readBangladeshIntakeQueue } from '../../api/office/bangladesh-intake-queue';
 import { createConnectedOfficeWorkflow, runOffice } from '../../api/office/officeWorkflow';
 import type {
   OfficeCompany,
@@ -48,13 +47,12 @@ import { useAuth } from '../authentication/AuthContext';
 import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { serializeAssistedIntakeSnapshot } from './assistedIntakeSerializer';
 import { validateConnectedIntake } from './connectedIntakeValidation';
-import { resolveIntakeCompany } from './resolveIntakeCompany';
 import { IntakeAttachmentControl, isIntakeAttachmentFile, isValidIntakeAttachment } from './IntakeAttachmentControl';
 import { isValidIntakePhone, normalizeIntakePhone } from './connectedIntakePhone';
 import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { OW09_VAR } from '../../design-system/tokens/workspaceThemes';
 import { ApplyAsSelector } from './ApplyAsSelector';
-import { canRunSimulatedPayment, extractValidReceipt, mergeConnectedRosterItems } from './connectedQueueMappers';
+import { canRunSimulatedPayment, extractValidReceipt } from './connectedQueueMappers';
 
 type Field = Exclude<keyof ApplicationIntakeSnapshot, 'representativeActing' | 'contactRoute'>;
 type Kind = 'text' | 'date' | 'country' | 'division' | 'district' | 'nationalities' | 'passport' | 'currency' | 'multiline';
@@ -170,7 +168,7 @@ function requireFile(file: File) {
 export const ConnectedAssistedIntakePage: React.FC = () => {
   const { caseId } = useParams();
   const [searchParams] = useSearchParams();
-  const { locale, t, formatNumber } = useLocalization();
+  const { locale, t, formatNumber, formatBdt } = useLocalization();
   const lang = ({en:'EN','bn-BD':'BN','sr-Cyrl-RS':'EN'} as const)[locale];
   const tr = (en: string, bn: string) => intakeText(locale,en,bn);
   const { session } = useAuth();
@@ -310,35 +308,12 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     queryFn:()=>runOffice('PAYMENT_METHODS',()=>client.paymentMethods(paymentGroup,lang)),
     enabled:!!session && allowed && step===5,
   });
-  const connectedRoster = useQuery({
-    queryKey:createScopedQueryKey(session,'bangladesh','connected-intake-company-roster',activeCompanyId),
-    enabled:!!session && allowed && !!view && !isIndividualCase && !!activeCompanyId,
-    queryFn:()=>runOffice('BD_COMPANY_ROSTER',async()=>{
-      const rows:{caseId:string;status:string;revision:number}[]=[];
-      const seen=new Set<string>();
-      const seenCases=new Set<string>();
-      let cursor:string|undefined;
-      do {
-        const page=(await client.roster(activeCompanyId!,cursor)).data;
-        if(!Array.isArray(page)||page.some(r=>!r||!uuid.test(r.caseId)||typeof r.status!=='string'||!Number.isSafeInteger(r.revision))) throw Error('INVALID_RESPONSE');
-        for(const r of page){
-          if(seenCases.has(r.caseId))throw Error('INVALID_RESPONSE');
-          seenCases.add(r.caseId);
-        }
-        rows.push(...page);
-        if(page.length<20)break;
-        const next:string=page[page.length-1].caseId;
-        if(seen.has(next))throw Error('INVALID_RESPONSE');
-        seen.add(next);
-        cursor=next;
-      }while(cursor);
-      return rows;
-    }),
-  });
-  const connectedQueue = useQuery({
-    queryKey:createScopedQueryKey(session,'bangladesh','connected-intake-queue','sidebar-roster'),
-    enabled:!!session && allowed && !!view && !isIndividualCase && !!activeCompanyId,
-    queryFn:({signal})=>runOffice('BD_INTAKE_QUEUE',()=>readBangladeshIntakeQueue(client,'BD_INTAKE','',signal)),
+  const companyBatch = useQuery({
+    queryKey:createScopedQueryKey(session,'bangladesh','office-company-submission',view?.caseId,view?.submissionId),
+    enabled:!!session && allowed && !!view && !isIndividualCase && !!activeCompanyId &&
+      (view.status==='DRAFT' || !!view.submissionId),
+    queryFn:()=>runOffice('COMPANY_SUBMISSION',async()=>
+      (await client.companySubmission(view!.caseId,'READ')).data),
   });
   const hydrate = (v: OfficeIntakeResult) => {
     setView(v); setSnapshot(snapshotFrom(v)); setContact(v.contactRoute ?? '');
@@ -728,6 +703,22 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       .filter(([id,,,required])=>required && !(isIndividualCase && id==='F-0264' && !snapshot.representativeActing))
       .every(([id])=>current.documents.some(d=>d.fieldId===id && d.status==='VERIFIED' && isIntakeAttachmentFile(d)));
     if(!requiredSlotsReady) throw Error('VALIDATION_FAILED');
+    if(!isIndividualCase) {
+      const batch=(await client.companySubmission(current.caseId,'READ')).data;
+      const result=(await client.companySubmission(current.caseId,'FINALIZE',{
+        members:batch.members.map(m=>({caseId:m.caseId,revision:m.revision})),
+        consentVersion:ctx.consent.version,consentAccepted:true,
+      })).data;
+      invalidateQueue();
+      if(result.submissionId!==current.caseId) {
+        navigate('/bangladesh/assisted-intake/company/'+result.submissionId,{replace:true,
+          state:{selectedCompany:selected,selectedCompanyId:activeCompanyId}});
+      } else {
+        setView(await readCurrentIntake(current.caseId));setStep(5);
+      }
+      setNotice(tr('Company application submitted.','প্রতিষ্ঠানের আবেদন জমা হয়েছে।'));
+      return;
+    }
     const finalizeArgs={
       expectedVersion:current.revision,consentVersion:ctx.consent.version,consentAccepted:true as const,
       requestKey:key('finalize',[current.caseId,current.revision,ctx.consent.version]),
@@ -775,6 +766,13 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   }
   async function startPayment() {
     if(!view) throw Error('INVALID_STATE');
+    if(!isIndividualCase && companyBatch.data) {
+      const batch=(await client.companySubmission(view.caseId,'ORDER')).data;
+      if(!batch.payment) throw Error('INVALID_RESPONSE');
+      setPayment(batch.payment);
+      invalidateQueue();
+      return;
+    }
     const orderArgs={expectedVersion:view.revision,requestKey:key('order',[view.caseId,view.revision])};
     const p=(await (
       useOfficeIntake
@@ -872,12 +870,12 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     return ()=>{stopped=true;window.clearInterval(timer);};
   },[payment?.orderId,payment?.orderStatus,view?.caseId,client,queryClient,session,lang]);
 
-  async function requestSimulatedAccess(replace=false) {
-    if(!view) throw Error('INVALID_STATE');
+  async function requestSimulatedAccess(replace=false, targetCaseId=view?.caseId) {
+    if(!view || !targetCaseId) throw Error('INVALID_STATE');
     const nextNonce=replace?accessKeyNonce+1:accessKeyNonce;
     if(replace) setAccessKeyNonce(nextNonce);
-    const res=await client.issueManualAccess(view.caseId,{
-      requestKey:key('sim-access',[view.caseId,nextNonce]),
+    const res=await client.issueManualAccess(targetCaseId,{
+      requestKey:key('sim-access',[targetCaseId,nextNonce]),
     });
     setSimAccess({...res.data,receipt:receipt?.receiptRef ?? res.data.receiptId});
     setNotice(replace
@@ -885,18 +883,17 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       : tr('Login code ready for the applicant.','আবেদনকারীর জন্য লগইন কোড প্রস্তুত।'));
   }
 
-  const connectedRosterItems = useMemo(
-    () =>
-      mergeConnectedRosterItems({
-        rosterRows: connectedRoster.data ?? [],
-        queueRows: connectedQueue.data ?? [],
-        fallbackApplicantLabel: tr('Company applicant', 'প্রতিষ্ঠানের আবেদনকারী'),
-        draftActionLabel: t('resumeDraft'),
-        viewActionLabel: t('viewDetails'),
-        formatStatus: (status) => formatStatusLabel(status, locale),
-      }),
-    [connectedRoster.data, connectedQueue.data, locale, t],
-  );
+  const connectedRosterItems = (companyBatch.data?.members ?? []).map(member=>({
+    caseId:member.caseId, reference:member.reference, applicantName:member.name || tr('Company applicant','প্রতিষ্ঠানের আবেদনকারী'),
+    reviewStatus:member.status, paidStatus:companyBatch.data?.state==='PAID'?'PAID':'UNPAID',
+  }));
+  useEffect(()=>{
+    const batch=companyBatch.data;
+    if(batch?.payment) setPayment(batch.payment);
+    if(batch && batch.state!=='DRAFT' && view && view.caseId!==batch.submissionId) {
+      navigate('/bangladesh/assisted-intake/company/'+batch.submissionId,{replace:true});
+    }
+  },[companyBatch.data,view?.caseId,navigate]);
 
   if(!allowed) return <OwEmptyState variant="error" title={t('bdAssistedRestrictedTitle')}
     description={t('bdAssistedRestrictedDesc')} actionLabel={t('back')} onAction={()=>navigate('/bangladesh')}/>;
@@ -940,22 +937,17 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
 
   const handleAddCompanyApplicant = () => {
     void run(async () => {
-      if (!view?.submittingCompanyId || isIndividualCase) throw Error('INVALID_STATE');
-      const current = view.status === 'DRAFT' ? await saveAll() : view;
-      const company = await resolveIntakeCompany(
-        view.submittingCompanyId, selected,
-        async after => (await client.companies({ after })).data,
-      );
-      const next = validView((await client.createIntake(company.id, {
-        profileId: company.profileId,
-        authorityAccepted: true,
-        requestKey: key('add-company-applicant', [company.id, current.caseId]),
-      })).data);
-      if (next.caseId === current.caseId || next.submittingCompanyId !== company.id ||
-          next.status !== 'DRAFT') throw Error('INVALID_RESPONSE');
+      if (!view?.submittingCompanyId || isIndividualCase || view.status!=='DRAFT') throw Error('INVALID_STATE');
+      const current=await saveAll();
+      const existing=(await client.companySubmission(current.caseId,'READ')).data;
+      const batch=(await client.companySubmission(current.caseId,'ADD',{
+        requestKey:key('add-company-applicant',[current.caseId,current.revision,existing.members.length]),
+      })).data;
+      if(!batch.addedCaseId || batch.addedCaseId===current.caseId ||
+        !batch.members.some(m=>m.caseId===batch.addedCaseId)) throw Error('INVALID_RESPONSE');
       invalidateQueue();
-      navigate('/bangladesh/assisted-intake/company/' + next.caseId, {
-        state: { selectedCompany: company },
+      navigate('/bangladesh/assisted-intake/company/'+batch.addedCaseId,{
+        state:{selectedCompany:selected,selectedCompanyId:activeCompanyId},
       });
     });
   };
@@ -1855,7 +1847,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
 
                         <Collapse in={!rosterCollapsed} sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
                           <Box sx={{ flex: 1, overflowY: 'auto' }}>
-                            {connectedRoster.isLoading ? (
+                            {companyBatch.isLoading ? (
                               <Box sx={{ p: 3 }}>
                                 <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText }}>
                                   {t('loadingCompanyApplications')}
@@ -2171,14 +2163,19 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                           expandAriaLabel={t('intakeExpandSection')}
                         >
                           <Stack spacing={3}>
-                            {view?.officeIntakeKind === 'COMPANY' && (
-                              <Alert severity="info">
-                                {tr(
-                                  'This is an individual company case. Consolidated submission and payment require the company submission API.',
-                                  'এটি প্রতিষ্ঠানের একটি ব্যক্তিগত কেস। সম্মিলিত আবেদন ও পেমেন্টের জন্য প্রতিষ্ঠানের সাবমিশন API প্রয়োজন।',
-                                )}
-                              </Alert>
-                            )}
+                            {view?.officeIntakeKind==='COMPANY' && <Stack spacing={1.5}>
+                              <Typography variant="h6">{tr('Company fee breakdown','প্রতিষ্ঠানের ফির হিসাব')}</Typography>
+                              {companyBatch.isError && <Alert severity="error">{tr('Unable to load company submission. Retry before submitting.','প্রতিষ্ঠানের আবেদন লোড হয়নি। জমা দেওয়ার আগে আবার চেষ্টা করুন।')}</Alert>}
+                              {companyBatch.data?.members.map((member,index)=><Box key={member.caseId}
+                                sx={{border:1,borderColor:'divider',borderRadius:1,p:1.5}}>
+                                <Typography sx={{fontWeight:600}}>{index+1}. {member.name || tr('Pending applicant','অপেক্ষমাণ আবেদনকারী')} · {formatBdt(Number(member.amount))}</Typography>
+                                <Typography variant="caption">{member.reference} · {formatStatusLabel(member.status,locale)}</Typography>
+                                {member.caseId!==view.caseId && <OwButton size="small" intent="secondary" disabled={busy}
+                                  onClick={()=>run(async()=>{await saveAll();navigate('/bangladesh/assisted-intake/company/'+member.caseId);})}>
+                                  {tr('Review applicant','আবেদনকারী পর্যালোচনা করুন')}</OwButton>}
+                              </Box>)}
+                              {companyBatch.data && <Typography variant="h6">{tr('Total payable','মোট প্রদেয়')}: {formatBdt(Number(companyBatch.data.total))}</Typography>}
+                            </Stack>}
                             {view && (
                               <Alert severity="info">
                                 {t('versionHistoryTitle')}: Rev {view.revision} ({view.applicationVersionId}) · {t('intakeRoleDistinctionNotice')}
@@ -2266,7 +2263,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                 </Typography>
                                 <OwCheckboxField
                                   id="intake-consent"
-                                  label={tr('Accept the published application consent','প্রকাশিত আবেদনের সম্মতিতে সম্মতি দিন')}
+                                  label={isIndividualCase ? tr('Accept the published application consent','প্রকাশিত আবেদনের সম্মতিতে সম্মতি দিন') : tr('Confirm consent and review for every applicant in this company submission','এই প্রতিষ্ঠানের সব আবেদনকারীর পর্যালোচনা ও সম্মতি নিশ্চিত করুন')}
                                   checked={consent}
                                   onChange={setConsent}
                                   disabled={busy}
@@ -2280,14 +2277,15 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
 
                     {step === 5 && (
                       <OwSurfaceCard title={labels[5]}>
-                        {view?.officeIntakeKind === 'COMPANY' && (
-                          <Alert severity="info" sx={{ mb: 2 }}>
-                            {tr(
-                              'This is an individual company case. Consolidated submission and payment require the company submission API.',
-                              'এটি প্রতিষ্ঠানের একটি ব্যক্তিগত কেস। সম্মিলিত আবেদন ও পেমেন্টের জন্য প্রতিষ্ঠানের সাবমিশন API প্রয়োজন।',
-                            )}
-                          </Alert>
-                        )}
+                        {companyBatch.data && <Stack spacing={1} sx={{mb:2}}>
+                          <Typography variant="h6">{tr('Company payment','প্রতিষ্ঠানের পেমেন্ট')}</Typography>
+                          {companyBatch.data.members.map(m=><Box key={m.caseId}>
+                            <Typography>{m.name || m.reference} · {formatBdt(Number(m.amount))}</Typography>
+                            {payment?.orderStatus==='PAID' && <OwButton intent="secondary" size="small" disabled={busy}
+                              onClick={()=>run(()=>requestSimulatedAccess(false,m.caseId))}>{tr('Get applicant access code','আবেদনকারীর অ্যাক্সেস কোড আনুন')}</OwButton>}
+                          </Box>)}
+                          <Typography sx={{fontWeight:700}}>{tr('Total payable','মোট প্রদেয়')}: {formatBdt(Number(companyBatch.data.total))}</Typography>
+                        </Stack>}
                         <Alert severity="info" sx={{ mb: 3 }}>{t('feeSimulationDisclaimer')}</Alert>
                         {receipt || view?.receiptId || payment?.orderStatus === 'PAID' ? (
                           <>
@@ -2295,7 +2293,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                               {receipt ? receipt.receiptRef + ' · ' + receipt.total + ' ' + receipt.currency : tr('Payment receipt issued.','পেমেন্ট রসিদ ইস্যু হয়েছে।')}
                             </Alert>
                             <Stack spacing={2} sx={{ mb: 2 }} data-testid="connected-simulated-access-handoff">
-                                {simAccess && view && simAccess.caseId === view.caseId && (
+                                {simAccess && view && (simAccess.caseId === view.caseId || companyBatch.data?.members.some(m=>m.caseId===simAccess.caseId)) && (
                                   <Box sx={{ p: 2.5, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_VAR.studioGuideBg, border: `1px solid ${OW09_VAR.primary}` }}>
                                     <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>
                                       {tr('Applicant login code for this paid case (valid 24 hours; cleared on navigation/logout)','এই পরিশোধিত কেসের আবেদনকারী লগইন কোড (২৪ ঘণ্টা বৈধ; প্রস্থান বা লগআউটে মুছে যাবে)')}
@@ -2328,7 +2326,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                 </Alert>
                             </Stack>
                             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
-                              {view?.officeIntakeKind === 'COMPANY' && (
+                              {view?.officeIntakeKind === 'COMPANY' && !view.submissionId && (
                                 <OwButton
                                   intent="secondary"
                                   startIcon={<PersonAddAlt1RoundedIcon />}
@@ -2362,7 +2360,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                               )}
                             </Box>
                           </>
-                        ) : !payment && view?.allowedActions.includes('A09') ? (
+                        ) : !payment && (view?.allowedActions.includes('A09') || companyBatch.data?.state==='SUBMITTED') ? (
                           <OwButton loading={busy} onClick={() => run(startPayment)}>{tr('Create simulated order','অনুকরণভিত্তিক অর্ডার তৈরি করুন')}</OwButton>
                         ) : !payment ? (
                           <Alert severity="info">{tr('No payment action is available for this status.','এই অবস্থায় পেমেন্ট কার্যক্রম উপলভ্য নেই।')}</Alert>
@@ -2370,6 +2368,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                           <Stack spacing={2}>
                             <Typography><strong>{t('feeTotalPerApplicantLabel')}:</strong> {payment.total + ' ' + payment.currency + ' · ' + payment.orderStatus}</Typography>
                             {payment.orderStatus === 'FAILED' && <Alert severity="error">{t('paymentFailedNoCodeNotice')}</Alert>}
+                            {companyBatch.data && ['EXPIRED','CANCELLED'].includes(payment.orderStatus) &&
+                              <OwButton intent="primary" disabled={busy} onClick={()=>run(startPayment)}>
+                                {tr('Create replacement order','নতুন পেমেন্ট অর্ডার তৈরি করুন')}
+                              </OwButton>}
                             {payment.allowedActions.includes('A10') && payment.orderStatus !== 'PENDING' && payment.orderStatus !== 'PAID' && (
                               <>
                                 <OwSelectField
@@ -2539,11 +2541,11 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                     intent="primary"
                     startIcon={<CheckCircleRoundedIcon />}
                     loading={busy}
-                    disabled={!consent}
+                    disabled={!consent || (!isIndividualCase && !companyBatch.data)}
                     onClick={() => run(finalize)}
                     sx={{ whiteSpace: 'nowrap', minHeight: 40 }}
                   >
-                    {tr('Submit application','আবেদন জমা দিন')}
+                    {isIndividualCase ? tr('Submit application','আবেদন জমা দিন') : tr('Submit company application','প্রতিষ্ঠানের আবেদন জমা দিন')}
                   </OwButton>
                 )
               ) : null}

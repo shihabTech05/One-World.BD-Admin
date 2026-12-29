@@ -31,6 +31,7 @@ import { useAuth } from '../authentication/AuthContext';
 import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { connectedIntakeRows } from './ConnectedAssistedIntakePage';
 import { clampTablePage } from './connectedQueueMappers';
+import { groupCompanyQueue, type CompanyQueueRow } from './companyQueueGrouping';
 
 export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole }) {
   const { session } = useAuth();
@@ -49,12 +50,12 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
   const lang = ({en:'EN','bn-BD':'BN','sr-Cyrl-RS':'EN'} as const)[locale];
   const canCreate = canUseConnectedIntake(session);
   const queue = useQuery({
-    queryKey:createScopedQueryKey(session,'bangladesh','connected-intake-queue',role,search),
+    queryKey:createScopedQueryKey(session,'bangladesh','connected-intake-queue',role),
     enabled:!!session,
     refetchOnMount:'always',
     refetchOnWindowFocus:'always',
     refetchInterval:60_000,
-    queryFn:({signal})=>runOffice('BD_INTAKE_QUEUE',()=>readBangladeshIntakeQueue(client,role,search,signal)),
+    queryFn:({signal})=>runOffice('BD_INTAKE_QUEUE',()=>readBangladeshIntakeQueue(client,role,'',signal)),
   });
   const detail = useQuery({
     queryKey:createScopedQueryKey(session,'bangladesh','connected-intake-detail',selected?.caseId,lang),
@@ -81,9 +82,10 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     onSuccess:()=>{setHoldReason('');holdRequest.current=null;void hold.refetch();void queue.refetch();},
     onError:()=>{void hold.refetch();},
   });
-  const columns:OwTableColumn<BangladeshIntakeRow>[]=[
+  const columns:OwTableColumn<CompanyQueueRow>[]=[
     {id:'reference',label:t('bdColReference'),render:r=><Typography variant="subtitle2" className="tabular-nums">{r.reference}</Typography>},
-    {id:'applicant',label:t('bdColApplicant'),render:r=><Box><Typography variant="body2" sx={{fontWeight:600}}>{r.applicantName||'—'}</Typography>{r.companyName&&<Typography variant="caption" color="text.secondary">{r.companyName}</Typography>}</Box>},
+    {id:'applicant',label:t('bdColApplicant'),render:r=><Box><Typography variant="body2" sx={{fontWeight:600}}>{r.applicantName||'—'}{r.applicants.length>1 && <Typography component="span" variant="caption" color="primary">
+      {' +'+(r.applicants.length-1)+' '+tr('applicants','আবেদনকারী')}</Typography>}</Typography>{r.companyName&&<Typography variant="caption" color="text.secondary">{r.companyName}</Typography>}</Box>},
     {id:'date',label:t('bdColSubmitted'),hideOnMobile:true,render:r=><Typography variant="body2" className="tabular-nums">{formatDate(r.recordedAt,'Asia/Dhaka')}</Typography>},
     {id:'paid',label:t('bdColPaidStatus'),render:r=><OwStatusChip size="compact" tone={r.paid?'success':'warning'} label={formatStatusLabel(r.paid?'PAID':'UNPAID',locale)}/>},
     {id:'status',label:t('bdColReviewStatus'),render:r=><OwStatusChip size="compact" label={formatStatusLabel(r.status,locale)}/>},
@@ -91,7 +93,7 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
       onClick={e=>{e.stopPropagation();if(r.status==='DRAFT'&&canCreate)navigate(`/bangladesh/assisted-intake/${r.companyId?'company':'individual'}/${r.caseId}`);
         else {open(r);}}}>{r.status==='DRAFT'&&canCreate?t('resumeDraft'):t('viewDetails')}</OwButton>},
   ];
-  const rows=queue.data??[];
+  const rows=useMemo(()=>groupCompanyQueue(queue.data??[],search),[queue.data,search]);
   const uniqueStatuses = useMemo(() => {
     const counts = new Map<string, number>();
     for (const r of rows) counts.set(r.status, (counts.get(r.status) ?? 0) + 1);
@@ -160,6 +162,14 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
         <OwButton intent="secondary" disabled={holdReason.trim().length<10||holdReason.length>1000||holdCommand.isPending}
           onClick={()=>holdCommand.mutate()}>{hold.data.active?t('officeReleaseHold'):t('officePlaceHold')}</OwButton>
       </Stack>}
+      {selected && (()=> {
+        const group=rows.find(r=>r.applicants.some(a=>a.caseId===selected.caseId));
+        return group && group.applicants.length>1 ? <Stack spacing={1} sx={{mb:2}}>
+          <Typography variant="h6">{tr('Company applicants','প্রতিষ্ঠানের আবেদনকারী')}</Typography>
+          {group.applicants.map(a=><OwButton key={a.caseId} intent={a.caseId===selected.caseId?'primary':'secondary'}
+            onClick={()=>open(a)}>{a.applicantName||a.reference} · {formatStatusLabel(a.status,locale)}</OwButton>)}
+        </Stack> : null;
+      })()}
       {detail.data&&<Stack spacing={2}>
         <Typography variant="h6">{tr('Applicant details','আবেদনকারীর তথ্য')}</Typography>
         <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(2,1fr)'},gap:2}}>
