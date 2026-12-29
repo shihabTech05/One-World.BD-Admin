@@ -44,7 +44,7 @@ test('hosted acceptance activates its own simulated applicant before evidence ch
     if (route.endsWith('/me/cases')) {
       assert.equal(options.headers.Authorization, 'Bearer '+accessToken);
       assert.equal(new URL(url).searchParams.get('limit'), '50');
-      return { status: 200, json: async () => envelope({ items: [{ caseId, reference: 'SYNTH-'+marker }], total: 1 }) };
+      return { status: 200, json: async () => envelope({ items: [{ caseId, reference: 'SYNTH-ABCDEF123456' }], total: 1 }) };
     }
     throw new Error('Unexpected hosted activation request: '+route);
   };
