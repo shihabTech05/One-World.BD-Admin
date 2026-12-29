@@ -2491,7 +2491,6 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                     ? tr('Staff provide the receipt and 6-digit login code directly to the applicant.','স্টাফ রসিদ ও ৬-সংখ্যার লগইন কোড সরাসরি আবেদনকারীকে দেবেন।')
                                     : tr('The server issues the code after simulated payment settles. Select Get access code if it is not shown.','অনুকরণ পেমেন্ট সম্পন্ন হলে সার্ভার কোড ইস্যু করে। কোড না দেখালে অ্যাক্সেস কোড আনুন নির্বাচন করুন।')}
                                 </Alert>
-                              </Stack>
                             </Stack>
                             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
                               {view?.officeIntakeKind === 'COMPANY' && (
