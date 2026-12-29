@@ -248,6 +248,10 @@ test('ConnectedAssistedIntakePage and ConnectedBangladeshQueue uphold state rese
   assert.match(intakeSrc, /selectedCompanyId:view\.submittingCompanyId\?\?selected\?\.id\?\?null/);
   assert.match(intakeSrc, /canRunSimulatedPayment\(payment,paymentMethod\)/);
   assert.match(intakeSrc, /extractValidReceipt/);
+  assert.match(intakeSrc, /async function requestSimulatedAccess\(replace=false\)\s*\{\s*if\(!view\) throw Error\('INVALID_STATE'\)/);
+  assert.match(intakeSrc, /client\.issueSimulatedAccess\(view\.caseId/);
+  assert.match(intakeSrc, /data-testid="connected-simulated-access-handoff"/);
+  assert.doesNotMatch(intakeSrc, /connectedSimulationCodeBackendNotice/);
   assert.match(intakeSrc, /const latestRef=simRefs\.filter\(r=>r\.fieldId===id\)\.at\(-1\)/);
   assert.ok((intakeSrc.match(/setConsent\(false\)/g) ?? []).length >= 9);
 
