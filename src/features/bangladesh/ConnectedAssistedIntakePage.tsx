@@ -2453,7 +2453,6 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                               {receipt ? receipt.receiptRef + ' · ' + receipt.total + ' ' + receipt.currency : tr('Payment receipt issued.','পেমেন্ট রসিদ ইস্যু হয়েছে।')}
                             </Alert>
                             <Stack spacing={2} sx={{ mb: 2 }} data-testid="connected-simulated-access-handoff">
-                              <Stack spacing={2} sx={{ mb: 2 }} data-testid="connected-simulated-access-handoff">
                                 {simAccess && view && simAccess.caseId === view.caseId && (
                                   <Box sx={{ p: 2.5, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_VAR.studioGuideBg, border: `1px solid ${OW09_VAR.primary}` }}>
                                     <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>
