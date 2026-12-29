@@ -55,7 +55,7 @@ export async function checkOfficeWorkspaces({ call, tokens, scopes, search, case
   const rsRole = scopes.rs.activeRoles.includes('RS_LEGAL') ? 'RS_LEGAL' : 'RS_DECIDER';
   const readPage = async (who, route) => {
     const r = await get(who, route);
-    ensure(canonical(r) && Array.isArray(r.json.data.items), 'Queue response was not canonical.');
+    ensure(canonical(r) && Array.isArray(r.json.data.items), `Queue response was not canonical (HTTP ${r.status}, ${r.json?.error?.code ?? 'no-code'}).`);
     return r.json.data;
   };
   await check('J02_BD_WORKSPACE_ACCESS', async () => {
@@ -75,7 +75,7 @@ export async function checkOfficeWorkspaces({ call, tokens, scopes, search, case
     const review = await get('admin',`/office/queue/${rsRole}`);
     ensure(canonical(config) && Array.isArray(config.json.data.items) &&
       canonical(audit) && Array.isArray(audit.json.data.items) && denied(review),
-      'Configuration, audit, or decision separation failed.');
+      `Configuration HTTP ${config.status} (${config.json?.error?.code ?? 'no-code'}), audit HTTP ${audit.status} (${audit.json?.error?.code ?? 'no-code'}), review denial HTTP ${review.status} (${review.json?.error?.code ?? 'no-code'}).`);
     return 'Configuration and audit returned canonical pages; the office review queue denied the administrator.';
   });
   await check('J05_WRONG_OFFICE_DENIAL', async () => {
