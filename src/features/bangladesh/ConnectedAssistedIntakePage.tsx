@@ -57,7 +57,6 @@ import { isValidIntakePhone, normalizeIntakePhone } from './connectedIntakePhone
 import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { OW09_VAR } from '../../design-system/tokens/workspaceThemes';
 import { ApplyAsSelector } from './ApplyAsSelector';
-import { AgencyLicensePanel, type LicenseChoice } from './AgencyLicensePanel';
 import { canRunSimulatedPayment, extractValidReceipt, mergeConnectedRosterItems } from './connectedQueueMappers';
 
 type Field = Exclude<keyof ApplicationIntakeSnapshot, 'representativeActing' | 'contactRoute'>;
@@ -482,10 +481,8 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     setDirty(true);
   };
   const refs=context.data?.context.references ?? [];
-  const agencyDocument=view?.documents.find(d=>d.fieldId==='OW14-F02');
-  const licenseReady=!!view?.officeAgencyLicense&&(!agencyDocument||agencyDocument.fileId===view.officeAgencyLicense.documentId);
   const acceptedSimRefFields=useMemo(()=>simRefs.filter(r=>r.result==='ACCEPTED'&&view?.documents.some(d=>d.fileId===r.fileId&&d.fieldId===r.fieldId&&d.status==='VERIFIED')).map(r=>r.fieldId),[simRefs,view]);
-  const issues=validateConnectedIntake(snapshot,contact,view?.documents??[],licenseReady,{isIndividual:isIndividualCase,acceptedSimRefFields});
+  const issues=validateConnectedIntake(snapshot,contact,view?.documents??[],{isIndividual:isIndividualCase,acceptedSimRefFields});
   const issueText=(field:string) => {
     const issue=attempted ? issues.find(i=>i.field===field) : undefined;
     if (issue?.field==='nameInBangla' && issue.code==='INVALID') {
@@ -765,30 +762,16 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       ? tr('Simulated reference recorded (accepted).','অনুকরণভিত্তিক রেফারেন্স গৃহীত হয়েছে।')
       : tr('Manual reference recorded as rejected.','ম্যানুয়াল রেফারেন্স প্রত্যাখ্যাত হিসেবে সংরক্ষিত হয়েছে।'));
   }
-  async function linkLicense(choice:LicenseChoice) {
-    const current=await saveAll();
-    await client.linkAgencyLicense(current.caseId,{...choice,expectedVersion:current.revision,
-      requestKey:key('agency-license',[current.caseId,current.revision,choice])});
-    const refreshed=validView((await client.readIntake(current.caseId,lang)).data,current.caseId);
-    if(!refreshed.officeAgencyLicense||refreshed.revision<=current.revision)throw Error('INVALID_RESPONSE');
-    setConsent(false);
-    invalidateQueue();
-    setView(refreshed);setNotice(tr('Agency license linked.','এজেন্সির লাইসেন্স যুক্ত হয়েছে।'));
-  }
   async function finalize() {
     const ctx=context.data?.context;
     setAttempted(true);
     if(issues.length) {setStep(issues[0].step);throw Error('VALIDATION_FAILED');}
     if(!ctx||!consent||!view||!contact||(!isIndividualCase&&!snapshot.representativeActing)) throw Error('VALIDATION_FAILED');
     const current=await saveAll();
-    const requiredSlotsReady=useOfficeIntake
-      ? slots.filter(x=>x[3]&&!(isIndividualCase&&(x[0]==='OW14-F02'||(x[0]==='F-0264'&&!snapshot.representativeActing))))
-          .every(([id])=>id==='OW14-F02'
-            ? Boolean(current.officeAgencyLicense)
-            : simRefs.some(r=>r.fieldId===id&&r.result==='ACCEPTED') || current.documents.some(d=>d.fieldId===id&&d.status==='VERIFIED'))
-      : (isIndividualCase||Boolean(current.officeAgencyLicense)) &&
-          slots.filter(x=>x[3]&&x[0]!=='OW14-F02'&&!(isIndividualCase&&x[0]==='F-0264'&&!snapshot.representativeActing))
-            .every(([id])=>current.documents.some(d=>d.fieldId===id&&d.status==='VERIFIED'));
+    const requiredSlotsReady=slots.filter(x=>x[3]&&!(isIndividualCase&&(x[0]==='OW14-F02'||(x[0]==='F-0264'&&!snapshot.representativeActing))))
+      .every(([id])=>useOfficeIntake
+        ? simRefs.some(r=>r.fieldId===id&&r.result==='ACCEPTED') || current.documents.some(d=>d.fieldId===id&&d.status==='VERIFIED')
+        : current.documents.some(d=>d.fieldId===id&&d.status==='VERIFIED'));
     if(!requiredSlotsReady) throw Error('VALIDATION_FAILED');
     const finalizeArgs={
       expectedVersion:current.revision,consentVersion:ctx.consent.version,consentAccepted:true as const,
@@ -2077,11 +2060,6 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                         (s[0] === 'OW14-F02' || (s[0] === 'F-0264' && !snapshot.representativeActing))));
                       const optionalSlotRows = slots.filter(s => !requiredSlotRows.some(r => r[0] === s[0]));
                       const isSlotComplete = (id: string) => {
-                        if (id === 'OW14-F02') {
-                          return isIndividualCase
-                            ? Boolean(view?.documents.some(d => d.fieldId === id && d.status === 'VERIFIED'))
-                            : licenseReady;
-                        }
                         return Boolean(view?.documents.some(d => d.fieldId === id && d.status === 'VERIFIED'));
                       };
                       const requiredReadyCount = requiredSlotRows.filter(([id]) => isSlotComplete(id)).length;
@@ -2286,23 +2264,6 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                               </Stack>
                             </Box>
 
-                            {view && !isIndividualCase && (
-                              <Box
-                                sx={{
-                                  p: '20px',
-                                  borderRadius: `${OW09_RADIUS.control}px`,
-                                  border: `1px solid ${OW09_VAR.border}`,
-                                  backgroundColor: OW09_VAR.surfaceSubtle,
-                                }}
-                              >
-                                <AgencyLicensePanel
-                                  key={view.caseId + '-' + (view.officeAgencyLicense?.linkId ?? 'new') + '-' + (agencyDocument?.fileId ?? 'reuse')}
-                                  view={view}
-                                  busy={busy}
-                                  onLink={choice => void run(() => linkLicense(choice))}
-                                />
-                              </Box>
-                            )}
                           </Box>
                         </OwSurfaceCard>
                       );
@@ -2390,12 +2351,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                   const latestRef=simRefs.filter(r=>r.fieldId===id).at(-1);
                                   const currentDoc = view?.documents.find(d => d.fieldId === id);
                                   const docName = isIntakeAttachmentFile(currentDoc) ? currentDoc?.filename : undefined;
-                                  const summary = id === 'OW14-F02' && view?.officeAgencyLicense
-                                    ? view.officeAgencyLicense.licenseNumber
-                                    : docName ?? (latestRef && latestRef.fileId===currentDoc?.fileId
+                                  const summary = docName ?? (latestRef && latestRef.fileId===currentDoc?.fileId
                                       ? `${latestRef.result} · ${latestRef.reference}`
                                       : '—');
-                                  const isReady = (id === 'OW14-F02' && Boolean(view?.officeAgencyLicense)) || Boolean(currentDoc?.status==='VERIFIED');
+                                  const isReady = Boolean(currentDoc?.status==='VERIFIED');
                                   return (
                                     <Box
                                       key={id}
