@@ -46,6 +46,7 @@ import { formatStatusLabel, resolveLocalizedRecordLabel } from '../../utilities/
 import { useAuth } from '../authentication/AuthContext';
 import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { serializeAssistedIntakeSnapshot } from './assistedIntakeSerializer';
+import { AssistedIntakeReviewDetails } from './AssistedIntakeReviewDetails';
 import { validateConnectedIntake } from './connectedIntakeValidation';
 import { IntakeAttachmentControl, isIntakeAttachmentFile, isValidIntakeAttachment } from './IntakeAttachmentControl';
 import { isValidIntakePhone, normalizeIntakePhone } from './connectedIntakePhone';
@@ -905,7 +906,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const isVersionConflict=['VERSION_CONFLICT','CONFLICT','STALE_VERSION'].includes(error);
   const showCompanyWorkspace = !isIndividualCase && Boolean(view && activeCompanyId);
   const isTwoColumnActive = showCompanyWorkspace && step >= 1;
-  const studioMaxWidth = isTwoColumnActive ? 1480 : 1080;
+  const studioMaxWidth = isTwoColumnActive ? 1480 : step === 4 ? 1280 : 1080;
   const grid = {
     display: 'grid',
     gridTemplateColumns: isTwoColumnActive && !rosterCollapsed
@@ -2129,41 +2130,34 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                         !(f === 'otherPassportType' && snapshot.passportType !== 'OTHER') &&
                         !((kind === 'division' || kind === 'district') && snapshot.addressCountry !== 'BD'),
                       );
-                      const applicantKeys = new Set(applicant.slice(0, 9).map(([name]) => name as string));
-                      const passportAndContactKeys = new Set(applicant.slice(9).map(([name]) => name as string));
-                      const groupOne = visibleRows.filter(([f]) => applicantKeys.has(f));
-                      const groupTwo = visibleRows.filter(([f]) => passportAndContactKeys.has(f));
-                      const groupThree = visibleRows.filter(([f]) => !applicantKeys.has(f) && !passportAndContactKeys.has(f));
-
-                      const renderGroupList = (title: string, items: Row[], withDivider = false) => (
-                        <Stack
-                          spacing={1}
-                          sx={withDivider ? { pl: { xs: 0, md: 3 }, borderLeft: { xs: 'none', md: `1px solid ${OW09_VAR.borderSubtle}` } } : undefined}
-                        >
-                          <Typography variant="caption" sx={{ fontWeight: 700, color: OW09_VAR.secondaryText, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                            {title}
-                          </Typography>
-                          {items.map(([f, id, en, bn]) => (
-                            <Typography key={id} variant="body2" sx={{ color: OW09_VAR.mainText, overflowWrap: 'anywhere' }}>
-                              <Box component="span" sx={{ color: OW09_VAR.secondaryText }}>{tr(en, bn)}:</Box>{' '}
-                              <strong>{snapshot[f] || '—'}</strong>
-                            </Typography>
-                          ))}
-                        </Stack>
-                      );
+                      const group = (title: string, source: Row[]) => ({
+                        title,
+                        fields: visibleRows.filter(([field]) => source.some(([key]) => key === field))
+                          .map(([field,id,en,bn]) => ({id,label:tr(en,bn),value:String(snapshot[field] || '')})),
+                      });
+                      const identity = group(tr('Applicant identity','আবেদনকারীর পরিচয়'), applicant.slice(0,9));
+                      const passport = group(tr('Passport details','পাসপোর্টের তথ্য'), applicant.slice(9,17));
+                      const contact = group(tr('Contact & address','যোগাযোগ ও ঠিকানা'), applicant.slice(17));
+                      const employerGroup = group(tr('Employer & offer','নিয়োগকর্তা ও প্রস্তাব'), employer);
+                      const reviewDocuments = slots.map(([id,en,bn]) => {
+                        const doc = view?.documents.find(d => d.fieldId === id);
+                        const filename = isIntakeAttachmentFile(doc) ? doc?.filename : undefined;
+                        return {id,label:tr(en,bn),filename,uploaded:Boolean(filename && doc?.status === 'VERIFIED')};
+                      });
 
                       return (
                         <OwSurfaceCard
                           title={labels[4]}
                           subtitle={t('reviewFeeSectionSubtitle')}
+                          noPadding
                           collapsible
                           collapsed={Boolean(collapsedSections.review)}
                           onToggleCollapsed={() => toggleSection('review')}
                           collapseAriaLabel={t('intakeCollapseSection')}
                           expandAriaLabel={t('intakeExpandSection')}
                         >
-                          <Stack spacing={3}>
-                            {view?.officeIntakeKind==='COMPANY' && <Stack spacing={1.5}>
+                          <Box>
+                            {view?.officeIntakeKind==='COMPANY' && <Stack spacing={1.5} sx={{px:{xs:'16px',sm:'24px'},pt:'16px'}}>
                               <Typography variant="h6">{tr('Company fee breakdown','প্রতিষ্ঠানের ফির হিসাব')}</Typography>
                               {companyBatch.isError && <Alert severity="error">{tr('Unable to load company submission. Retry before submitting.','প্রতিষ্ঠানের আবেদন লোড হয়নি। জমা দেওয়ার আগে আবার চেষ্টা করুন।')}</Alert>}
                               {companyBatch.data?.members.map((member,index)=><Box key={member.caseId}
@@ -2176,80 +2170,20 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                               </Box>)}
                               {companyBatch.data && <Typography variant="h6">{tr('Total payable','মোট প্রদেয়')}: {formatBdt(Number(companyBatch.data.total))}</Typography>}
                             </Stack>}
-                            {view && (
-                              <Alert severity="info">
-                                {t('versionHistoryTitle')}: Rev {view.revision} ({view.applicationVersionId}) · {t('intakeRoleDistinctionNotice')}
-                              </Alert>
-                            )}
-
-                            <Box
-                              sx={{
-                                display: 'grid',
-                                gridTemplateColumns: isTwoColumnActive && !rosterCollapsed ? '1fr' : { xs: '1fr', md: 'repeat(3, minmax(0, 1fr))' },
-                                gap: OW09_SPACE.gridGap,
-                                pb: 3,
-                                borderBottom: `1px solid ${OW09_VAR.borderSubtle}`,
-                              }}
-                            >
-                              {renderGroupList(tr('Applicant identity','আবেদনকারীর পরিচয়'), groupOne)}
-                              {renderGroupList(tr('Passport details','পাসপোর্টের তথ্য'), groupTwo, !(isTwoColumnActive && !rosterCollapsed))}
-                              {renderGroupList(tr('Employer & offer','নিয়োগকর্তা ও প্রস্তাব'), groupThree, !(isTwoColumnActive && !rosterCollapsed))}
-                            </Box>
-
-                            <Box>
-                              <Typography variant="caption" sx={{ fontWeight: 700, color: OW09_VAR.secondaryText, textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', mb: 1.5 }}>
-                                {tr('Documents summary','নথির সারসংক্ষেপ')}
-                              </Typography>
-                              <Box
-                                sx={{
-                                  display: 'grid',
-                                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
-                                  gap: 1.5,
-                                }}
-                              >
-                                {slots.map(([id, en, bn]) => {
-                                  const currentDoc = view?.documents.find(d => d.fieldId === id);
-                                  const docName = isIntakeAttachmentFile(currentDoc) ? currentDoc?.filename : undefined;
-                                  const summary = docName ?? '—';
-                                  const isReady = Boolean(docName && currentDoc?.status==='VERIFIED');
-                                  return (
-                                    <Box
-                                      key={id}
-                                      sx={{
-                                        px: '14px',
-                                        py: '12px',
-                                        borderRadius: `${OW09_RADIUS.control}px`,
-                                        backgroundColor: OW09_VAR.surfaceSubtle,
-                                        border: `1px solid ${OW09_VAR.border}`,
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        gap: 1.5,
-                                      }}
-                                    >
-                                      <Box sx={{ minWidth: 0 }}>
-                                        <Typography variant="body2" sx={{ fontWeight: 600, color: OW09_VAR.mainText }}>
-                                          {tr(en, bn)}
-                                        </Typography>
-                                        <Typography variant="caption" className="tabular-nums" sx={{ color: OW09_VAR.secondaryText, overflowWrap: 'anywhere' }}>
-                                          {summary}
-                                        </Typography>
-                                      </Box>
-                                      <OwStatusChip
-                                        size="compact"
-                                        tone={isReady ? 'success' : 'neutral'}
-                                        label={isReady ? tr('Uploaded','আপলোড হয়েছে') : '—'}
-                                      />
-                                    </Box>
-                                  );
-                                })}
-                              </Box>
+                            <Box sx={{px:{xs:'16px',sm:'24px'}}}>
+                              <AssistedIntakeReviewDetails
+                                identity={identity} passport={passport} contact={contact} employer={employerGroup}
+                                documents={reviewDocuments} documentsTitle={tr('Documents summary','নথির সারসংক্ষেপ')}
+                                uploadedLabel={tr('Uploaded','আপলোড হয়েছে')} missingLabel="—"
+                                versionTitle={tr('Application version details','আবেদনের সংস্করণের বিবরণ')}
+                                versionDetails={view ? `${t('versionHistoryTitle')}: Rev ${view.revision} (${view.applicationVersionId}) · ${t('intakeRoleDistinctionNotice')}` : undefined}
+                              />
                             </Box>
 
                             {consentInfo && (
                               <Box
                                 sx={{
-                                  p: '20px',
+                                  mx: {xs:'16px',sm:'24px'}, mb:'20px', p: '16px',
                                   borderRadius: `${OW09_RADIUS.control}px`,
                                   border: `1px solid ${OW09_VAR.border}`,
                                   backgroundColor: OW09_VAR.studioGuideBg,
@@ -2270,7 +2204,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                 />
                               </Box>
                             )}
-                          </Stack>
+                          </Box>
                         </OwSurfaceCard>
                       );
                     })()}
