@@ -51,6 +51,7 @@ const REQUIRED_SYNTHETIC_CREDENTIAL_VARS = [
 const FULL_OFFICE_ACCEPTANCE_BACKEND_VERSIONS = new Set([
   'owbd-api-office-v3',
   'owbd-api-login-v4',
+  'owbd-api-manual-handoff-v1',
 ]);
 
 export function usesFullOfficeWorkflowAcceptance(backendVersion) {
@@ -265,12 +266,13 @@ export async function activateHostedSyntheticApplicant({cfg,intakeToken,state,ma
   if(!UUID.test(caseId??'')||typeof phone!=='string'||!phone.trim()||!/^[A-F0-9]{12}$/.test(marker??'')) {
     throw new Error('The synthetic intake applicant phone or case identity is unavailable.');
   }
+  const manual=cfg.backendVersion==='owbd-api-manual-handoff-v1';
   const issued=await callApi(cfg.apiBaseUrl,cfg.anonKey,intakeToken,'POST',
-    '/office/cases/'+encodeURIComponent(caseId)+'/simulated-access',
+    '/office/cases/'+encodeURIComponent(caseId)+(manual?'/manual-access':'/simulated-access'),
     {requestKey:randomUUID()},fetchImpl);
   const code=issued.json?.data?.loginCode;
   if(issued.status!==200||issued.json?.meta?.contractVersion!=='1.1'||
-    issued.json?.data?.state!=='ISSUED'||issued.json.data.caseId!==caseId||
+    (!manual&&issued.json?.data?.state!=='ISSUED')||issued.json.data?.caseId!==caseId||
     !/^[0-9]{6}$/.test(code??'')||!Number.isFinite(Date.parse(issued.json.data.expiresAt))) {
     throw new Error('The authorized synthetic activation code was not issued.');
   }
@@ -294,6 +296,16 @@ export async function activateHostedSyntheticApplicant({cfg,intakeToken,state,ma
   if(ownedCase.status!==200||ownedCase.json?.meta?.contractVersion!=='1.1'||
     ownedCase.json?.data?.caseId!==caseId) {
     throw new Error('Activated synthetic applicant could not read its own case.');
+  }
+  if(manual){
+    const login=await callApi(cfg.apiBaseUrl,cfg.anonKey,'','POST','/account/simulation/login',
+      {phone,password},fetchImpl);
+    if(login.status!==200||login.json?.data?.next!=='PROFILE'||!login.json?.data?.session?.access_token){
+      throw new Error('The paid applicant could not sign in with the configured password.');
+    }
+    const own=await callApi(cfg.apiBaseUrl,cfg.anonKey,login.json.data.session.access_token,'GET',
+      '/cases/'+encodeURIComponent(caseId)+'?locale=EN',undefined,fetchImpl);
+    if(own.status!==200||own.json?.data?.caseId!==caseId)throw new Error('Returning applicant could not read the case.');
   }
   return accessToken;
 }
@@ -1398,7 +1410,12 @@ export async function runHostedAcceptanceHandoff(options = {}) {
       const marker = randomUUID().replace(/-/g,'').slice(0,12).toUpperCase();
       const intake = await exerciseOfficeIntake({cfg,tokens,call,fetchImpl,marker,
         makeSnapshot:(...args)=>{const snapshot=makeSyntheticApplicationSnapshot(...args);
-          if(fullOfficeAcceptance)snapshot.applicantEmail=env.OWBD_TEST_CLIENT_EMAIL;return snapshot;},
+          if(fullOfficeAcceptance)snapshot.applicantEmail=env.OWBD_TEST_CLIENT_EMAIL;
+          if(cfg.backendVersion==='owbd-api-manual-handoff-v1'){
+            const suffix=String(parseInt(marker.slice(0,8),16)%100000000).padStart(8,'0');
+            snapshot.applicantMobile='+88017'+suffix;
+          }
+          return snapshot;},
         makeForms:canonicalAssistedDraftForms,makePdf:makeSyntheticPdf});
       officeIntakeState = intake.state;
       for (const [id, result] of Object.entries(intake.results)) setJourney(results,journeyMetaById,id,result.status,result.detail,nowIso);
