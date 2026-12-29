@@ -217,6 +217,6 @@ function PhysicalEditor({caseId,context,inspection,refresh}:{caseId:string;conte
    {lockCommand.notice}
    <OwButton disabled={command.busy||lockCommand.busy||issues.length>0} onClick={()=>void lockCommand.run('PHYSICAL_LOCK',inspection.revision,
     key=>client.lockInspection(inspection.inspectionId,{expectedVersion:inspection.revision,requestKey:key}))}>
-    {tr('Complete and lock inspection','পরিদর্শন সম্পন্ন ও লক করুন','Заврши и закључај преглед')}</OwButton>
+    {tr('Complete and forward to legal','সম্পন্ন করে আইনি পর্যালোচনায় পাঠান','Заврши и проследи правној служби')}</OwButton>
   </>}
  </Stack>;}

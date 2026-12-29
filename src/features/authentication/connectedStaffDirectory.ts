@@ -11,16 +11,6 @@ const CONNECTED_STAFF_DIRECTORY: readonly DevLoginProfileOption[] = [
     activeRole: 'BD_INTAKE', authorizedWorkspaces: ['bangladesh'], syntheticPassword: '',
   },
   {
-    staffId: 'stf-rs-intake-simulation', fullName: 'Serbia Intake Officer (simulation)',
-    email: 'owbd-rev14-20261212-rs-intake@example.invalid',
-    activeRole: 'RS_INTAKE', authorizedWorkspaces: ['serbia'], syntheticPassword: '',
-  },
-  {
-    staffId: 'stf-rs-lead-simulation', fullName: 'Serbia Lead (simulation)',
-    email: 'owbd-rev14-20261212-rs-lead@example.invalid',
-    activeRole: 'RS_LEAD', authorizedWorkspaces: ['serbia'], syntheticPassword: '',
-  },
-  {
     staffId: 'stf-rs-insp-03', fullName: 'Marko Petrovic', email: 'marko.inspector@oneworldbd.test',
     activeRole: 'RS_INSPECTOR', authorizedWorkspaces: ['serbia'], syntheticPassword: '',
   },

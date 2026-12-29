@@ -1,4 +1,7 @@
 import {useState} from 'react';
+import {useQueryClient} from '@tanstack/react-query';
+import {createScopedQueryKey} from '../../api/client/queryKeys';
+import {useAuth} from '../authentication/AuthContext';
 import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
@@ -11,7 +14,11 @@ import {PolicyDateField,PolicyField,PolicyFiles,PolicyQueryState,PolicySelect,us
 export function SerbiaPreparationPanel({caseId}:{caseId:string}){
  const tr=usePolicyWords();const client=usePolicyClient();
  const query=usePolicyQuery('serbia-preparation',caseId,()=>client.serbiaPreparation(caseId));
- const command=usePolicyCommand(()=>{void query.refetch();});
+ const cache=useQueryClient();const {session}=useAuth();
+ const command=usePolicyCommand(()=>{
+  void query.refetch();
+  void cache.invalidateQueries({queryKey:createScopedQueryKey(session,'serbia','office-policy','physical',caseId)});
+ });
  const [name,setName]=useState('');const [code,setCode]=useState('');const [url,setUrl]=useState('');
  const [note,setNote]=useState('');const [verified,setVerified]=useState(false);
  const [type,setType]=useState<'WORKPLACE'|'ACCOMMODATION'>('WORKPLACE');

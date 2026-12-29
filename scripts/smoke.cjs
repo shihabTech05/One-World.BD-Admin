@@ -89,7 +89,7 @@ async function runCompiledProductionSmoke(browser) {
       await page.getByRole('listbox').waitFor({ timeout: 5000 });
       assert.equal(
         await page.locator('[data-testid^="dev-profile-option-"]').count(),
-        loginMode === 'connected-directory' ? 10 : 8,
+        8,
         'Compiled Pages staff directory must render all configured staff profiles',
       );
       await page.getByTestId('dev-profile-option-BD_LEAD').click();
@@ -124,8 +124,6 @@ async function runCompiledProductionSmoke(browser) {
         const demoProfiles = [
           ['BD_INTAKE', 'mahmudul.intake@oneworldbd.test'],
           ['BD_LEAD', 'farhana.lead@oneworldbd.test'],
-          ['RS_INTAKE', 'owbd-rev14-20261212-rs-intake@example.invalid'],
-          ['RS_LEAD', 'owbd-rev14-20261212-rs-lead@example.invalid'],
           ['RS_INSPECTOR', 'marko.inspector@oneworldbd.test'],
           ['RS_LEGAL', 'ana.legal@oneworldbd.test'],
           ['RS_RELEASER', 'nikola.final@oneworldbd.test'],
@@ -133,6 +131,11 @@ async function runCompiledProductionSmoke(browser) {
           ['BD_GOV_RECORDER', 'imran.gov@oneworldbd.test'],
           ['SUPER_ADMIN', 'nusrat.admin@oneworldbd.test'],
         ];
+        await loginEmail.click();
+        assert.equal(await page.getByTestId('dev-profile-option-RS_INTAKE').count(), 0);
+        assert.equal(await page.getByTestId('dev-profile-option-RS_LEAD').count(), 0);
+        await page.getByTestId('dev-profile-option-RS_INSPECTOR').click();
+        assert.equal(await loginEmail.inputValue(), 'marko.inspector@oneworldbd.test');
         for (const [role, email] of demoProfiles) {
           if (await loginEmail.inputValue() !== email) {
             await loginEmail.click();
@@ -146,7 +149,7 @@ async function runCompiledProductionSmoke(browser) {
         }
         await loginEmail.fill('unlisted.staff@example.test');
         assert.ok((await password.inputValue()) === '', 'Editing the selected email must clear the autofilled password');
-        console.log('PASS all 10 connected simulated profiles autofill and clear on manual email edit');
+        console.log('PASS all 8 connected simulated profiles autofill and clear on manual email edit');
       }
     } else {
       assert.equal(loginMode, 'manual');
