@@ -7,7 +7,7 @@ export type IntakeIssue = {field:string;step:1|2|3;code:'REQUIRED'|'INVALID'};
 export const REQUIRED_DOCUMENT_SLOTS = ['F-0260','F-0261','F-0262','F-0263','F-0264','OW14-F02'] as const;
 export function validateConnectedIntake(
   s:ApplicationIntakeSnapshot, route:'EMAIL'|'PHONE'|'',
-  documents:OfficeIntakeDocument[], hasVerifiedAgencyLicense=false,
+  documents:OfficeIntakeDocument[],
   options:{isIndividual?:boolean;acceptedSimRefFields?:readonly string[]}={},
 ):IntakeIssue[] {
   const isIndividual=Boolean(options.isIndividual);
@@ -71,9 +71,8 @@ export function validateConnectedIntake(
   if(!isIndividual && !s.representativeActing) issues.push({field:'representativeActing',step:2,code:'REQUIRED'});
   for(const field of REQUIRED_DOCUMENT_SLOTS) {
     if(isIndividual && (field==='OW14-F02' || (field==='F-0264' && !s.representativeActing))) continue;
-    if(field==='OW14-F02'
-      ? !hasVerifiedAgencyLicense
-      : !acceptedRefs.has(field) && !documents.some(d=>d.fieldId===field&&d.status==='VERIFIED')) issues.push({field,step:3,code:'REQUIRED'});
+    if(!acceptedRefs.has(field) && !documents.some(d=>d.fieldId===field&&d.status==='VERIFIED'))
+      issues.push({field,step:3,code:'REQUIRED'});
   }
   return issues;
 }
