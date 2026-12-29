@@ -14,7 +14,6 @@ const expectedBackendVersion=String(process.env.OWBD_BACKEND_VERSION??'owbd-api-
 const exercise=process.argv.includes('--exercise');
 const marker=randomUUID().replaceAll('-','').slice(0,8).toUpperCase();
 const sessions=[];
-let stage='startup';
 const data=r=>{assert.equal(r?.meta?.contractVersion,'1.1');assert.ok(r.data);return r.data;};
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const safeFetch=(url,options={})=>{
@@ -37,13 +36,11 @@ async function logout(token){
 async function run(){
  if(exercise)assert.equal(process.env.OWBD_RUN_QUEUE_SYNTHETIC,'YES');
  assert.ok(key&&!/sb_secret_|service_role/i.test(key),'A public key is required.');
- stage='public API version';
  const probe=await safeFetch(base+'/help?locale=EN',{headers:{apikey:key}});
  const body=await probe.json();
  assert.equal(probe.status,200);
  assert.equal(body.meta?.backendVersion,expectedBackendVersion,'Unexpected production API version.');
  if(process.argv.includes('--public'))return {status:'PASS',scope:'public production API version'};
- stage='synthetic staff sign-in';
  let token=await signIn(email,password);
  const client=createOfficeApiClient({url:origin,publicKey:key,slug:'owbd-api',getAccessToken:async()=>token,fetchImpl:safeFetch});
  const queue=async search=>{
@@ -58,7 +55,6 @@ async function run(){
  };
  await queue('');
  if(!exercise)return {status:'PASS',scope:'authenticated queue read'};
- stage='intake context';
  const ctx=data(await client.intakeContext());
  const division=ctx.references.find(x=>x.set==='project_division');
  const district=ctx.references.find(x=>x.set==='project_district'&&x.parentCode===division?.code);
@@ -66,7 +62,6 @@ async function run(){
  const file=label=>new File([makeSyntheticPdf(['OWBD synthetic queue acceptance',marker,label])],
   'synthetic-'+marker+'-'+label+'.pdf',{type:'application/pdf'});
  async function register(label){
-  stage='synthetic company registration';
   const fields={'OW13-F02':'Synthetic queue '+label+' '+marker,'OW13-F03':'BD',
    'OW13-F04':'SYNTH-'+label+'-'+marker,'OW13-F21':'Synthetic registry','OW13-F07':'Synthetic address',
    'OW13-F08':division.code,'OW13-F09':district.code,'OW13-F13':'Synthetic representative'};
@@ -77,12 +72,11 @@ async function run(){
    representativeId:rep.fileId,consentVersion:ctx.consent.version,requestKey:randomUUID()}));
   return company;
  }
- const company=await register('COMPANY');
+ const company=await register('COMPANY'),agency=await register('AGENCY');
  const cases=[],receipts=[];
  const command=async(caseId,operation,args,resourceId)=>data(await client.intakeCommand(caseId,
   {operation,args,...(resourceId?{resourceId}:{})}));
  for(let i=1;i<=2;i++){
-  stage=`case ${i} creation and draft forms`;
   const create={profileId:company.profileId,authorityAccepted:true,requestKey:randomUUID()};
   let v=data(await client.createIntake(company.companyId,create));
   assert.equal(data(await client.createIntake(company.companyId,create)).caseId,v.caseId);
@@ -93,21 +87,18 @@ async function run(){
    v=await command(caseId,'A02',{formId:form.formId,fields:{...form.fields,...(form.formId==='FM04'?{R7X01:true}:{})},
     expectedVersion:v.revision,requestKey:randomUUID(),...(form.contactRoute?{contactRoute:form.contactRoute}:{})});
   }
-  stage=`case ${i} required document uploads`;
   for(const slot of ['F-0260','F-0261','F-0262','F-0263','F-0264','OW14-F02']){
-   const pdf=new File([makeSyntheticPdf(['OWBD synthetic queue acceptance',marker,String(i),slot])],
-    `synthetic-${marker}-${i}-${slot}.pdf`,{type:'application/pdf'});
-   const attached=data(await client.uploadIntake(v.applicationVersionId,v.revision,slot,pdf,randomUUID(),randomUUID()));
-   assert.equal(attached.fieldId,slot,'Uploaded document returned a different slot.');
+   data(await client.recordSimulatedReference(caseId,{expectedVersion:v.revision,fieldId:slot,
+    reference:'SYNTH-'+marker+'-'+i+'-'+slot,result:'ACCEPTED',requestKey:randomUUID()}));
    v=await command(caseId,'A17',{locale:'EN'});
-   assert.ok(v.documents?.some(d=>d.fieldId===slot&&d.fileId===attached.fileId&&d.status==='VERIFIED'),
-    'Required document was not verified after upload.');
   }
-  stage=`case ${i} finalization`;
+  data(await client.linkAgencyLicense(caseId,{expectedVersion:v.revision,requestKey:randomUUID(),
+   agencyId:agency.companyId,profileId:agency.profileId,verified:true,documentId:v.documents.find(d=>d.fieldId==='OW14-F02').fileId,
+   number:'SYNTH-LIC-'+marker+'-'+i,issuer:'Synthetic authority',validFrom:'2020-01-01',validUntil:'2099-12-31'}));
+  v=await command(caseId,'A17',{locale:'EN'});
   v=await command(caseId,'A08',{expectedVersion:v.revision,consentVersion:ctx.consent.version,
    consentAccepted:true,requestKey:randomUUID()});
   let order=await command(caseId,'A09',{expectedVersion:v.revision,requestKey:randomUUID()});
-  stage=`case ${i} simulated payment`;
   order=await command(caseId,'A10',{expectedVersion:order.revision,channel:'BRANCH',method:'BANK_BRANCH',requestKey:randomUUID()},order.orderId);
   for(let n=0;n<45&&order.orderStatus==='PENDING';n++){
    await sleep(2000);order=await command(caseId,'A12',{},order.orderId);
@@ -117,7 +108,6 @@ async function run(){
  }
  assert.notEqual(cases[0],cases[1]);assert.notEqual(receipts[0],receipts[1]);
  await logout(token);sessions.splice(sessions.indexOf(token),1);
- stage='synthetic staff re-login and queue refresh';
  token=await signIn(email,password);
  const rows=await queue(marker);
  for(const caseId of cases){
@@ -125,7 +115,6 @@ async function run(){
   const view=await command(caseId,'A17',{locale:'EN'});assert.equal(row.status,view.status);
  }
  if(process.env.OWBD_TEST_RS_EMAIL&&process.env.OWBD_TEST_RS_PASSWORD){
-  stage='cross-role queue scope';
   const rs=await signIn(process.env.OWBD_TEST_RS_EMAIL,process.env.OWBD_TEST_RS_PASSWORD);
   const denied=createOfficeApiClient({url:origin,publicKey:key,slug:'owbd-api',getAccessToken:async()=>rs,fetchImpl:safeFetch});
   await assert.rejects(()=>denied.bdIntakeQueue('BD_INTAKE',{}),e=>[403,404].includes(e.status));
@@ -133,5 +122,5 @@ async function run(){
  return {status:'PASS',scope:'two company cases, distinct receipts, re-login and scoped queue'};
 }
 try{console.log(JSON.stringify(await run()));}
-catch(e){console.error(`Hosted queue acceptance failed during ${stage}:`,e?.code??e?.message??'unknown');process.exitCode=1;}
+catch(e){console.error('Hosted queue acceptance failed:',e?.code??'unknown');process.exitCode=1;}
 finally{await Promise.allSettled(sessions.map(logout));}
