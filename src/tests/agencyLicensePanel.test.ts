@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {currentAgencyLicenses} from '../features/bangladesh/AgencyLicensePanel';
+import type {AgencyLicense} from '../api/office/office-client.mjs';
 
-const license=(id,validFrom,validUntil)=>({id,number:id,issuer:'Synthetic issuer',validFrom,validUntil,version:1});
+const license=(id:string,validFrom:string,validUntil:string):AgencyLicense=>({id,number:id,issuer:'Synthetic issuer',validFrom,validUntil,version:1});
 
 test('agency intake reuses only current licenses and prefers the latest valid one',()=>{
  const choices=[
