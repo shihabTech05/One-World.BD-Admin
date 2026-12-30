@@ -241,7 +241,7 @@ test('ConnectedAssistedIntakePage and ConnectedBangladeshQueue uphold state rese
   assert.match(intakeSrc, /batch\.addedCaseId/);
   assert.match(intakeSrc, /canRunSimulatedPayment\(payment,paymentMethod\)/);
   assert.match(intakeSrc, /extractValidReceipt/);
-  assert.match(intakeSrc, /async function requestSimulatedAccess\(replace=false, targetCaseId=view\?\.caseId\)/);
+  assert.match(intakeSrc, /async function requestSimulatedAccess\(replace=false, targetCaseId=view\?\.caseId, quiet=false\)/);
   assert.match(intakeSrc, /client\.issueManualAccess\(targetCaseId/);
   assert.match(intakeSrc, /data-testid="connected-simulated-access-handoff"/);
   assert.match(intakeSrc, /data-testid="connected-simulated-login-code"/);
