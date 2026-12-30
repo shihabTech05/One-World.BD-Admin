@@ -6,7 +6,6 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DraftsRoundedIcon from '@mui/icons-material/DraftsRounded';
 import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
 import VerifiedRoundedIcon from '@mui/icons-material/VerifiedRounded';
@@ -32,6 +31,7 @@ import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { connectedIntakeRows } from './ConnectedAssistedIntakePage';
 import { clampTablePage } from './connectedQueueMappers';
 import { groupCompanyQueue, type CompanyQueueRow } from './companyQueueGrouping';
+import { queueApplicantName, reviewStatusTone } from './queuePresentation';
 
 export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole }) {
   const { session } = useAuth();
@@ -83,12 +83,13 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
     onError:()=>{void hold.refetch();},
   });
   const columns:OwTableColumn<CompanyQueueRow>[]=[
-    {id:'reference',label:t('bdColReference'),render:r=><Typography variant="subtitle2" className="tabular-nums">{r.reference}</Typography>},
-    {id:'applicant',label:t('bdColApplicant'),render:r=><Box><Typography variant="body2" sx={{fontWeight:600}}>{r.applicantName||'—'}{r.applicants.length>1 && <Typography component="span" variant="caption" color="primary">
-      {' +'+(r.applicants.length-1)+' '+tr('applicants','আবেদনকারী')}</Typography>}</Typography>{r.companyName&&<Typography variant="caption" color="text.secondary">{r.companyName}</Typography>}</Box>},
+    {id:'reference',label:t('bdColReference'),render:r=><Typography variant="subtitle2" className="tabular-nums" title={r.reference}
+      sx={{maxWidth:180,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{r.reference}</Typography>},
+    {id:'applicant',label:t('bdColApplicant'),render:r=><Box><Typography variant="body2" sx={{fontWeight:600}}>{queueApplicantName(r)||'—'}{r.applicants.length>1 && <Typography component="span" variant="caption" color="primary">
+      {' +'+formatNumber(r.applicants.length-1)+' '+tr('applicants','আবেদনকারী')}</Typography>}</Typography>{r.companyName&&<Typography variant="caption" color="text.secondary">{r.companyName}</Typography>}</Box>},
     {id:'date',label:t('bdColSubmitted'),hideOnMobile:true,render:r=><Typography variant="body2" className="tabular-nums">{formatDate(r.recordedAt,'Asia/Dhaka')}</Typography>},
     {id:'paid',label:t('bdColPaidStatus'),render:r=><OwStatusChip size="compact" tone={r.paid?'success':'warning'} label={formatStatusLabel(r.paid?'PAID':'UNPAID',locale)}/>},
-    {id:'status',label:t('bdColReviewStatus'),render:r=><OwStatusChip size="compact" label={formatStatusLabel(r.status,locale)}/>},
+    {id:'status',label:t('bdColReviewStatus'),render:r=><OwStatusChip size="compact" tone={reviewStatusTone(r.status)} label={formatStatusLabel(r.status,locale)}/>},
     {id:'action',label:t('bdColAction'),align:'right',render:r=><OwButton size="small" intent={r.status==='DRAFT'&&canCreate?'primary':'secondary'}
       onClick={e=>{e.stopPropagation();if(r.status==='DRAFT'&&canCreate)navigate(`/bangladesh/assisted-intake/${r.companyId?'company':'individual'}/${r.caseId}`);
         else {open(r);}}}>{r.status==='DRAFT'&&canCreate?t('resumeDraft'):t('viewDetails')}</OwButton>},
@@ -122,8 +123,7 @@ export function ConnectedBangladeshQueue({ role }: { role: BangladeshIntakeRole 
   return <Box>
     {role==='BD_LEAD'&&<><OfficeEscalationsPanel mode="LEAD"/><OfficePolicyQueue kind="government"/></>}
     <OwPageHeader title={t('bdPageTitle')} subtitle={t('bdPageSubtitle')}
-      breadcrumbs={[{label:t('workspaceBangladesh')},{label:t('navBdDashboard')}]}
-      actions={canCreate&&<OwButton intent="primary" startIcon={<AddRoundedIcon/>} onClick={()=>navigate('/bangladesh/assisted-intake')}>{t('bdStartAssistedIntake')}</OwButton>}/>
+      breadcrumbs={[{label:t('workspaceBangladesh')},{label:t('navBdDashboard')}]}/>
     <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(3, minmax(0, 1fr))'},gap:OW09_SPACE.gridGap,mb:OW09_SPACE.sectionGap}}>
       <OwMetricCard label={tr('Applications','আবেদন')} value={queue.isLoading?'—':formatNumber(rows.length)} icon={<InboxRoundedIcon/>} tone="primary"/>
       <OwMetricCard label={tr('Draft / unpaid','খসড়া / অপরিশোধিত')} value={queue.isLoading?'—':formatNumber(rows.filter(r=>r.status==='DRAFT'||!r.paid).length)} icon={<DraftsRoundedIcon/>} tone="warning"/>
