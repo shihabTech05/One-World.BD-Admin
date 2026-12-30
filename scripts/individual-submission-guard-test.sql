@@ -11,17 +11,15 @@ begin
   create temp table test_versions(id uuid,case_id uuid,status text,representation_required boolean) on commit drop;
   execute $fn$create function pg_temp.case_document_valid(uuid,uuid,uuid) returns boolean language sql as
     'select coalesce((select valid from pg_temp.documents where id=$1),false)'$fn$;
-  execute $fn$create function pg_temp.office_case_license(uuid,uuid) returns jsonb language sql as 'select null::jsonb'$fn$;
-  execute $fn$create function pg_temp.office_license_current(uuid,date) returns boolean language sql as 'select false'$fn$;
-  execute $fn$create function pg_temp.office_slots_valid(text[]) returns boolean language sql as 'select false'$fn$;
   select replace(pg_get_functiondef('owbd.guard_office_submission()'::regprocedure),'owbd.','pg_temp.') into definition;
   execute definition;
   execute 'create trigger guard before update on pg_temp.test_versions for each row execute function pg_temp.guard_office_submission()';
 
-  -- A self-applicant and an individual with a representative both submit.
-  foreach version_id in array array[md5('self')::uuid,md5('represented')::uuid,md5('missing-power')::uuid,md5('invalid-doc')::uuid,md5('company')::uuid] loop
-    insert into pg_temp.office_intakes values(version_id,case when version_id=md5('company')::uuid then company else null end);
-    insert into pg_temp.test_versions values(version_id,case_id,'DRAFT',version_id<>md5('self')::uuid);
+  -- Self-applicants, represented individuals and represented companies can submit.
+  -- Missing power, invalid evidence and an unrepresented company must fail.
+  foreach version_id in array array[md5('self')::uuid,md5('represented')::uuid,md5('missing-power')::uuid,md5('invalid-doc')::uuid,md5('company')::uuid,md5('company-no-rep')::uuid] loop
+    insert into pg_temp.office_intakes values(version_id,case when version_id in (md5('company')::uuid,md5('company-no-rep')::uuid) then company else null end);
+    insert into pg_temp.test_versions values(version_id,case_id,'DRAFT',version_id not in (md5('self')::uuid,md5('company-no-rep')::uuid));
     foreach slot in array array['PASSPORT_SCAN','VISA_SCAN','INVITATION_LETTER','CONTRACT_LETTER','POWER_OF_ATTORNEY'] loop
       if slot='POWER_OF_ATTORNEY' and version_id in (md5('self')::uuid,md5('missing-power')::uuid) then continue; end if;
       insert into pg_temp.documents values(md5(version_id::text||slot)::uuid,slot,
@@ -33,7 +31,7 @@ begin
       update pg_temp.test_versions set status='SUBMITTED' where id=version_id;
     exception when sqlstate '22023' then rejected:=true;
     end;
-    if rejected is distinct from (version_id in (md5('missing-power')::uuid,md5('invalid-doc')::uuid,md5('company')::uuid)) then
+    if rejected is distinct from (version_id in (md5('missing-power')::uuid,md5('invalid-doc')::uuid,md5('company-no-rep')::uuid)) then
       raise exception 'Unexpected guard result for test version %',version_id;
     end if;
   end loop;
