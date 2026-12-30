@@ -4,6 +4,10 @@ import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Collapse from '@mui/material/Collapse';
 import Divider from '@mui/material/Divider';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
 import IconButton from '@mui/material/IconButton';
 import InputLabel from '@mui/material/InputLabel';
 import Stack from '@mui/material/Stack';
@@ -21,6 +25,7 @@ import KeyboardArrowUpRoundedIcon from '@mui/icons-material/KeyboardArrowUpRound
 import PersonAddAlt1RoundedIcon from '@mui/icons-material/PersonAddAlt1Rounded';
 import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
+import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { createConnectedOfficeWorkflow, runOffice } from '../../api/office/officeWorkflow';
@@ -236,6 +241,9 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const [collapsedSections,setCollapsedSections] = useState<Record<string,boolean>>({});
   const toggleSection = (key: string) => setCollapsedSections(prev => ({ ...prev, [key]: !prev[key] }));
   const [createNew,setCreateNew] = useState(false);
+  const [registrationOpen,setRegistrationOpen] = useState(false);
+  const [registrationAttempted,setRegistrationAttempted] = useState(false);
+  const [registrationFileError,setRegistrationFileError] = useState(false);
   const [selected,setSelected] = useState<OfficeCompany | null>(() => {
     const company=(location.state as {selectedCompany?:OfficeCompany} | null)?.selectedCompany;
     return company && uuid.test(company.id) && uuid.test(company.profileId) &&
@@ -291,6 +299,16 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       return { context:c.data,passport:p.data.items,currency:s.data.items };
     }, enabled:!!session && allowed,
   });
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = searchInput.trim().slice(0, 128);
+      if (next !== search) {
+        setSearch(next);
+        setAfter(undefined);
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, search]);
   const companies = useQuery({
     queryKey:createScopedQueryKey(session,'bangladesh','office-companies',search,after),
     queryFn:()=>runOffice('OFFICE_COMPANIES',()=>client.companies({search,after})),
@@ -1474,7 +1492,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                               {!walkInMode ? t('applyAsCompanyTitle') : t('applyAsIndividualTitle')}
                             </Typography>
                             <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText, mt: '2px' }}>
-                              {!walkInMode ? t('applyAsCompanyDesc') : t('applyAsIndividualDesc')}
+                              {!walkInMode ? tr('Submit individual applications on behalf of a company.','প্রতিষ্ঠানের পক্ষ থেকে ব্যক্তিগত আবেদন জমা দিন।') : t('applyAsIndividualDesc')}
                             </Typography>
                           </Box>
                         </Box>
@@ -1539,119 +1557,160 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
 
                     {pathChosen && !walkInMode && (
                       <Box
+                        data-testid="company-selection"
                         sx={{
-                          p: OW09_SPACE.cardPad,
-                          borderRadius: `${OW09_RADIUS.control}px`,
+                          p: { xs: '16px', sm: '24px' },
+                          borderRadius: '10px',
                           backgroundColor: OW09_VAR.surfaceSubtle,
                           border: `1px solid ${OW09_VAR.studioHairline}`,
                           display: 'flex',
                           flexDirection: 'column',
-                          gap: 2.5,
+                          gap: '16px',
                         }}
                       >
-                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
-                          <OwButton
-                            size="small"
-                            intent={!createNew ? 'primary' : 'secondary'}
-                            disabled={busy}
-                            onClick={() => { setCreateNew(false); setAuthority(false); setConsent(false); }}
-                          >
-                            {tr('Existing company','বিদ্যমান প্রতিষ্ঠান')}
-                          </OwButton>
-                          <OwButton
-                            size="small"
-                            intent={createNew ? 'primary' : 'secondary'}
-                            disabled={busy || !!profile}
-                            onClick={() => { setCreateNew(true); setSelected(null); setAuthority(false); }}
-                          >
-                            {tr('Register company','প্রতিষ্ঠান নিবন্ধন')}
-                          </OwButton>
-                        </Box>
-
-                        {!createNew && (
+                        {createNew && !registrationOpen ? (
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                              <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText }}>
+                                {tr('Submitting company', 'আবেদনকারী প্রতিষ্ঠান')}
+                              </Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
+                                {profileFields['OW13-F02']} · {profileFields['OW13-F04']}
+                              </Typography>
+                            </Box>
+                            <OwButton intent="secondary" size="small" onClick={() => setRegistrationOpen(true)}>
+                              {tr('Review details','বিস্তারিত দেখুন')}
+                            </OwButton>
+                            {!profile && <OwButton intent="text" size="small" onClick={() => {
+                              setCreateNew(false); setAuthority(false); setConsent(false);
+                            }}>{tr('Change','পরিবর্তন')}</OwButton>}
+                          </Box>
+                        ) : (
                           <>
-                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'flex-end' }}>
-                              <Box sx={{ flex: 1, minWidth: 220 }}>
-                                <OwTextField
-                                  id="company-search"
-                                  label={tr('Search company','প্রতিষ্ঠান খুঁজুন')}
-                                  value={searchInput}
-                                  onChange={e => setSearchInput(e.target.value)}
-                                />
-                              </Box>
-                              <OwButton
-                                intent="secondary"
-                                onClick={() => {
-                                  setSearch(searchInput.trim().slice(0, 128));
-                                  setAfter(undefined);
-                                  setSelected(null);
-                                }}
-                              >
-                                {tr('Search','অনুসন্ধান')}
+                            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+                              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                {tr('Submitting company','আবেদনকারী প্রতিষ্ঠান')}
+                              </Typography>
+                              <OwButton intent="text" size="small" startIcon={<AddRoundedIcon />}
+                                disabled={busy || !!profile} onClick={() => {
+                                  setRegistrationAttempted(false);
+                                  setRegistrationFileError(false);
+                                  setRegistrationOpen(true);
+                                }}>
+                                {tr('Register new company','নতুন প্রতিষ্ঠান নিবন্ধন করুন')}
                               </OwButton>
                             </Box>
-                            <OwSelectField
-                              id="company"
-                              label={t('labelSubmittingCompany')}
-                              value={selected?.id ?? ''}
-                              options={[
-                                ...(selected && !(companies.data?.data ?? []).some(c => c.id === selected.id) ? [selected] : []),
-                                ...(companies.data?.data ?? []),
-                              ].map(c => ({ value: c.id, label: c.legalName + ' · ' + c.registrationNumber }))}
-                              onChange={id => {
-                                setSelected(companies.data?.data.find(c => c.id === id) ?? (selected?.id === id ? selected : null));
-                                setAuthority(false);
+                            {!selected && <OwTextField
+                              id="company-search"
+                              label={tr('Search company','প্রতিষ্ঠান খুঁজুন')}
+                              placeholder={tr('Search by company name or registration number','প্রতিষ্ঠানের নাম বা নিবন্ধন নম্বর দিয়ে খুঁজুন')}
+                              value={searchInput}
+                              disabled={busy}
+                              startAdornment={<SearchRoundedIcon sx={{ color: OW09_VAR.secondaryText, mr: '8px' }} />}
+                              endAdornment={searchInput ? (
+                                <IconButton size="small" aria-label={tr('Clear search','অনুসন্ধান মুছুন')}
+                                  onClick={() => { setSearchInput(''); setSearch(''); setAfter(undefined); setSelected(null); setAuthority(false); }}>
+                                  <CloseRoundedIcon fontSize="small" />
+                                </IconButton>
+                              ) : undefined}
+                              onChange={e => setSearchInput(e.target.value)}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  setSearch(searchInput.trim().slice(0, 128)); setAfter(undefined);
+                                  setSelected(null); setAuthority(false);
+                                }
                               }}
-                              disabled={busy || companies.isLoading}
-                            />
-                            {(companies.data?.data.length ?? 0) >= 20 && (
-                              <OwButton intent="text" onClick={() => { setAfter(companies.data?.data.at(-1)?.id); }}>
-                                {tr('Next page','পরের পৃষ্ঠা')}
-                              </OwButton>
-                            )}
-                            {selected && (
-                              <Box
-                                data-testid="selected-company-summary-card"
-                                sx={{
-                                  p: '16px 20px',
-                                  borderRadius: `${OW09_RADIUS.control}px`,
-                                  backgroundColor: OW09_VAR.surface,
-                                  border: `1px solid ${OW09_VAR.studioHairline}`,
-                                  display: 'grid',
-                                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
-                                  gap: '14px',
-                                }}
-                              >
-                                <Box>
-                                  <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>
-                                    {t('labelSubmittingCompany')}
-                                  </Typography>
-                                  <Typography variant="body2" sx={{ fontWeight: 700, mt: '2px' }}>
-                                    {selected.legalName}
-                                  </Typography>
+                              sx={{ '& .MuiOutlinedInput-root': { backgroundColor: OW09_VAR.surface } }}
+                            />}
+                            {selected ? (
+                              <Box data-testid="selected-company-summary-card" sx={{
+                                display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap',
+                                p: '16px', border: `1px solid ${OW09_VAR.studioGuideBorder}`,
+                                borderRadius: '10px', backgroundColor: OW09_VAR.surface,
+                              }}>
+                                <Box sx={{ width: 36, height: 36, borderRadius: '8px', display: 'grid', placeItems: 'center',
+                                  backgroundColor: OW09_VAR.studioGuideBg, color: OW09_VAR.primary, flexShrink: 0 }}>
+                                  <CheckCircleRoundedIcon fontSize="small" />
                                 </Box>
-                                <Box>
-                                  <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>
-                                    {t('intakeCompanyRegLabel')}
-                                  </Typography>
-                                  <Typography variant="body2" className="tabular-nums" sx={{ fontWeight: 600, mt: '2px' }}>
-                                    {selected.registrationNumber}
-                                  </Typography>
-                                </Box>
-                                <Box>
-                                  <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>
-                                    {t('applicationsCountLabel')}
-                                  </Typography>
-                                  <Typography variant="body2" className="tabular-nums" sx={{ fontWeight: 600, color: OW09_VAR.primary, mt: '2px' }}>
+                                <Box sx={{ flex: 1, minWidth: 0 }}>
+                                  <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{selected.legalName}</Typography>
+                                  <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>{selected.registrationNumber}</Typography>
+                                  <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText }}>
                                     {t('companyContextLinkedCount', { count: formatNumber(selected.caseCount) })}
                                   </Typography>
                                 </Box>
+                                <OwButton intent="text" size="small" onClick={() => { setSelected(null); setAuthority(false); }}>
+                                  {tr('Change','পরিবর্তন')}
+                                </OwButton>
                               </Box>
+                            ) : (
+                              <Box data-testid="company-search-results" sx={{ border: `1px solid ${OW09_VAR.studioHairline}`,
+                                borderRadius: '10px', overflow: 'hidden', backgroundColor: OW09_VAR.surface }}>
+                                <Box sx={{ px: '16px', py: '10px', display: 'flex', justifyContent: 'space-between',
+                                  backgroundColor: OW09_VAR.surfaceSubtle, borderBottom: `1px solid ${OW09_VAR.studioHairline}` }}>
+                                  <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText }}>
+                                    {search ? tr('Search results','অনুসন্ধানের ফলাফল') : tr('Available companies','উপলব্ধ প্রতিষ্ঠান')}
+                                  </Typography>
+                                  <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText }}>
+                                    {tr('Linked applications','সংযুক্ত আবেদন')}
+                                  </Typography>
+                                </Box>
+                                {companies.isLoading || searchInput.trim().slice(0, 128) !== search ? (
+                                  <Typography role="status" sx={{ p: '16px' }}>{tr('Loading companies…','প্রতিষ্ঠান লোড হচ্ছে…')}</Typography>
+                                ) : companies.isError ? (
+                                  <Box sx={{ p: '16px' }}><Alert severity="error" action={
+                                    <OwButton intent="text" onClick={() => void companies.refetch()}>{tr('Retry','আবার চেষ্টা করুন')}</OwButton>
+                                  }>{tr('Unable to load companies.','প্রতিষ্ঠান লোড করা যায়নি।')}</Alert></Box>
+                                ) : !(companies.data?.data.length) ? (
+                                  <Box sx={{ p: '24px', textAlign: 'center' }}>
+                                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{tr('No company found','কোনো প্রতিষ্ঠান পাওয়া যায়নি')}</Typography>
+                                    <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText }}>
+                                      {tr('Try another name or registration number.','অন্য নাম বা নিবন্ধন নম্বর দিয়ে চেষ্টা করুন।')}
+                                    </Typography>
+                                  </Box>
+                                ) : companies.data.data.map((company, index) => (
+                                  <Box component="button" type="button" key={company.id} disabled={busy}
+                                    onClick={() => { setSelected(company); setAuthority(false); }}
+                                    sx={{ width: '100%', display: 'flex', alignItems: 'center', textAlign: 'left', gap: '12px',
+                                      px: '16px', py: '12px', border: 0, cursor: 'pointer', color: 'inherit', font: 'inherit',
+                                      backgroundColor: OW09_VAR.surface,
+                                      borderTop: index ? `1px solid ${OW09_VAR.studioHairline}` : 0,
+                                      '&:hover, &:focus-visible': { backgroundColor: OW09_VAR.studioTintedSurface },
+                                    }}>
+                                    <Box sx={{ width: 34, height: 34, borderRadius: '8px', display: 'grid', placeItems: 'center',
+                                      color: OW09_VAR.primary, backgroundColor: OW09_VAR.studioGuideBg, flexShrink: 0 }}>
+                                      <ApartmentRoundedIcon fontSize="small" />
+                                    </Box>
+                                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                                      <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{company.legalName}</Typography>
+                                      <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block', overflowWrap: 'anywhere' }}>{company.registrationNumber}</Typography>
+                                    </Box>
+                                    <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, whiteSpace: 'nowrap' }}>{formatNumber(company.caseCount)}</Typography>
+                                    <KeyboardArrowDownRoundedIcon sx={{ transform: 'rotate(-90deg)', color: OW09_VAR.secondaryText }} />
+                                  </Box>
+                                ))}
+                              </Box>
+                            )}
+                            {!selected && (companies.data?.data.length ?? 0) >= 20 && (
+                              <OwButton intent="text" onClick={() => setAfter(companies.data?.data.at(-1)?.id)}>
+                                {tr('Next page','পরের পৃষ্ঠা')}
+                              </OwButton>
                             )}
                           </>
                         )}
+                        <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText }}>
+                          {t('companySameFieldsNote')}
+                        </Typography>
+                      </Box>
+                    )}
 
-                        {createNew && (
+                    <Dialog open={registrationOpen} onClose={() => setRegistrationOpen(false)} fullWidth maxWidth="md"
+                      aria-labelledby="company-registration-title">
+                      <DialogTitle id="company-registration-title">{tr('Register new company','নতুন প্রতিষ্ঠান নিবন্ধন করুন')}</DialogTitle>
+                      <DialogContent>
+                        <Stack spacing="16px" sx={{ pt: '8px' }}>
+                        {registrationOpen && (
                           <>
                             <Box sx={grid}>{profileRows.map(profileControl)}</Box>
                             {(['REGISTRATION', 'REP_AUTH'] as const).map(slot => (
@@ -1661,12 +1720,21 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                     ? tr('Registration document','নিবন্ধন নথি')
                                     : tr('Representative authorization','প্রতিনিধির অনুমোদন')}
                                 </Typography>
+                                {registryFiles[slot] && <Typography variant="caption" sx={{ display: 'block', color: OW09_VAR.secondaryText }}>
+                                  {registryFiles[slot]?.name}
+                                </Typography>}
                                 <input
                                   aria-label={slot}
                                   type="file"
                                   accept="application/pdf,image/jpeg,image/png"
                                   disabled={busy}
-                                  onChange={e => { const f = e.target.files?.[0]; if (f) setRegistryFiles(p => ({ ...p, [slot]: f })); }}
+                                  onChange={e => {
+                                    const f = e.target.files?.[0];
+                                    if (f) {
+                                      setRegistryFiles(p => ({ ...p, [slot]: f }));
+                                      setRegistrationFileError(false);
+                                    }
+                                  }}
                                 />
                               </Box>
                             ))}
@@ -1690,18 +1758,37 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                           </>
                         )}
 
-                        <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText }}>
-                          {t('companySameFieldsNote')}
-                        </Typography>
-                      </Box>
-                    )}
+                          {registrationFileError && <Alert severity="error">
+                            {tr('Use a valid PDF, JPEG or PNG file up to 10 MB.','১০ এমবি পর্যন্ত বৈধ PDF, JPEG বা PNG ফাইল ব্যবহার করুন।')}
+                          </Alert>}
+                          {registrationAttempted && (!consent || !registryFiles.REGISTRATION || !registryFiles.REP_AUTH ||
+                            profileRows.some(([id,,,kind,required]) => required &&
+                              (kind !== 'division' && kind !== 'district' || profileFields['OW13-F03'] === 'BD') && !profileFields[id]?.trim())) && (
+                            <Alert severity="error">{tr('Complete the required fields, documents and consent.','প্রয়োজনীয় তথ্য, নথি ও সম্মতি পূরণ করুন।')}</Alert>
+                          )}
+                        </Stack>
+                      </DialogContent>
+                      <DialogActions>
+                        <OwButton intent="secondary" onClick={() => setRegistrationOpen(false)}>{tr('Cancel','বাতিল')}</OwButton>
+                        <OwButton intent="primary" onClick={() => {
+                          setRegistrationAttempted(true);
+                          if (!consent || !registryFiles.REGISTRATION || !registryFiles.REP_AUTH ||
+                            profileRows.some(([id,,,kind,required]) => required &&
+                              (kind !== 'division' && kind !== 'district' || profileFields['OW13-F03'] === 'BD') && !profileFields[id]?.trim())) return;
+                          try { requireFile(registryFiles.REGISTRATION); requireFile(registryFiles.REP_AUTH); }
+                          catch { setRegistrationFileError(true); return; }
+                          setRegistrationFileError(false);
+                          setCreateNew(true); setSelected(null); setAuthority(false); setRegistrationOpen(false);
+                        }}>{tr('Use company details','প্রতিষ্ঠানের তথ্য ব্যবহার করুন')}</OwButton>
+                      </DialogActions>
+                    </Dialog>
 
                     {pathChosen && (
                       <OwCheckboxField
                         id="authority"
                         label={walkInMode
                           ? tr('Applicant confirmed direct self-application authority','আবেদনকারী সরাসরি ব্যক্তিগত আবেদনের সম্মতি দিয়েছেন')
-                          : tr('Representation is authorized for this individual application','এই ব্যক্তির আবেদনের প্রতিনিধিত্বের অনুমতি আছে')}
+                          : tr('I confirm that the company is authorized to represent this applicant.','আমি নিশ্চিত করছি যে এই আবেদনকারীর প্রতিনিধিত্ব করার অনুমতি প্রতিষ্ঠানের আছে।')}
                         checked={authority}
                         onChange={setAuthority}
                         disabled={busy}
