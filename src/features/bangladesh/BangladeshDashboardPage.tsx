@@ -5,7 +5,6 @@ import ButtonBase from '@mui/material/ButtonBase';
 import Collapse from '@mui/material/Collapse';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
-import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DraftsRoundedIcon from '@mui/icons-material/DraftsRounded';
 import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
@@ -30,6 +29,7 @@ import { resolveLocalizedErrorMessage } from '../../localization/errorMessages';
 import { formatStatusLabel } from '../../utilities/formatters';
 import { useAuth } from '../authentication/AuthContext';
 import { canPerformAction } from '../authentication/permissions';
+import { reviewStatusTone } from './queuePresentation';
 
 function getPaidTone(status: BangladeshApplicationRecord['paidStatus']): OwStatusTone {
   if (status === 'PAID') return 'success';
@@ -39,17 +39,7 @@ function getPaidTone(status: BangladeshApplicationRecord['paidStatus']): OwStatu
 }
 
 function getReviewTone(status: BangladeshApplicationRecord['reviewStatus']): OwStatusTone {
-  switch (status) {
-    case 'TRANSFERRED':
-    case 'READY_FOR_TRANSFER':
-      return 'success';
-    case 'EVIDENCE_REQUESTED':
-      return 'warning';
-    case 'CANCELLED_DRAFT':
-      return 'danger';
-    default:
-      return 'neutral';
-  }
+  return reviewStatusTone(status);
 }
 
 /**
@@ -154,7 +144,8 @@ const BangladeshDashboardLegacy: React.FC = () => {
             <Typography
               variant="subtitle2"
               className="tabular-nums"
-              sx={{ whiteSpace: 'nowrap', fontSize: '0.875rem', fontWeight: 600, color: OW09_COLORS.mainText }}
+              title={row.reference}
+              sx={{ maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '0.875rem', fontWeight: 600, color: OW09_COLORS.mainText }}
             >
               {row.reference}
             </Typography>
@@ -363,16 +354,6 @@ const BangladeshDashboardLegacy: React.FC = () => {
         ]}
         actions={
           <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: OW09_SPACE.inlineGap }}>
-            {canCreateAssisted && (
-              <OwButton
-                intent="primary"
-                startIcon={<AddRoundedIcon />}
-                onClick={() => navigate('/bangladesh/assisted-intake')}
-                sx={{ display: { xs: 'inline-flex', lg: 'none' } }}
-              >
-                {t('bdStartAssistedIntake')}
-              </OwButton>
-            )}
             <OwButton
               data-testid="bd-toggle-summary-btn"
               intent="text"
