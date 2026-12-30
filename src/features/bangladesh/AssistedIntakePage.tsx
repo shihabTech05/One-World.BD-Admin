@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
-import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,11 +18,9 @@ import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import PersonAddAlt1RoundedIcon from '@mui/icons-material/PersonAddAlt1Rounded';
 import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
-import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import { OwButton } from '../../design-system/components/OwButton';
 import { OwStatusChip } from '../../design-system/components/OwStatusChip';
 import { OwSurfaceCard } from '../../design-system/components/OwSurfaceCard';
@@ -49,6 +46,8 @@ import { useAuth } from '../authentication/AuthContext';
 import { canPerformAction } from '../authentication/permissions';
 import { validateFullApplicationIntake } from '../../utilities/validation';
 import { getAppEnvironment } from '../../app/configuration/env';
+import { IntakeActionFooter } from './IntakeActionFooter';
+import { useIntakeLeaveGuard } from './useIntakeLeaveGuard';
 import { ConnectedAssistedIntakePage } from './ConnectedAssistedIntakePage';
 import {
   buildPerApplicantFeeBreakdown,
@@ -181,7 +180,11 @@ const LegacyAssistedIntakePage: React.FC = () => {
   const [documents, setDocuments] = useState<UploadedFileSlotRecord[]>([]);
   const [consentAccepted, setConsentAccepted] = useState(false); // K01 default unchecked
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [cancelDraftOpen, setCancelDraftOpen] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [draftNotice, setDraftNotice] = useState('');
+  const allowLeaving = useIntakeLeaveGuard(dirty,
+    ct('You have unsaved changes. Leave this application and discard them?', 'অসংরক্ষিত পরিবর্তন আছে। এগুলো বাদ দিয়ে আবেদন থেকে বের হবেন?', 'Постоје несачуване измене. Напустити пријаву?'));
+  const returnToQueue = () => { if (allowLeaving()) navigate('/bangladesh'); };
   const [showIndividualAgency, setShowIndividualAgency] = useState(false);
 
   // Canonicalize legacy ?mode= or ?companyId= launches to dedicated /individual or /company path and sync sidebar launches
@@ -346,6 +349,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
     key: K,
     value: ApplicationIntakeSnapshot[K],
   ) => {
+    setDirty(true);
+    setDraftNotice('');
     setConsentAccepted(false);
     setSnapshot((prev) => {
       const next = { ...prev, [key]: value };
@@ -385,6 +390,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
       });
     },
     onSuccess: (res) => {
+      setDirty(false);
       if (res.data) {
         setDraftCaseId(res.data.caseId);
         setDraftRecord(res.data);
@@ -392,10 +398,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
       queryClient.invalidateQueries({
         queryKey: createScopedQueryPrefix(session, 'bangladesh', 'queue'),
       });
-      notify(
-        `${t('bdAssistedDraftSaved')}${res.data?.reference ? ` (${res.data.reference})` : ''}`,
-        'success',
-      );
+      setDraftNotice(t('bdAssistedDraftSaved'));
     },
     onError: async (err) => {
       if (draftCaseId) {
@@ -407,29 +410,6 @@ const LegacyAssistedIntakePage: React.FC = () => {
         }
       }
       notify(resolveLocalizedErrorMessage(err, t, 'errorOperationSaveFailed'), 'error');
-    },
-  });
-
-  const cancelDraftMutation = useMutation({
-    mutationFn: (reason: string) => {
-      if (!session || !draftCaseId) throw new Error('Draft record required.');
-      return adminApi.cancelAssistedDraft({
-        caseId: draftCaseId,
-        expectedRevision: draftRecord?.revision,
-        reason,
-        actor: session,
-      });
-    },
-    onSuccess: () => {
-      setCancelDraftOpen(false);
-      queryClient.invalidateQueries({
-        queryKey: createScopedQueryPrefix(session, 'bangladesh', 'queue'),
-      });
-      notify('Assisted draft cancelled.', 'info');
-      navigate('/bangladesh');
-    },
-    onError: (err) => {
-      notify(resolveLocalizedErrorMessage(err, t), 'error');
     },
   });
 
@@ -453,6 +433,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
       });
     },
     onSuccess: (res) => {
+      setDirty(false);
       if (res.data) {
         setDraftCaseId(res.data.caseId);
         setDraftRecord(res.data);
@@ -642,6 +623,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
         companyName:selectedCompanyRecord.legalName,slots:liveCompanySlots,actor:session});
     },
     onSuccess: records => {
+      setDirty(false);
       const next=liveCompanySlots.map(slot=>{
         const record=records.find(r=>r.companyApplicantSlotId===slot.slotId);
         if(!record) throw new Error('INVALID_RESPONSE');
@@ -654,7 +636,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
         setDraftRecord(current.draftRecord);
       }
       queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','queue')});
-      notify(t('bdAssistedDraftSaved'),'success');
+      setDraftNotice(t('bdAssistedDraftSaved'));
     },
     onError: err => notify(resolveLocalizedErrorMessage(err,t,'errorOperationSaveFailed'),'error'),
   });
@@ -671,6 +653,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
         slots: liveCompanySlots, actor: session});
     },
     onSuccess: records => {
+      setDirty(false);
       applyCompanyRecords(records);
       queryClient.invalidateQueries({queryKey: createScopedQueryPrefix(session, 'bangladesh', 'queue')});
       notify(ct("Company submission locked. All applicant cases are ready for payment.","প্রতিষ্ঠানের আবেদন লক হয়েছে। সব আবেদনকারীর পেমেন্ট করা যাবে।","Пријава компаније је закључана. Сви предмети су спремни за плаћање."), 'success');
@@ -786,7 +769,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
     });
   };
 
-  const handleNextStep = () => {
+  const handleNextStep = async () => {
     if (activeStep === 0 && !hasChosenPath) {
       setErrors((prev) => ({
         ...prev,
@@ -813,7 +796,14 @@ const LegacyAssistedIntakePage: React.FC = () => {
         expandSectionsForErrors(check.errors);
         return;
       }
-      setActiveStep((prev) => prev + 1);
+      if (activeStep === 0) { setActiveStep(1); return; }
+      try {
+        if (submissionMode === 'COMPANY_REPRESENTATIVE' && selectedCompanyId) await companySaveMutation.mutateAsync();
+        else await saveDraftMutation.mutateAsync();
+        setActiveStep((prev) => prev + 1);
+      } catch {
+        // The mutation reports the error and keeps the form open.
+      }
     }
   };
 
@@ -839,6 +829,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
   const districts = divisionsDistricts[snapshot.division] ?? [];
 
   const handleAttachSlot = (record: UploadedFileSlotRecord) => {
+    setDirty(true);
+    setDraftNotice('');
     setConsentAccepted(false);
     setDocuments((prev) => [
       ...prev.filter((d) => d.fieldId !== record.fieldId),
@@ -852,6 +844,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
   };
 
   const handleRemoveSlot = (linkId: string) => {
+    setDirty(true);
+    setDraftNotice('');
     setConsentAccepted(false);
     setDocuments((prev) => prev.filter((d) => d.linkId !== linkId));
   };
@@ -949,6 +943,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
 
   return (
     <Box
+      onChangeCapture={() => { setDirty(true); setDraftNotice(''); }}
       data-testid="assisted-intake-fullscreen"
       role="dialog"
       aria-modal="true"
@@ -986,31 +981,14 @@ const LegacyAssistedIntakePage: React.FC = () => {
         >
           {/* Left: Return link + divider + title & unboxed metadata */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 2 }, minWidth: 0 }}>
-            <IconButton
-              aria-label={t('intakeReturnToQueue')}
-              onClick={() => navigate('/bangladesh')}
-              size="small"
-              sx={{
-                display: { xs: 'inline-flex', sm: 'none' },
-                width: 44,
-                height: 44,
-                border: `1px solid ${OW09_COLORS.border}`,
-                borderRadius: `${OW09_RADIUS.control}px`,
-                color: OW09_COLORS.mainText,
-                flexShrink: 0,
-              }}
-            >
-              <ArrowBackRoundedIcon fontSize="small" />
-            </IconButton>
-
             <OwButton
               intent="secondary"
               size="small"
               startIcon={<ArrowBackRoundedIcon />}
               data-testid="intake-return-to-queue"
-              onClick={() => navigate('/bangladesh')}
+              onClick={returnToQueue}
               sx={{
-                display: { xs: 'none', sm: 'inline-flex' },
+                display: 'inline-flex',
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
                 minHeight: 44,
@@ -1050,7 +1028,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
                 className="tabular-nums"
                 sx={{
                   color: OW09_COLORS.secondaryText,
-                  display: { xs: 'none', sm: 'block' },
+                  display: 'block',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
@@ -1062,91 +1040,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
             </Box>
           </Box>
 
-          {/* Right: quiet secondary actions + close */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.75, sm: 1.25 }, flexShrink: 0 }}>
-            {showCompanyBatchWorkspace && activeStep >= 1 && activeStep <= 4 && !isLocked && (
-              <OwButton
-                intent="text"
-                size="small"
-                onClick={() => setActiveStep(0)}
-                sx={{
-                  whiteSpace: 'nowrap',
-                  display: { xs: 'none', md: 'inline-flex' },
-                  minHeight: 44,
-                }}
-              >
-                {t('intakeChangeCompanyMode')}
-              </OwButton>
-            )}
-            {!isLocked && (
-              <>
-                <IconButton
-                  aria-label={t('bdAssistedSaveDraft')}
-                  disabled={saveDraftMutation.isPending || companySaveMutation.isPending}
-                  onClick={saveCurrentDraft}
-                  size="small"
-                  sx={{
-                    display: { xs: 'inline-flex', sm: 'none' },
-                    width: 44,
-                    height: 44,
-                    border: `1px solid ${OW09_COLORS.border}`,
-                    borderRadius: `${OW09_RADIUS.control}px`,
-                    color: OW09_COLORS.mainText,
-                    flexShrink: 0,
-                  }}
-                >
-                  <SaveRoundedIcon fontSize="small" />
-                </IconButton>
-                <OwButton
-                  intent="secondary"
-                  size="small"
-                  startIcon={<SaveRoundedIcon />}
-                  loading={saveDraftMutation.isPending || companySaveMutation.isPending}
-                  onClick={saveCurrentDraft}
-                  sx={{
-                    display: { xs: 'none', sm: 'inline-flex' },
-                    whiteSpace: 'nowrap',
-                    minHeight: 44,
-                    px: 1.75,
-                  }}
-                >
-                  {t('bdAssistedSaveDraft')}
-                </OwButton>
-              </>
-            )}
-            {draftCaseId && !isLocked && (
-              <OwButton
-                intent="text"
-                size="small"
-                onClick={() => setCancelDraftOpen(true)}
-                sx={{
-                  whiteSpace: 'nowrap',
-                  display: { xs: 'none', lg: 'inline-flex' },
-                  minHeight: 44,
-                }}
-              >
-                {t('bdAssistedCancelDraft')}
-              </OwButton>
-            )}
-            <IconButton
-              aria-label={t('close')}
-              data-testid="intake-close-studio"
-              onClick={() => navigate('/bangladesh')}
-              size="small"
-              sx={{
-                width: 44,
-                height: 44,
-                borderRadius: `${OW09_RADIUS.control}px`,
-                color: OW09_COLORS.secondaryText,
-                '&:hover': {
-                  color: OW09_COLORS.mainText,
-                  backgroundColor: OW09_COLORS.surfaceSubtle,
-                },
-              }}
-            >
-              <CloseRoundedIcon fontSize="small" />
-            </IconButton>
-          </Box>
+
         </Box>
 
         {/* Thin 3px progress strip */}
@@ -1307,6 +1201,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
             transition: 'max-width 180ms ease',
           }}
         >
+          {draftNotice && <Alert severity="success" sx={{ mb: 3 }}>{draftNotice}</Alert>}
+
           {routeCaseId && loadedDraftError && (
             <Alert
               severity="error"
@@ -2632,68 +2528,16 @@ const LegacyAssistedIntakePage: React.FC = () => {
         </Box>
       </Box>
 
-      {/* Sticky Bottom Navigation Bar for Steps 0–4 */}
       {activeStep < 5 && (
-        <Box
-          component="footer"
-          sx={{
-            flexShrink: 0,
-            backgroundColor: OW09_COLORS.surface,
-            borderTop: `1px solid ${OW09_COLORS.borderSubtle}`,
-          }}
+        <IntakeActionFooter
+          stepLabel={t('intakeStepOfTotal', {current:formatNumber(activeStep + 1),total:formatNumber(stepLabels.length)}) + ` · ${stepLabels[activeStep] ?? ''}`}
+          backLabel={t('back')}
+          saveLabel={t('bdAssistedSaveDraft')}
+          backDisabled={activeStep === 0}
+          busy={saveDraftMutation.isPending || companySaveMutation.isPending || finalizeMutation.isPending || companyFinalizeMutation.isPending}
+          onBack={() => setActiveStep(prev => Math.max(0, prev - 1))}
+          onSave={saveCurrentDraft}
         >
-          <Box
-            sx={{
-              maxWidth: studioMaxWidth,
-              mx: 'auto',
-              width: '100%',
-              px: { xs: '16px', sm: '32px' },
-              py: '16px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: OW09_SPACE.controlGap,
-              transition: 'max-width 180ms ease',
-            }}
-          >
-            <Typography
-              variant="body2"
-              className="tabular-nums"
-              sx={{
-                display: { xs: 'none', sm: 'block' },
-                color: OW09_COLORS.secondaryText,
-                fontWeight: 500,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {t('intakeStepOfTotal', {
-                current: formatNumber(activeStep + 1),
-                total: formatNumber(stepLabels.length),
-              })}
-              {` · ${stepLabels[activeStep] ?? ''}`}
-            </Typography>
-
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: { xs: 'space-between', sm: 'flex-end' },
-                gap: 1.25,
-                width: { xs: '100%', sm: 'auto' },
-                flexShrink: 0,
-              }}
-            >
-              <OwButton
-                intent="secondary"
-                startIcon={<ArrowBackRoundedIcon />}
-                disabled={activeStep === 0}
-                onClick={() => setActiveStep((prev) => Math.max(0, prev - 1))}
-                sx={{ whiteSpace: 'nowrap', minHeight: 40 }}
-              >
-                {t('back')}
-              </OwButton>
               {activeStep < 4 ? (
                 <OwButton
                   intent="primary"
@@ -2702,7 +2546,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
                   onClick={handleNextStep}
                   sx={{ whiteSpace: 'nowrap', minHeight: 40 }}
                 >
-                  {t('intakeNextStepNamed', { step: stepLabels[activeStep + 1] ?? '' })}
+                  {activeStep === 0 ? t('intakeNextStepNamed', {step:stepLabels[1] ?? ''}) : ct('Save and continue','সংরক্ষণ করে এগিয়ে যান','Сачувај и настави')}
                 </OwButton>
               ) : (
                 <OwButton
@@ -2716,26 +2560,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
                   {t('bdAssistedFinalizeLock')}
                 </OwButton>
               )}
-            </Box>
-          </Box>
-        </Box>
+        </IntakeActionFooter>
       )}
-
-      <OwConfirmDialog
-        open={cancelDraftOpen}
-        onClose={() => setCancelDraftOpen(false)}
-        onConfirm={async (reason) => {
-          await cancelDraftMutation.mutateAsync(reason);
-        }}
-        title="Cancel assisted draft application"
-        description="This cancels the unlocked draft application prior to payment. Committed paid cases cannot be cancelled."
-        confirmLabel="Cancel draft"
-        cancelLabel={t('close')}
-        requireReason={false}
-        reasonLabel="Cancellation reason (optional)"
-        intent="danger"
-        loading={cancelDraftMutation.isPending}
-      />
 
       <OwDocumentPreview
         open={Boolean(receiptPreview)}

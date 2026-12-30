@@ -18,13 +18,12 @@ import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import KeyboardArrowUpRoundedIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import PersonAddAlt1RoundedIcon from '@mui/icons-material/PersonAddAlt1Rounded';
 import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
-import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -57,6 +56,8 @@ import { IntakeAttachmentControl, isIntakeAttachmentFile, isValidIntakeAttachmen
 import { isValidIntakePhone, normalizeIntakePhone } from './connectedIntakePhone';
 import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens/ow09Tokens';
 import { OW09_VAR } from '../../design-system/tokens/workspaceThemes';
+import { IntakeActionFooter } from './IntakeActionFooter';
+import { useIntakeLeaveGuard } from './useIntakeLeaveGuard';
 import { ApplyAsSelector } from './ApplyAsSelector';
 import { canRunSimulatedPayment, extractValidReceipt } from './connectedQueueMappers';
 import { officePaymentActions } from './officePaymentActions';
@@ -256,7 +257,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const [profileFields,setProfileFields] = useState<Record<string,string>>({});
   const [registryFiles,setRegistryFiles] = useState<Partial<Record<'REGISTRATION'|'REP_AUTH',File>>>({});
   const [profile,setProfile] = useState<{companyId:string;profileId:string} | null>(null);
-  const [confirmAction,setConfirmAction] = useState<{kind:'cancel'|'remove'|'reload';doc?:OfficeIntakeDocument} | null>(null);
+  const [confirmAction,setConfirmAction] = useState<{kind:'remove'|'reload';doc?:OfficeIntakeDocument} | null>(null);
   const [payment,setPayment] = useState<OfficePaymentView | null>(null);
   const [companyOrderId,setCompanyOrderId] = useState<string | null>(null);
   const [paymentGroup,setPaymentGroup] = useState<'MOBILE'|'BANKING'|'CARD'|'BRANCH'>('MOBILE');
@@ -270,6 +271,12 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const loaded = useRef<string | null>(null);
   const isIndividualCase = view?.officeIntakeKind === 'INDIVIDUAL' || view?.entryChannel === 'INDIVIDUAL' || view?.entryChannel === 'SELF' || (!view && walkInMode);
   const activeCompanyId = view?.submittingCompanyId ?? selected?.id ?? null;
+  const hasUnsavedChanges = dirty || consent || (!view && authority) ||
+    Object.values(profileFields).some(value => Boolean(value.trim())) || Object.keys(registryFiles).length > 0;
+  const allowLeaving = useIntakeLeaveGuard(hasUnsavedChanges || busy,
+    tr('You have unsaved changes. Leave this application and discard them?', 'অসংরক্ষিত পরিবর্তন আছে। এগুলো বাদ দিয়ে আবেদন থেকে বের হবেন?'));
+  const returnToQueue = () => { if (allowLeaving()) navigate('/bangladesh'); };
+
 
   useEffect(() => {
     if (scrollContainerRef.current && typeof scrollContainerRef.current.scrollTo === 'function') {
@@ -661,6 +668,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       requestKey:key('create-intake',[company.id,company.profileId])})).data);
     invalidateQueue();
     keys.current.clear();
+    setCreateNew(false);setProfileFields({});setRegistryFiles({});setConsent(false);
     setSelected(company);
     navigate('/bangladesh/assisted-intake/company/'+result.caseId,{replace:true,state:{selectedCompany:company}});
   }
@@ -749,7 +757,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         navigate('/bangladesh/assisted-intake/company/'+result.submissionId,{replace:true,
           state:{selectedCompany:selected,selectedCompanyId:activeCompanyId}});
       } else {
-        setView(await readCurrentIntake(current.caseId));setStep(5);
+        setConsent(false);setView(await readCurrentIntake(current.caseId));setStep(5);
       }
       if(ordered) {
         setCompanyOrderId(ordered.orderId);
@@ -768,7 +776,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         : client.finalizeIntake(current.caseId,finalizeArgs)
     )).data,current.caseId);
     invalidateQueue();
-    setView(result);setStep(5);
+    setConsent(false);setView(result);setStep(5);
     try {
       const ordered=(await client.intakeCommand<OfficePaymentView>(result.caseId,{operation:'A09',
         args:{expectedVersion:result.revision,requestKey:key('order',[result.caseId,result.revision])}})).data;
@@ -777,7 +785,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       setNotice(tr('Application submitted. Continue to simulated payment.','আবেদন জমা হয়েছে। অনুকরণ পেমেন্টে এগিয়ে যান।'));
     } catch { setNotice(tr('Application submitted. Create the simulated order to continue.','আবেদন জমা হয়েছে। এগোতে অনুকরণ অর্ডার তৈরি করুন।')); }
   }
-  async function confirmedAction(reason:string) {
+  async function confirmedAction() {
     if(!confirmAction||!view) return;
     const action=confirmAction;
     await run(async()=>{
@@ -787,13 +795,6 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
             ? client.intakeCommand<OfficeIntakeResult>(view.caseId,{operation:'A17',args:{locale:lang}})
             : client.readIntake(view.caseId,lang)
         )).data,view.caseId));
-      } else if(action.kind==='cancel') {
-        const cancelArgs={expectedVersion:view.revision,reason:reason||undefined,
-          requestKey:key('cancel',[view.caseId,view.revision,reason])};
-        if(useOfficeIntake) await client.intakeCommand(view.caseId,{operation:'A03',args:cancelArgs});
-        else await client.cancelIntake(view.caseId,cancelArgs);
-        invalidateQueue();
-        navigate('/bangladesh');
       } else if(action.doc) {
         if(dirty) throw Error('SAVE_DRAFT_FIRST');
         await client.removeIntakeFile(action.doc.linkId,view.revision,key('remove',[action.doc.linkId,view.revision]));
@@ -1045,31 +1046,14 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           }}
         >
           <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 2 }, minWidth: 0 }}>
-            <IconButton
-              aria-label={t('intakeReturnToQueue')}
-              onClick={() => navigate('/bangladesh')}
-              size="small"
-              sx={{
-                display: { xs: 'inline-flex', sm: 'none' },
-                width: 44,
-                height: 44,
-                border: `1px solid ${OW09_VAR.border}`,
-                borderRadius: `${OW09_RADIUS.control}px`,
-                color: OW09_VAR.mainText,
-                flexShrink: 0,
-              }}
-            >
-              <ArrowBackRoundedIcon fontSize="small" />
-            </IconButton>
-
             <OwButton
               intent="secondary"
               size="small"
               startIcon={<ArrowBackRoundedIcon />}
               data-testid="intake-return-to-queue"
-              onClick={() => navigate('/bangladesh')}
+              onClick={returnToQueue}
               sx={{
-                display: { xs: 'none', sm: 'inline-flex' },
+                display: 'inline-flex',
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
                 minHeight: 44,
@@ -1109,7 +1093,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                 className="tabular-nums"
                 sx={{
                   color: OW09_VAR.secondaryText,
-                  display: { xs: 'none', sm: 'block' },
+                  display: 'block',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
@@ -1121,88 +1105,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
             </Box>
           </Box>
 
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.75, sm: 1.25 }, flexShrink: 0 }}>
-            {view?.status === 'DRAFT' && (
-              <>
-                <IconButton
-                  aria-label={tr('Save draft','খসড়া সংরক্ষণ')}
-                  disabled={busy}
-                  onClick={() => run(async () => { await saveAll(); setNotice(tr('Draft saved.','খসড়া সংরক্ষিত হয়েছে।')); })}
-                  size="small"
-                  sx={{
-                    display: { xs: 'inline-flex', sm: 'none' },
-                    width: 44,
-                    height: 44,
-                    border: `1px solid ${OW09_VAR.border}`,
-                    borderRadius: `${OW09_RADIUS.control}px`,
-                    color: OW09_VAR.mainText,
-                    flexShrink: 0,
-                  }}
-                >
-                  <SaveRoundedIcon fontSize="small" />
-                </IconButton>
-                <OwButton
-                  intent="secondary"
-                  size="small"
-                  startIcon={<SaveRoundedIcon />}
-                  disabled={busy}
-                  onClick={() => run(async () => { await saveAll(); setNotice(tr('Draft saved.','খসড়া সংরক্ষিত হয়েছে।')); })}
-                  sx={{
-                    display: { xs: 'none', sm: 'inline-flex' },
-                    whiteSpace: 'nowrap',
-                    minHeight: 44,
-                    px: 1.75,
-                  }}
-                >
-                  {tr('Save draft','খসড়া সংরক্ষণ')}
-                </OwButton>
-                <OwButton
-                  intent="text"
-                  size="small"
-                  disabled={busy}
-                  onClick={() => setConfirmAction({ kind: 'reload' })}
-                  sx={{
-                    whiteSpace: 'nowrap',
-                    display: { xs: 'none', md: 'inline-flex' },
-                    minHeight: 44,
-                  }}
-                >
-                  {tr('Reload saved draft','সংরক্ষিত খসড়া খুলুন')}
-                </OwButton>
-                <OwButton
-                  intent="text"
-                  size="small"
-                  disabled={busy}
-                  onClick={() => setConfirmAction({ kind: 'cancel' })}
-                  sx={{
-                    whiteSpace: 'nowrap',
-                    display: { xs: 'none', lg: 'inline-flex' },
-                    minHeight: 44,
-                  }}
-                >
-                  {t('bdAssistedCancelDraft')}
-                </OwButton>
-              </>
-            )}
-            <IconButton
-              aria-label={t('close')}
-              data-testid="intake-close-studio"
-              onClick={() => navigate('/bangladesh')}
-              size="small"
-              sx={{
-                width: 44,
-                height: 44,
-                borderRadius: `${OW09_RADIUS.control}px`,
-                color: OW09_VAR.secondaryText,
-                '&:hover': {
-                  color: OW09_VAR.mainText,
-                  backgroundColor: OW09_VAR.surfaceSubtle,
-                },
-              }}
-            >
-              <CloseRoundedIcon fontSize="small" />
-            </IconButton>
-          </Box>
+
         </Box>
 
         {/* Thin 3px progress strip */}
@@ -1367,14 +1270,13 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
               sx={{ mb: 3 }}
               action={
                 <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                  {isVersionConflict && view?.status === 'DRAFT' && (
-                    <OwButton intent="secondary" size="small" onClick={() => setConfirmAction({ kind: 'reload' })}>
-                      {tr('Reload saved draft','সংরক্ষিত খসড়া খুলুন')}
-                    </OwButton>
-                  )}
                   <OwButton
                     intent="text"
                     onClick={() => {
+                      if (isVersionConflict && view?.status === 'DRAFT') {
+                        setConfirmAction({ kind: 'reload' });
+                        return;
+                      }
                       setError('');
                       void context.refetch();
                       if (caseId) void draft.refetch();
@@ -2344,7 +2246,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                   {tr('Add next applicant','পরবর্তী আবেদনকারী যোগ করুন')}
                                 </OwButton>
                               )}
-                              <OwButton intent="secondary" disabled={busy} onClick={() => navigate('/bangladesh')}>
+                              <OwButton intent="secondary" disabled={busy} onClick={returnToQueue}>
                                 {tr('Return to applications','আবেদনের তালিকায় ফিরুন')}
                               </OwButton>
                               {!receipt && (
@@ -2440,69 +2342,19 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         </Box>
       </Box>
 
-      {/* Sticky Bottom Studio Navigation Footer for Steps 0–4 */}
       {step < 5 && (!caseId || view) && (
-        <Box
-          component="footer"
-          sx={{
-            flexShrink: 0,
-            backgroundColor: OW09_VAR.surface,
-            borderTop: `1px solid ${OW09_VAR.borderSubtle}`,
-          }}
+        <IntakeActionFooter
+          stepLabel={t('intakeStepOfTotal', {current:formatNumber(step + 1),total:formatNumber(labels.length)}) + ` · ${labels[step] ?? ''}`}
+          backLabel={t('back')}
+          saveLabel={tr('Save draft','খসড়া সংরক্ষণ')}
+          backDisabled={step <= 1}
+          busy={busy}
+          onBack={() => setStep(s => s - 1)}
+          onSave={view?.status === 'DRAFT' ? () => run(async () => {
+            await saveAll();
+            setNotice(tr('Draft saved.','খসড়া সংরক্ষিত হয়েছে।'));
+          }) : undefined}
         >
-          <Box
-            sx={{
-              maxWidth: studioMaxWidth,
-              mx: 'auto',
-              width: '100%',
-              px: { xs: '16px', sm: '32px' },
-              py: '16px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: OW09_SPACE.controlGap,
-              transition: 'max-width 180ms ease',
-            }}
-          >
-            <Typography
-              variant="body2"
-              className="tabular-nums"
-              sx={{
-                display: { xs: 'none', sm: 'block' },
-                color: OW09_VAR.secondaryText,
-                fontWeight: 500,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {t('intakeStepOfTotal', {
-                current: formatNumber(step + 1),
-                total: formatNumber(labels.length),
-              })}
-              {` · ${labels[step] ?? ''}`}
-            </Typography>
-
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: { xs: 'space-between', sm: 'flex-end' },
-                gap: 1.25,
-                width: { xs: '100%', sm: 'auto' },
-                flexShrink: 0,
-              }}
-            >
-              <OwButton
-                intent="secondary"
-                startIcon={<ArrowBackRoundedIcon />}
-                disabled={busy || step <= 1}
-                onClick={() => setStep(s => s - 1)}
-                sx={{ whiteSpace: 'nowrap', minHeight: 40 }}
-              >
-                {t('back')}
-              </OwButton>
-
               {step === 0 ? (
                 <OwButton
                   data-testid="connected-create-intake-btn"
@@ -2555,9 +2407,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                   </OwButton>
                 )
               ) : null}
-            </Box>
-          </Box>
-        </Box>
+        </IntakeActionFooter>
       )}
 
       <OwConfirmDialog
@@ -2569,7 +2419,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
           ? tr('Reloading discards unsaved changes.','আবার খুললে অসংরক্ষিত পরিবর্তন হারাবে।')
           : confirmAction?.kind === 'remove'
             ? tr('Remove this document from the draft?','খসড়া থেকে এই নথি সরাবেন?')
-            : tr('Cancel this draft?','এই খসড়া বাতিল করবেন?')}
+            : tr('Confirm this action?','এই কার্যক্রম নিশ্চিত করবেন?')}
         confirmLabel={tr('Confirm','নিশ্চিত করুন')}
         cancelLabel={tr('Cancel','বাতিল')}
         intent="danger"
