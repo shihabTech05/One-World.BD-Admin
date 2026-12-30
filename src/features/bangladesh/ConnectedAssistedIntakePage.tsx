@@ -54,6 +54,7 @@ import { OW09_COLORS, OW09_RADIUS, OW09_SPACE } from '../../design-system/tokens
 import { OW09_VAR } from '../../design-system/tokens/workspaceThemes';
 import { ApplyAsSelector } from './ApplyAsSelector';
 import { canRunSimulatedPayment, extractValidReceipt } from './connectedQueueMappers';
+import { officePaymentActions } from './officePaymentActions';
 
 type Field = Exclude<keyof ApplicationIntakeSnapshot, 'representativeActing' | 'contactRoute'>;
 type Kind = 'text' | 'date' | 'country' | 'division' | 'district' | 'nationalities' | 'passport' | 'currency' | 'multiline';
@@ -249,6 +250,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const [profile,setProfile] = useState<{companyId:string;profileId:string} | null>(null);
   const [confirmAction,setConfirmAction] = useState<{kind:'cancel'|'remove'|'reload';doc?:OfficeIntakeDocument} | null>(null);
   const [payment,setPayment] = useState<OfficePaymentView | null>(null);
+  const [companyOrderId,setCompanyOrderId] = useState<string | null>(null);
   const [paymentGroup,setPaymentGroup] = useState<'MOBILE'|'BANKING'|'CARD'|'BRANCH'>('MOBILE');
   const [paymentMethod,setPaymentMethod] = useState('');
   const [receipt,setReceipt] = useState<{receiptRef:string;total:string;currency:string} | null>(null);
@@ -274,6 +276,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     setAttachmentErrors({});
     setUploadingField(null);
     setPayment(null);
+    setCompanyOrderId(null);
     setReceipt(null);
     setError('');
     setNotice('');
@@ -326,6 +329,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
       validView((await client.intakeCommand<OfficeIntakeResult>(m.caseId,{operation:'A17',args:{locale:lang}})).data,m.caseId))),
   });
   const hydrate = (v: OfficeIntakeResult) => {
+    setCompanyOrderId(null);
     setView(v); setSnapshot(snapshotFrom(v)); setContact(v.contactRoute ?? '');
     setDirty(false);
     setConsent(false);setAttempted(false);setPayment(null);setReceipt(null);setAccessCodes({});
@@ -730,6 +734,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         setView(await readCurrentIntake(current.caseId));setStep(5);
       }
       if(ordered) {
+        setCompanyOrderId(ordered.orderId);
         setPayment(ordered);
         setNotice(tr('Company application submitted. Continue to simulated payment.','প্রতিষ্ঠানের আবেদন জমা হয়েছে। অনুকরণ পেমেন্টে এগিয়ে যান।'));
       }
@@ -792,6 +797,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     if(!isIndividualCase && companyBatch.data) {
       const batch=(await client.companySubmission(view.caseId,'ORDER')).data;
       if(!batch.payment) throw Error('INVALID_RESPONSE');
+      setCompanyOrderId(batch.payment.orderId);
       setPayment(batch.payment);
       invalidateQueue();
       return;
@@ -812,11 +818,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     const simArgs={expectedVersion:payment.revision,
       requestKey:key('simulate',[payment.orderId,payment.revision,paymentGroup,paymentMethod]),
       channel,...(paymentGroup==='BRANCH'?{}:{group:paymentGroup}),method:paymentMethod};
-    const p=(await (
-      useOfficeIntake
-        ? client.intakeCommand<OfficePaymentView>(view.caseId,{operation:'A10',resourceId:payment.orderId,args:simArgs})
-        : client.simulatePayment(payment.orderId,simArgs)
-    )).data;
+    const p=(await officePaymentActions(client,view.caseId,companyOrderId).simulate(payment,simArgs)).data;
     invalidateQueue();
     setPayment(p);
     if(p.orderStatus==='PAID'&&p.receiptId&&view) {
@@ -837,11 +839,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   }
   async function refreshPayment() {
     if(!payment||!view) throw Error('INVALID_STATE');
-    const p=(await (
-      useOfficeIntake
-        ? client.intakeCommand<OfficePaymentView>(view.caseId,{operation:'A12',resourceId:payment.orderId,args:{}})
-        : client.paymentStatus(payment.orderId)
-    )).data;
+    const p=(await officePaymentActions(client,view.caseId,companyOrderId).status(payment)).data;
     invalidateQueue();
     setPayment(p);
     if(p.receiptId) {
@@ -863,9 +861,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     let stopped=false;
     const poll=async()=>{
       try {
-        const next=(await client.intakeCommand<OfficePaymentView>(currentCase,{
-          operation:'A12',resourceId:orderId,args:{},
-        })).data;
+        const next=(await officePaymentActions(client,currentCase,companyOrderId).status(payment)).data;
         if(stopped || next.orderId!==orderId) return;
         if(next.orderStatus!=='PENDING') {
           void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','connected-intake-queue')});
@@ -889,7 +885,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     };
     const timer=window.setInterval(()=>void poll(),3000);
     return ()=>{stopped=true;window.clearInterval(timer);};
-  },[payment?.orderId,payment?.orderStatus,view?.caseId,client,queryClient,session,lang]);
+  },[payment?.orderId,payment?.orderStatus,view?.caseId,companyOrderId,client,queryClient,session,lang]);
 
   async function requestSimulatedAccess(replace=false, targetCaseId=view?.caseId, quiet=false) {
     if(!view || !targetCaseId) throw Error('INVALID_STATE');
@@ -927,7 +923,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   }));
   useEffect(()=>{
     const batch=companyBatch.data;
-    if(batch?.payment) setPayment(batch.payment);
+    if(batch?.payment) {
+      setCompanyOrderId(batch.payment.orderId);
+      setPayment(batch.payment);
+    }
     if(batch && batch.state!=='DRAFT' && view && view.caseId!==batch.submissionId) {
       navigate('/bangladesh/assisted-intake/company/'+batch.submissionId,{replace:true});
     }
@@ -2288,7 +2287,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                           <Alert severity="info">{tr('No payment action is available for this status.','এই অবস্থায় পেমেন্ট কার্যক্রম উপলভ্য নেই।')}</Alert>
                         ) : (
                           <Stack spacing={2}>
-                            <Typography><strong>{t('feeTotalPerApplicantLabel')}:</strong> {payment.total + ' ' + payment.currency + ' · ' + payment.orderStatus}</Typography>
+                            <Typography><strong>{companyOrderId===payment.orderId?tr('Total payable','মোট প্রদেয়'):t('feeTotalPerApplicantLabel')}:</strong> {payment.total + ' ' + payment.currency + ' · ' + payment.orderStatus}</Typography>
                             {payment.orderStatus === 'FAILED' && <Alert severity="error">{t('paymentFailedNoCodeNotice')}</Alert>}
                             {companyBatch.data && ['EXPIRED','CANCELLED'].includes(payment.orderStatus) &&
                               <OwButton intent="primary" disabled={busy} onClick={()=>run(startPayment)}>
@@ -2331,11 +2330,9 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                   disabled={busy}
                                   onClick={() => run(async () => {
                                     const cancelArgs = { expectedVersion: payment.revision, requestKey: key('cancel-payment', [payment.orderId, payment.revision]) };
-                                    const updated = (await (
-                                      isCandidateSim && view
-                                        ? client.intakeCommand<OfficePaymentView>(view.caseId, { operation: 'A11', resourceId: payment.attempt!.attemptId, args: cancelArgs })
-                                        : client.cancelPayment(payment.attempt!.attemptId, cancelArgs)
-                                    )).data;
+                                    if(!view) throw Error('INVALID_STATE');
+                                    const updated=(await officePaymentActions(client,view.caseId,companyOrderId,isCandidateSim)
+                                      .cancel(payment,cancelArgs)).data;
                                     invalidateQueue();
                                     setPayment(updated);
                                   })}
