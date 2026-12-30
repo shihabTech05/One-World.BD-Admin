@@ -50,7 +50,7 @@ import { formatStatusLabel, resolveLocalizedRecordLabel } from '../../utilities/
 import { useAuth } from '../authentication/AuthContext';
 import { canUseConnectedIntake } from './connectedIntakeAccess';
 import { serializeAssistedIntakeSnapshot } from './assistedIntakeSerializer';
-import { AssistedIntakeReviewDetails } from './AssistedIntakeReviewDetails';
+import { FinalIntakePreview, type PreviewApplicant } from './FinalIntakePreview';
 import { validateConnectedIntake } from './connectedIntakeValidation';
 import { IntakeAttachmentControl, isIntakeAttachmentFile, isValidIntakeAttachment } from './IntakeAttachmentControl';
 import { isValidIntakePhone, normalizeIntakePhone } from './connectedIntakePhone';
@@ -60,6 +60,7 @@ import { IntakeActionFooter } from './IntakeActionFooter';
 import { useIntakeLeaveGuard } from './useIntakeLeaveGuard';
 import { ApplyAsSelector } from './ApplyAsSelector';
 import { canRunSimulatedPayment, extractValidReceipt } from './connectedQueueMappers';
+import { officePaymentActions } from './officePaymentActions';
 
 type Field = Exclude<keyof ApplicationIntakeSnapshot, 'representativeActing' | 'contactRoute'>;
 type Kind = 'text' | 'date' | 'country' | 'division' | 'district' | 'nationalities' | 'passport' | 'currency' | 'multiline';
@@ -258,12 +259,14 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   const [profile,setProfile] = useState<{companyId:string;profileId:string} | null>(null);
   const [confirmAction,setConfirmAction] = useState<{kind:'remove'|'reload';doc?:OfficeIntakeDocument} | null>(null);
   const [payment,setPayment] = useState<OfficePaymentView | null>(null);
+  const [companyOrderId,setCompanyOrderId] = useState<string | null>(null);
   const [paymentGroup,setPaymentGroup] = useState<'MOBILE'|'BANKING'|'CARD'|'BRANCH'>('MOBILE');
   const [paymentMethod,setPaymentMethod] = useState('');
   const [receipt,setReceipt] = useState<{receiptRef:string;total:string;currency:string} | null>(null);
   const [uploadingField,setUploadingField] = useState<string|null>(null);
   const [attachmentErrors,setAttachmentErrors] = useState<Record<string,string>>({});
-  const [simAccess,setSimAccess] = useState<{caseId:string;receipt:string;loginCode:string;expiresAt:string} | null>(null);
+  type AccessCode = {caseId:string;receipt:string;loginCode:string;expiresAt:string};
+  const [accessCodes,setAccessCodes] = useState<Record<string,AccessCode>>({});
   const [accessKeyNonce,setAccessKeyNonce] = useState(0);
   const loaded = useRef<string | null>(null);
   const isIndividualCase = view?.officeIntakeKind === 'INDIVIDUAL' || view?.entryChannel === 'INDIVIDUAL' || view?.entryChannel === 'SELF' || (!view && walkInMode);
@@ -283,17 +286,18 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
 
   // Clear case-scoped transient state from memory on case switch, session change, or unmount.
   useEffect(() => {
-    setSimAccess(null);
+    setAccessCodes({});
     setAccessKeyNonce(0);
     setAttachmentErrors({});
     setUploadingField(null);
     setPayment(null);
+    setCompanyOrderId(null);
     setReceipt(null);
     setError('');
     setNotice('');
     setConsent(false);
     return () => {
-      setSimAccess(null);
+      setAccessCodes({});
     };
   }, [caseId, session?.sessionId]);
 
@@ -341,10 +345,19 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     queryFn:()=>runOffice('COMPANY_SUBMISSION',async()=>
       (await client.companySubmission(view!.caseId,'READ')).data),
   });
+  const previewMembers = companyBatch.data?.members ?? [];
+  const previewDetails = useQuery({
+    queryKey:createScopedQueryKey(session,'bangladesh','office-preview-members',
+      previewMembers.map(m=>[m.caseId,m.revision]),lang),
+    enabled:!!session && allowed && step===4 && previewMembers.length>1,
+    queryFn:()=>Promise.all(previewMembers.map(async m=>
+      validView((await client.intakeCommand<OfficeIntakeResult>(m.caseId,{operation:'A17',args:{locale:lang}})).data,m.caseId))),
+  });
   const hydrate = (v: OfficeIntakeResult) => {
+    setCompanyOrderId(null);
     setView(v); setSnapshot(snapshotFrom(v)); setContact(v.contactRoute ?? '');
     setDirty(false);
-    setConsent(false);setAttempted(false);setPayment(null);setReceipt(null);setSimAccess(null);
+    setConsent(false);setAttempted(false);setPayment(null);setReceipt(null);setAccessCodes({});
     const ind=v.officeIntakeKind==='INDIVIDUAL'||v.entryChannel==='INDIVIDUAL'||v.entryChannel==='SELF';
     setWalkInMode(ind);
     setPathChosen(true);
@@ -737,13 +750,20 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         consentVersion:ctx.consent.version,consentAccepted:true,
       })).data;
       invalidateQueue();
+      let ordered:OfficePaymentView|undefined;
+      try { ordered=(await client.companySubmission(result.submissionId,'ORDER')).data.payment; }
+      catch { setNotice(tr('Application submitted. Create the simulated order to continue.','আবেদন জমা হয়েছে। এগোতে অনুকরণ অর্ডার তৈরি করুন।')); }
       if(result.submissionId!==current.caseId) {
         navigate('/bangladesh/assisted-intake/company/'+result.submissionId,{replace:true,
           state:{selectedCompany:selected,selectedCompanyId:activeCompanyId}});
       } else {
         setConsent(false);setView(await readCurrentIntake(current.caseId));setStep(5);
       }
-      setNotice(tr('Company application submitted.','প্রতিষ্ঠানের আবেদন জমা হয়েছে।'));
+      if(ordered) {
+        setCompanyOrderId(ordered.orderId);
+        setPayment(ordered);
+        setNotice(tr('Company application submitted. Continue to simulated payment.','প্রতিষ্ঠানের আবেদন জমা হয়েছে। অনুকরণ পেমেন্টে এগিয়ে যান।'));
+      }
       return;
     }
     const finalizeArgs={
@@ -756,7 +776,14 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
         : client.finalizeIntake(current.caseId,finalizeArgs)
     )).data,current.caseId);
     invalidateQueue();
-    setConsent(false);setView(result);setStep(5);setNotice(tr('Application submitted.','আবেদন জমা হয়েছে।'));
+    setConsent(false);setView(result);setStep(5);
+    try {
+      const ordered=(await client.intakeCommand<OfficePaymentView>(result.caseId,{operation:'A09',
+        args:{expectedVersion:result.revision,requestKey:key('order',[result.caseId,result.revision])}})).data;
+      if(!uuid.test(ordered.orderId)||!Number.isSafeInteger(ordered.revision)) throw Error('INVALID_RESPONSE');
+      setPayment(ordered);
+      setNotice(tr('Application submitted. Continue to simulated payment.','আবেদন জমা হয়েছে। অনুকরণ পেমেন্টে এগিয়ে যান।'));
+    } catch { setNotice(tr('Application submitted. Create the simulated order to continue.','আবেদন জমা হয়েছে। এগোতে অনুকরণ অর্ডার তৈরি করুন।')); }
   }
   async function confirmedAction() {
     if(!confirmAction||!view) return;
@@ -789,6 +816,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     if(!isIndividualCase && companyBatch.data) {
       const batch=(await client.companySubmission(view.caseId,'ORDER')).data;
       if(!batch.payment) throw Error('INVALID_RESPONSE');
+      setCompanyOrderId(batch.payment.orderId);
       setPayment(batch.payment);
       invalidateQueue();
       return;
@@ -809,16 +837,11 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     const simArgs={expectedVersion:payment.revision,
       requestKey:key('simulate',[payment.orderId,payment.revision,paymentGroup,paymentMethod]),
       channel,...(paymentGroup==='BRANCH'?{}:{group:paymentGroup}),method:paymentMethod};
-    const p=(await (
-      useOfficeIntake
-        ? client.intakeCommand<OfficePaymentView>(view.caseId,{operation:'A10',resourceId:payment.orderId,args:simArgs})
-        : client.simulatePayment(payment.orderId,simArgs)
-    )).data;
+    const p=(await officePaymentActions(client,view.caseId,companyOrderId).simulate(payment,simArgs)).data;
     invalidateQueue();
     setPayment(p);
     if(p.orderStatus==='PAID'&&p.receiptId&&view) {
-      try { await requestSimulatedAccess(false); }
-      catch { setNotice(tr('Payment settled. Issue the login code to complete the handoff.','পেমেন্ট সম্পন্ন। হস্তান্তরের জন্য লগইন কোড ইস্যু করুন।')); }
+      await issueSubmissionCodes();
     }
     if(p.orderStatus==='PAID'&&p.receiptId&&view) {
       try {
@@ -835,11 +858,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   }
   async function refreshPayment() {
     if(!payment||!view) throw Error('INVALID_STATE');
-    const p=(await (
-      useOfficeIntake
-        ? client.intakeCommand<OfficePaymentView>(view.caseId,{operation:'A12',resourceId:payment.orderId,args:{}})
-        : client.paymentStatus(payment.orderId)
-    )).data;
+    const p=(await officePaymentActions(client,view.caseId,companyOrderId).status(payment)).data;
     invalidateQueue();
     setPayment(p);
     if(p.receiptId) {
@@ -861,17 +880,14 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     let stopped=false;
     const poll=async()=>{
       try {
-        const next=(await client.intakeCommand<OfficePaymentView>(currentCase,{
-          operation:'A12',resourceId:orderId,args:{},
-        })).data;
+        const next=(await officePaymentActions(client,currentCase,companyOrderId).status(payment)).data;
         if(stopped || next.orderId!==orderId) return;
         if(next.orderStatus!=='PENDING') {
           void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','connected-intake-queue')});
           void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','connected-company-roster')});
           void queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','connected-intake-company-roster')});
           if(next.orderStatus==='PAID'&&next.receiptId) {
-            try { await requestSimulatedAccess(false); }
-            catch { /* The explicit issue action remains available. */ }
+            await issueSubmissionCodes();
           }
           if(next.receiptId) {
             try {
@@ -888,19 +904,36 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
     };
     const timer=window.setInterval(()=>void poll(),3000);
     return ()=>{stopped=true;window.clearInterval(timer);};
-  },[payment?.orderId,payment?.orderStatus,view?.caseId,client,queryClient,session,lang]);
+  },[payment?.orderId,payment?.orderStatus,view?.caseId,companyOrderId,client,queryClient,session,lang]);
 
-  async function requestSimulatedAccess(replace=false, targetCaseId=view?.caseId) {
+  async function requestSimulatedAccess(replace=false, targetCaseId=view?.caseId, quiet=false) {
     if(!view || !targetCaseId) throw Error('INVALID_STATE');
     const nextNonce=replace?accessKeyNonce+1:accessKeyNonce;
     if(replace) setAccessKeyNonce(nextNonce);
     const res=await client.issueManualAccess(targetCaseId,{
       requestKey:key('sim-access',[targetCaseId,nextNonce]),
     });
-    setSimAccess({...res.data,receipt:receipt?.receiptRef ?? res.data.receiptId});
-    setNotice(replace
+    if(res.data.caseId!==targetCaseId || !/^\d{6}$/.test(res.data.loginCode)) throw Error('INVALID_RESPONSE');
+    const access={...res.data,receipt:res.data.receiptId};
+    setAccessCodes(prev=>({...prev,[targetCaseId]:access}));
+    if(!quiet) setNotice(replace
       ? tr('Replacement login code issued.','প্রতিস্থাপিত লগইন কোড ইস্যু হয়েছে।')
       : tr('Login code ready for the applicant.','আবেদনকারীর জন্য লগইন কোড প্রস্তুত।'));
+  }
+
+  async function issueSubmissionCodes() {
+    if(!view) return;
+    let ids:string[];
+    try {
+      ids=isIndividualCase ? [view.caseId] : (await client.companySubmission(view.caseId,'READ')).data.members.map(m=>m.caseId);
+      if(!ids.length) throw Error('INVALID_RESPONSE');
+    } catch {
+      setNotice(tr('Payment settled. Reload the company submission to retrieve applicant codes.','পেমেন্ট সম্পন্ন। কোড আনতে প্রতিষ্ঠানের আবেদন পুনরায় খুলুন।'));
+      return;
+    }
+    const results=await Promise.allSettled(ids.map(id=>requestSimulatedAccess(false,id,true)));
+    if(results.some(r=>r.status==='rejected'))
+      setNotice(tr('Payment settled. Retry any missing applicant code below.','পেমেন্ট সম্পন্ন। নিচে অনুপস্থিত আবেদনকারীর কোড আবার আনুন।'));
   }
 
   const connectedRosterItems = (companyBatch.data?.members ?? []).map(member=>({
@@ -909,7 +942,10 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
   }));
   useEffect(()=>{
     const batch=companyBatch.data;
-    if(batch?.payment) setPayment(batch.payment);
+    if(batch?.payment) {
+      setCompanyOrderId(batch.payment.orderId);
+      setPayment(batch.payment);
+    }
     if(batch && batch.state!=='DRAFT' && view && view.caseId!==batch.submissionId) {
       navigate('/bangladesh/assisted-intake/company/'+batch.submissionId,{replace:true});
     }
@@ -2115,99 +2151,63 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                     })()}
 
                     {step === 4 && (() => {
-                      const visibleRows = rows.filter(([f,,,, kind]) =>
-                        !(f === 'otherPassportType' && snapshot.passportType !== 'OTHER') &&
-                        !((kind === 'division' || kind === 'district') && snapshot.addressCountry !== 'BD'),
-                      );
-                      const group = (title: string, source: Row[]) => ({
-                        title,
-                        fields: visibleRows.filter(([field]) => source.some(([key]) => key === field))
-                          .map(([field,id,en,bn]) => ({id,label:tr(en,bn),value:String(snapshot[field] || '')})),
-                      });
-                      const identity = group(tr('Applicant identity','আবেদনকারীর পরিচয়'), applicant.slice(0,9));
-                      const passport = group(tr('Passport details','পাসপোর্টের তথ্য'), applicant.slice(9,17));
-                      const contact = group(tr('Contact & address','যোগাযোগ ও ঠিকানা'), applicant.slice(17));
-                      const employerGroup = group(tr('Employer & offer','নিয়োগকর্তা ও প্রস্তাব'), employer);
-                      const reviewDocuments = slots.map(([id,en,bn]) => {
-                        const doc = view?.documents.find(d => d.fieldId === id);
-                        const filename = isIntakeAttachmentFile(doc) ? doc?.filename : undefined;
-                        return {id,label:tr(en,bn),filename,uploaded:Boolean(filename && doc?.status === 'VERIFIED')};
-                      });
-
-                      return (
-                        <OwSurfaceCard
-                          title={labels[4]}
-                          subtitle={t('reviewFeeSectionSubtitle')}
-                          noPadding
-                          collapsible
-                          collapsed={Boolean(collapsedSections.review)}
-                          onToggleCollapsed={() => toggleSection('review')}
-                          collapseAriaLabel={t('intakeCollapseSection')}
-                          expandAriaLabel={t('intakeExpandSection')}
-                        >
-                          <Box>
-                            {view?.officeIntakeKind==='COMPANY' && <Stack spacing={1.5} sx={{px:{xs:'16px',sm:'24px'},pt:'16px'}}>
-                              <Typography variant="h6">{tr('Company fee breakdown','প্রতিষ্ঠানের ফির হিসাব')}</Typography>
-                              {companyBatch.isError && <Alert severity="error">{tr('Unable to load company submission. Retry before submitting.','প্রতিষ্ঠানের আবেদন লোড হয়নি। জমা দেওয়ার আগে আবার চেষ্টা করুন।')}</Alert>}
-                              {companyBatch.data?.members.map((member,index)=><Box key={member.caseId}
-                                sx={{border:1,borderColor:'divider',borderRadius:1,p:1.5}}>
-                                <Typography sx={{fontWeight:600}}>{index+1}. {member.name || tr('Pending applicant','অপেক্ষমাণ আবেদনকারী')} · {formatBdt(Number(member.amount))}</Typography>
-                                <Typography variant="caption">{member.reference} · {formatStatusLabel(member.status,locale)}</Typography>
-                                {member.caseId!==view.caseId && <OwButton size="small" intent="secondary" disabled={busy}
-                                  onClick={()=>run(async()=>{await saveAll();navigate('/bangladesh/assisted-intake/company/'+member.caseId);})}>
-                                  {tr('Review applicant','আবেদনকারী পর্যালোচনা করুন')}</OwButton>}
-                              </Box>)}
-                              {companyBatch.data && <Typography variant="h6">{tr('Total payable','মোট প্রদেয়')}: {formatBdt(Number(companyBatch.data.total))}</Typography>}
-                            </Stack>}
-                            <Box sx={{px:{xs:'16px',sm:'24px'}}}>
-                              <AssistedIntakeReviewDetails
-                                identity={identity} passport={passport} contact={contact} employer={employerGroup}
-                                documents={reviewDocuments} documentsTitle={tr('Documents summary','নথির সারসংক্ষেপ')}
-                                uploadedLabel={tr('Uploaded','আপলোড হয়েছে')} missingLabel="—"
-                                versionTitle={tr('Application version details','আবেদনের সংস্করণের বিবরণ')}
-                                versionDetails={view ? `${t('versionHistoryTitle')}: Rev ${view.revision} (${view.applicationVersionId}) · ${t('intakeRoleDistinctionNotice')}` : undefined}
-                              />
-                            </Box>
-
-                            {consentInfo && (
-                              <Box
-                                sx={{
-                                  mx: {xs:'16px',sm:'24px'}, mb:'20px', p: '16px',
-                                  borderRadius: `${OW09_RADIUS.control}px`,
-                                  border: `1px solid ${OW09_VAR.border}`,
-                                  backgroundColor: OW09_VAR.studioGuideBg,
-                                }}
-                              >
-                                <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 0.5 }}>
-                                  {resolveLocalizedRecordLabel(locale, { en: consentInfo.titleEn, bn: consentInfo.titleBn })}
-                                </Typography>
-                                <Typography variant="body2" sx={{ color: OW09_VAR.secondaryText, mb: 1.5 }}>
-                                  {resolveLocalizedRecordLabel(locale, { en: consentInfo.bodyEn, bn: consentInfo.bodyBn })}
-                                </Typography>
-                                <OwCheckboxField
-                                  id="intake-consent"
-                                  label={isIndividualCase ? tr('Accept the published application consent','প্রকাশিত আবেদনের সম্মতিতে সম্মতি দিন') : tr('Confirm consent and review for every applicant in this company submission','এই প্রতিষ্ঠানের সব আবেদনকারীর পর্যালোচনা ও সম্মতি নিশ্চিত করুন')}
-                                  checked={consent}
-                                  onChange={setConsent}
-                                  disabled={busy}
-                                />
-                              </Box>
-                            )}
-                          </Box>
-                        </OwSurfaceCard>
-                      );
+                      const makePreview=(v:OfficeIntakeResult, snap:ApplicationIntakeSnapshot, amount:number):PreviewApplicant=>{
+                        const group=(title:string, source:Row[])=>({title,fields:source
+                          .filter(([field,,, ,kind])=>!(field==='otherPassportType'&&snap.passportType!=='OTHER') &&
+                            !((kind==='division'||kind==='district')&&snap.addressCountry!=='BD'))
+                          .map(([field,id,en,bn,kind])=>{
+                            const raw=String(snap[field]||'');
+                            const ref=kind==='country'?'project_country':kind==='division'?'project_division':kind==='district'?'project_district':kind==='nationalities'?'project_country':null;
+                            const value=ref?raw.split(';').map(code=>{
+                              const match=refs.find(r=>r.set===ref&&r.code===code.trim());
+                              return match?resolveLocalizedRecordLabel(locale,{en:match.labelEn,bn:match.labelBn}):code;
+                            }).join(', '):raw;
+                            return {id,label:tr(en,bn),value};
+                          })});
+                        return {caseId:v.caseId,reference:v.reference,name:[snap.givenNames,snap.surname].filter(Boolean).join(' '),amount,
+                          groups:[group(tr('Applicant identity','আবেদনকারীর পরিচয়'),applicant.slice(0,9)),
+                            group(tr('Passport details','পাসপোর্টের তথ্য'),applicant.slice(9,17)),
+                            group(tr('Contact & address','যোগাযোগ ও ঠিকানা'),applicant.slice(17)),
+                            group(tr('Employer & offer','নিয়োগকর্তা ও প্রস্তাব'),employer)],
+                          documents:slots.filter(([id])=>id!=='OW14-F02').map(([id,en,bn])=>{
+                            const doc=v.documents.find(d=>d.fieldId===id);
+                            return {id,label:tr(en,bn),filename:isIntakeAttachmentFile(doc)?doc?.filename:undefined,uploaded:doc?.status==='VERIFIED'};
+                          })};
+                      };
+                      const members=isIndividualCase ? [] : previewMembers;
+                      const views=previewDetails.data??[];
+                      const previews:PreviewApplicant[]=view ? (members.length ? members.flatMap(m=>{
+                        const v=m.caseId===view.caseId?view:views.find(x=>x.caseId===m.caseId);
+                        return v?[makePreview(v,m.caseId===view.caseId?snapshot:snapshotFrom(v),Number(m.amount))]:[];
+                      }) : [makePreview(view,snapshot,0)]) : [];
+                      const fee=context.data?.context.previewFee?.total;
+                      const total=companyBatch.data?Number(companyBatch.data.total):fee && Number.isFinite(Number(fee))?Number(fee):null;
+                      return <OwSurfaceCard title={labels[4]} subtitle={t('reviewFeeSectionSubtitle')} noPadding>
+                        <FinalIntakePreview applicants={previews} total={total} money={formatBdt} tr={tr}
+                          loading={!isIndividualCase && (companyBatch.isLoading || (members.length>1 && previewDetails.isLoading))}
+                          error={!isIndividualCase && (companyBatch.isError || previewDetails.isError)}
+                          onRetry={()=>{void companyBatch.refetch();void previewDetails.refetch();}}/>
+                        {consentInfo && <Box sx={{mx:{xs:'16px',sm:'24px'},mb:'20px',p:'16px',
+                          borderRadius:1,border:'1px solid',borderColor:'divider',backgroundColor:OW09_VAR.studioGuideBg}}>
+                          <Typography variant="subtitle1" sx={{fontWeight:700,mb:0.5}}>
+                            {resolveLocalizedRecordLabel(locale,{en:consentInfo.titleEn,bn:consentInfo.titleBn})}
+                          </Typography>
+                          <Typography variant="body2" sx={{color:OW09_VAR.secondaryText,mb:1.5}}>
+                            {resolveLocalizedRecordLabel(locale,{en:consentInfo.bodyEn,bn:consentInfo.bodyBn})}
+                          </Typography>
+                          <OwCheckboxField id="intake-consent" checked={consent} onChange={setConsent} disabled={busy}
+                            label={isIndividualCase?tr('Accept the published application consent','প্রকাশিত আবেদনের সম্মতিতে সম্মতি দিন'):
+                              tr('Confirm consent and review for every applicant in this company submission','এই প্রতিষ্ঠানের সব আবেদনকারীর পর্যালোচনা ও সম্মতি নিশ্চিত করুন')}/>
+                        </Box>}
+                      </OwSurfaceCard>;
                     })()}
 
                     {step === 5 && (
                       <OwSurfaceCard title={labels[5]}>
                         {companyBatch.data && <Stack spacing={1} sx={{mb:2}}>
                           <Typography variant="h6">{tr('Company payment','প্রতিষ্ঠানের পেমেন্ট')}</Typography>
-                          {companyBatch.data.members.map(m=><Box key={m.caseId}>
-                            <Typography>{m.name || m.reference} · {formatBdt(Number(m.amount))}</Typography>
-                            {payment?.orderStatus==='PAID' && <OwButton intent="secondary" size="small" disabled={busy}
-                              onClick={()=>run(()=>requestSimulatedAccess(false,m.caseId))}>{tr('Get applicant access code','আবেদনকারীর অ্যাক্সেস কোড আনুন')}</OwButton>}
-                          </Box>)}
-                          <Typography sx={{fontWeight:700}}>{tr('Total payable','মোট প্রদেয়')}: {formatBdt(Number(companyBatch.data.total))}</Typography>
+                          <Typography sx={{fontWeight:700}}>{tr('Total payable','মোট প্রদেয়')}: {formatBdt(Number(companyBatch.data.total))}</Typography>
+                          {companyBatch.data.members.map(m=><Typography key={m.caseId}>{m.name || m.reference} · {formatBdt(Number(m.amount))}</Typography>)}
                         </Stack>}
                         <Alert severity="info" sx={{ mb: 3 }}>{t('feeSimulationDisclaimer')}</Alert>
                         {receipt || view?.receiptId || payment?.orderStatus === 'PAID' ? (
@@ -2216,37 +2216,24 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                               {receipt ? receipt.receiptRef + ' · ' + receipt.total + ' ' + receipt.currency : tr('Payment receipt issued.','পেমেন্ট রসিদ ইস্যু হয়েছে।')}
                             </Alert>
                             <Stack spacing={2} sx={{ mb: 2 }} data-testid="connected-simulated-access-handoff">
-                                {simAccess && view && (simAccess.caseId === view.caseId || companyBatch.data?.members.some(m=>m.caseId===simAccess.caseId)) && (
-                                  <Box sx={{ p: 2.5, borderRadius: `${OW09_RADIUS.control}px`, backgroundColor: OW09_VAR.studioGuideBg, border: `1px solid ${OW09_VAR.primary}` }}>
-                                    <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText, display: 'block' }}>
-                                      {tr('Applicant login code for this paid case (valid 24 hours; cleared on navigation/logout)','এই পরিশোধিত কেসের আবেদনকারী লগইন কোড (২৪ ঘণ্টা বৈধ; প্রস্থান বা লগআউটে মুছে যাবে)')}
-                                    </Typography>
-                                    <Typography variant="body2" sx={{ mt: 0.5 }}>
-                                      <strong>{tr('Receipt','রসিদ')}:</strong> {receipt?.receiptRef ?? simAccess.receipt}
-                                    </Typography>
-                                    <Typography data-testid="connected-simulated-login-code" variant="h1" component="div" className="tabular-nums" sx={{ fontSize: '2rem', lineHeight: 1.2, fontWeight: 800, letterSpacing: 4, color: OW09_VAR.primary, mt: 0.5 }}>
-                                      {simAccess.loginCode}
-                                    </Typography>
-                                    <Typography variant="caption" sx={{ color: OW09_VAR.secondaryText }}>
-                                      {tr('Expires','মেয়াদ শেষ')}: {simAccess.expiresAt}
-                                    </Typography>
-                                  </Box>
-                                )}
-                                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
-                                  <OwButton intent="primary" disabled={busy} onClick={() => run(() => requestSimulatedAccess(false))}>
-                                    {simAccess ? tr('Retry code lookup','কোড পুনরায় আনুন') : tr('Get access code','অ্যাক্সেস কোড আনুন')}
-                                  </OwButton>
-                                  {simAccess && (
-                                    <OwButton intent="secondary" disabled={busy} onClick={() => run(() => requestSimulatedAccess(true))}>
-                                      {tr('Issue replacement code','নতুন প্রতিস্থাপিত কোড ইস্যু করুন')}
-                                    </OwButton>
-                                  )}
-                                </Box>
-                                <Alert severity="info">
-                                  {simAccess
-                                    ? tr('Staff provide the receipt and 6-digit login code directly to the applicant.','স্টাফ রসিদ ও ৬-সংখ্যার লগইন কোড সরাসরি আবেদনকারীকে দেবেন।')
-                                    : tr('The server issues the code after simulated payment settles. Select Get access code if it is not shown.','অনুকরণ পেমেন্ট সম্পন্ন হলে সার্ভার কোড ইস্যু করে। কোড না দেখালে অ্যাক্সেস কোড আনুন নির্বাচন করুন।')}
-                                </Alert>
+                                {(companyBatch.data?.members ?? (view?[{caseId:view.caseId,name:[snapshot.givenNames,snapshot.surname].join(' '),reference:view.reference}]:[])).map(m=>{
+                                  const access=accessCodes[m.caseId];
+                                  return <Box key={m.caseId} sx={{p:2.5,borderRadius:1,border:'1px solid',borderColor:'divider'}}>
+                                    <Typography sx={{fontWeight:700}}>{m.name || m.reference}</Typography>
+                                    <Typography variant="caption">{m.reference}</Typography>
+                                    {access ? <>
+                                      <Typography data-testid="connected-simulated-login-code" component="div"
+                                        sx={{fontSize:'2rem',fontWeight:800,letterSpacing:4,color:OW09_VAR.primary}}>{access.loginCode}</Typography>
+                                      <Typography variant="caption">{tr('Expires','মেয়াদ শেষ')}: {access.expiresAt}</Typography>
+                                      <OwButton intent="secondary" size="small" disabled={busy}
+                                        onClick={()=>run(()=>requestSimulatedAccess(true,m.caseId))}>
+                                        {tr('Issue replacement code','প্রতিস্থাপিত কোড ইস্যু করুন')}</OwButton>
+                                    </> : <OwButton intent="secondary" disabled={busy} onClick={()=>run(()=>requestSimulatedAccess(false,m.caseId))}>
+                                      {tr('Get applicant access code','আবেদনকারীর অ্যাক্সেস কোড আনুন')}</OwButton>}
+                                  </Box>;
+                                })}
+                                <Alert severity="info">{tr('Give each applicant their own code privately. They use their registered phone and code for first login, then set a password.',
+                                  'প্রত্যেক আবেদনকারীকে তার নিজস্ব কোড গোপনে দিন। প্রথম লগইনে নিবন্ধিত ফোন ও কোড দিয়ে পাসওয়ার্ড সেট করবেন।')}</Alert>
                             </Stack>
                             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
                               {view?.officeIntakeKind === 'COMPANY' && !view.submissionId && (
@@ -2289,7 +2276,7 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                           <Alert severity="info">{tr('No payment action is available for this status.','এই অবস্থায় পেমেন্ট কার্যক্রম উপলভ্য নেই।')}</Alert>
                         ) : (
                           <Stack spacing={2}>
-                            <Typography><strong>{t('feeTotalPerApplicantLabel')}:</strong> {payment.total + ' ' + payment.currency + ' · ' + payment.orderStatus}</Typography>
+                            <Typography><strong>{companyOrderId===payment.orderId?tr('Total payable','মোট প্রদেয়'):t('feeTotalPerApplicantLabel')}:</strong> {payment.total + ' ' + payment.currency + ' · ' + payment.orderStatus}</Typography>
                             {payment.orderStatus === 'FAILED' && <Alert severity="error">{t('paymentFailedNoCodeNotice')}</Alert>}
                             {companyBatch.data && ['EXPIRED','CANCELLED'].includes(payment.orderStatus) &&
                               <OwButton intent="primary" disabled={busy} onClick={()=>run(startPayment)}>
@@ -2332,11 +2319,9 @@ export const ConnectedAssistedIntakePage: React.FC = () => {
                                   disabled={busy}
                                   onClick={() => run(async () => {
                                     const cancelArgs = { expectedVersion: payment.revision, requestKey: key('cancel-payment', [payment.orderId, payment.revision]) };
-                                    const updated = (await (
-                                      isCandidateSim && view
-                                        ? client.intakeCommand<OfficePaymentView>(view.caseId, { operation: 'A11', resourceId: payment.attempt!.attemptId, args: cancelArgs })
-                                        : client.cancelPayment(payment.attempt!.attemptId, cancelArgs)
-                                    )).data;
+                                    if(!view) throw Error('INVALID_STATE');
+                                    const updated=(await officePaymentActions(client,view.caseId,companyOrderId,isCandidateSim)
+                                      .cancel(payment,cancelArgs)).data;
                                     invalidateQueue();
                                     setPayment(updated);
                                   })}
