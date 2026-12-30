@@ -181,6 +181,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
   const [consentAccepted, setConsentAccepted] = useState(false); // K01 default unchecked
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
+  const [draftNotice, setDraftNotice] = useState('');
   const allowLeaving = useIntakeLeaveGuard(dirty,
     ct('You have unsaved changes. Leave this application and discard them?', 'অসংরক্ষিত পরিবর্তন আছে। এগুলো বাদ দিয়ে আবেদন থেকে বের হবেন?', 'Постоје несачуване измене. Напустити пријаву?'));
   const returnToQueue = () => { if (allowLeaving()) navigate('/bangladesh'); };
@@ -349,6 +350,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
     value: ApplicationIntakeSnapshot[K],
   ) => {
     setDirty(true);
+    setDraftNotice('');
     setConsentAccepted(false);
     setSnapshot((prev) => {
       const next = { ...prev, [key]: value };
@@ -396,10 +398,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
       queryClient.invalidateQueries({
         queryKey: createScopedQueryPrefix(session, 'bangladesh', 'queue'),
       });
-      notify(
-        `${t('bdAssistedDraftSaved')}${res.data?.reference ? ` (${res.data.reference})` : ''}`,
-        'success',
-      );
+      setDraftNotice(t('bdAssistedDraftSaved'));
     },
     onError: async (err) => {
       if (draftCaseId) {
@@ -637,7 +636,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
         setDraftRecord(current.draftRecord);
       }
       queryClient.invalidateQueries({queryKey:createScopedQueryPrefix(session,'bangladesh','queue')});
-      notify(t('bdAssistedDraftSaved'),'success');
+      setDraftNotice(t('bdAssistedDraftSaved'));
     },
     onError: err => notify(resolveLocalizedErrorMessage(err,t,'errorOperationSaveFailed'),'error'),
   });
@@ -831,6 +830,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
 
   const handleAttachSlot = (record: UploadedFileSlotRecord) => {
     setDirty(true);
+    setDraftNotice('');
     setConsentAccepted(false);
     setDocuments((prev) => [
       ...prev.filter((d) => d.fieldId !== record.fieldId),
@@ -845,6 +845,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
 
   const handleRemoveSlot = (linkId: string) => {
     setDirty(true);
+    setDraftNotice('');
     setConsentAccepted(false);
     setDocuments((prev) => prev.filter((d) => d.linkId !== linkId));
   };
@@ -942,7 +943,7 @@ const LegacyAssistedIntakePage: React.FC = () => {
 
   return (
     <Box
-      onChangeCapture={() => setDirty(true)}
+      onChangeCapture={() => { setDirty(true); setDraftNotice(''); }}
       data-testid="assisted-intake-fullscreen"
       role="dialog"
       aria-modal="true"
@@ -1200,6 +1201,8 @@ const LegacyAssistedIntakePage: React.FC = () => {
             transition: 'max-width 180ms ease',
           }}
         >
+          {draftNotice && <Alert severity="success" sx={{ mb: 3 }}>{draftNotice}</Alert>}
+
           {routeCaseId && loadedDraftError && (
             <Alert
               severity="error"
